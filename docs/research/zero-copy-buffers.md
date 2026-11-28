@@ -1,6 +1,6 @@
 # Zero-copy typed buffers for cl-stack: research report
 
-**Date:** 2026-11-28. **Status:** research, no decision yet. Amended the same day: ABCL can use JVM off-heap memory (§1 ABCL (e)). Tracks [egao1980/arrow-protocol#8](https://github.com/egao1980/arrow-protocol/issues/8). Paths are relative to the cl-workspace checkout.
+**Date:** 2026-11-28. **Status:** phases 1–3 implemented (see §5 Status). Amended the same day: ABCL can use JVM off-heap memory (§1 ABCL (e)). Tracks [egao1980/arrow-protocol#8](https://github.com/egao1980/arrow-protocol/issues/8). Paths are relative to the cl-workspace checkout.
 
 Scope: arrow-protocol#8 (typed storage plus the Arrow C Data Interface) and whether a stack-wide `buffer-protocol` is warranted. No code was changed. "Verified" means I checked it locally: SBCL 2.6.9 arm64, ECL 26.5.5, ABCL 1.9.2 on macOS. CCL is not installed here, so CCL claims come from source and documentation only.
 
@@ -143,7 +143,7 @@ Callbacks into Lisp from foreign threads work on SBCL (since 2.x, the thread is 
 
 DuckDB entry points (cl-stack-duckdb `build/duckdb.h`, C API 1.5.6): **stable since 1.5.6** are `duckdb_to_arrow_schema`, `duckdb_data_chunk_to_arrow`, `duckdb_schema_from_arrow`, `duckdb_data_chunk_from_arrow` ("Data ownership is passed on to DuckDB's DataChunk") and `duckdb_destroy_arrow_converted_schema`. `duckdb_query_arrow*`, `duckdb_result_arrow_array`, `duckdb_arrow_scan` and `duckdb_arrow_array_scan` are **deprecated since 1.0** and compiled only with `DUCKDB_API_ALLOW_DEPRECATED`. Build on the 1.5.6 chunk-level API.
 
-Note that `duckdb_data_chunk_to_arrow` produces the `ArrowArray` by converting a chunk. Whether it aliases the DuckDB vectors or copies them is not stated in the header. I suspect it copies some types, strings especially (unverified). So "zero-copy from DuckDB" means at most one copy, inside DuckDB's C++, instead of three boxed passes in Lisp.
+Note that `duckdb_data_chunk_to_arrow` produces the `ArrowArray` by converting a chunk. Whether it aliases the DuckDB vectors or copies them is not stated in the header. I suspect it copies some types, strings especially (unverified). So "zero-copy from DuckDB" means at most one copy, inside DuckDB's C++, instead of three boxed passes in Lisp. (Verified in phase 2: it copies every type, see §5 Status.)
 
 ## 4. A stack-wide `buffer-protocol`: recommendation
 
@@ -203,6 +203,24 @@ Per the "own stack first" rule, this is a first-party protocol (`egao1980/buffer
 6. Finalizer backstop latency: how many leaked 1 MiB foreign buffers accumulate before SBCL finalizes them. This justifies "warn, don't rely on it".
 
 ## 5. Phased plan
+
+**Status (2026-11-28, end of day).**
+
+| Phase | State | Where |
+|--|--|--|
+| 0 | filed (codec / gRPC issues) | cl-stack-zstd, cl-stack-snappy, grpc-backend-http2 |
+| 1 typed storage | **done** | arrow-protocol 0.2.0, cl-stack-duckdb 2.0.1.2 |
+| 2 buffer-protocol v0 + C Data import | **done** | buffer-protocol 0.1.0 → 0.2.0 (shared owners `wrap-foreign :owner`, aligned foreign buffers), arrow-protocol 0.3.0 (`arrow-protocol/c-data`), cl-stack-duckdb 2.0.1.3 |
+| 3 export | **done** | arrow-protocol 0.3.0 export, cl-stack-duckdb 2.0.1.3 `append-arrow-table` over `duckdb_data_chunk_from_arrow` |
+| 4 I/O and messaging | not started | |
+
+What phases 2–3 verified, replacing the guesses in §3:
+- **DuckDB copies once.** `duckdb_data_chunk_to_arrow` runs `ArrowConverter::ToArrowArray`, which builds an `ArrowAppender` and appends the chunk into Arrow buffers DuckDB owns (`src/common/arrow/arrow_converter.cpp`, v2.0.1). So the import is *one copy inside DuckDB, zero in Lisp*, and the data chunk can be destroyed right after the conversion. The other direction, `duckdb_data_chunk_from_arrow`, moves the ArrowArray (sets its `release` to NULL), shares it between the chunk's columns and references fixed-width buffers in place; `duckdb_append_data_chunk` then copies into the table.
+- **DuckDB's formats:** `tsu:<session time zone>` for TIMESTAMPTZ (e.g. `tsu:Europe/London`, not `UTC`), `d:p,s,128` for DECIMAL, `d:38,0` for HUGEINT, `u` for UUID, a dictionary over `C` for ENUM, `+w:n` for ARRAY, `tin` for INTERVAL (not an arrow-protocol type: that column keeps the copying path). No string views or large offsets under default settings.
+- **Ownership:** an import moves the struct and shares one buffer-protocol owner between every buffer view; DuckDB's release ran exactly once per chunk in the tests and the demo. Exports keep a handle-table id in `private_data`; the release callback (lock + frees) ran from DuckDB without trouble.
+- **Numbers** (1M rows BIGINT + DOUBLE 10% NULL + VARCHAR, SBCL 2.6.9 arm64): `query-arrow` 0.030 s / 79 MB (2.0.1.2) → 0.013 s / 32 MB (C Data, then one copy to Lisp storage) → 0.010 s / 1.1 MB (zero-copy `:foreign` storage). `append-arrow-table` 0.49 s / 141 MB (row appender), 1.08 s / 1450 MB (Parquet detour) → 0.033 s / 4.5 MB (C Data, Lisp table), 0.030 s / 1.7 MB (foreign table). The remaining consing is about 2 KiB of headers per 2048-row chunk.
+- **Still copied:** arrow-protocol's boxed types (decimal, fixed-size binary, float16, nested, dictionary, string views) on import; Lisp vectors on export (one aligned `memcpy`, since the GC may move them).
+- **ABCL:** not run (no JNA here, arrow-protocol#10). The code has no SBCL-only path besides float infinities and the tests' consing checks; ABCL needs `:foreign` storage over FFM `MemorySegment` (or a direct `ByteBuffer`) and an upcall for `release`, see arrow-protocol#10.
 
 **Phase 0: no new protocol yet (days).**
 - Fix the per-byte copy loops in cl-stack-zstd (`api.lisp` l.36/56/73, `streams.lisp`) and cl-stack-snappy (`api.lisp` l.32). Use `memcpy` into a vector pinned with `with-pointer-to-vector-data`, or decompress straight into a pinned output vector.
