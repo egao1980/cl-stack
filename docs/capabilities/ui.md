@@ -276,6 +276,10 @@ Per the workspace rule, enabled, visible and required states, mode-dependent men
 (defgeneric backend-clipboard-read (backend))
 (defgeneric backend-clipboard-write (backend text))
 (defgeneric backend-focus (backend handle))
+
+;; engine hooks (0.2.0)
+(defgeneric backend-clock (backend))                ; seconds a :tick / every message carries; default: real time
+(defgeneric backend-wake (backend run))             ; any thread, after every enqueue; default: nothing
 ```
 
 Rules for backends:
@@ -283,6 +287,26 @@ Rules for backends:
 - A backend calls `ui-dispatch` only on the UI thread, and never from inside an op.
 - Reconcile is never re-entered. A backend that needs a nested modal loop (IUP's `IupFileDlg` runs only under `IupPopup`) runs it from `backend-call` after `backend-commit`. The run queues messages until that call returns.
 - A backend may coarsen ops (the webview swaps the smallest enclosing subtree), but it must end each commit in the state the op log describes.
+- `:quit`, `ui-stop` and `abort-run` all call `backend-quit`, so a toolkit loop exits on every way a run can end.
+
+### Run engine (backend-facing, ui-protocol 0.2.0)
+
+The protocol owns the run: the queue, update and view, the reconciler, the ops, commands and subscriptions. A backend drives the run through these exported functions and nothing internal. `ui-protocol/headless` uses only these. Rules are in `src/engine.lisp`.
+
+| Function | Thread | Does |
+|----------|--------|------|
+| `(make-ui-run program backend)` → run | any | a run in state `:new` whose UI thread is the caller (`run-ui` makes its own) |
+| `(ui-run-start run)` → run | UI | `backend-start`, `ui-init` and its command, the first mount |
+| `(ui-run-step run &optional operation)` → count | UI | one batch: queued calls and messages, then one view, reconcile and commit |
+| `(ui-run-wait run &optional timeout)` → boolean | UI | blocks until something is queued or the run ended; NIL after `timeout` |
+| `(ui-run-enqueue-call run thunk)` | any | queue `thunk` for the next batch (a `backend-call` with no toolkit hop) |
+| `(ui-run-live-p run)`, `(ui-run-state run)`, `(ui-run-ui-thread run)` | any | `:new`, `:running`, `:done` or `:aborted`; the UI thread |
+| `(check-ui-thread run operation)` | any | `ui-wrong-thread` off the UI thread |
+| `(ui-handle-key run handle)` → key | UI | the effective key mounted at `handle`; the inverse step of `ui-handle` |
+
+The two loop shapes:
+- **A Lisp-thread loop** (headless, webview `:helper` and `:browser`): `(loop while (ui-run-live-p run) do (ui-run-step run) (ui-run-wait run))`.
+- **A toolkit loop** (webview `:in-process`, IUP): `backend-run-loop` blocks in the toolkit. `backend-wake` schedules `ui-run-step` onto the UI thread (`webview_dispatch`, `IupPostMessage`), so `ui-send` from any thread reaches it.
 
 ---
 
@@ -416,7 +440,8 @@ ui-node node-key node-enabled-p node-visible-p node-a11y (node-props node) (node
 (a11y-violations tree)
 ;; reconciler
 (reconcile mirror tree) → (values ops mirror)
-;; backend: the GFs above
+;; backend: the GFs above, plus the run engine (make-ui-run, ui-run-start, ui-run-step, ui-run-wait,
+;;   ui-run-enqueue-call, ui-run-live-p, ui-run-state, ui-run-ui-thread, check-ui-thread, ui-handle-key)
 ;; FFI and threads
 (with-toolkit-float-traps () &body body) (ui-main-thread-p)
 ;; conditions: the table above
