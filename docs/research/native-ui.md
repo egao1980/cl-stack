@@ -338,7 +338,21 @@ canvas-protocol has no generic backend GF: components `render` to html-protocol 
 
 ---
 
-## 9. Open questions for the user
+## 9. Decisions (2026-11-28)
+
+The user answered the open questions below:
+
+1. **Goal:** both, tooling first. U1 targets live-image tool windows: inspectors, dashboards and agent views. Shippable CAPI-style apps come next, on the same protocol.
+2. **v1 backend:** webview first (U1 `ui-backend-webview`), then IUP for native widgets (U2).
+3. **Vocabulary:** ui-protocol reuses canvas-protocol's component classes, adding window-level nodes and message slots.
+4. **Licence:** zlib goes on the runtime allowlist ([LICENSE-POLICY.md](../LICENSE-POLICY.md)).
+5. **IUP binding:** a first-party binding generated from the IUP 4 headers (MIT), with the IUP natives shipped as cl-repo overlays. lispnik/iup is a reference only.
+6. **Manual a11y check:** still open. It needs a person with VoiceOver / Accessibility Inspector, and NVDA on Windows.
+7. **Flutter/rfw:** spike now, alongside U1. A minimal Lisp → rfw → Flutter shell demo. A full macOS build needs Xcode, so record what can be verified without it.
+8. **Delivery:** a `cl-repo bundle` command (save-lisp-and-die plus the overlay natives into .app / .msi / AppImage), shared by every app.
+9. **CAPI facade:** not now. Revisit after U2 works.
+
+## 10. Open questions (as asked)
 
 1. **Goal:** is the target (a) live-image tooling windows (inspectors, canvases, agents' views), (b) shippable end-user apps à la CAPI, or (c) both? (a) is served by webview + Impeller in weeks; (b) needs IUP plus delivery tooling.
 2. **Native look requirement:** is "engine-drawn but accessible" (webview) acceptable for v1, with native widgets (IUP) as v2? Or must v1 be native?
