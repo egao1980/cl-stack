@@ -6,7 +6,7 @@
 
 | Kind | Allowed | Reject / isolate |
 |------|---------|------------------|
-| Runtime deps | MIT, BSD-2/3, Apache-2.0, Unlicense, 0BSD, CC0, public domain | GPL, AGPL in default pin set |
+| Runtime deps | MIT, BSD-2/3, Apache-2.0, Unlicense, 0BSD, CC0, zlib, public domain | GPL, AGPL in default pin set |
 | LGPL native `.so`/`.dylib` | Overlay + `NOTICE` only; Lisp stays MIT | Static link without review |
 | Test corpus from Py/Java/C++ | Same allowlist + provenance | GPL/AGPL/LGPL suites; unclear license |
 | Dual-licensed | Take MIT/BSD/Apache option only | — |
