@@ -235,7 +235,7 @@ Track against SQLAlchemy 2.0 Core expression language + schema/DDL (not ORM). Fe
 **Cookbook:** [cookbooks/sql.md](../cookbooks/sql.md)
 
 Owns: `defmodel`, relations, `:compute`, persistence generics, schema snapshot/diff → reversible `schema-op` → sql-query DDL.  
-**0.2.0 (S1, contract locked):** pure snapshot fold, `alter-column-op`, faithful `diff-schema :complete t`, `reflect-schema` (SQLite, PostgreSQL), footprints — see [sql-orm 0.2.0 — S1 locked](#sql-orm-020--s1-locked).  
+**0.2.0 (S1, contract locked):** pure snapshot fold, `alter-column-op`, faithful `diff-schema :complete t`, `reflect-schema` (SQLite, PostgreSQL; DuckDB since 0.4.0), footprints — see [sql-orm 0.2.0 — S1 locked](#sql-orm-020--s1-locked).  
 **0.3.0:** the SQLite `alter-column-op` rebuild keeps foreign keys, keys, CHECKs, indexes and triggers, and refuses what it cannot keep — see [`alter-column-op`](#alter-column-op) ([sql-orm#14](https://github.com/egao1980/sql-orm/pull/14)).  
 Does **not** wrap Mito. Filters are **sql-query** expressions.
 
@@ -309,7 +309,7 @@ reflection-unsupported (reflection-unsupported-dialect)
 | not-null | `(or not-null primary-key)` on each side, so a primary key is implicitly NOT NULL |
 | default | `nil` = no default. Otherwise compare the SQL text the dialect emits: a `sql-node` emits as itself, any other value emits as `(lit value)`. `0` equals `(sql-raw "0")`, `"x"` equals `(sql-raw "'x'")`, and `t` equals `(sql-raw "1")` on SQLite |
 
-`canonical-type-sql` (default method): upcase, trim, collapse runs of whitespace to one space, and drop spaces next to `(` `,` `)`. The `:postgres` method also folds catalog spellings to sql-query's: `character varying(n)`→`VARCHAR(N)`, `character(n)`→`CHAR(N)`, `timestamp with time zone`→`TIMESTAMPTZ`, `timestamp without time zone`→`TIMESTAMP`, `time without time zone`→`TIME`, `int`/`int4`→`INTEGER`, `int8`→`BIGINT`, `int2`→`SMALLINT`, `bool`→`BOOLEAN`, `float8`→`DOUBLE PRECISION`, `float4`→`REAL`.
+`canonical-type-sql` (default method): upcase, trim, collapse runs of whitespace to one space, and drop spaces next to `(` `,` `)`. The `:postgres` method also folds catalog spellings to sql-query's: `character varying(n)`→`VARCHAR(N)`, `character(n)`→`CHAR(N)`, `timestamp with time zone`→`TIMESTAMPTZ`, `timestamp without time zone`→`TIMESTAMP`, `time without time zone`→`TIME`, `int`/`int4`→`INTEGER`, `int8`→`BIGINT`, `int2`→`SMALLINT`, `bool`→`BOOLEAN`, `float8`→`DOUBLE PRECISION`, `float4`→`REAL`. The `:duckdb` method folds to the `duckdb_columns()` spelling: `VARCHAR(n)` / `TEXT` / `CHAR(n)` → `VARCHAR`, `REAL` / `FLOAT4` → `FLOAT`, `DOUBLE PRECISION` → `DOUBLE`, `NUMERIC` → `DECIMAL(18,3)`, `DECIMAL(p)` → `DECIMAL(p,0)`, `INT4` → `INTEGER`, `BYTEA` → `BLOB`, `TIMESTAMP WITH TIME ZONE` → `TIMESTAMPTZ`, and the element types of `T[]`, `T[n]`, `STRUCT`, `MAP`, `UNION` (struct field quotes dropped).
 
 `schema-snapshot-equal`: the tables match one to one by name, and so do the columns within each table, under `column-info-equal`. **Table order and column order are not significant.** Alembic does not diff column order either, and treating order as significant would turn a reorder into a lossy drop and re-add.
 
@@ -405,6 +405,13 @@ With `:dialect nil`, equality is the ANSI rendering, so `:text`, `:string` and `
   - autoincrement = `identity` ∈ {`"a"`, `"d"`}, or a default that starts with `nextval(`. In the nextval case the default becomes `nil`.
   - Trailing `::type` casts outside quoted literals are stripped from defaults: `'a::b'::character varying` → `'a::b'`.
 - `:schema` selects the PostgreSQL schema, and SQLite ignores it.
+
+**DuckDB** (sql-orm 0.4.0; tested live, in memory, through sql-backend-duckdb):
+
+- `reflection-query :duckdb` kinds `:tables` (`duckdb_tables()`, not internal, not temporary), `:columns` (`duckdb_columns()`, `not_null = NOT is_nullable`, ordered by table, then `column_index`) and `:keys` (`duckdb_constraints()` single-column `PRIMARY KEY` / `UNIQUE`), all over `database_name = current_database()` and `schema_name = $1`. Params are `(schema)`, default `"main"`.
+- type = `data_type` verbatim (`"VARCHAR"`, `"DECIMAL(10,2)"`, `"INTEGER[]"`). A `nextval(…)` default (what sql-query-duckdb emits for `:autoincrement t`) is autoincrement with no default. `NULL` is no default; `true` / `false` are upcased as sql-query renders them.
+- `ALTER COLUMN` uses the portable forms; DuckDB 2.0 runs `SET DATA TYPE`, `SET/DROP DEFAULT` and `SET/DROP NOT NULL`. It refuses to drop a column under a `UNIQUE` / `PRIMARY KEY` constraint, so key-flag toggles (drop + add) do not run there.
+- The live S1 corpus runs on DuckDB both ways (`duckdb-reflect-after-create/*`, `duckdb-reflect-after-complete-diff/*`).
 
 ### Tests (contract)
 
