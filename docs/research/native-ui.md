@@ -236,7 +236,7 @@ All spikes live in the session scratch directory (`ui-spike/lisp/*.lisp`). Each 
 | 5.2 | **libui-ng** (master `43ba1ef`, 2025-03-15) built with meson/ninja via `uv run` (**0.7 MB** universal, stripped). Window + vbox + label + entry + button; a worker thread `uiQueueMain`s a closure that sets and reads the entry, then `uiQuit` | Native NSTextField/NSButton; UTF-8 text round-tripped; callback on the main thread |
 | 5.3 | libui-ng started **from a non-main SBCL thread** | Process aborted: `NSInternalInconsistencyException … setting the main menu on a non-main thread` (§3.1) |
 | 5.4 | **IUP 4.0.0** (iup-go's prebuilt `libiup.dylib`, darwin-arm64, **1.6 MB**, depends only on system frameworks). `IupOpen`, `IupLabel`/`IupText`/`IupButton` in `IupVboxv` (array form; varargs avoided), `IupDialog`, `IupShow`; a worker thread `IupPostMessage`s; `POSTMESSAGE_CB` sets and reads the text and returns `IUP_CLOSE` | `DRIVER=Cocoa`, `SCREENDPI=144`; the callback ran on the main thread; text round-tripped. Native classes: `IUPCocoaLabelEventView` wrapping `NSTextField`, `IupCocoaTextField` (an NSTextField subclass), and `IupCocoaFlatButton` (**custom-drawn, not NSButton**). In-process `accessibilityRole` returned `AXUnknown`, but so did plain AppKit controls in a baseline, so the probe is **inconclusive** |
-| 5.5 | **rfw from Lisp**: a 60-line Lisp encoder ported from rfw's `_BlobEncoder` (little-endian tagged stream) plus an `.rfwtxt` emitter, for a card/column/text/button screen with `data.*` refs, `state`, `event "canvas.submit" {…}` and `set state.count = 1`. Checked with the **Dart SDK 3.14.1 only** (no Flutter, no Xcode) against rfw 2.0.0's vendored pure-Dart `formats` library | Lisp blob **837 bytes, byte-identical** to `encodeLibraryBlob(parseLibraryFile(lisp-text))`; `decodeLibraryBlob` of the Lisp blob equals the parsed text. **Not done:** rendering in a Flutter app. `flutter build macos` needs full Xcode, and only the Command Line Tools are installed |
+| 5.5 | **rfw from Lisp**: a 60-line Lisp encoder ported from rfw's `_BlobEncoder` (little-endian tagged stream) plus an `.rfwtxt` emitter, for a card/column/text/button screen with `data.*` refs, `state`, `event "canvas.submit" {…}` and `set state.count = 1`. Checked with the **Dart SDK 3.14.1 only** (no Flutter, no Xcode) against rfw 2.0.0's vendored pure-Dart `formats` library | Lisp blob **837 bytes, byte-identical** to `encodeLibraryBlob(parseLibraryFile(lisp-text))`; `decodeLibraryBlob` of the Lisp blob equals the parsed text. **Not done here:** rendering in a Flutter app. `flutter build macos` needs full Xcode, and only the Command Line Tools are installed. The end-to-end loop runs on Flutter web instead: §6.2 |
 | 5.6 | **Impeller standalone** (`impeller_sdk.zip` for engine `4d35714`, Flutter 3.50 stable; darwin-arm64 zip 252 MB, dylib 11.7 MB, **8.7 MB stripped**) + **SDL3 3.4.20** (brew, 2.5 MB). SDL window with `SDL_WINDOW_METAL` → `SDL_Metal_CreateView/GetLayer` → CAMetalLayer configured via `objc_msgSend` → `ImpellerContextCreateMetalNew` → display list (white fill, red rect, a paragraph through `ImpellerTypographyContextNew` / `ParagraphBuilder`) → wrap each `nextDrawable` → draw → present for 3 s → read the drawable back with `getBytes:` | 150+ frames presented; readback: rect pixel `(217 26 26)` = 0.85·255 red, background white; the paragraph "Impeller from SBCL — Привет, 日本語, مرحبا" rendered with correct Arabic shaping and RTL through system-font fallback (inspected the dumped PNG). `ImpellerGetVersion` must equal the header's `IMPELLER_VERSION` (1.4.0) |
 | — | **Dawn / wgpu-native** | **Skipped.** The current `webgpu.h` passes callback-info structs by value, which `sb-alien` cannot do without libffi/CFFI, and it adds no 2D or text layer over Impeller. Sizes are from the release pages |
 | — | **Screenshot of windows** | `screencapture -l` produced nothing (most likely the screen-recording permission). The GPU readback replaced it for Impeller |
@@ -301,6 +301,72 @@ canvas-protocol has no generic backend GF: components `render` to html-protocol 
   - rich text editing;
   - per-app custom widgets, which always need Dart and a shell rebuild;
   - rfw's "best effort" compatibility, which means pinning the shell's rfw version.
+
+### 6.2 Spike: Lisp drives a Flutter shell end to end (2026-11-28)
+
+**Result:** the loop runs end to end on **Flutter web**, driven headless by Chrome over CDP. The macOS desktop build was not tried: it needs full Xcode. Linux-in-Docker was not tried either: a Flutter Linux SDK plus GTK toolchain image would have left less than 5 GB free on this disk. Everything is throwaway, in the session scratch directory (`flutter-spike/`).
+
+**Setup:**
+- **Flutter 3.50.1** stable (Dart 3.14.0), rfw 2.0.0, material_ui 1.11, web_socket_channel 3.0.3.
+- The SDK was installed into scratch with its own `HOME`, `PUB_CACHE` and `XDG_CONFIG_HOME`, so no global config was touched.
+- The official macOS zip is 2.1 GB (4.2 GB unpacked). Pulling it with HTTP range requests and skipping the iOS, Android and macOS-release engines gave a working 1.76 GB SDK; web builds need nothing more.
+
+| Piece | What ran |
+|---|---|
+| **Shell** (`rfw_shell`, about 150 lines of Dart, generic) | `Runtime` with `core.widgets` + `material` + a local `canvas` library (`TextField`, `Checkbox`). One websocket. Binary frames are told apart by their rfw signature: `FE 52 46 57` → `runtime.update(app, decodeLibraryBlob)`, `FE 52 57 44` → `DynamicContent.updateAll(decodeDataBlob)`. `RemoteWidget(onEvent:)` sends `{"event", "args"}` JSON text frames. After the first frame that shows an update, a post-frame callback sends `_rendered` with timings. `SemanticsBinding.ensureSemantics()` makes Flutter web mirror the tree as ARIA DOM nodes and a real `<input>`, which is what the CDP driver locates and clicks |
+| **Lisp server** | One Clack app on **http-server-protocol** (Hunchentoot): `/ws` goes through **`ws:accept`** (ws-backend-websocket-driver 0.4.4), everything else is the shell's `build/web` (content type from mime-protocol). Events are decoded with json-protocol + jzon. All deps came through `cl-repo sync` / `cl-repo run` (60 packages) |
+| **Elm loop** | `model` (count, name) → `view` → (rfw widget tree, data map) → the spike 5.5 encoder. Values (`Count: n`, the name, the greeting) go in the **data blob**. Structure goes in the **library blob**, which is resent only when its bytes change: at count ≥ 5 the view adds a card, and the library is pushed again. `update` is a pure function of (model, event name, args) |
+| **Driver** | browser-protocol 0.3.0 (`with-browser`, headless Chrome 158): navigate, then wait for `Count: 0` in the semantics DOM. Then Increment ×40, Decrement ×37, each a CDP mouse click at the button's semantics rect (looked up again for every click, because the library swap moves the layout). Then click the text field and `Input.insertText "Lisp — 日本語"`, and take screenshots |
+
+**Numbers** (Apple Silicon, headless Chrome, localhost, 77 clicks, 0 lost):
+
+| Measure | Median | Min–max |
+|---|---|---|
+| First render after `navigate` (load 8.6 MB, compile wasm, connect, first blobs) | 366 ms | — |
+| **Counter update, CDP click → shell's post-frame ack seen by Lisp** (data blob only) | **32.5 ms** | 23.5–53.3 |
+| Shell: tap → post-frame callback of the frame that shows the new count | 31.5 ms | 21.5–33.7 |
+| Shell: event sent → update frame received (websocket both ways + Lisp) | 13.6 ms | 3.0–15.7 |
+| Lisp: event in → both blobs written (decode, `update`, `view`, encode) | 30–75 µs | — |
+| Library swap (structure change: library + data) tap → frame | 34.1 ms | 32.6–34.2 |
+| Typing in the remote `TextField` → greeting visible in the semantics DOM | 64 ms | — |
+
+- **Where the time goes:** frame scheduling. Two 60 Hz frames is about 33 ms, and Lisp's share is microseconds.
+- **No cost for a structure change:** a library swap costs no more than a data update.
+- **Wire sizes:** the library blob is 1065 bytes (1301 with the card), and a data update is 110 bytes.
+
+**Shell size:**
+- **Web:** `build/web` is 41 MB on disk, but it carries every renderer variant. A page load **transfers 8.6 MB**: `main.dart.js` 2.95 MB (dart2js, includes material + rfw), `canvaskit.wasm` (chromium variant) 5.46 MB, Roboto 172 KB, and tree-shaken MaterialIcons 1.9 KB. A web build takes 20 s.
+- **Native (not built):** the engine alone is `libflutter_linux_gtk.so` 17.4 MB (linux-x64 release) and `FlutterMacOS.framework` 12.8 MB zipped (darwin release). With the AOT app and ICU data (865 KB), a Linux shell is likely **25–35 MB (inferred)**, inside §6's 20–40 MB estimate. That estimate is still unmeasured on this Mac.
+
+**Mapping that worked** (exercised, not just encoded):
+
+| canvas / ui-protocol | rfw | Notes |
+|---|---|---|
+| `stack` vertical / horizontal, gaps | `Column` / `Row` (`mainAxisSize: "min"`) + `SizedBox` | — |
+| layout centring | `Center` | — |
+| `card` | `Card` + `Padding` + `Text` | — |
+| text with a style | `Text(text: data.x, style: {fontSize: 32.0})` | `Text` needs a **string**: send `"Count: 3"`, not an int (`v<String>` of an int is null) |
+| `submit-button` / actions | `ElevatedButton(onPressed: event "inc" {})` | — |
+| `text-input` | **shell-local** `canvas.TextField(value: data.name, onChanged: event "name" {})` | The handler merges `{value}` into the event args. The server echoes the value back as data, and the field keeps the caret by only resetting the controller when the text differs |
+| `live-region` | `DynamicContent` data blob | — |
+| structural change | new library blob | — |
+
+**Not exercised:** `grid`, `table`, `tabs`, `details`, `checkbox` (defined in the shell but not driven), `select-input`, `chart`. §6.1 already marks the ones with no rfw widget as shell widgets.
+
+**Found:**
+- **ws-protocol gap:**
+  - `ws:accept` hands back a connection, but nothing exported turns it into the Clack response that starts it. Mounting `/ws` inside an app that also serves files needed `ws-backend-websocket-driver::connection-driver` + `websocket-driver:start-connection`.
+  - `ws:make-server` 404s every other path.
+  - Filed as [egao1980/ws-protocol#25](https://github.com/egao1980/ws-protocol/issues/25).
+- **Flutter web fetches CJK fallback fonts from `fonts.gstatic.com`** (Noto Sans SC/TC subsets), even when built with `--no-web-resources-cdn`. Roboto and CanvasKit were served locally. An offline shell has to bundle its fallback fonts.
+- **The semantics tree is the test hook.** With `ensureSemantics()`, buttons are ARIA nodes and the text field is a real `<input>`, so CDP can drive the UI and read it back without pixels. This is the same tree a screen reader would see on web.
+- **rfw has no form widgets**, so even this tiny demo needed the shell's own local library. That library is Dart, version-locked to the Lisp side's view code: the handshake (`_hello` with `rfw` and `canvas` versions) has to be checked, not only sent.
+
+**Verdict on U5 (`ui-backend-rfw`):**
+- **Feasible, and cheaper than expected on the Lisp side:** the encoder, about 60 lines of Elm loop, and stack HTTP/WS. The latency is the browser's frame budget, not the protocol's.
+- **Weak case on desktop:** a Flutter **web** shell in U1's webview duplicates what U1 already gives (an HTML UI in a system webview) at the cost of an 8.6 MB runtime and a Dart widget library to maintain.
+- **Native shells keep the §6 costs:** Xcode and Visual Studio per OS in CI, plus per-OS overlays.
+- **Recommendation:** keep U5 **parked** and unblocked. If mobile becomes a goal, start from this spike's shape: a generic shell, a local `canvas` library, rfw signatures as frame tags, data blobs for values and library blobs for structure, and the semantics DOM for headless tests. The web build of the shell is platform-independent static assets, so it could ship as one OCI overlay and be the first U5 target before any native shell.
 
 ---
 
