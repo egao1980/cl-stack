@@ -1,0 +1,493 @@
+# ui-protocol (U0–U5) — native cross-platform desktop UI
+
+**Issues:** none yet (filed when U0 starts)
+**Research:** [native-ui.md](../research/native-ui.md): survey, five spikes, the user's decisions in [§9](../research/native-ui.md#9-decisions-2026-11-28)
+**Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
+**Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. When the user approves it, the U0 contract is written and sealed through **team-solve**.
+
+A CLOS protocol for desktop windows driven from a Lisp image. A program is a model with `ui-update` and `ui-view`, the Elm shape tui-protocol already uses. `ui-view` returns a declarative tree of canvas-protocol components plus window-level nodes. A reconciler in the protocol diffs successive trees into five operations (create, set, insert, remove, destroy). Backends implement only those operations and report native events, which the protocol turns into messages.
+
+```text
+app: (defmethod ui-update …) (defmethod ui-view …) (defmethod ui-subscriptions …)
+                         │ tree of nodes (values)
+ui-protocol (stack-ui): program GFs, commands, subscriptions, node classes,
+                        reconciler (tree diff → ops), run loop, ui-call, conditions
+                         │ ops ↓   events ↑
+   ┌─────────────────────┼──────────────────────┬───────────────────────┐
+ui-protocol/headless   ui-backend-webview      ui-backend-iup          later: ui-backend-rfw,
+(U0: records ops,      (U1: canvas HTML in     (U2: native widgets     canvas-backend-impeller
+ Rove on 3 OSes)        a system webview)       through IUP 4)          drawing views (U4)
+```
+
+---
+
+## Purpose
+
+- **Tooling first.** Tool windows for a live image: inspectors, dashboards, agent views, test result browsers. They must open from the REPL or from an agent and keep the image's REPL and agents working.
+- **Apps second, same protocol.** The same program runs as a shippable desktop app with native widgets (U2) and a bundle (U3). Nothing in the program changes between backends.
+- **One vocabulary with canvas.** A canvas page and a ui window use the same component classes, so a view written for one is close to free on the other.
+- **Testable without a display.** The whole protocol, including event handling and the reconciler, is tested by recording operations on a headless backend on Linux, macOS and Windows.
+
+## Non-goals
+
+- A widget toolkit drawn by us. Self-drawn widgets need layout, focus, text editing, IME and AccessKit: about a year of work for a non-native look ([§7](../research/native-ui.md#7-googles-low-level-stack-a-gpu-canvas-backend)). U4 adds GPU **drawing surfaces**, not widgets.
+- A CAPI-compatible facade (`define-interface`). Not now; revisit after U2 (decision 7).
+- A binding as the product. `cl-stack-iup` and `cl-stack-webview` exist to serve backends. Apps do not call them.
+- Layout engines (constraints, flexbox). Layout is the canvas containers (`stack`, `grid`) and whatever the backend's native layout does with them.
+- Mobile. rfw (U5) is an experiment, and the spike happens separately.
+- Evaluating rules. `enabled` / `visible` / `required` are booleans on nodes. Programs compute them with the logic family (see [Rules](#rules-and-enabling-logic)).
+- Delivery inside ui-protocol. It is `cl-repo bundle` (U3), shared by every app.
+
+---
+
+## Decisions (user, 2026-11-28)
+
+From [native-ui.md §9](../research/native-ui.md#9-decisions-2026-11-28):
+
+| # | Decision |
+|---|----------|
+| 1 | Both goals, tooling first: live-image tool windows first, shippable apps later, on the same protocol |
+| 2 | U1 is `ui-backend-webview` (webview/webview showing canvas-protocol HTML and htmx). U2 is `ui-backend-iup` (a generated IUP 4 binding, native widgets) |
+| 3 | Reuse canvas-protocol's component classes, plus window-level nodes and message slots |
+| 4 | zlib is allowed (SDL3 for the U4 Impeller canvas). [LICENSE-POLICY](../LICENSE-POLICY.md) already lists it |
+| 5 | An rfw spike happens separately; U5 waits for its result |
+| 6 | Delivery comes later, as a `cl-repo bundle` command |
+| 7 | No CAPI facade for now |
+
+## Proposed decisions (this brief, for review)
+
+These go beyond the user's decisions. Each one is open until the brief is approved.
+
+| Topic | Proposal | Why |
+|-------|----------|-----|
+| **Message slots** | ui-protocol defines a subclass per canvas component (`stack-ui:text-input` is a `canvas:text-input` and a `ui-node`) with `key`, handler, `enabled`, `visible` and `a11y` slots. Plain canvas instances are also accepted as nodes (key from `component-id`, no handlers) | Literal "message slots" on the same classes; canvas `render` methods apply unchanged, which is what U1 needs; canvas-protocol gets no UI concepts |
+| **canvas-protocol 0.4.0** | An **export-only** minor before U0: the slot readers (`card-title`, `input-name`, `stack-direction`, …) and `validate-component` | ui-protocol must read props and validate subclasses without `::`. No behaviour change in canvas |
+| **Handlers are data** | A handler is a symbol or a list of readable data (symbols, numbers, strings, characters, lists). An event with a payload delivers `(append (ensure-list handler) payload)`; one without delivers the handler as it is. Functions are refused (`ui-tree-error`) | Trees compare with `equal`, so op logs are deterministic; trees can cross a process boundary (U1 helper mode, U5 rfw) |
+| **Window events are window slots** | `:on-close`, `:on-resize`, `:on-focus`, `:on-drop` on `window`. Subscriptions cover what no node owns: timers, appearance and scale changes, app activation, global shortcuts | One way to say each thing; window handlers are diffed like every other handler |
+| **Clipboard is commands** | `(clipboard-write text)` and `(clipboard-read handler)` commands, not a node | It has no on-screen presence, and a write is one-shot: a node would re-write on each render or need edge detection |
+| **Two leaves canvas lacks** | `button` (label, `:on-click`) and `text` (a string; bare strings in children become `text` nodes) | canvas has only `submit-button`, tied to forms. Upstreaming `button` into canvas is open question 7 |
+| **Controlled inputs, echo suppressed** | Input `:value` is set from the model. When a change event reports value V for a node, the reconciler records V, so re-rendering with V emits no `set` | Typing, the caret and IME composition survive the round trip through the model |
+| **Reconciler is a pure function** | `(reconcile mirror tree) → (values ops mirror)` with no backend; `run-ui` calls it on the UI thread | Golden op lists are the sealed tests; parity between backends is a comparison of op logs |
+| **Headless backend in the protocol repo** | `ui-protocol/headless` (package `stack-ui-headless`), not its own repo; plus `ui-protocol/gallery`, the programs every backend probe runs | One repo, one test-op, one team-solve run for U0; the gallery is Toga's testbed idea |
+| **Webview transport** | rpc-backend-htmx on loopback (token gate, strict CSP, SSE) carries events and out-of-band swaps. No `webview_bind`, no `webview_eval` | Own stack first; the page is an ordinary canvas page, so headless Chrome (browser-protocol) can test it |
+| **Webview modes** | `:in-process` (the webview owns the initial thread), `:helper` (a small native process opens the window on the loopback URL; the default for live images) and `:browser` (the system browser) | Tooling first: the helper keeps the image's threads untouched ([§3.1](../research/native-ui.md#31-threading-macos-main-thread-vs-event-protocol), "out-of-process option") |
+| **Main thread** | Import `trivial-main-thread` (zlib, now on Codeberg) into cl-stack-systems for SBCL, CCL and ECL, rather than writing our own | Third-party code that covers the need goes in as an import, not a private reimplementation |
+| **Float traps** | One macro, `with-toolkit-float-traps`, over the imported `float-features` | Every backend needs it ([§3.2](../research/native-ui.md#32-sbcl-specific-ffi-findings-spikes)); one definition |
+| **Accessibility lint** | `a11y-violations` scans a tree the way canvas's `csp-violations` does: an interactive node with no accessible name is a violation | Engine and native a11y depend on names the program gives; a lint is checkable in Rove, a screen reader is not |
+| **Native package names** | `cl-stack-webview`, `cl-stack-iup`, `cl-stack-sdl3`, `cl-stack-impeller` | Same pattern as `cl-stack-zstd`, `cl-stack-icu`, `cl-stack-duckdb`: native overlays plus a thin CFFI layer |
+
+---
+
+## The model
+
+### Program
+
+| Generic function | Returns | Default |
+|------------------|---------|---------|
+| `(ui-init program)` | `(values model command)` | `(values nil nil)` |
+| `(ui-update program model message)` | `(values model command)` | `(values model nil)` |
+| `(ui-view program model)` | a `window`, a `tray`, or a list of them (the roots) | none: required |
+| `(ui-subscriptions program model)` | a list of subscriptions | `nil` |
+
+`ui-view` and `ui-subscriptions` are pure: they return values and change nothing. They run after every batch of messages, not after each message.
+
+### Messages
+
+- A message is any Lisp object. Programs usually use keywords and lists (`:save`, `(:set-name "Bob")`), or their own structs.
+- Messages come from handlers (events on nodes), command results, subscriptions and `ui-send`, which is thread-safe.
+- The protocol defines no message classes. tui-protocol's `key-message` and the rest have no counterpart: a native widget reports what happened to it, not raw keys.
+
+### Commands
+
+| Command | Shape | Effect |
+|---------|-------|--------|
+| `:quit` | `:quit` | Close every window and return the model from `run-ui` |
+| `(tick seconds &key (message :tick))` | `(:tick seconds :message m)` | After SECONDS, deliver M with the run's clock time appended |
+| `(batch &rest commands)` | `(:batch …)` | Run each command; NILs dropped |
+| `(task function &key message error-message)` | `(:task f …)` | Run F off the UI thread (event-protocol `submit` when a loop is bound, else a fresh thread). A non-NIL result is sent as a message, or appended to MESSAGE. A condition is sent appended to ERROR-MESSAGE, or re-signalled on the UI thread if there is none |
+| `(effect function)` | `(:effect f)` | Run F on the UI thread after the current reconcile, with the backend bound. A non-NIL result is sent as a message. This is the "ui-call" command: an escape hatch for imperative native calls |
+| `(focus key-path)` | `(:focus path)` | Give keyboard focus to the node at KEY-PATH |
+| `(clipboard-write text)` | `(:clipboard-write text)` | Put TEXT on the clipboard |
+| `(clipboard-read handler)` | `(:clipboard-read h)` | Deliver the clipboard text (or NIL) appended to H |
+
+The first four have the same list shapes as tui-protocol's commands, so a later shared `program-protocol` can take them over unchanged.
+
+### Subscriptions
+
+A subscription is a value. After each batch the run diffs the new list against the old one by `equal`: it starts the new ones and stops those that are gone.
+
+| Subscription | Delivers |
+|--------------|----------|
+| `(every seconds message)` | MESSAGE with the clock time appended, every SECONDS |
+| `(app-event kind message)` | KIND is one of `:appearance` (light or dark, appended), `:scale` (display scale), `:activate`, `:deactivate`, `:reopen` (macOS dock click), `:open-files` (pathnames) |
+| `(shortcut chord message)` | MESSAGE when CHORD is pressed in any window of the app. Chords use canvas-protocol's `key-chord` names |
+
+Timers go through `backend-schedule`, so the headless backend runs them on a virtual clock (`ui-advance`).
+
+### Relation to tui-protocol
+
+| | tui-protocol | ui-protocol |
+|---|---|---|
+| Program | `tui-init`, `tui-update` | `ui-init`, `ui-update`: the same signatures |
+| View | `tui-view` draws on a fresh cell canvas | `ui-view` returns a node tree |
+| Diff | canvas against canvas → VT bytes | tree against tree → five ops |
+| Messages | structs for keys, mouse, paste, resize | program data from handlers; no input structs |
+| Commands | `:quit`, `tick`, `batch`, `task` | the same shapes, plus `effect`, `focus`, the clipboard |
+| Subscriptions | none (the loop polls input) | `ui-subscriptions` |
+| Sending | `tui-send`, `*tui*` | `ui-send`, `*ui*` |
+| Threads | one loop thread; tasks on new threads | the UI thread; tasks through event-protocol |
+
+ui-protocol does **not** depend on tui-protocol. It copies the shape. The research recommends extracting a shared `program-protocol` only when a second consumer exists ([§4.1](../research/native-ui.md#41-layers)). ui-protocol is that consumer, so the extraction can follow U0 (open question 5).
+
+---
+
+## The tree
+
+### Nodes and keys
+
+- A node is a `ui-node` (any class below) or a plain canvas `component`. A string in a children list is a `text` node.
+- **Key.** `:key` if given, else `component-id`, else the class name and the position among siblings. Keys are compared with `equal` and must be unique among siblings: a duplicate signals `ui-duplicate-key`, with the restart `use-positions` (positional keys for that list).
+- **Key path.** The keys from a root to a node, such as `("main" "form" "name")`. Tests, `focus` and `ui-fire` address nodes by key path, never by handle.
+- **Props.** `(node-props node)` returns an alist in a fixed order per class. It holds every value slot, handlers and `a11y` included; children are not props. Props compare with `equal`.
+- **Label-like slots are strings.** In a ui tree, card titles and footers, details summaries, fieldset legends and input labels must be strings or NIL. The constructors check this (`ui-tree-error`), because a native label holds text, not a tree.
+- **Common slots.** Every `ui-node` has `key`, `enabled` (default T), `visible` (default T) and `a11y`.
+
+### Canvas components
+
+The ui subclass takes the canvas constructor's arguments, minus the htmx ones (`:link`, `:target`, `:swap`), plus `:key`, the handlers below, `:enabled`, `:visible` and `:a11y`.
+
+| canvas class | ui handlers (payload) | webview (U1) | IUP (U2) |
+|--------------|-----------------------|--------------|----------|
+| `stack` (direction, gap) | — | canvas HTML | `IupVbox` / `IupHbox` (`GAP`) |
+| `grid` (columns) | — | canvas HTML | `IupGridBox` (`NUMDIV`) |
+| `card` (title, footer) | — | canvas HTML | `IupFrame` (`TITLE`) |
+| `details` (summary, open) | `:on-toggle` (open-p) | `<details>` | `IupExpander` |
+| `fieldset` (legend) | — | canvas HTML | `IupFrame` |
+| `tabs` (tabs, active) | `:on-select` (tab key) | canvas HTML; tab buttons post events | `IupTabs`; the active pane is the only child |
+| `code-block` (text, language) | — | `<pre><code>` | `IupText` (multiline, read-only, monospace) |
+| `kv-list` (pairs) | — | `<dl>` | two-column `IupGridBox` of labels |
+| `badge` (text, status) | — | canvas HTML | `IupLabel` with a status colour |
+| `table` (rows, columns, sort, page, page-size, caption) | `:on-sort` (sort string, `"name"` / `"-name"`), `:on-page` (page), `:on-activate` (row index) | canvas HTML | `IupMatrixEx` or `IupList` (U2 decides) |
+| `form` (children) | `:on-submit` (field plist, keyword → string, ready for `coerce-form`) | `<form>` posting the fields | container; submit collects child values |
+| `text-input`, `textarea` | `:on-change` (string), `:on-submit` (string; Enter in `text-input`) | `<input>` / `<textarea>` | `IupText` (`MULTILINE` for textarea) |
+| `number-input` | `:on-change` (string, as typed) | `<input type=number>` | `IupText` (`SPIN`) |
+| `date-input` | `:on-change` (ISO date string) | `<input type=date>` | `IupDatePick` |
+| `checkbox` | `:on-change` (boolean) | `<input type=checkbox>` | `IupToggle` |
+| `select-input` (options) | `:on-change` (value string) | `<select>` | `IupList` (`DROPDOWN`) |
+| `submit-button` | `:on-click` | `<button>` | `IupButton` |
+| `chart` | — | `*chart-backend*` (canvas-backend-svg) | `ui-unsupported-node` until U4 (`use-placeholder` shows title and description) |
+
+Not in the ui vocabulary:
+- `live-region`: the model already drives updates. Use `:a11y '(:live :polite)` on any node.
+- `file-input`: use the `file-chooser` node. A webview upload gives no path, so the two payloads would differ.
+- Raw html-protocol nodes (`el`): only where `backend-capabilities` lists `:raw-html` (the webview). Elsewhere they signal `ui-unsupported-node`.
+
+### New nodes
+
+| Node | Slots | Handlers (payload) | Notes |
+|------|-------|--------------------|-------|
+| `button` | label | `:on-click` | Not tied to a form |
+| `text` | string | — | Bare strings in children |
+| `window` | title, width, height, min-width, min-height, resizable; children | `:on-close` (none), `:on-resize` (width height), `:on-focus` (focused-p), `:on-drop` (pathnames) | A root. With no `:on-close`, closing the last window runs `:quit`. Sizes are logical pixels |
+| `menu-bar` | menus | — | A child of `window`. On macOS the key window's bar is the app menu |
+| `menu` | label, items | — | Items are `menu-item`, `menu-separator` or nested `menu` |
+| `menu-item` | label, shortcut (a key chord), checked | `:on-click` | Shortcuts are shown and bound by the backend |
+| `menu-separator` | — | — | |
+| `dialog` | title, modal (default T); children | `:on-close` | A child of `window`. Shown while it is in the tree; the program removes it. Never a nested modal loop |
+| `alert` | text, title, kind (`:info` `:warning` `:error` `:question`), buttons: an alist of label → handler | `:on-close` | Native message box where the backend has one |
+| `file-chooser` | mode (`:open` `:save` `:directory`), title, filters (an alist of name → patterns), multiple, initial directory | `:on-choose` (list of pathnames), `:on-cancel` | Shown while in the tree, like `dialog` |
+| `tray` | icon (an asset name), tooltip, menu | `:on-click` | A root, beside windows. `:tray` in `backend-capabilities` |
+| `drawing-view` | reserved for U4 | — | A GPU drawing surface; one a11y node (label and description) |
+
+`presentation` (McCLIM's idea, [§4.3](../research/native-ui.md#43-what-to-do-with-the-other-candidates)) is not in U0 (open question 8).
+
+### Accessibility fields
+
+`:a11y` is a plist: `:label`, `:description`, `:live` (`:polite` / `:assertive`), `:hidden`. Roles come from the class, not from the program.
+
+- `a11y-violations tree` returns a list of `(:kind k :key-path p)`. Kinds: `:unnamed` (an interactive node with no label and no `:a11y :label`), `:unnamed-image` (a chart or drawing view with no title or description).
+- On the webview the fields become `aria-*` attributes on canvas's semantic HTML. On IUP each native control supplies its role, and the label goes wherever the driver exposes one. That mapping is unverified ([§3.3](../research/native-ui.md#33-accessibility)).
+
+### Rules and enabling logic
+
+Per the workspace rule, enabled, visible and required states, mode-dependent menus and selection constraints are computed with `policy-protocol` or `logic-protocol` in the program. They are not `cond` chains in `ui-view`. ui-protocol only takes the booleans. A helper system, `ui-protocol/policy`, can follow U1 if programs repeat the same glue.
+
+---
+
+## The reconciler
+
+`(reconcile mirror tree) → (values ops mirror)`. MIRROR is the previous result (NIL at first), and TREE is the new view. It runs only on the UI thread, inside `run-ui`. Tests call it directly.
+
+**Ops** (an op log is a list of these):
+
+| Op | Meaning |
+|----|---------|
+| `(:create handle class props)` | Make a native object for a node. HANDLE is a positive integer that is never reused within a run |
+| `(:set handle prop value)` | One prop changed |
+| `(:insert parent handle index)` | Attach HANDLE as child INDEX of PARENT. Roots go under handle 0, the app |
+| `(:remove parent handle)` | Detach |
+| `(:destroy handle)` | Free HANDLE and its whole subtree |
+
+**Rules:**
+1. Children are matched by key. Same key and same class: diff the props (one `set` per changed prop, in prop order), then diff the children. Same key and a different class: replace (remove, destroy, create).
+2. A new subtree is built bottom-up: create the node, create and insert its children, then insert it into the live tree. A backend therefore sees a complete subtree when it is attached (IUP maps it once).
+3. A removed subtree gets one `remove` and one `destroy`, for its root only. The backend frees the children (`IupDestroy` does), and the reconciler forgets their handles.
+4. A move among siblings is `remove` then `insert`. The nodes are never re-created, so their native state (scroll position, selection, focus) is kept.
+5. Ops come in tree order (depth-first, children in order). The same mirror and tree always give the same ops.
+6. **Echo suppression.** When an event reports a value for a handle (a change of text, a toggle, a selection), the mirror records it. A tree that then carries the same value emits no `set`.
+7. A view equal to the previous one gives an empty op list.
+
+**Events.** A backend calls `(ui-dispatch run handle event &rest payload)` on the UI thread. The run looks up the handler in the mirror and queues the message. An event for a handle that no longer exists, or for a node whose handler is NIL, is dropped. A disabled node's events are dropped too.
+
+---
+
+## Backend protocol
+
+```lisp
+(defclass ui-backend () ())
+(defvar *ui-backend* nil)
+
+;; lifecycle and threads
+(defgeneric backend-start (backend run))            ; open the toolkit
+(defgeneric backend-run-loop (backend run))         ; block in the toolkit loop until backend-quit
+(defgeneric backend-quit (backend))                 ; any thread
+(defgeneric backend-stop (backend))                 ; idempotent; always called by run-ui
+(defgeneric backend-call (backend thunk))           ; thread-safe; THUNK runs on the UI thread
+(defgeneric backend-ui-thread-p (backend))
+(defgeneric backend-requires-main-thread-p (backend))   ; T for in-process macOS toolkits
+
+;; the five ops (NODE is the tree's node; the op log records class and props only)
+(defgeneric backend-create (backend handle node props))
+(defgeneric backend-set (backend handle prop value node))
+(defgeneric backend-insert (backend parent handle index))
+(defgeneric backend-remove (backend parent handle))
+(defgeneric backend-destroy (backend handle))
+(defgeneric backend-commit (backend))               ; end of one reconcile: flush, refresh, swap
+
+;; what the backend can do
+(defgeneric backend-supports-p (backend class))     ; default: NIL
+(defgeneric backend-capabilities (backend))         ; plist: :raw-html :tray :multiple-windows :native-alert …
+
+;; services
+(defgeneric backend-schedule (backend seconds thunk))   ; → token; default via event-protocol sleep*
+(defgeneric backend-cancel-scheduled (backend token))
+(defgeneric backend-subscribe (backend subscription))   ; app-event and shortcut only
+(defgeneric backend-unsubscribe (backend subscription))
+(defgeneric backend-clipboard-read (backend))
+(defgeneric backend-clipboard-write (backend text))
+(defgeneric backend-focus (backend handle))
+
+;; engine hooks (0.2.0)
+(defgeneric backend-clock (backend))                ; seconds a :tick / every message carries; default: real time
+(defgeneric backend-wake (backend run))             ; any thread, after every enqueue; default: nothing
+```
+
+Rules for backends:
+- Every op GF and service GF is called on the UI thread. The protocol checks this in `run-ui` (`ui-wrong-thread`).
+- A backend calls `ui-dispatch` only on the UI thread, and never from inside an op.
+- Reconcile is never re-entered. A backend that needs a nested modal loop (IUP's `IupFileDlg` runs only under `IupPopup`) runs it from `backend-call` after `backend-commit`. The run queues messages until that call returns.
+- A backend may coarsen ops (the webview swaps the smallest enclosing subtree), but it must end each commit in the state the op log describes.
+- `:quit`, `ui-stop` and `abort-run` all call `backend-quit`, so a toolkit loop exits on every way a run can end.
+
+### Run engine (backend-facing, ui-protocol 0.2.0)
+
+The protocol owns the run: the queue, update and view, the reconciler, the ops, commands and subscriptions. A backend drives the run through these exported functions and nothing internal. `ui-protocol/headless` uses only these. Rules are in `src/engine.lisp`.
+
+| Function | Thread | Does |
+|----------|--------|------|
+| `(make-ui-run program backend)` → run | any | a run in state `:new` whose UI thread is the caller (`run-ui` makes its own) |
+| `(ui-run-start run)` → run | UI | `backend-start`, `ui-init` and its command, the first mount |
+| `(ui-run-step run &optional operation)` → count | UI | one batch: queued calls and messages, then one view, reconcile and commit |
+| `(ui-run-wait run &optional timeout)` → boolean | UI | blocks until something is queued or the run ended; NIL after `timeout` |
+| `(ui-run-enqueue-call run thunk)` | any | queue `thunk` for the next batch (a `backend-call` with no toolkit hop) |
+| `(ui-run-live-p run)`, `(ui-run-state run)`, `(ui-run-ui-thread run)` | any | `:new`, `:running`, `:done` or `:aborted`; the UI thread |
+| `(check-ui-thread run operation)` | any | `ui-wrong-thread` off the UI thread |
+| `(ui-handle-key run handle)` → key | UI | the effective key mounted at `handle`; the inverse step of `ui-handle` |
+
+The two loop shapes:
+- **A Lisp-thread loop** (headless, webview `:helper` and `:browser`): `(loop while (ui-run-live-p run) do (ui-run-step run) (ui-run-wait run))`.
+- **A toolkit loop** (webview `:in-process`, IUP): `backend-run-loop` blocks in the toolkit. `backend-wake` schedules `ui-run-step` onto the UI thread (`webview_dispatch`, `IupPostMessage`), so `ui-send` from any thread reaches it.
+
+---
+
+## Conditions and restarts
+
+| Condition | Slots | Restarts |
+|-----------|-------|----------|
+| `ui-error` | message | — |
+| `ui-tree-error` (`ui-error`) | node, reason | — (signalled at construction) |
+| `ui-duplicate-key` (`ui-tree-error`) | parent key path, key | `use-positions` |
+| `ui-unsupported-node` (`ui-error`) | backend, node | `use-placeholder` (a `text` with the class name and the a11y label), `skip-node` |
+| `ui-update-error` (`ui-error`) | program, message, cause | `retry-message` (after redefining a method), `skip-message` (keep the model) |
+| `ui-view-error` (`ui-error`) | program, model, cause | `retry-view`, `use-previous-view` |
+| `ui-backend-error` (`ui-error`) | backend, operation, cause | `continue` (skip that op), `abort-run` |
+| `ui-wrong-thread` (`ui-error`) | operation, thread, expected | — |
+| `ui-not-main-thread` (`ui-wrong-thread`) | — | `run-on-main-thread` (hand the run to trivial-main-thread when thread 0 is serving) |
+| `ui-no-backend` (`ui-error`) | — | `use-value` |
+
+- `retry-message` and `retry-view` are what make the protocol fit a live image: fix the method in the REPL, pick the restart, and the window carries on.
+- `run-ui` always calls `backend-stop` in its `unwind-protect`.
+- `ui-call :wait t` re-signals the function's condition in the calling thread.
+
+---
+
+## Threading and the loop
+
+**The UI thread.** `run-ui` runs init, update, view, reconcile and every backend op on one thread: the UI thread. Backends call it what their toolkit needs.
+
+| Backend / mode | UI thread |
+|----------------|-----------|
+| headless | the caller's thread; `ui-step` drives it synchronously |
+| webview `:in-process`, IUP | macOS: the initial thread, always (AppKit aborts otherwise: spike 5.3). Windows and Linux: the thread that calls `run-ui`, fixed for the run |
+| webview `:helper`, `:browser` | a Lisp thread the run owns; no constraint on thread 0 |
+
+**Off-thread work.** `(ui-call function &key run wait)` is safe from any thread. It runs FUNCTION on the UI thread through `backend-call`, which is `webview_dispatch`, `IupPostMessage` or a queue on the headless backend. It is the UI-thread analogue of event-protocol's `wake-call` ([§3.1](../research/native-ui.md#31-threading-macos-main-thread-vs-event-protocol)). `ui-send` is `ui-call` around the queue.
+
+**event-protocol.** The event loop keeps its own thread, as now. `task` uses `submit` on `*event-backend*` / `*event-loop*` when they are bound. The callback hops back to the UI thread with `ui-call`, never with `wake-call`. Without a bound loop, tasks run on fresh threads, as in tui-protocol. ui-protocol depends on event-protocol, not on a backend.
+
+**macOS and the live image.** With an in-process toolkit, thread 0 belongs to the UI. Swank, Slynk, agents and the event loop must run elsewhere. The image's launcher hands thread 0 to `trivial-main-thread`'s task loop. `run-ui` called from a REPL thread then signals `ui-not-main-thread`, and its `run-on-main-thread` restart (or `:on-main-thread t`) submits the run there. Launchers that need this mode are follow-ups (open question 6). The webview `:helper` mode avoids the issue for tooling.
+
+**Float traps.** Backends wrap `backend-run-loop`, every toolkit callback and every op in `with-toolkit-float-traps` (`:invalid :divide-by-zero :overflow :inexact` masked, via `float-features`). WebKit raised `FLOATING-POINT-INVALID-OPERATION` on the first window in spike 5.1.
+
+**No C varargs.** On Apple arm64, variadic arguments go on the stack, so a fixed-prototype FFI call passes garbage ([§3.2](../research/native-ui.md#32-sbcl-specific-ffi-findings-spikes)). Native bindings bind no variadic function: the generator skips them and binds the array forms (`IupVboxv`, `IupHboxv`, `IupGridBoxv`). printf-style setters (`IupSetfAttribute`) are left out. A binding test checks that no variadic prototype was bound.
+
+---
+
+## Accessibility, IME and high-DPI
+
+| | Accessibility | IME | High-DPI |
+|---|---|---|---|
+| headless | a11y fields recorded as props; `a11y-violations` | n/a | n/a |
+| webview (U1) | from the engine, fed by canvas's semantic HTML plus `aria-*` from `:a11y` | from the engine | from the engine (`devicePixelRatio` 2 on Retina, spike 5.1) |
+| IUP (U2) | from native controls; **unverified**: IUP's Cocoa button is a custom `IupCocoaFlatButton` (spike 5.4). Manual check required before U2 is sealed | from native controls | logical sizes in the tree; the backend reads `SCREENDPI` (144 in spike 5.4) |
+| drawing view (U4) | one node with label and description; AccessKit later | none: a drawing view takes no text input | the backend applies the display scale (Impeller draws in physical pixels, spike 5.6) |
+
+Everywhere: sizes in the tree are logical pixels, and a scale change is an `app-event :scale`. Text is UTF-8 through every FFI layer. Translation stays in i18n-protocol and l10n-protocol.
+
+---
+
+## Testing
+
+### U0: headless
+
+`ui-protocol/headless` is a `ui-backend` that applies ops to a Lisp mirror and logs them. It runs on the caller's thread with a virtual clock, so Rove tests run identically on Linux, macOS and Windows with no display.
+
+```lisp
+(make-headless-ui program) → run      (ui-step run)         ; drain the queue, view, reconcile, commit
+(ui-fire run key-path event &rest payload)                  ; inject a native event
+(ui-ops run &key clear) → op log      (ui-snapshot run) → (class key props children) tree
+(ui-advance run seconds)              ; virtual clock: due ticks, every, scheduled thunks
+```
+
+### Proposed sealed contract (U0)
+
+The system is `ui-protocol/tests` (Rove), run by `ui-protocol`'s test-op.
+
+| File | Covers |
+|------|--------|
+| `program-test` | init / update / view cycle; one view per batch; `:quit` returns the final model; `batch`, NILs dropped; `task` result and error messages (thread hop checked); `effect` runs after commit; `focus`; the clipboard commands on the headless clipboard; an unknown command → `type-error`; command list shapes are literal (`(:tick 1 :message :tick)`) |
+| `tree-test` | every ui constructor yields an instance of its canvas class; plain canvas components accepted; bare strings → `text`; label-like slots refuse nodes; handlers refuse functions and unreadable data; key fallback (key, id, position); `ui-duplicate-key` and `use-positions`; window, menu, dialog, alert, file-chooser and tray validation; `node-props` order per class |
+| `reconcile-test` | golden op lists: first mount (bottom-up order), one prop change → one `set`, handler change → `set`, keyed reorder → remove and insert only, class change under the same key → replace, removal → one remove and one destroy, equal view → no ops, handles never reused, determinism over 100 random trees (seeded), echo suppression |
+| `events-test` | each handler's payload rule (click, change, submit field plist, toggle, select, sort, page, activate, choose, cancel, resize, focus, drop); stale handles dropped; disabled nodes dropped; closing the last window without `:on-close` quits |
+| `subscription-test` | `every` on the virtual clock; subscriptions started and stopped by diff; `app-event` and `shortcut` reach `backend-subscribe`; `tick` timing |
+| `thread-test` | `ui-call` from another thread runs on the UI thread; `:wait t` returns values and re-signals errors; `ui-send` from many threads keeps per-thread order; an op off the UI thread → `ui-wrong-thread`; `with-toolkit-float-traps` masks traps (a float division by zero returns infinity inside) |
+| `conditions-test` | `ui-update-error` with `retry-message` (after a method redefinition) and `skip-message`; `ui-view-error` and `use-previous-view`; `ui-unsupported-node` with `use-placeholder` and `skip-node` (a headless backend configured to refuse a class); `backend-stop` runs on every exit path; `ui-no-backend` |
+| `a11y-test` | `a11y-violations` on a gallery with and without labels; a11y fields appear in props |
+| `gallery-test` | every program in `ui-protocol/gallery` mounts, takes its scripted events and ends with the expected snapshot |
+
+**`check-feature.sh`** (team-solve's verdict) runs from the ui-protocol checkout root:
+
+```bash
+cl-repo test --system ui-protocol     # test-op → ui-protocol/tests; ui-protocol/headless and /gallery load from the repo
+```
+
+The canned `test-system.yml` runs it on the overlay matrix (linux amd64 and arm64, darwin arm64, windows amd64) with SBCL as the gate. CCL and ECL are a smoke run.
+
+### Later slices: backend probes
+
+Each backend repo gets its own sealed tests when its slice starts. They run the same gallery programs.
+- **webview (U1):** the gallery through the HTTP transport, checked by browser-protocol against headless Chrome: DOM after each commit, events posted as a browser would, CSP clean, token gate. This needs no webview in CI. A real-window smoke test (`:in-process` and `:helper`) runs on the macOS and Windows runners and under Xvfb on Linux, and is opt-in.
+- **IUP (U2):** after each commit the probe reads native state back with `IupGetAttribute` (`VALUE`, `TITLE`, `ACTIVE`, `VISIBLE`, child counts) and compares it with the headless snapshot. Linux runs under Xvfb; macOS and Windows runner GUI sessions are unverified ([§3.6](../research/native-ui.md#36-testability-three-oses-headless)).
+- **Binding tests** in `cl-stack-iup` and `cl-stack-webview`: the library loads from the overlay at ASDF load, the version matches, no variadic prototype is bound.
+- **Manual:** VoiceOver and Accessibility Inspector on macOS, NVDA on Windows, against the gallery, recorded in each backend's README. A person has to do this (open question 1).
+
+---
+
+## API sketch (U0)
+
+```lisp
+;; program
+(ui-init program) (ui-update program model message) (ui-view program model) (ui-subscriptions program model)
+;; commands and subscriptions
+:quit (tick seconds &key message) (batch &rest commands) (task function &key message error-message)
+(effect function) (focus key-path) (clipboard-write text) (clipboard-read handler)
+(every seconds message) (app-event kind message) (shortcut chord message)
+;; run
+(run-ui program &key backend on-main-thread) → model     *ui*     *ui-backend*
+(ui-send message &optional run)  (ui-call function &key run wait)  (ui-stop &optional run)
+(ui-model &optional run)                                  ; a snapshot, read through ui-call
+(ui-dispatch run handle event &rest payload)              ; for backends
+;; nodes
+ui-node node-key node-enabled-p node-visible-p node-a11y (node-props node) (node-children node)
+(button label &key on-click …) (text string &key …)
+(stack children &key gap direction key enabled visible a11y id) … one per canvas component
+(window children &key title width height min-width min-height resizable on-close on-resize on-focus on-drop key)
+(menu-bar menus &key key) (menu label items &key key) (menu-item label &key on-click shortcut checked enabled key)
+(menu-separator) (dialog children &key title modal on-close key)
+(alert text &key title kind buttons on-close key)
+(file-chooser &key mode title filters multiple directory on-choose on-cancel key)
+(tray &key icon tooltip menu on-click key)
+(a11y-violations tree)
+;; reconciler
+(reconcile mirror tree) → (values ops mirror)
+;; backend: the GFs above, plus the run engine (make-ui-run, ui-run-start, ui-run-step, ui-run-wait,
+;;   ui-run-enqueue-call, ui-run-live-p, ui-run-state, ui-run-ui-thread, check-ui-thread, ui-handle-key)
+;; FFI and threads
+(with-toolkit-float-traps () &body body) (ui-main-thread-p)
+;; conditions: the table above
+```
+
+---
+
+## Staged roadmap
+
+Efforts are for one senior developer, from [§4.2](../research/native-ui.md#42-backend-order). Each slice is its own team-solve run, with its contract written when the run starts. Repos are created the day a slice's contract is written (the workspace rule), not with this brief.
+
+| Slice | Delivers | Repos | Needs | Effort |
+|-------|----------|-------|-------|--------|
+| **U0** | ui-protocol 0.1.0: program GFs, commands, subscriptions, nodes, reconciler, run loop, `ui-call`, conditions, `ui-protocol/headless`, `ui-protocol/gallery`, the sealed tests above | new `egao1980/ui-protocol`; canvas-protocol 0.4.0 (export-only); cl-stack-systems imports: `trivial-main-thread` and its dependencies | canvas-protocol 0.4.0 published | 2–3 weeks |
+| **U1** | ui-backend-webview 0.1.0: tree → canvas HTML; DOM events → htmx POST → `ui-dispatch`; ops → out-of-band swaps over SSE; rpc-backend-htmx on `127.0.0.1:0` with the token gate and strict CSP; `:in-process`, `:helper` and `:browser` modes | new `egao1980/cl-stack-webview` (webview/webview natives for 4 targets, a thin CFFI layer, the helper executable); new `egao1980/ui-backend-webview` | U0; rpc-backend-htmx; WebView2 SDK headers on the Windows builder | 3–4 weeks + overlay CI |
+| **U2** | ui-backend-iup 0.1.0: ops → `IupCreate` / `IupSetStrAttribute` / `IupAppend` + `IupMap` / `IupDetach` / `IupDestroy`; one callback per signature dispatching by handle; the probes | new `egao1980/cl-stack-iup` (a CFFI binding generated from the IUP 4.0.0 headers, generated output committed; IUP built from iup-go's C sources with CMake per target: Cocoa, Win32, GTK3; WinUI and GTK4 variants later); new `egao1980/ui-backend-iup` | U0; the manual a11y check | 5–8 weeks |
+| **U3** | `cl-repo bundle`: `save-lisp-and-die` plus the overlay natives into a `.app` (`Contents/Frameworks`, `@rpath`, codesign, notarization), a Windows installer and a Linux package; a toplevel that runs `run-ui` on thread 0 | `egao1980/cl-repository` (no new repo) | U1 or U2; an entitlements spike for SBCL under the hardened runtime | 3–5 weeks |
+| **U4** | GPU drawing: a canvas-protocol draw-list model (rect, path, text run, image, clip, transform), `canvas-backend-impeller` (charts and draw lists), the `drawing-view` node in a native window or embedded in an IUP or webview window | new `egao1980/cl-stack-sdl3` (zlib), `egao1980/cl-stack-impeller` (BSD-3, pinned per engine SHA), `egao1980/canvas-backend-impeller`; canvas-protocol and ui-protocol minors | U0; a GPU or lavapipe in CI (opt-in) | 4–6 weeks |
+| **U5** | ui-backend-rfw: tree → rfw library blobs plus data; a prebuilt Flutter shell with a local widget library ([§6.1](../research/native-ui.md#61-design-canvas--rfw-backend-ui-backend-rfw)) | decided after the separate rfw spike | the spike's result; Flutter and Xcode in CI | 4–6 weeks |
+
+U1 and U2 are independent once U0 is published. U4 does not need U1 or U2 for a standalone SDL3 window.
+
+---
+
+## Risks
+
+From [§8](../research/native-ui.md#8-risks), plus what this design adds:
+
+1. **Thread 0 in a live image** (research risk 1). `:helper` mode avoids it for tooling. In-process apps need launcher support, which does not exist yet.
+2. **IUP accessibility and look** (risks 2 and 3). This is why the manual check comes before U2 is sealed.
+3. **Two ways to render canvas components.** Canvas pages stay hypermedia, while ui windows are message-driven ([§4.1](../research/native-ui.md#41-layers), "one vocabulary, two event models"). A canvas minor that changes markup changes the webview backend's DOM. U1's probes catch it.
+4. **Native modal loops** (IUP file dialogs) are the one place where a toolkit runs its own nested loop. The no-re-entry rule must hold, or the reconciler corrupts its mirror.
+5. **webview/webview's slow releases** (risk 4). The HTTP transport keeps Saucer, or the `:browser` mode, as fallbacks without a protocol change.
+
+---
+
+## Open questions
+
+1. **Manual accessibility checks.** Who runs VoiceOver and Accessibility Inspector on macOS, and NVDA on Windows, against the webview and IUP spikes now and against the gallery later? This gates sealing U2.
+2. **Clipboard as commands** instead of a node: accept?
+3. **Window events as `window` handler slots**, with subscriptions only for app-level events: accept, or move them to subscriptions?
+4. **webview `:helper` as the default for live images**, plus the `:browser` mode: accept? The helper is one more native executable in `cl-stack-webview`'s overlays.
+5. **`program-protocol`.** Extract the shared program, command and subscription core from tui-protocol and ui-protocol right after U0, or wait until tui-protocol needs subscriptions?
+6. **Launchers that serve thread 0** (lisp-mcp's `repl-spawn`, cl-stack-code's session images, the demo harness): file follow-up issues when U0 is sealed, or keep in-process UI out of live images until U3?
+7. **`button` and `text`**: keep them in ui-protocol, or add `button` to canvas-protocol (an `hx-post` button) so canvas pages get it too?
+8. **`presentation` node** (an object with its type's commands as a context menu, from McCLIM): in U1 for tooling, or later?
+9. **IUP drivers:** GTK3 or GTK4 as the Linux default, and Win32 or WinUI 3 on Windows? The research lists both.
+10. **Big tables in inspectors:** is a virtualised table (100k rows, rows fetched on scroll) needed for U1 tooling? canvas's `table` pages, but it does not virtualise.
+11. **U3 packaging choices:** whether to ship the WebView2 Evergreen bootstrapper, which Windows installer (WiX, Inno or MSIX), and whether to use AppImage or Flatpak. See [§3.5](../research/native-ui.md#35-delivery).

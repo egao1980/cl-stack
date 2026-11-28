@@ -39,6 +39,7 @@ E2E CI: workflow **Metapackage E2E** (issues `#21` / `#22`) — clean runner, or
 | [docs/capabilities/json-protocol.md](docs/capabilities/json-protocol.md) | JSON encode/decode — jzon default, yason alternate |
 | [docs/capabilities/foreign-runtimes.md](docs/capabilities/foreign-runtimes.md) | Java (ABCL backends, OpenLDK on SBCL) and Python (no bridge; subprocess, py4cl2, data exchange) |
 | [docs/cookbooks/terminal.md](docs/cookbooks/terminal.md) | Headless terminals + PTYs (`terminal-protocol`, `pty-protocol`); TUI / image briefs: [tui](docs/capabilities/tui.md) · [image](docs/capabilities/image.md) |
+| [docs/capabilities/ui.md](docs/capabilities/ui.md) | Native cross-platform desktop UI brief (`ui-protocol`, **draft**): Elm-style programs over canvas components, reconciler, headless / webview / IUP backends; research [native-ui.md](docs/research/native-ui.md) |
 | [docs/pins.md](docs/pins.md) | Pin file format + stable/edge channels |
 | [docs/overlays.md](docs/overlays.md) | Wave-1 platform matrix, GHCR overlay naming, `asdf-native` `(:native-library …)` natives |
 | [docs/multi-impl.md](docs/multi-impl.md) | SBCL / ECL / ABCL CI matrix + local smoke notes (#42) |
