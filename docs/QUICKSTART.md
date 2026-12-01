@@ -246,7 +246,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `protobuf-protocol` | **0.2.0** | serdes `:protobuf` + proto3 JSON / WKT |
 | `protobuf-backend-cl-protobufs` | **0.2.0** | default protobuf backend |
 | `event-protocol` | **0.3.0** | event-loop generics (`wake-call` / `submit` / `close-event-loop`); `event-protocol/promises`: `await` a promise, `gather`, `run-promise` (asyncio.run shape) |
-| `event-backend-libuv` | **0.2.4** | default (Windows-primary); libuv 1.53.0; per-loop submit pool; `close-event-loop` does not wait for a running submit thunk, its late result is dropped (0.2.4) |
+| `event-backend-libuv` | **0.2.5** | default (Windows-primary); libuv 1.53.0; per-loop submit pool; `close-event-loop` does not wait for a running submit thunk, its late result is dropped (0.2.4); `wake` / `wake-call` from other threads cannot race `close-event-loop`, and a late one signals `event-loop-error` (event-backend-libuv#33, 0.2.5) |
 | `event-backend-libev` | **0.2.2** | Unix second backend; per-loop submit pool |
 | `event-backend-nio` | **0.1.2** | ABCL / JVM NIO; binds `*event-loop*` in `run` |
 | `cl-stack-executors` | **0.1.0** | BT pools backends *may* plug into `submit` |
