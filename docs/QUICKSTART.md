@@ -226,7 +226,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `cbor-protocol` | **0.1.0** | serdes `:cbor` · [cbor-protocol](capabilities/cbor-protocol.md) |
 | `messagepack-protocol` | **0.1.0** | serdes `:messagepack` / `:msgpack` · [messagepack-protocol](capabilities/messagepack-protocol.md) |
 | `avro-protocol` | **0.1.2** | serdes `:avro` · [avro-protocol](capabilities/avro-protocol.md) |
-| `arrow-protocol` | **0.4.4** | serdes `:arrow` / `:parquet` (`stack-arrow`); Arrow C Data Interface, zero copy (`arrow-protocol/c-data`, 0.3.0); decimals as exact values (0.4.0); pyarrow 26 cross-check fixes (0.4.3); Parquet lists nested in lists, maps and structs (0.4.4) · [arrow](capabilities/arrow.md) |
+| `arrow-protocol` | **0.5.0** | serdes `:arrow` / `:parquet` (`stack-arrow`); Arrow C Data Interface, zero copy (`arrow-protocol/c-data`, 0.3.0); decimals as exact values (0.4.0); pyarrow 26 cross-check fixes (0.4.3); Parquet lists nested in lists, maps and structs (0.4.4); IPC reads large / view strings and binaries, large and fixed-size lists, and dictionary fields (0.5.0) · [arrow](capabilities/arrow.md) |
 | `log-protocol` | **0.1.2** | level + filters + async; text/structured; stream sink ([cookbook](cookbooks/logging.md)) |
 | `telemetry-protocol` | **0.2.0** | traces / spans + thin metrics (`stack-telemetry`) |
 | `telemetry-backend-otlp` | **0.2.0** | OTLP/HTTP JSON |
