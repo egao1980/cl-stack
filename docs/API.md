@@ -81,6 +81,8 @@
   **Brief:** [capabilities/rpc.md](capabilities/rpc.md) (#170) · cookbook [rpc.md](cookbooks/rpc.md)
 - `logic-protocol` / `sat-protocol` / `policy-protocol` (Track L, **planned**) — Datalog rules with incremental deltas and proofs (default `logic-backend-datalog`; ASP and imported Prolog later); propositional SAT (`sat-backend-dpll`, extracted from cl-repository); permit / forbid / ask policies with layers, obligations and SAT-based analysis  
   **Brief:** [capabilities/logic.md](capabilities/logic.md)
+- Agent policy (**draft**) — decision points of an agent run as `handle` requests: wrapping concerns as middleware mixins, decisions as conditions with a `use-decision` restart that enforces operator rules; agent-written policies as Datalog, checked with SAT before they load; a spend cap that reserves worst-case cost  
+  **Brief:** [capabilities/agent-policy.md](capabilities/agent-policy.md)
 
 ## Agent wire (P1 — MCP / A2A / AG-UI)
 
