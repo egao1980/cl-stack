@@ -258,7 +258,7 @@ The markup emitter takes the same structural IR and writes `x` through `html-pro
 (define-template-test …) (define-template-method type name …) (define-template-global …)
 ```
 
-**Context data model.** json-protocol's model is canonical. Hash tables are mappings (keyword keys match by downcased name). Vectors and lists are sequences. `:null`, `nil`, `t` are null, false and true. Plists and alists count as mappings only when wrapped (`(template-dict plist)`), because `is mapping` and `tojson` must know. CLOS objects take part through `template-get` methods.
+**Context data model.** json-protocol's model is canonical. Hash tables are mappings (keyword keys match by downcased name). Vectors and lists are sequences. `:null`, `nil`, `t` are null, false and true. Plists and alists count as mappings only when wrapped (`(template-dict plist)`), because `is mapping` and `tojson` must know. CLOS objects take part through methods on the data-model generic functions (0.2.3): `template-get` (access), `template-string` (output), `template-items` (what a loop walks), `template-length`, `template-truthy-p`, `template-contains-p` (`in`), `template-equal` (`==`) and `template-compare` (ordering). The default methods give the rules above; a backend value such as a Jinja tuple acts as a sequence or mapping by defining them for its class.
 
 **Safe values.** `safe-html` and exported `escape-text` / `escape-attribute` live in html-protocol (a minor release), shared with canvas-protocol.
 
