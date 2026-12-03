@@ -59,6 +59,7 @@ The stack already has the pieces for the same split: middleware-protocol for the
 | **D9** | **Check before load.** A policy loads only if no state in its declared finite domain derives a violation. The check grounds the program and asks sat-protocol for a state that does. If one exists, the author gets it back as a counterexample: a set of facts and the proof of the violation. The run-time check in `use-decision` (D4) stays as a second line for anything the domain did not cover and for choosers that were never checked (a person, a REPL). |
 | **D10** | **First step changes nothing.** ai-agent-protocol moves today's knobs onto `handle` requests, with today's behaviour as the default decisions and methods. Every existing test passes untouched. ai-agent-protocol becomes a middleware-protocol consumer. |
 | **D11** | **Spend cap is a mixin.** Before each model call it reserves the worst-case cost; after the call it settles against billed usage; a call that would go over the cap is refused with a condition that has restarts. |
+| **D12** | **Policies and caps live at the agent level.** Policy middleware, decision points, the spend cap and its reservations belong to ai-agent-protocol. llm-protocol stays low level by design: it reports usage and prices and keeps its existing per-scope `budget-policy`, but has no reservations, policies or decision hooks. (User decision, 2026-12-03.) |
 
 ### Why two mechanisms
 
@@ -175,7 +176,7 @@ The format follows the template brief's pattern. The policy is a restricted IR. 
 
 ## Spending
 
-The spend cap is a mixin on `llm-call-request`, in ai-agent-protocol (or in llm-protocol if the router wants it too; open question). Its `:around` method:
+The spend cap is a mixin on `llm-call-request` in ai-agent-protocol (D12). Its `:around` method:
 
 1. **Reserve.** Worst case = estimated input tokens × the highest input price that applies, plus `max-tokens` × the output price. Prices come from `llm-model-info` (`input-price`, `output-price`, per million tokens). The input estimate is the anchored token count the compaction check already uses.
 2. **Refuse** when spent + reserved + this reservation is over the cap: signal `agent-spend-cap-exceeded` (a subclass of llm-protocol's `llm-budget-exceeded`, so the used and max cost slots are filled).
@@ -184,7 +185,7 @@ The spend cap is a mixin on `llm-call-request`, in ai-agent-protocol (or in llm-
 
 Reservations are kept per run and per scope under a lock, since background subagents call models in parallel. The state view publishes `spend-room` to every request, so a policy can lower effort or truncate tool output as the budget runs down (the paper does the same with `spend_room` on its tool-output hook).
 
-What exists: llm-protocol/router's `budget-policy` and `llm-budget` (`max-tokens`, `max-cost`) count usage after each call and refuse once a scope is over; `llm-budget-exceeded` carries the scope and the used and max values. What is missing: the reservation before the call, the settlement after it, and restarts.
+What exists, at the lower level: llm-protocol/router's `budget-policy` and `llm-budget` (`max-tokens`, `max-cost`) count usage after each call and refuse once a scope is over; `llm-budget-exceeded` carries the scope and the used and max values. What is missing: the reservation before the call, the settlement after it, and restarts.
 
 ---
 
@@ -247,7 +248,7 @@ A demiurge space ([demiurge#27](https://github.com/egao1980/demiurge/issues/27))
 | **P0** | ai-agent-protocol minor, depends on middleware-protocol | `agent-request`, the request classes and the decision conditions with their restart sites (`use-decision` checks operator rules from the start, with an empty rule set by default); the loop calls `(handle agent request)` at each point; default decisions and methods carry today's behaviour; the existing settings extras become initargs of default mixins (kept as settings for compatibility); an effort slot in llm-settings | Every existing test passes untouched. New tests: a handler chooses through `use-decision`; a refused decision falls back; an outer handler chooses when an inner one declines; an `:around` mixin wraps each wrapped request; `:before` / `:after` observe |
 | **P1** | ai-agent-protocol minor (`ai-agent-protocol/policy`) | `policy-middleware` (the Datalog handler); the policy format, validator and profile; state views per request; fallback with restarts; proofs in event payloads; storage in the conversation store | Toy policies decide compaction per turn and effort; a missing or conflicting decision falls back; "why was turn N dropped" returns a proof |
 | **P2** | logic-protocol (`logic-protocol/sat`), policy-protocol 0.2.0, ai-agent-protocol minor | The bridge with the additions above; the check before load; counterexamples to the author; the enumeration oracle | The bridge agrees with enumeration on random small programs and domains; the "failed steps are never dropped" example is rejected with the counterexample above and its fix accepted |
-| **P3** | ai-agent-protocol minor (or llm-protocol) | Spend cap mixin: reserve, refuse, settle, `spend-room` | Over many mock runs with random usage the billed total never passes the cap; parallel subagents share one cap |
+| **P3** | ai-agent-protocol minor | Spend cap mixin: reserve, refuse, settle, `spend-room` | Over many mock runs with random usage the billed total never passes the cap; parallel subagents share one cap |
 | **P4** | demiurge | Spaces carry operator rules and accepted policies as layers; the blackboard keeps proposals, outcomes and counterexamples; the hook proposal review flow | A space rejects a policy another space accepts, and the counterexample is on the board |
 
 Order: P0 → P1 → P2. P3 needs only P0. P4 after P2 and the demiurge architecture review.
@@ -256,11 +257,10 @@ Order: P0 → P1 → P2. P3 needs only P0. P4 after P2 and the demiurge architec
 
 ## Open questions
 
-1. **Where the spend cap lives.** In ai-agent-protocol (per run, sees subagents) or in llm-protocol next to `budget-policy` (per scope, any caller)? Maybe the reservation logic in llm-protocol and the mixin in ai-agent-protocol.
-2. **The default rules.** The paper ships eleven. Which ones does the harness ship as `violation` rules, and which belong to cl-stack-code or to a space?
-3. **Domain size.** How many symbolic turns, and how coarse the buckets, before grounding gets slow? P2 should measure, with a budget on the check.
-4. **Who may author.** Only the running agent, or also subagents and other experts in a space? Does a policy written by one agent apply to its subagents?
-5. **Scope and lifetime.** Per run, per session, per project, per space? How a policy is retired, and whether a stale one is checked again when operator rules change (it should be).
-6. **Mask rendering.** What a masked turn looks like to the model, and whether a policy may ask to unmask later.
-7. **Review and revision hooks.** The paper has both. Do they fit as requests here, or as separate subagent runs started by a `stop-request` decision?
-8. **Permissions.** `tool-call-request` overlaps with L4a (permissions onto policy-protocol). Should agent-written policies be allowed to decide permissions at all, or only to tighten them, as `:permission-policy` does today?
+1. **The default rules.** The paper ships eleven. Which ones does the harness ship as `violation` rules, and which belong to cl-stack-code or to a space?
+2. **Domain size.** How many symbolic turns, and how coarse the buckets, before grounding gets slow? P2 should measure, with a budget on the check.
+3. **Who may author.** Only the running agent, or also subagents and other experts in a space? Does a policy written by one agent apply to its subagents?
+4. **Scope and lifetime.** Per run, per session, per project, per space? How a policy is retired, and whether a stale one is checked again when operator rules change (it should be).
+5. **Mask rendering.** What a masked turn looks like to the model, and whether a policy may ask to unmask later.
+6. **Review and revision hooks.** The paper has both. Do they fit as requests here, or as separate subagent runs started by a `stop-request` decision?
+7. **Permissions.** `tool-call-request` overlaps with L4a (permissions onto policy-protocol). Should agent-written policies be allowed to decide permissions at all, or only to tighten them, as `:permission-policy` does today?
