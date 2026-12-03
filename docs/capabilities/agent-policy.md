@@ -60,6 +60,7 @@ The stack already has the pieces for the same split: middleware-protocol for the
 | **D10** | **First step changes nothing.** ai-agent-protocol moves today's knobs onto `handle` requests, with today's behaviour as the default decisions and methods. Every existing test passes untouched. ai-agent-protocol becomes a middleware-protocol consumer. |
 | **D11** | **Spend cap is a mixin.** Before each model call it reserves the worst-case cost; after the call it settles against billed usage; a call that would go over the cap is refused with a condition that has restarts. |
 | **D12** | **Policies and caps live at the agent level.** Policy middleware, decision points, the spend cap and its reservations belong to ai-agent-protocol. llm-protocol stays low level by design: it reports usage and prices and keeps its existing per-scope `budget-policy`, but has no reservations, policies or decision hooks. (User decision, 2026-12-03.) |
+| **D13** | **Permissions are one instance of this mechanism.** Deciding whether a tool call runs is the `permission-point` decision on `tool-call-request`, like any other decision. Today's `{action, resource, effect}` rules become the default policy (Datalog through policy-protocol, which is also L4a's migration). `:ask` is an unhandled or `(ask)` decision that reaches the approval UI as a restart menu. `:permission-policy`'s rule that agent policies only tighten becomes a default operator `violation` rule (a policy may not permit what the operator's layer asks about or forbids), checked like every other rule before load and at `use-decision`. There is no separate permission engine. (User decision, 2026-12-03.) |
 
 ### Why two mechanisms
 
@@ -263,4 +264,3 @@ Order: P0 → P1 → P2. P3 needs only P0. P4 after P2 and the demiurge architec
 4. **Scope and lifetime.** Per run, per session, per project, per space? How a policy is retired, and whether a stale one is checked again when operator rules change (it should be).
 5. **Mask rendering.** What a masked turn looks like to the model, and whether a policy may ask to unmask later.
 6. **Review and revision hooks.** The paper has both. Do they fit as requests here, or as separate subagent runs started by a `stop-request` decision?
-7. **Permissions.** `tool-call-request` overlaps with L4a (permissions onto policy-protocol). Should agent-written policies be allowed to decide permissions at all, or only to tighten them, as `:permission-policy` does today?
