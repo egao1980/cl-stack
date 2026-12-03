@@ -1,7 +1,7 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Status:** **brief, design settled 2026-12-02.** Nothing built. Open questions are listed at the end.
-**Repos (planned):** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-<name>` (§ Backends).
+**Status:** **T0, IR 0.2 and T1 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. T2 (HTML) is next. Open questions are listed at the end.
+**Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
 **Consumers:** [llm](llm.md) (`llm-backend-llama-cpp`, GGUF chat templates, [llama-cpp#16](https://github.com/egao1980/llama-cpp/issues/16)) · rpc-backend-htmx / [http-server](http-server.md) · [mcp](mcp.md) prompts · apps.
 **Gap page:** python-to-cl `jinja2.org`.
@@ -342,9 +342,9 @@ Rove via `cl-repo test`. Expected outputs are frozen files, noting the tool vers
 
 | Slice | Content | Done when |
 |-------|---------|-----------|
-| **T0** | `template-protocol` repo: IR spec and validator; emitter GFs and the text emitter; Lisp front end and `deftemplate`; code generator and interpreter; conditions; `:untrusted` sandbox profile | Rove contract and sandbox suite green |
-| **IR 0.2** | template-protocol 0.2.0: scoped `:set` with lexical frames, namespaces and `:set-attr`, `:capture`, `:call-expr`, caller parameters, recursive loops, `:shallow` undefined, `template-variable` for `(:lisp …)` (decided 2026-12-03, before T1 lands) | Sealed contract egao1980/template-protocol#4 green |
-| **T1** | `template-backend-jinja`: parser with positions, chat-template subset first, `:hf-chat` preset with Python value rules and `tojson`; then the rest of Jinja | HF chat-template corpus exact, compiled and interpreted; then the Jinja corpus |
+| **T0** (done, 0.1.0) | `template-protocol` repo: IR spec and validator; emitter GFs and the text emitter; Lisp front end and `deftemplate`; code generator and interpreter; conditions; `:untrusted` sandbox profile | Rove contract and sandbox suite green |
+| **IR 0.2** (done, 0.2.0) | template-protocol 0.2.0: scoped `:set` with lexical frames, namespaces and `:set-attr`, `:capture`, `:call-expr`, caller parameters, recursive loops, `:shallow` undefined, `template-variable` for `(:lisp …)` (decided 2026-12-03, before T1 lands) | Sealed contract egao1980/template-protocol#4 green |
+| **T1** (done, 0.1.0) | `template-backend-jinja`: parser with positions, chat-template subset first, `:hf-chat` preset with Python value rules and `tojson`; then the rest of Jinja | HF chat-template corpus exact, compiled and interpreted; then the Jinja corpus |
 | **T2** | `template-backend-html`: markup and nodes emitters, `:jinja-html` mode; `safe-html` and escape functions in html-protocol | Example above green through all three emitters |
 | **T3** | `template-backend-mustache` | mustache/spec green, optional modules too |
 | **T4** | `template-backend-canvas`; rpc-backend-htmx / http-server integration; llm-backend-llama-cpp `:chat-template :gguf` | One canvas demo, one htmx demo, a live cl-stack-demos run against a GGUF |
