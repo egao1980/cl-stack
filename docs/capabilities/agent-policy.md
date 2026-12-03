@@ -152,6 +152,28 @@ The format follows the template brief's pattern. The policy is a restricted IR. 
 
 ---
 
+## Example: permission modes
+
+Permission modes such as plan, accept-edits and auto are policies over a mode fact, not separate code paths.
+
+- **The mode is a fact.** `tool-call-request` publishes `(mode ?m)`. Switching modes changes the fact; every later decision sees it. No handler is rebound mid-run.
+- **Auto mode is a handler that may decline.** It runs a trusted judge or detector on the proposed call, publishes what it found as facts, and its policy answers `(permit)` only for calls it is confident about. For the rest it declines, and the `permission-point` condition goes on outward to the next handler, usually the approval UI. That is ordinary CLHS handler order.
+- **The operator still bounds it.** Whatever auto mode chooses goes through `use-decision`, which checks the operator's `violation` rules (D13). Auto mode cannot permit what the operator's layer asks about or forbids.
+
+```lisp
+;; trusted harness code: install auto mode for this run
+(handler-bind ((permission-point #'auto-approver))   ; declines when unsure
+  (run-agent agent prompt))
+
+;; agent-level policy (Datalog, checked before load)
+(<- (decision permit) (mode auto) (judge-risk low) (not (touches-secrets)))
+(<- (decision permit) (mode accept-edits) (action edit) (inside-project))
+;; plan mode: no rule permits writes, so writes fall through to the default (ask)
+
+;; operator rule: never permit what the operator layer forbids
+(<- (violation forbidden-permitted) (decision permit) (operator-effect forbid))
+```
+
 ## Verification
 
 **The question.** Given the operator rules O, a candidate policy P and the domain D the hooks declare: is there a set of base facts S over D such that O ∪ P ∪ S derives some `violation`? If none, P loads. If one exists, S and the proof go back to the author.
