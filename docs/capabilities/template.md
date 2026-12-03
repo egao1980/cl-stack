@@ -53,9 +53,11 @@ A template is `(:template (&key params extends macros syntax source) . body)`.
 | Op | Meaning |
 |----|---------|
 | `(:if test then &optional else)` | `then` and `else` are lists of ops. `elif` chains nest in `else`. |
-| `(:for (targets iter &key filter recursive) body &key else)` | Loop; `targets` is a name or a list to unpack. Binds `loop` (`index`, `first`, `last`, `length`, `previtem`, …). `:else` runs when nothing was iterated. `(:break)` / `(:continue)` allowed inside. |
-| `(:let ((name expr) …) . body)` | Bind names for `body`. Front ends lower `{% set %}` and `{% with %}` to `:let` over the rest of the scope. |
-| `(:call name (args…) &key caller)` | Call a macro from the `:macros` header, or another template (`include`, `import`). `:caller` is the body of a `{% call %}` block. |
+| `(:for (targets iter &key filter recursive) body &key else)` | Loop; `targets` is a name or a list to unpack. Binds `loop` (`index`, `first`, `last`, `length`, `previtem`, `depth`, …). `:else` runs when nothing was iterated. `(:break)` / `(:continue)` allowed inside. With `:recursive t`, `(:recurse iter)` in the body runs the loop one level deeper (Jinja `loop(children)`). |
+| `(:let ((name expr) …) . body)` | Bind names for `body` (its own scope frame). Front ends lower `{% with %}` to `:let`. |
+| `(:set name expr)` | 0.2.0. Assign in the innermost scope frame (see Scopes). Jinja `{% set x = E %}`; block set is `(:set name (:capture …))`, with a filter `(:set name (:filter "f" (:capture …)))`. |
+| `(:set-attr target "attr" expr)` | 0.2.0. Assign an attribute of a namespace (`template-namespace`, a mutable mapping). Any other target signals `template-render-error`. Jinja `{% set ns.a = E %}`. |
+| `(:call name (args…) &key caller caller-params)` | Call a macro from the `:macros` header, or another template (`include`, `import`). `:caller` is the body of a `{% call %}` block; `:caller-params` (0.2.0) its parameters, `{% call(x) m() %}`. |
 | `(:block name . body)` | Overridable block. A template with `:extends` replaces its parent's blocks by name; `(:call-super)` renders the parent's version. |
 | `(:raise expr)` | Signal `template-render-error` with the message (Jinja `raise_exception`). |
 
@@ -66,7 +68,7 @@ Expressions are their own small sexp language, separate from ops.
 | Form | Meaning |
 |------|---------|
 | strings, numbers, `:true` `:false` `:none` | Literals |
-| `(:var "n")` | Name lookup: loop and `:let` bindings first, then the context, then globals |
+| `(:var "n")` | Name lookup: scope frames innermost first, then the context. Globals are reached through `(:global …)` |
 | `(:get obj key)` · `(:slice obj start end step)` | `x.k` and `x['k']`; Python slices, negative steps included |
 | `(:op op a b)` · `(:neg x)` | `+ - * / // % ** ~ == != < <= > >= in` (`not in` as `(:not (:op in …))`) |
 | `(:not x)` `(:and …)` `(:or …)` · `(:cond test a b)` | Logic, short-circuit; `a if test else b` |
@@ -74,9 +76,22 @@ Expressions are their own small sexp language, separate from ops.
 | `(:method obj "name" . args)` | A method on a whitelist (`str.strip`, `dict.items`, …) |
 | `(:global "name" . args)` | A registered global (`namespace`, `range`, `strftime_now`, …) |
 | `(:list …)` · `(:dict (k v) …)` | Literals |
-| `(:lisp form)` | Any Lisp form. `deftemplate` only; the validator refuses it in every other profile |
+| `(:capture . body)` | 0.2.0. Render `body` (a scope) into the emitter's capture emitter and return the result: a string for text emitters, a safe value for escaping ones |
+| `(:call-expr name (args…) &key caller caller-params)` | 0.2.0. A macro's output as a value, evaluated where it stands, so `and` / `or` / `if-else` short-circuit it. Jinja `m(args)` and `caller(args)` in expressions |
+| `(:recurse iter)` | 0.2.0. Inside a `:recursive` loop: the loop's output one level deeper |
+| `(:lisp form)` | Any Lisp form. `deftemplate` only; the validator refuses it in every other profile. It sees template variables only through `(template-variable "x")`, in both compile modes |
 
-Keyword arguments to filters, methods and globals are `(:kw "name" expr)` in the argument list.
+Keyword arguments to filters, methods and globals are `(:kw "name" expr)` in the argument list. The global `namespace` (marked safe) makes a namespace from mapping arguments; front ends pass `namespace(a=1)` as `(:global "namespace" (:dict ("a" 1)))`.
+
+### Scopes (0.2.0)
+
+Scopes are a chain of frames. The template body, each `:for` iteration (and its `:else`), a macro body, a caller body, a `:capture` body, a `:let` body and a `:block` body open a frame. `:if` branches and `:element` bodies do not.
+
+- `(:set name expr)` writes the innermost frame. Lookup runs from the inner frames out, then the render data.
+- A loop iteration starts from the bindings at the loop's start, so a `set` inside a loop neither leaks nor carries over to the next iteration. A `set` inside an `:if` belongs to the frame around it and outlives the `:if`. Both are Jinja's rules.
+- A macro closes over the template's top-level frame (values at call time), never the caller's locals. A caller body sees its call site.
+- Namespaces are heap values: `(:set-attr …)` is visible wherever the namespace is reachable.
+- **Compile mode resolves names statically.** Every name the template binds becomes a Lisp lexical variable: a `let` per frame, `setq` for `:set`, and a loop body starts with `(let ((x x)) …)` for each name it sets. Only names the template never binds fall back to a render-data lookup. Interpret mode runs the same rules on a real frame chain, and both modes agree on the scoping table.
 
 ---
 
@@ -247,7 +262,7 @@ The markup emitter takes the same structural IR and writes `x` through `html-pro
 
 **Safe values.** `safe-html` and exported `escape-text` / `escape-attribute` live in html-protocol (a minor release), shared with canvas-protocol.
 
-**Undefined.** `:lenient` (Jinja default, used for chat templates), `:chainable` or `:strict` (signals `template-undefined-error`).
+**Undefined.** `:lenient` (renders empty; access into it stays undefined), `:shallow` (0.2.0, Jinja's default `Undefined`: renders empty, but `missing.attr` signals `template-undefined-error`; used for chat templates), `:chainable` or `:strict` (signals `template-undefined-error`).
 
 **Includes and inheritance** go through the loader, so an `:untrusted` template reaches only what the loader offers. **Cache** key: loader, name, syntax, profile, emitter class, source hash.
 
@@ -260,7 +275,7 @@ The markup emitter takes the same structural IR and writes `x` through `html-pro
 | `template-forbidden-error` | Profile refuses an op, filter, method or global | `use-value` (replacement IR) |
 | `template-unsupported-emitter` | Text-only IR to a builder emitter; an emitter lacks an event | `use-value` (another emitter) |
 | `template-backend-missing` | No parser or emitter registered under that name | `use-value` |
-| `template-undefined-error` | Strict mode, missing name | `use-value`, `continue` |
+| `template-undefined-error` | Strict mode, missing name; strict or shallow mode, access into an undefined value | `use-value`, `continue` |
 | `template-render-error` | Run-time type error, bad filter argument, `:raise` | `use-value`, `continue` |
 | `template-limit-exceeded` | Loop, recursion, include or output limit | `continue` (raise the limit once) |
 | `template-not-found` | Loader has no such name | `use-value` (source) |
@@ -328,6 +343,7 @@ Rove via `cl-repo test`. Expected outputs are frozen files, noting the tool vers
 | Slice | Content | Done when |
 |-------|---------|-----------|
 | **T0** | `template-protocol` repo: IR spec and validator; emitter GFs and the text emitter; Lisp front end and `deftemplate`; code generator and interpreter; conditions; `:untrusted` sandbox profile | Rove contract and sandbox suite green |
+| **IR 0.2** | template-protocol 0.2.0: scoped `:set` with lexical frames, namespaces and `:set-attr`, `:capture`, `:call-expr`, caller parameters, recursive loops, `:shallow` undefined, `template-variable` for `(:lisp …)` (decided 2026-12-03, before T1 lands) | Sealed contract egao1980/template-protocol#4 green |
 | **T1** | `template-backend-jinja`: parser with positions, chat-template subset first, `:hf-chat` preset with Python value rules and `tojson`; then the rest of Jinja | HF chat-template corpus exact, compiled and interpreted; then the Jinja corpus |
 | **T2** | `template-backend-html`: markup and nodes emitters, `:jinja-html` mode; `safe-html` and escape functions in html-protocol | Example above green through all three emitters |
 | **T3** | `template-backend-mustache` | mustache/spec green, optional modules too |
@@ -340,7 +356,7 @@ Each slice runs through team-solve with its Rove contract as the spec.
 
 ## Open questions
 
-1. How `ns.x = …` (Jinja `namespace`) lowers: a dedicated assignment op on namespace objects, or a `:let` form with a namespace target.
+1. ~~How `ns.x = …` (Jinja `namespace`) lowers.~~ Settled 2026-12-03: `(:set-attr target "attr" expr)` on a first-class namespace value (IR 0.2.0).
 2. How much of Python's string-method surface goes into the `:untrusted` method whitelist beyond what the survey shows.
 3. Whether `:jinja-html` should accept void elements and optional end tags (`<li>` without `</li>`) as HTML parsers do, or require explicit closing.
 4. Default limit values for the `:untrusted` profile (iterations, recursion, output size).
