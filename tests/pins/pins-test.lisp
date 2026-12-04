@@ -39,3 +39,36 @@
 (deftest meta-system-registered
   (ok (asdf:find-system "cl-stack/meta" nil)
       "cl-stack/meta ASDF system is visible"))
+
+(defun hub-file (relative)
+  (merge-pathnames relative (asdf:system-source-directory "cl-stack")))
+
+(deftest quickstart-rows-parse
+  (let ((rows (quickstart-versions (hub-file "docs/QUICKSTART.md"))))
+    (ok (< 100 (length rows)) "QUICKSTART has its system table")
+    (ok (assoc "http-protocol" rows :test #'string=))
+    (ng (assoc "cl-stack/meta" rows :test #'string=)
+        "rows without a bold version (hub git) are not versions")))
+
+(deftest stable-pins-match-quickstart
+  ;; #571: a release bumps the QUICKSTART row; bump pins/stable.pins (and
+  ;; edge.pins) in the same PR, or add the system to
+  ;; cl-stack:*quickstart-pin-exceptions* with a reason.
+  (let ((drift (pins-quickstart-drift (hub-file "pins/stable.pins")
+                                      (hub-file "docs/QUICKSTART.md"))))
+    (ok (null drift)
+        (if (null drift) "pins/stable.pins matches docs/QUICKSTART.md"
+            (format nil "pins/stable.pins disagrees with docs/QUICKSTART.md:~
+                     ~:{~%  ~a: stable.pins ~a, QUICKSTART ~a~}~
+                     ~@[~%Bump the pin (and edge.pins) to the released version, ~
+                     or list the system in cl-stack:*quickstart-pin-exceptions*.~]"
+                drift drift)))))
+
+(deftest edge-not-behind-stable
+  (let ((behind (edge-behind-stable (hub-file "pins/stable.pins")
+                                    (hub-file "pins/edge.pins"))))
+    (ok (null behind)
+        (if (null behind) "pins/edge.pins is not behind pins/stable.pins"
+            (format nil "pins/edge.pins is behind pins/stable.pins:~
+                     ~:{~%  ~a: stable ~a, edge ~:[missing~;~:*~a~]~}"
+                behind)))))

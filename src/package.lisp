@@ -7,6 +7,10 @@
            #:pin-registry
            #:platforms-match-p
            #:parse-system-entry
+           #:quickstart-versions
+           #:pins-quickstart-drift
+           #:edge-behind-stable
+           #:*quickstart-pin-exceptions*
            #:*default-pins-path*))
 
 (in-package #:cl-stack)
