@@ -27,8 +27,12 @@ on:
     - cron: "30 2 * * *"
   workflow_dispatch:
 
+# The event name is part of the group, so a push or pull request run (only
+# pins-unit) never cancels a nightly or on-demand full run on the same ref.
+# A new push still cancels the older push run of its ref, a new pull request
+# run the older one of its PR, and a new dispatch the older dispatch.
 concurrency:
-  group: cl-stack-meta-e2e-${{ github.ref }}
+  group: cl-stack-meta-e2e-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
