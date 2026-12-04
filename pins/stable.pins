@@ -220,7 +220,7 @@
   ("rag-backend-text" "0.2.0")
   ("llm-protocol-openai" "0.8.0")
   ("llm-protocol-anthropic" "0.6.0")
-  ("llama-cpp" "0.2.5")
+  ("llama-cpp" "0.2.6")
   ("llm-backend-llama-cpp" "0.3.1")
   ("ai-agent-protocol" "0.19.0")
   ("blackboard-protocol" "0.3.0")
