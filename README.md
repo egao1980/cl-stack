@@ -13,7 +13,7 @@ ASDF umbrella over the stable channel roots (HTTP facade + backends, event, WS, 
 cl-repo sync
 ```
 
-E2E CI: workflow **Metapackage E2E** (issues `#21` / `#22`) — clean runner, oras client, apply pins, load meta (no grovel). The full run on Linux, macOS and Windows is nightly (02:30 UTC) and on demand (`gh workflow run meta-e2e.yml -R egao1980/cl-stack`); every push and pull request runs only `pins-unit`, which checks `pins/stable.pins` against QUICKSTART.
+E2E CI: workflow **Metapackage E2E** (issues `#21` / `#22`) — clean runner, oras client, apply pins, load meta (no grovel). The full run on Linux, macOS and Windows is nightly (02:30 UTC) and on demand (`gh workflow run meta-e2e.yml -R egao1980/cl-stack`); every push and pull request runs only `pins-unit`, which checks `pins/stable.pins` against QUICKSTART and asks GHCR that every stable and edge pin's tag exists.
 
 ## Tracking
 
