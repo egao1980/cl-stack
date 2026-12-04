@@ -219,7 +219,7 @@
   ("llm-protocol-openai" "0.8.0")
   ("llm-protocol-anthropic" "0.6.0")
   ("llama-cpp" "0.2.6")
-  ("llm-backend-llama-cpp" "0.3.1")
+  ("llm-backend-llama-cpp" "0.4.0")
   ("ai-agent-protocol" "0.19.0")
   ("blackboard-protocol" "0.3.0")
   ("capability-protocol" "0.3.0")
@@ -241,8 +241,8 @@
   ("blackboard-journal" "0.1.0")
   ("blackboard-wire" "0.1.0")
   ("conversation-backend-sql" "0.1.0")
-  ("llm-backend-vllm-cpp" "0.3.2")
-  ("vllm-cpp" "0.2.2")
+  ("llm-backend-vllm-cpp" "0.4.0")
+  ("vllm-cpp" "0.2.3")
   ;; Documents
   ("doc-extract-protocol" "0.5.0")
   ("doc-extract-backend-pdf" "0.2.1")
@@ -263,7 +263,7 @@
   ("repl-backend-slynk" "0.2.2")
   ("lisp-mcp" "0.7.7")
   ("agent-tools" "0.4.1")
-  ("cl-stack-code" "0.17.2")
+  ("cl-stack-code" "0.18.0")
   ;; Messaging / cache / directory / object store / config
   ("mq-protocol" "0.1.0")
   ("mq-backend-amqp" "0.4.1")
