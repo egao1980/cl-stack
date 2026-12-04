@@ -233,7 +233,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `telemetry-protocol` | **0.2.0** | traces / spans + thin metrics (`stack-telemetry`) |
 | `telemetry-backend-otlp` | **0.2.0** | OTLP/HTTP JSON |
 | `cl-stack-snappy` | **1.3.1.2** | Snappy raw + framed; HTTP CE uses raw; 4th part = package revision |
-| `cl-stack-ssl` | **3.5.9.4** | OpenSSL 3.5.9 LTS overlays for stock `cl+ssl` (linux/darwin/windows); staged `SSL_CERT_*` reach child images; a dumped image makes its SSL context at first use, not at load (cl-stack-ssl#23) |
+| `cl-stack-ssl` | **3.5.9.6** | OpenSSL 3.5.9 LTS overlays for stock `cl+ssl` (linux/darwin/windows); staged `SSL_CERT_*` reach child images; a dumped image makes its SSL context at first use, not at load (cl-stack-ssl#23); exports an SSL I/O surface (`ssl-read`, `ssl-write`, `ssl-get-error`, ...); reads under CCL |
 | `cl-stack-brotli` | **1.2.1.2** | Brotli 1.2.1 overlays + thin CFFI (`br`) |
 | `cl-stack-zstd` | **1.5.7.2** | Zstandard 1.5.7 overlays + thin CFFI (`zstd`) |
 | `http-encoding-chipz` | **0.1.1** | `gzip` / `deflate` Content-Encoding |
