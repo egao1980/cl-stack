@@ -49,6 +49,7 @@ Related: [overlays.md](overlays.md), [LICENSE-POLICY.md](LICENSE-POLICY.md).
 3. **`:platforms`** filters install (`:unix` = linux+darwin; `:windows`; or explicit os/arch lists). Default = all wave-1 platforms for that artifact.
 4. **`:defaults`** are advisory for facades / metapackage — apps still bind `*http-backend*` / `*event-backend*`.
 5. Pins **do not** replace native overlay selection — overlays resolve via cl-repository platform match ([overlays.md](overlays.md)).
+6. **QUICKSTART parity:** a stable pin equals its `docs/QUICKSTART.md` row (bump both in the release PR), and `edge.pins` never lags `stable.pins`. `cl-stack/pins-test` (CI job **pins-unit**) checks both; a deliberate difference goes in `cl-stack:*quickstart-pin-exceptions*` with its reason ([#571](https://github.com/egao1980/cl-stack/issues/571)).
 
 ### Minimal / empty example
 
