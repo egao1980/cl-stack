@@ -174,8 +174,8 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `http-backend-dexador` | **0.2.5** | sync HTTP/1.1 (CE codecs probed once); `:form-data`, `:data`, `:files` and coded bodies reach the origin as http-protocol encoded them (0.2.0 failed every form post, http-backend-dexador#32); a Content-Type with no body is sent (0.2.5, http-backend-dexador#36: S3 multipart uploads); redirects followed by the backend, so `response-history` lists them, with http-backend-async's rules (http-backend-dexador#33; 0.2.4: only POST becomes GET on 301/302); protocol proxy configs resolved (`no_proxy`, SOCKS5); plain HTTP reaches an HTTP proxy in absolute-form (needs `dexador` 0.9.16.1, published from the egao1980/dexador fork); `https://` proxies refused before any connection with `proxy-tls-unsupported` (dexador dials every proxy in plain TCP; `use-value` restart; http-protocol#53), SOCKS4 and SOCKS5 with credentials refused (`unsupported-operation`); TOTAL deadline + HTTPS read timeout enforced, streamed bodies and `http://` → `https://` redirects included; on Windows (WinHTTP) `send` stops waiting for a call at TOTAL too (http-backend-dexador#29); one connection pool per read timeout / BIO / proxy / `:verify`, POST and PATCH never start on a reused connection |
 | `http-backend-winhttp` | **0.1.4** | Windows; HTTP/2 + **H1 WebSocket** (`WinHttpWebSocket*`) |
 | `http-backend-java` | **0.1.1** | ABCL `java.net.http` |
-| `ws-protocol` | **0.4.2** | CLOS client + `accept` / `make-ws-server` (`:transport` `:auto`/`:http/1.1`/`:http/2`) |
-| `ws-backend-websocket-driver` | **0.7.2** | H1 Upgrade + **H2 Extended CONNECT server** (`make-ws-server :transport :http/2`); client close stops the read thread cooperatively ([#11](https://github.com/egao1980/ws-backend-websocket-driver/issues/11)); `stop-ws-server` on H2 leaves no server threads (needs `http2` ≥ 2.1.10), and the test-op fails on threads left running ([#17](https://github.com/egao1980/ws-backend-websocket-driver/issues/17)); the WSS test run stops its SSL echo server and runs on all three CI OSes ([#19](https://github.com/egao1980/ws-backend-websocket-driver/issues/19)); canary [`ws-parity`](https://github.com/egao1980/ws-parity) |
+| `ws-protocol` | **0.6.0** | CLOS client + `accept` / `make-ws-server` (`:transport` `:auto`/`:http/1.1`/`:http/2`); `ws:upgrade` / `accept-response` mount a websocket in your own Clack app ([#25](https://github.com/egao1980/ws-protocol/issues/25)) |
+| `ws-backend-websocket-driver` | **0.8.0** | H1 Upgrade + **H2 Extended CONNECT server** (`make-ws-server :transport :http/2`); client close stops the read thread cooperatively ([#11](https://github.com/egao1980/ws-backend-websocket-driver/issues/11)); `stop-ws-server` on H2 leaves no server threads (needs `http2` ≥ 2.1.10), and the test-op fails on threads left running ([#17](https://github.com/egao1980/ws-backend-websocket-driver/issues/17)); the WSS test run stops its SSL echo server and runs on all three CI OSes ([#19](https://github.com/egao1980/ws-backend-websocket-driver/issues/19)); `accept-response` for H1 (`ws:upgrade` in your own Clack app); canary [`ws-parity`](https://github.com/egao1980/ws-parity) |
 | `ag-ui-protocol` | **0.4.1** | 36 typed events + `/client` reducer (`stack-ag-ui`) · [cookbook](cookbooks/ag-ui.md) |
 | `a2a-protocol` | **0.2.0** | Agent Card + tasks (`stack-a2a`) · [cookbook](cookbooks/a2a.md) |
 | `a2a-backend-jsonrpc` | **0.2.2** | JSON-RPC 2.0 + SSE |
@@ -341,6 +341,18 @@ H2 server (`:ssl-cert` / `:ssl-key` required; `:auto` stays H1):
                                              (ws-protocol:on-event conn :message
                                                (lambda (msg) (ws-protocol:send-text conn msg)))))))
   (ws-protocol:start-ws-server server))
+```
+
+Websocket next to your own routes on one Clack app (`ws-protocol` 0.6.0, `ws-backend-websocket-driver` 0.8.0, H1):
+
+```lisp
+(setf ws:*ws-backend* (ws-backend-websocket-driver:make-websocket-driver-backend))
+(defun app (env)
+  (if (string= (getf env :path-info) "/ws")
+      (ws:upgrade env :on-connect (lambda (conn)
+                                    (ws:on conn :message
+                                           (lambda (msg) (ws:send conn msg)))))
+      '(200 (:content-type "text/plain") ("hello"))))
 ```
 
 Live gates: `HTTP_ASYNC_WS_H2_LIVE=1`, `WINHTTP_WS_LIVE=1` (or `feature-or-env-enabled-p`). Brief: [capabilities/ws-protocol.md](capabilities/ws-protocol.md). Recipes + demos: [cookbooks/websocket.md](cookbooks/websocket.md).
