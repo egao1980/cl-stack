@@ -50,6 +50,7 @@ Related: [overlays.md](overlays.md), [LICENSE-POLICY.md](LICENSE-POLICY.md).
 4. **`:defaults`** are advisory for facades / metapackage — apps still bind `*http-backend*` / `*event-backend*`.
 5. Pins **do not** replace native overlay selection — overlays resolve via cl-repository platform match ([overlays.md](overlays.md)).
 6. **QUICKSTART parity:** a stable pin equals its `docs/QUICKSTART.md` row (bump both in the release PR), and `edge.pins` never lags `stable.pins`. `cl-stack/pins-test` (CI job **pins-unit**) checks both; a deliberate difference goes in `cl-stack:*quickstart-pin-exceptions*` with its reason ([#571](https://github.com/egao1980/cl-stack/issues/571)).
+7. **Tags exist on GHCR:** pins-unit also asks GHCR for every `name:tag` in `stable.pins` and `edge.pins` (`cl-stack:pins-missing-on-registry`, a batched manifest HEAD through the cl-repository client, about 15 s). A missing tag fails the job with the tags GHCR does have for that name; a network or registry failure fails it as a lookup error that names the pins it could not check.
 
 ### Minimal / empty example
 

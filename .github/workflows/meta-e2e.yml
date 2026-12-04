@@ -21,7 +21,8 @@ on:
       - 'tests/pins/**'
       - '.github/workflows/meta-e2e.yml'
   # The full 3-OS apply + load (meta-e2e) runs once a night and on demand;
-  # pushes and pull requests run only pins-unit (QUICKSTART vs stable.pins).
+  # pushes and pull requests run only pins-unit (QUICKSTART vs stable.pins,
+  # every stable/edge pin's tag on GHCR).
   schedule:
     - cron: "30 2 * * *"
   workflow_dispatch:

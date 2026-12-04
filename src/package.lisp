@@ -11,6 +11,10 @@
            #:pins-quickstart-drift
            #:edge-behind-stable
            #:*quickstart-pin-exceptions*
+           #:pins-missing-on-registry
+           #:pins-registry-unreachable
+           #:pins-registry-unreachable-pins
+           #:pins-registry-unreachable-causes
            #:*default-pins-path*))
 
 (in-package #:cl-stack)
