@@ -13,5 +13,6 @@ Design note: [ROVE-PARAMETRIZE.md](ROVE-PARAMETRIZE.md). Module backlog: [STDLIB
 | JUnit XML / structured report | **upstream PR** (`:style :junit` + `:junit-file`) | [fukamachi/rove#78](https://github.com/fukamachi/rove/pull/78) · fork 0.10.2 |
 | Pretty failure diffs | **upstream PR** (`equal` / `equalp` / `string=` / `=` / `eql`) | [fukamachi/rove#78](https://github.com/fukamachi/rove/pull/78) · fork 0.10.2 |
 | Fixtures / scoped setup | **upstream PR** (`deffixture` / `with-fixture`; `:test` / `:suite` / `:session`) | [fukamachi/rove#79](https://github.com/fukamachi/rove/pull/79) · fork 0.10.2 |
+| Property tests + shrinking (Hypothesis) | **contract** (`rove/property`, opt-in) | [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589) · [fork#9](https://github.com/egao1980/rove/pull/9) · [brief](capabilities/testing.md) |
 
 Update this table when filing Rove-gap issues.

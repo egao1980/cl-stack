@@ -48,7 +48,7 @@ Do not wrap kernel-strong ANSI (numbers, sequences, conditions, CLOS). Do not cl
 
 | Item | Status | Notes |
 |------|--------|-------|
-| Rove vs pytest/JUnit | **in flight** | fixtures, markers, JUnit XML, timeout, diffs, shard — [ROVE-GAPS.md](ROVE-GAPS.md) · [egao1980/rove#4](https://github.com/egao1980/rove/pull/4) · upstream #76–#79 |
+| Rove vs pytest/JUnit | **in flight** | fixtures, markers, JUnit XML, timeout, diffs, shard — [ROVE-GAPS.md](ROVE-GAPS.md) · [testing](capabilities/testing.md) · [egao1980/rove#4](https://github.com/egao1980/rove/pull/4) · upstream #76–#79 |
 | Pin `closer-mop` / `usocket` / `cl-ppcre` | **done** | GHCR `1.0.0` / `0.8.9` / `2.1.2` |
 | Pin Serapeum | **done** | GHCR `0.1.0` + deps (`string-case` 0.0.2, `parse-number` 1.8, `trivial-file-size` 0.1.0, `trivial-macroexpand-all` 0.1.0, `parse-declarations-1.0` 1.0) |
 | `cl-stack-jwt` #6 | **done** | Closed; pin **0.3.3** |
@@ -89,7 +89,7 @@ Do not wrap kernel-strong ANSI (numbers, sequences, conditions, CLOS). Do not cl
 | 8 | pillow / openpyxl | pillow: `image-protocol` 0.2.0 editing operations (resize, thumbnail, crop, rotate, flip, composite). openpyxl reading: `doc-extract-protocol` 0.4.0 (XLSX sheets as table blocks). Writing XLSX: leave unless a demo forces it |
 | 9 | boto3 | SigV4 + S3 later — do not clone the AWS SDK |
 | 10 | rich / tqdm | CLI helpers |
-| 11 | hypothesis | after Rove fixtures |
+| 11 | hypothesis | **contract** `rove/property` (shrinking, seed replay) · [rove#9](https://github.com/egao1980/rove/pull/9) · [testing](capabilities/testing.md) |
 
 ### OpenAPI reuse lock (P2 #2)
 
