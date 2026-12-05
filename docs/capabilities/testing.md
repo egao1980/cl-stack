@@ -28,7 +28,7 @@ API (package `rove/property`):
 - Running: `(for-all ((var gen)*) [:seed :examples :deadline :max-shrinks] body*)` inside `deftest`; `(defproperty name bindings . body)` = `deftest` + `for-all`; `check-property (gens fn &key seed examples deadline max-shrinks)` → `property-result` (`passed-p` `seed` `examples-run` `original` `counterexample` `shrinks` `condition`)
 - Settings: `*property-seed*` (NIL = fresh), `*property-examples*` (100), `*property-deadline*` (seconds or NIL, default NIL), `*property-max-shrinks*` (1000)
 
-Conditions and restarts: `property-error` → `generator-exhausted` (`gen-such-that` gave up; runner restart `skip-example` discards the example), `property-unsatisfiable` (every example skipped), `deadline-exceeded` (`elapsed`, `deadline`; counts as a failing example and is shrunk).
+Conditions and restarts: `property-error` → `generator-exhausted` (`gen-such-that` gave up; runner restart `skip-example` discards the example), `property-unsatisfiable` (`skipped`; every example skipped), `deadline-exceeded` (`elapsed`, `deadline`; counts as a failing example and is shrunk).
 
 ## Locked decisions
 
@@ -48,4 +48,4 @@ Example database (replay of past failures from disk), stateful / rule-based test
 
 ## Parity
 
-Gold minima from Hypothesis (`find`), frozen in the fork: `scripts/property-gold.py` (`uv run --with hypothesis`) → `tests/data/property-gold.sexp`. Cases: integers (< 1000 → 1000, bounded min), floats (≥ 1.5 → 2.0, > 0 → 1.0), strings (no `#\a` → `"a"`), lists (length < 3 → `(0 0 0)`, sum, min-length), alists, CLOS instances (`builds`), map, such-that, one-of, tuple. `rove/tests/property` must shrink to the same values.
+Gold minima from Hypothesis (`find`), frozen in the fork: `scripts/property-gold.py` (`uv run --with hypothesis`) → `tests/data/property-gold.sexp`. Cases: integers (< 1000 → 1000, bounded min), floats (≥ 1.5 → 2.0, > 0 → 1.0), strings (no `#\a` → `"a"`), lists (length < 3 → `(0 0 0)`, sum, min-length), alists, CLOS instances (`builds`), map, such-that, one-of, tuple; equal values that shrink together (equal pair ≥ 5 → `(5 5)`, run of 3 over `"ab"` → `"aaa"`, run-length bug → `"aaaaaaaaaa"`, seeds 1-10, rove 0.12.1). `rove/tests/property` must shrink to the same values.
