@@ -283,51 +283,70 @@ Dispatch is CLOS's cached effective method, with no chain object and no closure 
 - `error-handler` for conditions raised while a deferred response is produced: promise rejections through `bb:catcher` inside middleware-backend-blackbird's shape; a streaming body that fails before its head.
 - A micro-benchmark of the dispatch cost per layer against a hand-written closure chain.
 
-### M3: CORS (`cors-handler`, middleware-protocol#4)
+### M3: CORS (`cors-handler`, middleware-cors)
 
-**Gap:** no CORS anywhere in the stack. Flask-CORS, Spring `@CrossOrigin` and the npm `cors` package cover it.
+**Gap:** no CORS anywhere in the stack. Flask-CORS, Spring `@CrossOrigin` and the npm `cors` package cover it. 0.1.0 (moved from middleware-protocol 0.2.0) left the spec in places ([middleware-cors#1](https://github.com/egao1980/middleware-cors/issues/1) to [#6](https://github.com/egao1980/middleware-cors/issues/6), [cl-stack#608](https://github.com/egao1980/cl-stack/issues/608)). 0.2.0 fixes them and moves the decisions onto `policy-protocol` (rule **rules-and-logic**, [logic.md](logic.md)).
 
-**API** (`middleware-cors`, file `src/cors.lisp`; the file header is the spec):
+**Yardstick:** the [WHATWG Fetch Standard](https://fetch.spec.whatwg.org/): 3.3 CORS protocol, 4.8 CORS-preflight fetch, 4.10 CORS check, and "CORS protocol and HTTP caches". Checklist (19 rows) and browser-side oracle: [cl-stack-demos `harness/middleware`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/middleware) (README, `src/oracle.lisp`). Flask-CORS parity is dropped.
+
+**API** (`middleware-cors` 0.2.0, `src/cors.lisp`; the file header is the spec):
 
 ```lisp
 (defclass cors-handler (handler) ())
 ;; initargs (accessor CORS-HANDLER-<name>), defaults:
-;;   :cors-origins        :all       ; :all, a string or a list of strings (STRING-EQUAL)
+;;   :cors-origins        :all       ; :all, a string or a list of strings
 ;;   :cors-methods        ("GET" "HEAD" "POST" "OPTIONS" "PUT" "PATCH" "DELETE")
-;;   :cors-allow-headers  :all       ; or a list of names
+;;   :cors-allow-headers  :all       ; or a list of names; "*" = spec wildcard
 ;;   :cors-expose-headers nil
 ;;   :cors-credentials    nil
 ;;   :cors-max-age        nil        ; seconds
 ;;   :cors-send-wildcard  nil        ; "*" for :all origins, never with credentials
-;; Any value may be a function of the request (the clack-cors idea).
-(defgeneric cors-headers (handler request origin preflight-p)) ; → plist, NIL = refused
+;;   :cors-policy         nil        ; extra inner policy layer (policy-protocol)
+;; Any value may be a function of the request.
+(defgeneric cors-headers (handler request origin preflight-p)) ; → plist
+(defgeneric cors-policy (handler request))   ; → policy-protocol policy / layered-policy
+(defun cors-decision (handler request))      ; → CORS-DECISION
+(defun explain-cors (handler request &optional stream)) ; → text (string or NIL)
+;; CORS-DECISION readers: -origin -preflight-p -allowed-p
+;;   -refusal (NIL :origin :method :headers) -allow-origin ("*", the origin, NIL)
+;;   -vary-origin-p -policy -policy-decisions ((check . policy-protocol:decision) …)
 ```
 
-**Behaviour:**
+**Policy vocabulary** (what `cors-policy` builds from the options, and what a `:cors-policy` layer may use; JSON / TOML through `policy-protocol/settings` `load-policy`, same model):
+
+| Action | Resources | Context facts |
+|---|---|---|
+| `"origin"` | the `Origin` value, scheme and host lowercased | `(credentials)` when credentials are on; `(preflight)` on a preflight |
+| `"method"` | `Access-Control-Request-Method` as sent (case-sensitive) | same |
+| `"header"` | `Access-Control-Request-Headers` names, lowercased | same |
+
+The options make the outer layer; `:cors-policy` is an inner layer, so it can only tighten (a forbid there refuses; its permits change nothing). Header formatting, list splitting, `Vary` merging and type checks stay plain Lisp.
+
+**Behaviour** (Fetch section in brackets):
 
 - An `:around` on `(cors-handler clack-request)`; other request classes pass through.
-- No `Origin` header: the response goes out unchanged, and no option function runs.
-- A preflight (`OPTIONS` with `Access-Control-Request-Method`) is answered at once with 200 and `cors-headers`; inner layers and the app do not run. A refused origin gets 200 with no CORS headers.
-- Other responses get the headers through `map-response`, so streamed heads get them too. A response that already has `Access-Control-Allow-Origin` is left alone. An existing `Vary` gets `, Origin` appended.
-- Never `Access-Control-Allow-Origin: *` with credentials: the origin is echoed with `Vary: Origin`.
-- A requested method that is not allowed: origin headers only (no methods, headers or max-age), as Flask-CORS does.
+- Origin: echoed as sent when allowed. `Origin` that is not one serialized origin or `null` (two values, a space list, a path) is refused (3.3.4, RFC 6454 7.3). Another scheme or port is another origin.
+- Methods compare byte for byte; GET, HEAD and POST pass unlisted; `Allow-Methods` lists the configured methods as written, no upcasing (4.8 step 7.5, 2.2.1).
+- `"*"` in methods / allow-headers is the wildcard when credentials are off, a plain name when on; `Authorization` needs listing by name (`:all` echoes it) (3.3.4, 3.3.5, 4.8 steps 7.5-7.7).
+- Never `Allow-Origin: *` with credentials (4.10 step 3).
+- Caches: a static `*` configuration (plain `:all`, `:cors-send-wildcard t`, no credentials) sends `*` on every response, `Origin` or not, with no `Vary`. Any other configuration sends `Vary: Origin` on every response that is not a preflight answer: allowed, refused, no `Origin`. Function values make the configuration dynamic; without `Origin` they are not called.
+- A preflight (`OPTIONS` with `Origin` and `Access-Control-Request-Method`) is answered at once with 200; the app does not run. Refused origin: no CORS headers. Refused method: origin headers only. Max-Age only on preflight answers.
+- A response that already has `Access-Control-Allow-Origin` is left alone; an existing `Vary` gets `, Origin` appended.
+- A refused CORS request (origin, method or headers) signals `cors-request-refused` (a plain `condition`, `signal`): a `handler-bind` around `handle` can log `explain-cors` / the decision; unhandled, nothing happens.
 
-**Conditions:** a wrong value type signals `type-error`: at `make-instance` for a plain value, when the request is handled for a function's value. Nothing new in the condition tree.
+**Conditions:** `cors-option-error` (`type-error`): readers `cors-option-error-option` (the initarg, e.g. `:cors-max-age`) and `cors-option-error-function-p`; `type-error-expected-type` is a readable type (`(or null (integer 0))`), never an internal deftype; the report names the option. At `make-instance`: restart `store-value` (store a new value, checked again). For a function's value per request: `use-value` (this request only). A circular option list is a `cors-option-error`, never a hang. `policy-protocol` / `logic-protocol` conditions pass through unwrapped.
 
 **Locked:**
 
 - Clack only, like `response-headers-handler`. Another transport gets its own method.
-- Preflight status 200 (Flask-CORS and Spring; npm `cors` uses 204).
-- Origin matching is a membership test, not a rule engine. Allow lists from configuration or `policy-protocol` go in a function value.
+- Preflight status 200 (Flask-CORS and Spring; npm `cors` uses 204; the spec allows any ok status).
+- Decisions (origin, method, headers, Allow-Origin form) go through `policy-protocol` on the default Datalog backend (`logic-backend-datalog` loads it).
 
-**Out of scope:** regex origins (use a function), `Access-Control-Allow-Private-Network`, per-route options (compose per route with `make-handler`).
+**Out of scope:** the preflight cache (`Access-Control-Max-Age` is only passed on), Private Network Access (`Access-Control-Allow-Private-Network`), checking that configured origins are serialized origins (`"https://a.example/"` matches nothing), regex origins (use a glob in a `:cors-policy` or a function), per-route options (compose per route with `make-handler`), `(setf cors-handler-…)` checks.
 
-**Parity:** `tests/parity/cors_gold.py` runs 18 requests through Flask-CORS 6 with Flask's test client (`uv run --with flask --with flask-cors`). Gold: `tests/gold/cors.sexp`. Header lists are compared as sets. Two cases differ on purpose:
+**Tests:** a spec table (the demo's cases, each row names its Fetch section) plus the issue tests and one explanation test (refused origin and refused method).
 
-- no `Origin`: Flask-CORS's `always_send` sends the configured origins; we send nothing;
-- one configured origin: Flask-CORS omits `Vary: Origin`; we send it.
-
-**Contract:** [middleware-protocol#9](https://github.com/egao1980/middleware-protocol/pull/9) (draft): 19 tests, 18 fail on the stubs.
+**Contract:** [middleware-cors#7](https://github.com/egao1980/middleware-cors/pull/7) (draft): stubs, a 36-row spec table, issue and explanation tests. Upstream: [policy-protocol#2](https://github.com/egao1980/policy-protocol/issues/2) (`evaluate-policy` not thread-safe: lock for now), [policy-protocol#6](https://github.com/egao1980/policy-protocol/issues/6) (no literal pattern).
 
 ### Not a slice: the http client
 
@@ -348,11 +367,11 @@ The http client keeps `prepare-request` / `handle-response` and `:around` on `se
 | Slice | Package | Notes |
 |-------|---------|-------|
 | M0 | middleware-protocol 0.1.0 | **Implemented, published 0.1.0** ([#1](https://github.com/egao1980/middleware-protocol/pull/1) merged; team-solve: 112 tests, 356 assertions). Contract, 112 tests. On the stubs, 108 tests fail; the 4 that pass cover the given parts (the condition tree, a user-defined CLOS handler, the required `:function` initarg). A throwaway reference implementation passes all 356 assertions, and ten mutations of it are each caught (2 to 16 failing assertions each) |
-| M3 | middleware-cors | **Contract** ([#9](https://github.com/egao1980/middleware-protocol/pull/9), draft): `cors-handler`, 19 tests, Flask-CORS parity gold |
+| M3 | middleware-cors | 0.1.0 published (moved from middleware-protocol 0.2.0). **0.2.0 contract** (draft): Fetch-spec conformant, decisions on policy-protocol, explanation API; fixes middleware-cors#1 to #6 and cl-stack#608 |
 
 ### Follow-ups
 
 - [rpc-backend-htmx#20](https://github.com/egao1980/rpc-backend-htmx/issues/20): move the token gate and the CSP header into middleware-protocol mixins (after M0 ships).
 - [middleware-protocol#2](https://github.com/egao1980/middleware-protocol/issues/2): M2, errors in deferred responses, and the dispatch benchmark.
 - [middleware-protocol#3](https://github.com/egao1980/middleware-protocol/issues/3): M0 follow-ups, done in 0.1.1 ([#8](https://github.com/egao1980/middleware-protocol/pull/8)): `decline-unavailable` (a reported `control-error`), `invalid-mixins` prints circular lists, a `use-value` restart on `invalid-mixins` (retries `handler-class` / `make-handler`), build errors signalled after the cache lock is released.
-- [middleware-protocol#4](https://github.com/egao1980/middleware-protocol/issues/4): CORS (M3), contract [#9](https://github.com/egao1980/middleware-protocol/pull/9). CORS issues moved to middleware-cors ([#1](https://github.com/egao1980/middleware-cors/issues/1) to [#6](https://github.com/egao1980/middleware-cors/issues/6)); a rewrite on policy-protocol is next.
+- [middleware-protocol#4](https://github.com/egao1980/middleware-protocol/issues/4): CORS (M3), contract [#9](https://github.com/egao1980/middleware-protocol/pull/9). CORS issues moved to middleware-cors ([#1](https://github.com/egao1980/middleware-cors/issues/1) to [#6](https://github.com/egao1980/middleware-cors/issues/6)); 0.2.0 on policy-protocol: M3 above.
