@@ -1,6 +1,6 @@
 # cl-stack vs Python stdlib + ecosystem
 
-Companion to [STDLIB-GAP.md](STDLIB-GAP.md) (category matrix — **closed**) and [AI-GAP.md](AI-GAP.md).
+Companion to [STDLIB-GAP.md](STDLIB-GAP.md) (category matrix — **closed**) and [AI-GAP.md](AI-GAP.md). Latest gap check: [GAP-CHECK-2026-12-05.md](GAP-CHECK-2026-12-05.md).
 
 **This file is the ranked remaining backlog.** Do not rediscover that ANSI lacks HTTP. Pick a wave from here.
 
@@ -79,12 +79,12 @@ Do not wrap kernel-strong ANSI (numbers, sequences, conditions, CLOS). Do not cl
 
 | Rank | PyPI | Ship |
 |------|------|------|
-| 1 | Alembic | **shipped** `sql-migrate` **0.1.0** (linear runner on sql-orm `schema-op`) |
+| 1 | Alembic | **shipped** `sql-migrate` **0.2.1** (linear runner on sql-orm `schema-op`) |
 | 2 | FastAPI OpenAPI | **shipped** `openapi-protocol` **0.1.0** — emit + Clack `document-app`; dogfood lock below |
 | 3 | lxml / html5lib | html-protocol depth (selectors OK; still no CSS/JS engines) |
-| 4 | redis | **shipped** `cache-protocol` **0.2.0** + `cache-backend-redis` **0.2.0** (host/port, URL, AUTH, TLS) · [cache](capabilities/cache.md) |
-| 5 | dateutil `rrule` | **shipped** `datetime-protocol` **0.1.3** (`schedule` / `event-schedule`; RFC 5545 interchange) |
-| 6 | watchdog | `watch-protocol` (Windows required) |
+| 4 | redis | **shipped** `cache-protocol` **0.2.0** + `cache-backend-redis` **0.3.0** (host/port, URL, AUTH, TLS) · [cache](capabilities/cache.md) |
+| 5 | dateutil `rrule` | **shipped** `datetime-protocol` **0.5.0** (`schedule` / `event-schedule`; RFC 5545 RRULE via `parse-rrule` / `print-rrule`) |
+| 6 | watchdog | **shipped** `cl-stack-pathlib` **0.10.0** `fs-watch` + `fs-backend-darwin` (FSEvents) / `fs-backend-linux` (inotify) / `fs-backend-windows` (ReadDirectoryChangesW) **0.2.0** |
 | 7 | IMAP / async SMTP | mail-protocol backends |
 | 8 | pillow / openpyxl | pillow: `image-protocol` 0.2.0 editing operations (resize, thumbnail, crop, rotate, flip, composite). openpyxl reading: `doc-extract-protocol` 0.4.0 (XLSX sheets as table blocks). Writing XLSX: leave unless a demo forces it |
 | 9 | boto3 | SigV4 + S3 later — do not clone the AWS SDK |
@@ -126,7 +126,7 @@ Stay in [AI-GAP.md](AI-GAP.md). Not this file.
 3. **Remaining P1:** html + mail + ip + struct + signal — **shipped**.
 4. **SQL product:** `sql-migrate` **0.1.0** — **shipped** (GHCR + pin).
 5. **OpenAPI emit:** `openapi-protocol` **0.1.0** — **shipped** (emit + Clack document endpoints).
-6. **Cache / watch / rrule** as demand appears.
+6. **Cache / watch / rrule:** `cache-protocol`, `fs-watch`, `parse-rrule` — **shipped**.
 7. **AI-GAP** on its own track.
 
 Each new domain: capability brief → protocol repo → one hero backend → Rove + license-clean corpus → pin + QUICKSTART row.
