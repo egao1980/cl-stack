@@ -1,0 +1,51 @@
+# testing (Rove fork)
+
+**Status:** runner shipped — [`egao1980/rove`](https://github.com/egao1980/rove) **0.11.2** (`ghcr.io/egao1980/cl-systems/rove`). Property tests: **contract** — [rove#9](https://github.com/egao1980/rove/pull/9), tracking [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589).
+
+Stack test runner is Rove. The fork carries what pytest / JUnit users expect; each piece is also an upstream PR. Gap table: [ROVE-GAPS.md](../ROVE-GAPS.md). Parametrize design: [ROVE-PARAMETRIZE.md](../ROVE-PARAMETRIZE.md).
+
+## What the fork adds over upstream
+
+| Python / Java | Rove fork | Upstream PR |
+|---|---|---|
+| `@pytest.mark.parametrize` | `deftest-parametrize` (`:ids`, `:rows`) | [fukamachi/rove#76](https://github.com/fukamachi/rove/pull/76) |
+| `@pytest.mark.slow`, `-m` | `deftest` `:marks`, `run` `:marks` | [#77](https://github.com/fukamachi/rove/pull/77) |
+| `pytest-timeout` | `deftest` `:timeout`, `*default-test-timeout*` | #77 |
+| `pytest-xdist` sharding | `run` `:shard` / `:shards` | #77 |
+| JUnit XML | `:style :junit`, `:junit-file` | [#78](https://github.com/fukamachi/rove/pull/78) |
+| assertion diffs | expected / actual diff for `equal` `equalp` `string=` `=` `eql` | #78 |
+| pytest fixtures | `deffixture` / `with-fixture` (`:test` `:suite` `:session`) | [#79](https://github.com/fukamachi/rove/pull/79) |
+| — | `rove:run` inside an ASDF action skips the nested load (0.11.2) | — |
+
+## Property tests (`rove/property`) — Hypothesis role
+
+**Gap:** no property testing with shrinking in the stack. `rove/property` is an opt-in secondary system of the fork: depend on `"rove/property"`; plain `"rove"` users load nothing new.
+
+API (package `rove/property`):
+
+- Generators: `gen-integer (&key min max)`, `gen-float (&key min max)`, `gen-boolean ()`, `gen-character (&key alphabet)`, `gen-string (&key alphabet min-length max-length)`, `gen-list (element &key min-length max-length)`, `gen-alist (key value &key min-length max-length)`, `gen-instance (class &rest initarg-generators)`, `gen-constant (value)`, `gen-element (sequence)`
+- Combinators: `gen-map (fn gen &rest gens)`, `gen-bind (gen fn)`, `gen-such-that (pred gen &key max-tries)` (alias `gen-filter`), `gen-one-of (gen &rest gens)`, `gen-tuple (&rest gens)`, `gen-frequency (&rest (weight gen))`; `sample (gen &key count seed)`
+- Running: `(for-all ((var gen)*) [:seed :examples :deadline :max-shrinks] body*)` inside `deftest`; `(defproperty name bindings . body)` = `deftest` + `for-all`; `check-property (gens fn &key seed examples deadline max-shrinks)` → `property-result` (`passed-p` `seed` `examples-run` `original` `counterexample` `shrinks` `condition`)
+- Settings: `*property-seed*` (NIL = fresh), `*property-examples*` (100), `*property-deadline*` (seconds or NIL, default NIL), `*property-max-shrinks*` (1000)
+
+Conditions and restarts: `property-error` → `generator-exhausted` (`gen-such-that` gave up; runner restart `skip-example` discards the example), `property-unsatisfiable` (every example skipped), `deadline-exceeded` (`elapsed`, `deadline`; counts as a failing example and is shrunk).
+
+## Locked decisions
+
+| Decision | Choice |
+|---|---|
+| **Packaging** | Secondary system `rove/property` of the fork (package-inferred `property.lisp`); not reexported from `rove` |
+| **Dependencies** | None beyond rove. Rove sits under every stack test system, so it cannot depend on cl-stack libraries; the seeded PRNG lives inside `rove/property` |
+| **Failure** | An example fails when the body returns NIL, signals an `error`, a Rove assertion in it fails, or it passes the deadline |
+| **Reporting** | Search and shrink assertions stay silent. `for-all` records one assertion; on failure it reruns the shrunk example with assertions shown and prints the counterexample and the seed |
+| **Seed** | Always printed on failure; same seed, same first counterexample (`*property-seed*` or `:seed`) |
+| **Shrinking** | Integrated: values from `gen-map` / `gen-such-that` / `gen-bind` shrink through the combinator; tuples, instances and lists shrink left to right |
+| **Low-level protocol** | Generation and shrink internals are not exported in v1; custom generators come from combinators |
+
+## Out of scope (v1)
+
+Example database (replay of past failures from disk), stateful / rule-based testing, `assume` in the body, coverage-guided search, health checks beyond `property-unsatisfiable`, targeted search.
+
+## Parity
+
+Gold minima from Hypothesis (`find`), frozen in the fork: `scripts/property-gold.py` (`uv run --with hypothesis`) → `tests/data/property-gold.sexp`. Cases: integers (< 1000 → 1000, bounded min), floats (≥ 1.5 → 2.0, > 0 → 1.0), strings (no `#\a` → `"a"`), lists (length < 3 → `(0 0 0)`, sum, min-length), alists, CLOS instances (`builds`), map, such-that, one-of, tuple. `rove/tests/property` must shrink to the same values.
