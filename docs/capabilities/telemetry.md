@@ -108,10 +108,11 @@ metric-sample-name / -labels / -value
 | Kinds | counter → `counter` (`_total`); up-down-counter → `gauge`; gauge → last value; histogram → cumulative `_bucket{le}` + `+Inf`, `_count`, `_sum` |
 | Names | invalid characters (`.`, `-`, …) → `_`; unit suffix appended unless already present |
 | Units | Prometheus words pass through; UCUM `s` `ms` `By` `1` → `seconds` `milliseconds` `bytes` `ratio`; `{…}` annotations dropped. `# UNIT` only in OpenMetrics |
-| Labels | attribute keys mapped like names; values `princ`-ed; escaped `\\` `\"` `\n`; label names sorted (as `prometheus_client`) |
+| Labels | attribute keys mapped like names; values as Python `str()` (floats of any format `0.5`, `1e+20`, `nan`; integers `200`; ratios `1/2`; other values `princ`-ed); escaped `\\` `\"` `\n`; label names sorted (as `prometheus_client`) |
 | Order | families in registration order, then collectors in registration order; series in first-record order |
 | Numbers | `prometheus_client` `floatToGoString`: `5.0`, `1.2345678e+07`, `+Inf`, `-Inf`, `NaN` |
 | HELP | description, `\\` and `\n` escaped; no description → no `# HELP` line |
+| Histogram NaN | a NaN observation adds to `_sum` only: no bucket, no `_count` (as `prometheus_client` 0.26.0; Go `client_golang` counts it in `+Inf`). telemetry-protocol 0.3.1 |
 | Histogram buckets | instrument boundaries; none → OTel defaults (0 5 10 25 50 75 100 250 500 750 1000 2500 5000 7500 10000) |
 | `_created` series | not emitted |
 | OpenMetrics | `# TYPE` uses the family name without `_total`; ends with `# EOF` |
