@@ -1,7 +1,7 @@
 # middleware-protocol (P2): middleware for any handler, through method combination
 
 **Issues:** [#427](https://github.com/egao1980/cl-stack/issues/427) (this brief; the analysis and D1 to D11 are recorded there) · consumers [#426](https://github.com/egao1980/cl-stack/issues/426) (session-protocol) and [rpc-backend-htmx#19](https://github.com/egao1980/rpc-backend-htmx/issues/19)
-**Status:** M0 **implemented and published**: [`middleware-protocol`](https://github.com/egao1980/middleware-protocol) 0.1.0, [PR #1](https://github.com/egao1980/middleware-protocol/pull/1) (merged; team-solve, 112 tests, 356 assertions, green on ubuntu, macOS and Windows; follow-ups [#2](https://github.com/egao1980/middleware-protocol/issues/2), [#3](https://github.com/egao1980/middleware-protocol/issues/3)). Contract history: (`%m0-pending` stubs; a reference implementation passes all 356 assertions). M1 and later: decisions below, contracts written when each run starts.
+**Status:** M0 **implemented and published**: [`middleware-protocol`](https://github.com/egao1980/middleware-protocol) 0.1.0, [PR #1](https://github.com/egao1980/middleware-protocol/pull/1) (merged; team-solve, 112 tests, 356 assertions, green on ubuntu, macOS and Windows); 0.1.1 fixes [#3](https://github.com/egao1980/middleware-protocol/issues/3); M2 is [#2](https://github.com/egao1980/middleware-protocol/issues/2); M3 (CORS) contract [#9](https://github.com/egao1980/middleware-protocol/pull/9). Contract history: (`%m0-pending` stubs; a reference implementation passes all 356 assertions). M1 and later: decisions below, contracts written when each run starts.
 **Repos:** `middleware-protocol` (nick `stack-middleware`) with the subsystems `middleware-protocol/clack` (nick `stack-middleware-clack`) and `middleware-protocol/blackbird`
 **Builds on:** closer-mop and bordeaux-threads (core); [http-server-protocol](http-server.md)'s app contract, the Clack env (the `/clack` adapter, which loads no Clack system); blackbird (the `/blackbird` adapter, already a stack dependency through http-protocol)
 
@@ -201,7 +201,9 @@ This is a sketch of the pattern. The real mixin is `session-handler` in `session
 
 ```text
 middleware-error (error)
-└── invalid-mixins          ; slots: mixins, reason — HANDLER-CLASS / MAKE-HANDLER
+└── invalid-mixins          ; slots: mixins, reason — HANDLER-CLASS / MAKE-HANDLER; restart USE-VALUE (0.1.1)
+control-error
+└── decline-unavailable     ; slot: condition — DECLINE with no restart (0.1.1)
 restart: decline            ; established by ERROR-HANDLER around HANDLE-ERROR
 ```
 
@@ -268,6 +270,52 @@ Dispatch is CLOS's cached effective method, with no chain object and no closure 
 - `error-handler` for conditions raised while a deferred response is produced: promise rejections through `bb:catcher` inside `/blackbird`'s shape; a streaming body that fails before its head.
 - A micro-benchmark of the dispatch cost per layer against a hand-written closure chain.
 
+### M3: CORS (`cors-handler`, middleware-protocol#4)
+
+**Gap:** no CORS anywhere in the stack. Flask-CORS, Spring `@CrossOrigin` and the npm `cors` package cover it.
+
+**API** (`middleware-protocol/clack`, file `src/cors.lisp`; the file header is the spec):
+
+```lisp
+(defclass cors-handler (handler) ())
+;; initargs (accessor CORS-HANDLER-<name>), defaults:
+;;   :cors-origins        :all       ; :all, a string or a list of strings (STRING-EQUAL)
+;;   :cors-methods        ("GET" "HEAD" "POST" "OPTIONS" "PUT" "PATCH" "DELETE")
+;;   :cors-allow-headers  :all       ; or a list of names
+;;   :cors-expose-headers nil
+;;   :cors-credentials    nil
+;;   :cors-max-age        nil        ; seconds
+;;   :cors-send-wildcard  nil        ; "*" for :all origins, never with credentials
+;; Any value may be a function of the request (the clack-cors idea).
+(defgeneric cors-headers (handler request origin preflight-p)) ; → plist, NIL = refused
+```
+
+**Behaviour:**
+
+- An `:around` on `(cors-handler clack-request)`; other request classes pass through.
+- No `Origin` header: the response goes out unchanged, and no option function runs.
+- A preflight (`OPTIONS` with `Access-Control-Request-Method`) is answered at once with 200 and `cors-headers`; inner layers and the app do not run. A refused origin gets 200 with no CORS headers.
+- Other responses get the headers through `map-response`, so streamed heads get them too. A response that already has `Access-Control-Allow-Origin` is left alone. An existing `Vary` gets `, Origin` appended.
+- Never `Access-Control-Allow-Origin: *` with credentials: the origin is echoed with `Vary: Origin`.
+- A requested method that is not allowed: origin headers only (no methods, headers or max-age), as Flask-CORS does.
+
+**Conditions:** a wrong value type signals `type-error`: at `make-instance` for a plain value, when the request is handled for a function's value. Nothing new in the condition tree.
+
+**Locked:**
+
+- Clack only, like `response-headers-handler`. Another transport gets its own method.
+- Preflight status 200 (Flask-CORS and Spring; npm `cors` uses 204).
+- Origin matching is a membership test, not a rule engine. Allow lists from configuration or `policy-protocol` go in a function value.
+
+**Out of scope:** regex origins (use a function), `Access-Control-Allow-Private-Network`, per-route options (compose per route with `make-handler`).
+
+**Parity:** `tests/parity/cors_gold.py` runs 18 requests through Flask-CORS 6 with Flask's test client (`uv run --with flask --with flask-cors`). Gold: `tests/gold/cors.sexp`. Header lists are compared as sets. Two cases differ on purpose:
+
+- no `Origin`: Flask-CORS's `always_send` sends the configured origins; we send nothing;
+- one configured origin: Flask-CORS omits `Vary: Origin`; we send it.
+
+**Contract:** [middleware-protocol#9](https://github.com/egao1980/middleware-protocol/pull/9) (draft): 19 tests, 18 fail on the stubs.
+
 ### Not a slice: the http client
 
 The http client keeps `prepare-request` / `handle-response` and `:around` on `send` (D11). A mixin that serves both inbound and outbound specializes `handle` and `send` (a cookbook note, no adapter).
@@ -287,8 +335,11 @@ The http client keeps `prepare-request` / `handle-response` and `:around` on `se
 | Slice | Package | Notes |
 |-------|---------|-------|
 | M0 | middleware-protocol 0.1.0 | **Implemented, published 0.1.0** ([#1](https://github.com/egao1980/middleware-protocol/pull/1) merged; team-solve: 112 tests, 356 assertions). Contract, 112 tests. On the stubs, 108 tests fail; the 4 that pass cover the given parts (the condition tree, a user-defined CLOS handler, the required `:function` initarg). A throwaway reference implementation passes all 356 assertions, and ten mutations of it are each caught (2 to 16 failing assertions each) |
+| M3 | middleware-protocol/clack | **Contract** ([#9](https://github.com/egao1980/middleware-protocol/pull/9), draft): `cors-handler`, 19 tests, Flask-CORS parity gold |
 
 ### Follow-ups
 
 - [rpc-backend-htmx#20](https://github.com/egao1980/rpc-backend-htmx/issues/20): move the token gate and the CSP header into middleware-protocol mixins (after M0 ships).
 - [middleware-protocol#2](https://github.com/egao1980/middleware-protocol/issues/2): M2, errors in deferred responses, and the dispatch benchmark.
+- [middleware-protocol#3](https://github.com/egao1980/middleware-protocol/issues/3): M0 follow-ups, done in 0.1.1 ([#8](https://github.com/egao1980/middleware-protocol/pull/8)): `decline-unavailable` (a reported `control-error`), `invalid-mixins` prints circular lists, a `use-value` restart on `invalid-mixins` (retries `handler-class` / `make-handler`), build errors signalled after the cache lock is released.
+- [middleware-protocol#4](https://github.com/egao1980/middleware-protocol/issues/4): CORS (M3), contract [#9](https://github.com/egao1980/middleware-protocol/pull/9).
