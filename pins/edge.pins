@@ -287,7 +287,7 @@
   ("toml-protocol" "0.1.0")
   ("toml-backend-tomlet" "0.1.0")
   ;; IO / system information
-  ("io-socket" "0.4.0")
+  ("io-socket" "0.5.0")
   ("sysinfo-protocol" "0.1.1")
   ;; Logic / policy / SAT
   ("logic-protocol" "0.4.1")
