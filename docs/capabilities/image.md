@@ -160,7 +160,7 @@ In fuzzing, any condition other than an `image-error` escaping a backend is a bu
 - [ ] `image-protocol` + Rove: mock backend, sniffing, limits, conversions, EXIF orientation, dispatch / restarts
 - [ ] `image-backend-stb`: vendored and patched stb, C ABI, Zig overlays, Rove, ASan/UBSan fuzz job
 - [ ] `cl-stack-systems` imports: `zpng`, `cl-jpeg`, `skippy`
-- [ ] `image-backend-lisp`: own PNG/APNG and BMP, cl-jpeg / skippy / zpng glue, safety-1 profile, Rove, mutational fuzz
+- [x] `image-backend-lisp`: own PNG/APNG and BMP, cl-jpeg / skippy / zpng glue, safety-1 profile, Rove, mutational fuzz ([image-backend-lisp](https://github.com/egao1980/image-backend-lisp) 0.1.0; APNG OVER follows the spec, not Pillow's alpha-blending paste)
 - [ ] Parity fixtures for both backends: PngSuite, GIF disposal / transparency, EXIF orientation 1–8, truncated files, bombs (50000² PNG header, zlib bomb). JPEG compared by PSNR, never by bytes.
 - [ ] `terminal-backend-ghostty/images` + parity `kitty-png` fixtures; `terminal-backend-lisp` Kitty `f=100`
 - [ ] Cookbook `cookbooks/image.md`
