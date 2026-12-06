@@ -239,6 +239,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `org-markup` | **0.1.1** | Org-mode subset → the markdown AST + `#+KEY` keywords (`stack-org`) · [brief](capabilities/org-markup.md) |
 | `highlight-protocol` | **0.1.0** | syntax highlighting: lexers → `(class . text)` tokens, `hl-` HTML spans, light / dark stylesheet (`stack-highlight`) · [brief](capabilities/highlight.md) |
 | `image-protocol` | **0.4.0** | decode / encode / probe / convert images over several backends, Pillow-equal resize / thumbnail / crop / rotate / flip / composite (`stack-image`); a backend can take over resize (`backend-resize`, 0.3.0); `:reducing-gap` pays off in pure Lisp (image-protocol#9) · [image](capabilities/image.md) |
+| `image-backend-lisp` | **0.1.0** | pure Lisp backend: own PNG / APNG / BMP codecs, cl-jpeg (JPEG), skippy (GIF decode), zpng (PNG encode); bounded inflate, limits before allocation, fuzz-tested |
 | `image-backend-stb` | **0.3.1** | stb_image / stb_image_write with Fedora's security patches; stb_image_resize2 fast path for `resize-image` |
 | `music-theory` | **0.6.0** | spelled pitch, intervals, keys, meter, chord symbols, Roman numerals, key detection · [music-theory](capabilities/music-theory.md) |
 | `score-protocol` | **0.4.0** | score model: parts, measures, voices, lyrics, chord symbols, edits, builder · [score](capabilities/score.md) |
