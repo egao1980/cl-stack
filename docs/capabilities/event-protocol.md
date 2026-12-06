@@ -85,6 +85,32 @@ Blackbird (or a protocol-local promise type with the same shape) is the wave-1 p
 
 Also `defer-promise`, `sleep-promise`, `submit-promise`, `cancel-promise`.
 
+### Cancel tokens and task groups (event-protocol 0.5.0, #32)
+
+Structured concurrency. Models: Python `asyncio.TaskGroup` / `asyncio.timeout`, Java `StructuredTaskScope`, Node `AbortController`.
+
+| Python / Node | Lisp |
+|---------------|------|
+| `AbortController` / `.abort(reason)` | `(make-cancel-token &key parent timeout)` / `(request-cancel tok reason)` (core `event-protocol`, no deps) |
+| `signal.addEventListener("abort", f)` / `throwIfAborted()` | `(on-cancel tok f)` → registration, `remove-on-cancel` / `(check-cancel tok)` |
+| `AbortSignal.timeout` / `asyncio.timeout` | `:timeout` or `(cancel-after tok s)`: reason `event-timeout` (an `event-canceled`) |
+| `async with TaskGroup() as tg` | `(with-task-group (g &key token timeout) …)` (sync, awaits) / `(task-group fn …)` (promise, for nesting) |
+| `tg.create_task(coro)` | `(spawn-task g (lambda (tok) …))`: child token, next tick, spawn order |
+| `ExceptionGroup` | `task-group-error` / `task-group-errors` (failure order; a nested group is one entry) |
+
+```lisp
+(with-task-group (g :timeout 5)
+  (spawn-task g (lambda (tok) (sleep-promise *event-loop* 1 :token tok)))
+  (spawn-task g (lambda (tok) (declare (ignore tok)) (error "boom"))))
+;; → TASK-GROUP-ERROR (boom); the sleeping child is canceled
+```
+
+- First failure cancels the siblings; failures in the same tick are all kept; a canceled child is no failure.
+- `:token` on `defer-promise` / `sleep-promise` / `submit-promise` / `await`; `link-cancel-token`; `cancel-promise` takes a reason.
+- Tokens are loop-confined: another thread cancels through `wake-call`.
+- Gold: `event-protocol/tests/conformance/gold/` (Python 3.13 `asyncio.TaskGroup`), replayed by the shared conformance suite on every backend.
+- Next: http-protocol#73, io-protocol#28 (requests and sockets take the token); event-protocol#38 (`defspec` model).
+
 ### Rejected alternatives
 
 | Option | Why not for wave-1 app DX |

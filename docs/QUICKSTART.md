@@ -310,7 +310,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `grpc-backend-native` | **0.1.0** | C-core (linux/darwin) |
 | `protobuf-protocol` | **0.3.0** | serdes `:protobuf` + proto3 JSON / WKT |
 | `protobuf-backend-cl-protobufs` | **0.3.1** | default protobuf backend |
-| `event-protocol` | **0.4.0** | event-loop generics (`wake-call` / `submit` / `close-event-loop`); `event-protocol/promises`: `await` a promise, `gather`, `run-promise` (asyncio.run shape) |
+| `event-protocol` | **0.5.0** | event-loop generics (`wake-call` / `submit` / `close-event-loop`); cancel tokens (`make-cancel-token`, `request-cancel`, `on-cancel`, `:timeout` → `event-timeout`); `event-protocol/promises`: `await` a promise, `gather`, `run-promise` (asyncio.run shape), task groups (`with-task-group`, `spawn-task`, `task-group-error`; asyncio.TaskGroup shape) |
 | `event-backend-libuv` | **0.2.7** | default (Windows-primary); libuv 1.53.0; per-loop submit pool; `close-event-loop` does not wait for a running submit thunk, its late result is dropped (0.2.4); `wake` / `wake-call` from other threads cannot race `close-event-loop`, and a late one signals `event-loop-error` (event-backend-libuv#33, 0.2.5) |
 | `event-backend-libev` | **0.2.3** | Unix second backend; per-loop submit pool; one callback table per loop, so loops on several threads keep their own callbacks (0.2.3, http-backend-async#108) |
 | `event-backend-nio` | **0.1.2** | ABCL / JVM NIO; binds `*event-loop*` in `run` |
@@ -445,7 +445,7 @@ Live gates: `HTTP_ASYNC_WS_H2_LIVE=1`, `WINHTTP_WS_LIVE=1` (or `feature-or-env-e
 ## 4. Event loop (promises)
 
 ```lisp
-(cl-repo:load-system "event-protocol" :version "0.4.0")
+(cl-repo:load-system "event-protocol" :version "0.5.0")
 (cl-repo:load-system "event-backend-libuv" :version "0.2.7")
 
 (let* ((eb (event-backend-libuv:make-libuv-backend))
@@ -459,7 +459,7 @@ Live gates: `HTTP_ASYNC_WS_H2_LIVE=1`, `WINHTTP_WS_LIVE=1` (or `feature-or-env-e
 From synchronous code (`asyncio.run(asyncio.gather(…))`): `run-promise` makes a loop, binds it, awaits the promise and closes the loop.
 
 ```lisp
-(cl-repo:load-system "event-protocol" :version "0.4.0")   ; + event-protocol/promises
+(cl-repo:load-system "event-protocol" :version "0.5.0")   ; + event-protocol/promises
 (stack-event-promises:run-promise
  (lambda ()
    (stack-event-promises:gather
