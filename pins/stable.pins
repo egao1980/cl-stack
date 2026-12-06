@@ -105,7 +105,7 @@
   ;; Event
   ("event-protocol" "0.4.0")
   ("event-backend-libuv" "0.2.7")
-  ("event-backend-libev" "0.2.2" :platforms (:unix))
+  ("event-backend-libev" "0.2.3" :platforms (:unix))
   ("event-backend-nio" "0.1.2")
   ("cl-stack-executors" "0.2.0")
   ;; TLS + CE natives
@@ -126,7 +126,7 @@
   ("http-encoding-zstd" "0.1.2")
   ("http-encoding-snappy" "0.1.1")
   ("http-backend-dexador" "0.2.7")
-  ("http-backend-async" "0.3.2")
+  ("http-backend-async" "0.4.0")
   ("http2" "2.1.17")
   ("http-backend-winhttp" "0.1.4" :platforms (:windows))
   ("http-backend-java" "0.1.1")
