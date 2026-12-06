@@ -46,6 +46,8 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `cl-repository-client` | **0.27.77** | bootstrap from `ghcr.io/egao1980/cl-repository/…`; installs `:defsystem-depends-on` (e.g. `asdf-native`) before reading the `.asd`; a package drops sibling `.asd` files it does not provide (cl-repository#117); a sync without a lock resolves to the newest published version (cl-repository#167); lock entries carry digest and registry (cl-repository#163); a qlfile-only project gets its entries' closure (cl-repository#170); `cl-repo ros` starts with `+Q` (cl-repository#166); parallel images share the fasl root under a flock (cl-repository#162, SBCL off Windows); `uiop` / `asdf` / SBCL contribs never become install requests, so a project on `http-backend-dexador` 0.2.0 installs without pulling `uiop:3.1.1` (cl-repository#171); pulls private packages with credentials from `CL_REPO_REGISTRY_TOKEN`, `GITHUB_TOKEN` or Docker's config (cl-repository#186); an unreachable registry costs one failed request, not retries for every package, and a sync from a current lock sends none (cl-repository#179); `cl-repo --version` prints the client's release (cl-repository#189); the client's own build prints nothing on stdout and keeps its compiler output back unless `CL_REPO_VERBOSE=1` (cl-repository#194); `cl-repo run -- ecl` and `cl-repo ros -L ccl-bin` / `-L abcl-bin` read the startup form, which no longer has SBCL-only `#A` strings (cl-repository#190, #203); a stale lock entry below a package's version floor moves to the installed version that meets it (cl-repository#196); a system the client runs itself (encoding-protocol, http-protocol, ...) gives way to the copy the project syncs, its secondary systems included, so `encoding-protocol/cjk` from 0.4.0 is found (cl-repository#180); an installed system resolves to its own install, not another package's bundled `.asd` (cl-repository#199); with several releases of a dependency in the client tree (`~/.cl-repository-client` after additive upgrades), the newest one loads, not the first in path order (cl-repository#207); a registry `.asd` with `#.` forms is read as data, so a `:version` floor on a system the client runs older (cl-stack-code → `event-backend-libuv` 0.2.4) is met by the installed copy (cl-repository#220); looking up a secondary system of one the client runs no longer reloads it (cl-repository#208); a package with no `:version` (cl+ssl) installs under the tag it was pulled by, and `cl-repo.lock` never records a system-name anchor's digest (cl-repository#216); a package published only at commit tags resolves to the commit its `latest` anchor names, not the alphabetically last one (cl-repository#230); the digest cache is plain strings any Lisp reads (cl-repository#231); own-copy and client-tree searches stay behind the pin (cl-repository#233); a `latest` install with no anchor locks the package's only tag (cl-repository#236); an install directory records its index digest, so a tag pushed again is pulled again from a lock, and the mixed-lines error names the stale trees (cl-repository#226); since 0.27.56: a busy registry (429, 5xx) is retried, publishes included (cl-repository#246); `cl-repo prune` removes superseded versions from the store (cl-repository#245); `cl-repo test` fails a test image that exits 0 before the suite finished (cl-repository#276, #280); a sync pulls a stale installed tree again instead of failing (cl-repository#283, #295); the store follows `XDG_DATA_HOME` (cl-repository#294); an install adds only its new directory to the source registry and no longer rescans the whole store (`CL_REPO_FULL_RESCAN` brings the old full scan back; cl-repository#299) |
 | `cl-stack/meta` | hub git | ASDF metapackage — `pins/stable.pins` + `(cl-stack:apply-pins …)` |
 | `json-protocol` | **0.3.0** | encode/decode + serdes `:json`; 0.3.0 adds `:style :python` (indent, sort-keys, ensure-ascii, separators) for output identical to `json.dumps`; load `json-backend-jzon` (default) or `json-backend-yason`; nick `stack-json` · [cookbook](cookbooks/json.md) |
+| `json-backend-jzon` | **0.3.1** | default JSON backend (com.inuoe.jzon); JSONL + event pull |
+| `json-backend-yason` | **0.3.1** | alternate JSON backend (yason) |
 | `yaml-protocol` | **0.3.0** | YAML 1.2 native parser; JSON⊂YAML same Lisp mapping; serdes `:yaml`; block output without trailing blanks |
 | `openapi-protocol` | **0.1.0** | OpenAPI 3.1 emit + Clack `document-app` (`stack-openapi`) |
 | `xml-protocol` | **0.1.0** | well-formed XML 1.0 + NS Infoset / events / writer; serdes `:xml`; nick `stack-xml` · [cookbook](cookbooks/xml.md) |
@@ -55,6 +57,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `plump` | **2.0.0** | lenient HTML/XML parser (html pin) |
 | `array-utils` | **1.3.0** | plump dep |
 | `io-protocol` | **0.2.0** | object streams (`read-object` / `write-object`); nick `stack-io` · [cookbook](cookbooks/io.md) |
+| `io-socket` | **0.4.0** | deadline-bounded binary socket streams: idle timeouts, absolute deadlines, io-protocol conditions · [io](capabilities/io.md) |
 | `babel` | **0.5.0** | UTF-8 octets ↔ string ([text-unicode](capabilities/text-unicode.md)) |
 | `closer-mop` | **1.0.0** | MOP portability |
 | `usocket` | **0.8.9** | portable sockets |
@@ -84,8 +87,11 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `bordeaux-threads` | **0.9.4** | portable threads / bt2 ([concurrency](capabilities/concurrency.md)) |
 | `cl-stack-config` | **0.3.1** | env + `.env` (python-dotenv syntax) + TOML + INI (read as Python's `configparser` reads it: whole-line comments, lowercased option names), typed settings (`load-into`) ([config](capabilities/config.md) · [cookbook](cookbooks/config.md)) |
 | `tomlet` | **0.1.0** | TOML parser (config pin) |
+| `toml-protocol` | **0.1.0** | TOML decode + emit |
+| `toml-backend-tomlet` | **0.1.0** | tomlet decode + first-party emit |
 | `http-protocol` | **0.5.1** | wire client; `proxy-kind` :https for an `https://` proxy (TLS to the proxy, never cleartext), `proxy-tls-unsupported` for backends that cannot (http-protocol#53); Basic auth via encoding-protocol; `http-body-pipe` + H2 request DATA; `:auto` codecs; CE gzip/br/zstd/**snappy** (a missing codec backend is probed once); multipart boundaries: 128 random bits from a process-local state, and an in-memory part that contains the boundary gets a new one; `:files` / multipart content must be a stream, a string or octets, checked when the file or part is made; `http-client-defaults` exported for backend-specific client keys (0.4.6, http-backend-async#94); Content-Encoding bodies decode as they arrive: a gzip or br event stream reaches the reader event by event (`stream-read-available`, 0.5.0, http-protocol#47; snappy still decodes the whole body at once) |
 | `cl-stack-http` | **0.2.1** | requests-like facade (`stack-http`); JSON via `json-protocol`/jzon; re-exports the `http-protocol` response readers and conditions; proxy precedence as in requests: a request `:proxy`, then the session's, then the environment under `:trust-env`; `:trust-env nil` never reads `*_proxy` (cl-stack-http#34, #35); `:auto` off Windows: blocking calls dexador → async, `-async` calls async (libuv) → dexador (one libuv loop per thread is not safe yet, event-backend-libuv#31); no event-loop wiring needed |
+| `quri` | **0.7.3** | URI parse / resolve / encode (fork) |
 | `cl-stack-pathlib` | **0.10.2** | CLOS path + FS (`stack-pathlib`; `zip://`; snapshot-store GC (`snapshot-store-ids` / `-delete`); ranged reads, SHA-256, atomic + `:expected-hash` / `:mode` writes, `fs-chmod` / `(setf fs-mode)`, gitignore matcher, `grep`, `stat`; `with-temp-*` / `rmtree` / `copytree` / `which`) · [conditions](cookbooks/conditions.md); `symlink-p` on Windows = reparse point |
 | `datetime-protocol` | **0.5.1** | instant / duration / period / date / zone / recurrence (`stack-datetime`); 0.2.0: Chinese / Korean / Vietnamese lunisolar with a `:zone` meridian, GB/T 33661 leap months, checked month by month against HKO, KASI and Hồ Ngọc Đức; 0.3.0: Solar Hijri (Persian) calendar, astronomical noon rule, every 1 Farvardin 1206–1498 checked against the Tehran Calendar Center table · [cookbook](cookbooks/datetime.md); 0.4.0: Ethiopian calendar (`fixed-from-ethiopic`, `ethiopic-new-year-date`, `ethiopic-dates-in-gregorian-year`), every 1 Meskerem 1900–2100 EC checked; 0.5.0: `lunar-longitude` (Moon's apparent longitude, Meeus ch. 47 full table 47.A, checked against example 47.a and JPL DE421) and `nutation-in-longitude` |
 | `cl-stack-tzdata` | **2026.6.0.1** | IANA tzdb (TZif) — no OS zoneinfo |
@@ -112,12 +118,22 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `secrets-protocol` | **0.1.3** | CSPRNG/tokens/UUID v4+v7/password KDF API |
 | `process-protocol` | **0.4.2** | subprocess `run`/`launch` + `set-signal`/`raise-signal`; env merge, octet I/O, `:process-group` + `kill :tree`, `process-pid` (`stack-process`) · [cookbook](cookbooks/process.md) |
 | `process-backend-uiop` | **0.3.4** | UIOP backend (default); Windows tree kill via job object |
+| `sysinfo-protocol` | **0.1.1** | CPU, memory, disks, network, processes (psutil parity); load one OS backend |
+| `sysinfo-backend-darwin` | **0.1.0** | macOS sysinfo backend (sysctl, Mach host statistics, libproc) |
+| `sysinfo-backend-linux` | **0.1.0** | Linux sysinfo backend (procfs, sysfs, statvfs) |
+| `sysinfo-backend-windows` | **0.1.0** | Windows sysinfo backend (kernel32, ntdll, psapi, iphlpapi) |
 | `named-readtables` | **0.9** | fset dep (SBCL 2.6 pin, not QL 20250622) |
 | `fset` | **2.4.4** | functional sets/maps (`fset2`); spec-protocol runtime |
 | `misc-extensions` | **4.3.2** | fset |
 | `mt19937` | **1.1** | fset |
 | `spec-protocol` | **0.1.1** | `defspec` = CLOS protocol + Quint/TLA+ spec (`stack-spec`); ITF + MBT |
 | `spec-backend-quint` | **0.1.1** | Quint emit + typecheck/run/test/verify/compile |
+| `logic-protocol` | **0.4.1** | facts, rules, queries, incremental update, proofs (Track L) · [logic](capabilities/logic.md) |
+| `logic-backend-datalog` | **0.4.1** | pure-Lisp Datalog: semi-naive, incremental (DRed), stratified negation |
+| `policy-protocol` | **0.4.1** | permit / forbid / ask, layers, obligations, explained decisions on logic-protocol |
+| `sat-protocol` | **0.3.0** | formulas, CNF, cardinality and pseudo-Boolean constraints, solve / minimize, unsat cores, DIMACS |
+| `sat-backend-dpll` | **0.1.0** | DPLL SAT backend |
+| `sat-backend-cdcl` | **0.2.0** | CDCL SAT backend: watched literals, clause learning, VSIDS, restarts, incremental sessions |
 | `http2-spec` | **0.1.0** | RFC 9113 stream states + flow control `defspec`; MBT driver + frozen regression traces for `http2` ≥ 2.1.2 |
 | `rpc-protocol` | **0.2.0** | RPC modes (`stack-rpc`) · [cookbook](cookbooks/rpc.md) |
 | `rpc-protocol-json` | **0.1.2** | JSON-RPC 2.0 codec |
@@ -138,6 +154,8 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `repl-backend-slynk` | **0.2.2** | Sly Slynk wire (+ mrepl channels) |
 | `lisp-mcp` | **0.7.7** | Common Lisp MCP server (source / edit / live image); terse output, stored long output, background jobs; `--tools` groups (`code` / `image`), `edit-structure`, `comment:N` locator · [tutorial](tutorials/lisp-mcp-session.md) · [cookbook](cookbooks/lisp-mcp.md); a stopped image (state T) is reported by `repl-list` / `job-status` instead of hanging (0.7.5); `loop` clauses re-indent as SLIME (0.7.6); `expected_hash` also takes the whole-file `sha256:` digest from agent-tools' `read` (0.7.7) |
 | `blackboard-protocol` | **0.3.0** | KSAR board + COW workspaces (`stack-blackboard`) · [cookbook](cookbooks/blackboard.md) |
+| `blackboard-journal` | **0.1.0** | task-protocol journal adapter for blackboard-protocol |
+| `blackboard-wire` | **0.1.0** | MCP / A2A / AG-UI adapters over blackboard-protocol |
 | `capability-protocol` | **0.3.0** | `defcapability` + registry (`stack-capability`); `:llm-compaction` |
 | `schema-protocol-json` | **0.1.4** | `:json` schema-document backend (LLM `:output`, AG-UI, MCP tools) |
 | `schema-protocol-xsd` | **0.1.4** | `:xsd` backend; `decode-validating` (`stack-schema-xsd`) |
@@ -146,6 +164,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `json-patch` | **0.1.0** | RFC 6902 — AG-UI `STATE_DELTA` via `ag-ui-protocol/client` |
 | `llm-protocol` | **0.10.0** | turns + parts (audio parts from MCP / `input_audio`, 0.8.0) + catalog + `embed` / `respond` / stream; exported `retry` restart; `context-window` from the catalog first, then a cached `backend-model-info`; `make-retry-policy :overloaded-factor`; retry policy by failure class, cache-aware usage, `server-compact` + `portable-turns`, lossless `part-state`, `llm-incomplete-response` for cut streams, typed provider errors (`llm-rate-limited`, `llm-overloaded`, `llm-auth-error`, `llm-not-found`, `llm-transport-error`), `Retry-After`, retry jitter (`stack-llm`) · [cookbook](cookbooks/llm.md) |
 | `conversation-protocol` | **0.5.0** | session store + buffer / window / summary; `compact-turns` (per-call `:instructions`, 0.5.0); `provider-compaction-memory` (`stack-conversation`) · [cookbook](cookbooks/conversation.md) |
+| `conversation-backend-sql` | **0.1.0** | sql-protocol session store for conversation-protocol · [conversation](capabilities/conversation.md) |
 | `steer-protocol` | **0.4.0** | rules / `SKILL.md` (`stack-steer`; not A2A `agent-skill`) + path-scoped `AGENTS.md` discovery, base prompt builder · [cookbook](cookbooks/steer.md) |
 | `rag-protocol` | **0.1.3** | chunk / store / rerank / `analyze` / `fuse` / `ingest` / `retrieve` (`stack-rag`) · [cookbook](cookbooks/rag.md) |
 | `rag-backend-memory` | **0.1.0** | in-process cosine vector store |
@@ -160,12 +179,30 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `llm-protocol-anthropic` | **0.6.1** | Anthropic Messages (`/v1/messages`) — official / vLLM / llama-server; prompt cache breakpoints, compaction on demand (`compact-2026-09-04`) and at a threshold; `llm:context-window` from the Models API (`max_input_tokens`), cached, with a model-family table as fallback (0.6.0); default model `+default-anthropic-model+` = `claude-opus-5-5`, an alias without a date (the retired `claude-sonnet-4-20250514` answered 404; 0.6.1, llm-protocol-anthropic#15) |
 | `llama-cpp` | **0.2.7** | llama.cpp v1.1.1 (`LLAMA_CPP_REF` in `scripts/native-inputs.env`; a weekly workflow opens a PR when upstream releases, llama-cpp#38); CFFI `libllamastack` ABI 6 (0.2.7; ABI 5 before) (`:grammar` / `:on-token` / `:parsed`; `llama_stack_model`, and loading refuses an older shim, llama-cpp#31); overlays carry `native-inputs.txt` and publish rebuilds only natives whose inputs changed (llama-cpp#33); `model-chat-template` returns the GGUF's raw chat template, `model-bos-token` / `model-eos-token` its special tokens (llama-cpp#16); Linux / Windows ggml backends (CPU, CUDA, Vulkan) are runtime modules, so it loads without a GPU (llama-cpp#28); C++ shim turns llama.cpp exceptions and grammar dead ends into `llama-error`, exit with a live engine keeps its code; natives through `asdf-native` (optional CUDA libs); overlay must match; causal models compute in 512-token micro-batches, so a 4B model gets a 32k context in 16 GB (`n_ubatch`, llama-cpp#41) |
 | `llm-backend-llama-cpp` | **0.4.0** | native generate / stream / embed; GBNF tools; `:chat-template :auto` renders the GGUF's own Jinja template as transformers does (template-backend-jinja `:hf-chat`, untrusted, template-backend-jinja 0.2.0 default limits; `*chat-template-limits*` or `:limits` override them per render, llm-backend-llama-cpp#13), else ChatML / Llama-3 / plain; `:gguf`, `(:gguf "tool_use")` or a Jinja string; template failures are `llama-cpp-template-error` with restart `use-heuristic-template` (llama-cpp#16); `llama-error` signalled as llm-protocol conditions (llm-backend-llama-cpp#9); tool calls constrained per tool (name + its parameter schema), thinking templates (`enable_thinking`) give reasoning parts, unique tool-call ids, `max_tokens` by wire name, one engine call at a time (llm-backend-llama-cpp#16) |
+| `vllm-cpp` | **0.2.4** | CFFI + native overlays for vllm.cpp (libvllm; linux/amd64 is CUDA) |
+| `llm-backend-vllm-cpp` | **0.4.1** | llm-protocol backend over vllm-cpp |
 | `ai-agent-protocol` | **0.20.0** | async-first loop + `:memory` + `:steering` + permissions (always-allow rule store, reject-all-pending; wrapper / combined tool sources keep their tools' permission resources), exported `retry` + `compact-and-retry` restarts, `:compacted` with `:turns-before` / `:replaced`, MCP sampling `:on-response`, background subagents, lazily discovered instructions (`run-ai-agent`, not `run-agent`) · [cookbook](cookbooks/ai-agent.md) · [tutorial](tutorials/agent-harness.md); denied calls get a tool result; `continue-ai-agent` after a cancel is a fresh turn; `invoke-deny … :by :unattended` / `:policy`; a tool output can end the run (`make-agent-tool-output :end-run t`, finish `:tool-end`, 0.16.1); deferred tool loading (`make-deferred-tool-source`, `tool_search`, a deferred tool called by name loads, 0.17.0); `ai-agent-protocol/mcp` 0.3.0: `make-mcp-sampling-handler :model :max-tokens` (the host picks the model), image content; no longer redefines `llm-protocol:auto-retry` / `invoke-retry` (0.17.1, #50): the agent restart is `invoke-agent-retry` / `with-auto-retry-generate`; a cancel during an in-flight generate finishes the run `:canceled` at once, late parts and response dropped (0.19.0, cl-stack-code#59) |
 | `agent-tools` | **0.4.1** | coding-agent tools: files, search, edit, shell (pty on Unix, process tree kill) · [shell brief](capabilities/agent-tools-shell.md) |
+| `agent-runtime-protocol` | **0.1.0** | agent runtime: task lifecycle, workspaces, network policy |
+| `agent-runtime-backend-ax` | **0.1.0** | AX gRPC backend for agent-runtime-protocol |
+| `agent-runtime-backend-podman` | **0.1.0** | Podman backend for agent-runtime-protocol (long-lived fenced tasks) |
+| `compute-protocol` | **0.4.0** | sandboxed compute: `run-sandboxed`, native trusted backend · [confinement](capabilities/confinement.md) |
+| `compute-backend-podman` | **0.3.0** | rootless Podman backend for compute-protocol (warm sessions, cp, build) |
+| `eval-protocol` | **0.3.0** | datasets, scorers, gates · [evals](capabilities/evals.md) |
+| `decision-protocol` | **0.1.1** | typed batched probabilities |
+| `memory-protocol` | **0.1.1** | append-only identity-scoped memory log |
+| `task-protocol` | **0.3.0** | durable-task journal (Temporal-shaped) |
+| `task-backend-sql` | **0.2.0** | sql-protocol journal, worker leases and job queue for task-protocol |
+| `websearch-protocol` | **0.1.1** | web search (SearXNG JSON) + fetch-page |
 | `browser-protocol` | **0.3.0** | headless Chrome / Chromium / Edge over CDP: `launch-browser` / `with-browser` / `connect-cdp` (`browser-protocol/launch`), replies by id, `navigate :wait-until`, stack JSON + base64 (`stack-browser`) · [brief](capabilities/browser.md) |
 | `cl-stack-code` | **0.18.4** | coding agent CLI: headless `-p` (H3a), interactive terminal mode (H3b), sessions + steering (H3c), plan mode plans (H5c-0: explore, `propose_plan` writes a plan document, approve / revise / reject / save), preview mode (H5a), checkpoints + rewind (H5b), retries + timeouts + compaction (H3f), MCP sampling + elicitation through the approval channel, server instructions, deferred tool loading (`tool_search`, H3e-2b); `--turn-timeout` ends `-p` without waiting for the request (0.16.3); approving a plan whose execution started is refused (-32031, 0.16.4); headless `--approve-plan` may run the commands the plan's Test plan quotes (0.16.5); RPC `plan/approve` / `plan/reject` act on plan documents only, previews via `preview/apply` / `preview/reject` (0.17.0); requires `event-backend-libuv` ≥ 0.2.4 (0.17.1); ACP titles write relative paths with `/` on every OS, and CI runs the ACP suite (0.17.2, cl-stack-code#74); in-process models: `--model llama-cpp:<gguf>` and `vllm-cpp:<path>` (or `LLAMA_MODEL_PATH` / `VLLM_MODEL_PATH`), optional systems `cl-stack-code/llama-cpp` and `cl-stack-code/vllm-cpp` loaded on demand (0.18.0, cl-stack-code#80); Anthropic answers stream as they are sent (gzip SSE decoded live) and use the 1M context window (0.18.1, http-protocol#47, llm-protocol-anthropic#13); headless `-p`: `cd <root> && …` is decided by the `cd:` rules, a refusal names the allowed forms and 8 refusals in a row stop the run (`error_repeated_refusals`), SIGTERM cancels the run like SIGINT (exit 143) (0.18.2, cl-stack-code#84, #85, #86); a bare `--model anthropic` (the default) runs `claude-opus-5-5` (0.18.3, llm-protocol-anthropic#15); a `vllm-cpp:` Qwen tool turn stops after its call (vllm-cpp 0.2.4 carries vllm.cpp#3363; 0.18.4) · [brief](capabilities/cl-stack-code.md) |
 | `doc-extract-protocol` | **0.5.0** | document extraction: HTML, markdown, DOCX and XLSX here (number formats and dates, lists, headers / footers, core properties); PDF / docling / unstructured backends |
 | `doc-extract-render` | **0.1.1** | render extracted documents |
+| `doc-extract-render-pdf` | **0.1.0** | PDF render / parse for extracted documents via browser-protocol print-pdf |
+| `doc-extract-backend-pdf` | **0.2.1** | pdfium CFFI backend: text, metadata, page rasterization |
+| `doc-extract-backend-docling` | **0.1.1** | docling-serve HTTP backend |
+| `doc-extract-backend-libreoffice` | **0.1.0** | LibreOffice convert-then-delegate backend |
+| `doc-extract-backend-unstructured` | **0.1.1** | Unstructured-API HTTP backend |
 | `cl-stack-llm-tui` | **0.1.0** | desk chat (AG-UI TUI sink + agent loop) |
 | `cl-stack-jwt` | **0.3.3** | JWT HS* + RS256/PS256/ES256/EdDSA via crypto-protocol (`expired-p` #6 closed) |
 | `jose` | **0.1.0** | cl-stack-systems import (JWT escape hatch) |
@@ -203,9 +240,25 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `highlight-protocol` | **0.1.0** | syntax highlighting: lexers → `(class . text)` tokens, `hl-` HTML spans, light / dark stylesheet (`stack-highlight`) · [brief](capabilities/highlight.md) |
 | `image-protocol` | **0.4.0** | decode / encode / probe / convert images over several backends, Pillow-equal resize / thumbnail / crop / rotate / flip / composite (`stack-image`); a backend can take over resize (`backend-resize`, 0.3.0); `:reducing-gap` pays off in pure Lisp (image-protocol#9) · [image](capabilities/image.md) |
 | `image-backend-stb` | **0.3.1** | stb_image / stb_image_write with Fedora's security patches; stb_image_resize2 fast path for `resize-image` |
+| `music-theory` | **0.6.0** | spelled pitch, intervals, keys, meter, chord symbols, Roman numerals, key detection · [music-theory](capabilities/music-theory.md) |
+| `score-protocol` | **0.4.0** | score model: parts, measures, voices, lyrics, chord symbols, edits, builder · [score](capabilities/score.md) |
+| `score-backend-musicxml` | **0.1.1** | MusicXML 4.0 (.musicxml, .mxl) reader and writer |
+| `midi-protocol` | **0.1.0** | MIDI 1.0 events + Standard MIDI File read / write |
+| `audio-protocol` | **0.2.0** | PCM buffers, WAV, mixing, resampling, MIDI rendering, DSP basics · [audio](capabilities/audio.md) |
+| `engrave-protocol` | **0.1.0** | scores to SVG pages with id maps, timemaps and PDF · [engrave](capabilities/engrave.md) |
+| `transcribe-protocol` | **0.1.0** | monophonic audio-to-notes model and protocol · [transcribe](capabilities/transcribe.md) |
+| `transcribe-backend-pyin` | **0.1.0** | pYIN pitch tracking + HMM note segmentation |
 | `http-server-protocol` | **0.4.0** | CLOS server; Clack env; `:log` / `:backlog` on `serve` (http-server-protocol#25, #26); Hunchentoot / Woo / **`http-server-backend-http2` 0.5.0** (`http2-server-log`, http2 lines to the log, needs `http2` ≥ 2.1.15) |
 | `http-server-backend-hunchentoot` | **0.3.0** | default server backend (Windows + Unix); `:backlog` → listen backlog, worker cap via `make-hunchentoot-backend :max-thread-count :max-accept-count` (#26) |
 | `http-server-backend-woo` | **0.5.0** | Unix / libev second backend; TLS files honoured or refused (#23); bind errors from `start`, `running-p` follows the loop (#24); text 500 body (#25) |
+| `http-server-backend-http2` | **0.5.0** | HTTP/2 Clack backend (RFC 8441 Extended CONNECT) |
+| `middleware-protocol` | **0.4.0** | abstract handler middleware: one `handle` GF, mixins, `map-response`, `error-handler` · [middleware](capabilities/middleware.md) |
+| `middleware-backend-clack` | **0.2.0** | middleware adapter for Clack apps (requests, handler, streaming responses) |
+| `middleware-backend-blackbird` | **0.2.0** | middleware adapter for blackbird promises (asynchronous responses) |
+| `middleware-cors` | **0.3.1** | CORS headers and preflight, Fetch-spec conformant, decided on policy-protocol |
+| `middleware-headers` | **0.1.0** | adds configured response headers |
+| `middleware-timing` | **0.1.0** | times each request, immediate and deferred |
+| `session-protocol` | **0.2.1** | server-side sessions for Clack apps: store over cache-protocol, cookie policy · [session](capabilities/session.md) |
 | `cli-protocol` | **0.2.1** | CLI parse/run + Windows dialects ([cookbook](cookbooks/cli.md)) |
 | `cli-backend-clingon` | **0.2.1** | default CLI backend |
 | `cli-backend-adopt` | **0.1.0** | alternate CLI backend |
@@ -220,6 +273,9 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `mail-protocol` | **0.4.0** | email compose/parse/send (`stack-mail`); Date / Message-ID, `add-alternative` / `add-attachment` (long and non-ASCII filenames as RFC 2231 `filename*`); RFC 5322 addresses (envelope = addr-specs), RFC 2047 headers; body charsets by IANA / Python name (`Shift_JIS`, `gb2312`, …), CJK charsets loaded on first use (no `encoding-protocol/cjk` dependency; delivered images: `(encoding-protocol:load-charsets :all)` before saving); Bcc envelope-only; IMAP client (no CR/LF/NUL in a command; literals, modified UTF-7) · [mail-protocol](capabilities/mail-protocol.md) |
 | `mail-backend-memory` | **0.4.0** | record sent messages |
 | `mail-backend-smtp` | **0.4.0** | SMTP AUTH PLAIN / LOGIN, STARTTLS, implicit TLS (cl-stack-ssl); 8BITMIME / SMTPUTF8; no CR/LF in a command |
+| `ldap-protocol` | **0.1.0** | LDAP (RFC 4511 / 4515), `stack-ldap` |
+| `object-store-protocol` | **0.1.0** | S3-shaped object store + in-memory store |
+| `object-store-backend-s3` | **0.3.0** | S3 / MinIO backend (SigV4) |
 | `cache-protocol` | **0.2.0** | get / put (`:ttl`) / delete / incr / CAS; atomic in-memory TTL cache, monotonic clock (`stack-cache`) · [cache](capabilities/cache.md) |
 | `cache-backend-redis` | **0.3.0** | RESP3 Redis / Valkey: host/port or `redis[s]://` URL, AUTH (Redis 5 fallback), SELECT, TLS; a dropped socket or `-LOADING` is retried once on a new connection; ratio values and connection options on a caller `:stream` / `:send-fn` are refused |
 | `mq-protocol` | **0.1.0** | `publish` / `poll-messages` / `ack` / `nack` (`stack-mq`) · [mq](capabilities/mq.md) |
@@ -254,6 +310,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `cl-stack-executors` | **0.2.0** | BT pools backends *may* plug into `submit`; futures and `pmap` (0.2.0) |
 | `cffi` | **0.24.1** | via cl-stack-systems import |
 | `asdf-native` | **0.3.3** | `(:native-library "foo")` ASDF component: natives load at ASDF load by absolute path (env override → `native/` overlay → `lib/<os>-<arch>/`); cl-repo derives overlays from it · [overlays](overlays.md) |
+| `rove` | **0.12.1** | test framework (fork: `deftest-parametrize`, property tests) · [testing](capabilities/testing.md) |
 
 Channel / pin-file format: [pins.md](pins.md). Overlay platforms: [overlays.md](overlays.md).
 
@@ -281,9 +338,9 @@ Channel / pin-file format: [pins.md](pins.md). Overlay platforms: [overlays.md](
 ### HTTP/2 preference (`http-protocol` 0.3.1+)
 
 ```lisp
-(cl-repo:load-system "http-protocol" :version "0.3.8")
-(cl-repo:load-system "http-backend-async" :version "0.2.8")
-(cl-repo:load-system "event-backend-libuv" :version "0.1.4")
+(cl-repo:load-system "http-protocol" :version "0.5.1")
+(cl-repo:load-system "http-backend-async" :version "0.2.38")
+(cl-repo:load-system "event-backend-libuv" :version "0.2.6")
 
 (setf http-backend-async:*event-backend-maker*
       (lambda () (event-backend-libuv:make-libuv-backend)))
@@ -309,11 +366,11 @@ CLOS split: protocol owns preference / ALPN helpers / H2 header policy; backends
 ### WebSocket (`ws-protocol` 0.4.0+)
 
 ```lisp
-(cl-repo:load-system "ws-protocol" :version "0.4.0")
-(cl-repo:load-system "ws-backend-websocket-driver" :version "0.4.0") ; H1 Upgrade + H2 CONNECT server
-(cl-repo:load-system "http-backend-async" :version "0.2.8") ; :http/2 Extended CONNECT client
+(cl-repo:load-system "ws-protocol" :version "0.6.0")
+(cl-repo:load-system "ws-backend-websocket-driver" :version "0.8.0") ; H1 Upgrade + H2 CONNECT server
+(cl-repo:load-system "http-backend-async" :version "0.2.38") ; :http/2 Extended CONNECT client
 ;; Windows H1 Upgrade:
-;; (cl-repo:load-system "http-backend-winhttp" :version "0.1.3")
+;; (cl-repo:load-system "http-backend-winhttp" :version "0.1.4")
 
 (let* ((backend (http-backend-async:make-async-backend))
        (client (ws-protocol:make-ws-client backend :transport :http/2))
@@ -360,7 +417,7 @@ Live gates: `HTTP_ASYNC_WS_H2_LIVE=1`, `WINHTTP_WS_LIVE=1` (or `feature-or-env-e
 ### OAuth2 / JWT (optional packages)
 
 ```lisp
-(cl-repo:load-system "cl-stack-oauth2" :version "0.1.0")
+(cl-repo:load-system "cl-stack-oauth2" :version "0.2.0")
 (cl-repo:load-system "cl-stack-jwt" :version "0.3.3")
 
 ;; OAuth2 client-credentials → pass as :auth to stack-http
@@ -381,8 +438,8 @@ Live gates: `HTTP_ASYNC_WS_H2_LIVE=1`, `WINHTTP_WS_LIVE=1` (or `feature-or-env-e
 ## 4. Event loop (promises)
 
 ```lisp
-(cl-repo:load-system "event-protocol" :version "0.3.0")
-(cl-repo:load-system "event-backend-libuv" :version "0.2.4")
+(cl-repo:load-system "event-protocol" :version "0.4.0")
+(cl-repo:load-system "event-backend-libuv" :version "0.2.6")
 
 (let* ((eb (event-backend-libuv:make-libuv-backend))
        (el (event-protocol:make-event-loop eb)))
@@ -395,7 +452,7 @@ Live gates: `HTTP_ASYNC_WS_H2_LIVE=1`, `WINHTTP_WS_LIVE=1` (or `feature-or-env-e
 From synchronous code (`asyncio.run(asyncio.gather(…))`): `run-promise` makes a loop, binds it, awaits the promise and closes the loop.
 
 ```lisp
-(cl-repo:load-system "event-protocol" :version "0.3.0")   ; + event-protocol/promises
+(cl-repo:load-system "event-protocol" :version "0.4.0")   ; + event-protocol/promises
 (stack-event-promises:run-promise
  (lambda ()
    (stack-event-promises:gather
