@@ -149,9 +149,13 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `mcp-backend-stdio` | **0.3.0** | newline JSON-RPC MCP; notifications from any thread |
 | `mcp-backend-streamable-http` | **0.4.0** | Streamable HTTP (POST JSON/SSE; GET 405); request notifications as SSE events |
 | `lisp-source-protocol` | **0.2.9** | Eclector CST, recovery, lint, structural edits, table-driven indenter in the context of the enclosing forms; skips a leading `#!` line; every `#+`/`#-` branch is a form whatever the features; edit code keeps its comments; comment blocks between forms can be located, replaced and deleted (`stack-lisp-source`) · [cookbook](cookbooks/lisp-mcp.md); lambda lists and `unwind-protect` indent as SLIME (0.2.8); `loop` clauses in flush-left code as SLIME's `lisp-indent-loop`, `*comment-column*` for Emacs's single-`;` comment lines (0.2.9) |
-| `repl-protocol` | **0.3.1** | live image: eval, debugger, stepping, inspector, channels (input after an aborted channel debugger is never dropped); debugger levels claimed per request (`stack-repl`); spawned images ignore SIGTTIN / SIGTTOU, so they are never job-control stopped (0.2.10) |
-| `repl-backend-swank` | **0.2.2** | SLIME Swank wire |
-| `repl-backend-slynk` | **0.2.2** | Sly Slynk wire (+ mrepl channels) |
+| `repl-protocol` | **0.4.1** | a session with a live runtime: eval, debugger, stepping, inspector, trace, channels (`stack-repl`); 0.4.0: the core is runtime-neutral, a connection reports its capabilities (`repl-capabilities`, `repl-capability-p`), `:context` next to `:package`, `repl-trace` / `repl-untrace`, `session-connection` for backend writers, `run-capability-conformance`; the Swank/Slynk shared code is the `repl-protocol/swank-family` system; 0.4.1: neutral condition wording, conformance fixes · [brief](capabilities/repl.md) · [demo](https://github.com/egao1980/cl-stack-demos/tree/main/harness/repl) |
+| `repl-backend-swank` | **0.3.0** | a Lisp image over SLIME Swank; depends on `repl-protocol/swank-family` |
+| `repl-backend-slynk` | **0.3.0** | a Lisp image over Sly Slynk (+ mrepl channels); depends on `repl-protocol/swank-family` |
+| `repl-backend-python` | **0.1.1** | a CPython session (3.9+) through a one-file stdlib helper: eval, error stops with live frames, fix and `RETRY`, stepping at `breakpoint()`, inspector, trace; alpha |
+| `repl-backend-shell` | **0.2.0** | a persistent bash (≥ 4.1 and 3.2), zsh or POSIX `sh` session: state stays between evals, the value is the exit status, dry-run expansion, `set -x` as trace events; no debugger; alpha |
+| `repl-backend-cdp` | **0.1.0** | JavaScript in Node.js or a browser page over the Chrome DevTools Protocol: the V8 debugger, live edit of a paused function, `repl-restart-frame`; alpha |
+| `repl-backend-powershell` | **0.1.0** | a PowerShell 7 session through a one-file helper: objects as values, stop on error with live frames, stepping, trace; Windows PowerShell 5.1 without the debugger; alpha |
 | `lisp-mcp` | **0.7.7** | Common Lisp MCP server (source / edit / live image); terse output, stored long output, background jobs; `--tools` groups (`code` / `image`), `edit-structure`, `comment:N` locator · [tutorial](tutorials/lisp-mcp-session.md) · [cookbook](cookbooks/lisp-mcp.md); a stopped image (state T) is reported by `repl-list` / `job-status` instead of hanging (0.7.5); `loop` clauses re-indent as SLIME (0.7.6); `expected_hash` also takes the whole-file `sha256:` digest from agent-tools' `read` (0.7.7) |
 | `blackboard-protocol` | **0.3.1** | KSAR board + COW workspaces (`stack-blackboard`); COW `write-section` merges onto the inherited value, and absent → bound (NIL too) counts as a change (0.2.5, blackboard-protocol#20, #21); 0.3.1 replaces the GHCR 0.3.0 tag, which held a capability-protocol image (cl-repository#287) · [cookbook](cookbooks/blackboard.md) |
 | `blackboard-journal` | **0.1.0** | task-protocol journal adapter for blackboard-protocol |
@@ -468,7 +472,42 @@ Default backend = **libuv** (Windows-primary). Unix second = **libev**. Brief: [
 
 ---
 
-## 5. Consumer CI skeleton
+## 5. A live session in another runtime (`repl-protocol` 0.4.1+)
+
+The same calls drive a Lisp image, Python, Node.js, a browser page, a shell and PowerShell. Each connection says what it can do (`repl-capabilities`). Here is Python: an error is a returned `debugger-state`, the frames stay alive, and you can fix the code and retry. Needs `python3` on `PATH`. Alpha.
+
+```lisp
+(asdf:load-system "repl-backend-python")
+(asdf:load-system "process-backend-uiop")
+(process-backend-uiop:use-uiop-process-backend)
+
+(defvar *py* (stack-repl:repl-spawn (repl-backend-python:make-python-backend)))
+
+(stack-repl:repl-eval *py* "x = 41")
+(stack-repl:repl-eval *py* "x + 1")              ; → #<EVAL-RESULT 42>
+
+(stack-repl:repl-compile-string *py* "def ratio(a, b):
+    return a / b")
+
+(stack-repl:repl-eval *py* "ratio(1, 0) + 1")
+;; → #<PYTHON-DEBUGGER-STATE level 1 thread MainThread: ZeroDivisionError: division by zero>
+;;   restarts: 0 ABORT, 1 RETRY
+
+(stack-repl:repl-frame-locals *py* 0)       ; a = 1, b = 0
+
+;; fix the function while the stop is open
+(stack-repl:repl-compile-string *py* "def ratio(a, b):
+    return a / b if b else 0")
+
+(stack-repl:repl-invoke-restart *py* 1)     ; RETRY → #<EVAL-RESULT 1>
+(stack-repl:repl-disconnect *py* :kill t)
+```
+
+Other runtimes: `repl-backend-shell`, `repl-backend-cdp`, `repl-backend-powershell`, and `repl-backend-swank` / `repl-backend-slynk` for Lisp images. Brief with the measured capability matrix: [capabilities/repl.md](capabilities/repl.md).
+
+---
+
+## 6. Consumer CI skeleton
 
 ```yaml
 jobs:
@@ -484,7 +523,7 @@ Rules (non-negotiable):
 
 ---
 
-## 6. Where next
+## 7. Where next
 
 | Want | Go |
 |------|----|
@@ -492,6 +531,7 @@ Rules (non-negotiable):
 | WebSocket recipes / demos | [cookbooks/websocket.md](cookbooks/websocket.md) |
 | RPC / SSE / MCP | [cookbooks/rpc.md](cookbooks/rpc.md) · [sse.md](cookbooks/sse.md) · [mcp.md](cookbooks/mcp.md) |
 | Lisp tools for agents (MCP) | [cookbooks/lisp-mcp.md](cookbooks/lisp-mcp.md) · [tutorial](tutorials/lisp-mcp-session.md) |
+| Live sessions: Lisp, Python, JavaScript, shells, PowerShell | [capabilities/repl.md](capabilities/repl.md) |
 | A2A / AG-UI | [cookbooks/a2a.md](cookbooks/a2a.md) · [ag-ui.md](cookbooks/ag-ui.md) |
 | AI agent loop | [cookbooks/ai-agent.md](cookbooks/ai-agent.md) · [tutorial: long runs](tutorials/agent-harness.md) |
 | Blackboard / capabilities | [cookbooks/blackboard.md](cookbooks/blackboard.md) |
@@ -510,7 +550,7 @@ Rules (non-negotiable):
 When you **merge + publish** a user-visible feature:
 
 1. Bump the row in [§2 Current stack pins](#2-current-stack-pins-bump-when-publishing).
-2. Add or adjust a minimal snippet in §3–4 if the DX entry point changed.
+2. Add or adjust a minimal snippet in §3–5 if the DX entry point changed.
 3. Link any new cookbook under [cookbooks/README.md](cookbooks/README.md).
 4. Keep capability briefs for design depth — do not dump RFCs here.
 

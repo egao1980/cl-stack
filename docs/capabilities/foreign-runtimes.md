@@ -49,11 +49,12 @@ Demo: [`java-ldk-demo`](https://github.com/egao1980/java-ldk-demo) calls Commons
 
 ## Python
 
-The stack has no Python bridge, and no cl-stack library runs CPython. Use one of these:
+The stack has no Python bridge for calling Python objects. Use one of these:
 
 | Need | Route |
 |------|-------|
 | Run a Python script or tool and read its output | [`process-protocol`](process.md) (`uv run …` as a subprocess), with JSON over stdout via `json-protocol` |
+| Drive a live Python session: eval, debugger, inspector, trace | [`repl-backend-python`](https://github.com/egao1980/repl-backend-python) 0.1.1 ([repl.md](repl.md)). Values come back as printed text. Alpha. |
 | Call Python objects from Lisp | Third-party [py4cl2](https://github.com/digikar99/py4cl2), which runs Python as a subprocess, or [py4cl2-cffi](https://github.com/digikar99/py4cl2-cffi), which embeds CPython through CFFI. Neither is in cl-repo yet. A request for one goes through a `cl-stack-systems` import. |
 | Exchange data with Python | `arrow-protocol` (Arrow IPC / Parquet), `messagepack-protocol`, `json-protocol`. `pickle` is not supported ([STDLIB-MODULES.md](../STDLIB-MODULES.md)). |
 
