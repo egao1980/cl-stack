@@ -103,7 +103,7 @@ metric-sample-name / -labels / -value
 
 | Decision | Choice |
 |----------|--------|
-| Where | in `telemetry-protocol` itself: formatting only. HTTP serving is the app's handler (`prometheus-content-type` + `render-prometheus`) |
+| Where | in `telemetry-protocol` itself: formatting only. HTTP serving is the app's handler (`prometheus-content-type` + `render-prometheus`); for middleware-protocol apps, `metrics-handler` in [middleware-metrics](https://github.com/egao1980/middleware-metrics) serves `/metrics` (middleware.md) |
 | Aggregation | new `aggregating-telemetry-backend`; noop / recording stay as they are |
 | Kinds | counter → `counter` (`_total`); up-down-counter → `gauge`; gauge → last value; histogram → cumulative `_bucket{le}` + `+Inf`, `_count`, `_sum` |
 | Names | invalid characters (`.`, `-`, …) → `_`; unit suffix appended unless already present |
