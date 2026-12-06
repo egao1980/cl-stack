@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **published**: `logic-protocol` **0.4.1** + `logic-backend-datalog` **0.4.1** (batch stratification, proof summaries), `policy-protocol` **0.4.1**, `sat-protocol` **0.3.0** + `sat-backend-dpll` **0.1.0** + `sat-backend-cdcl` **0.2.0**. ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+**Status:** **published**: `logic-protocol` **0.4.1** + `logic-backend-datalog` **0.4.1** (batch stratification, proof summaries), `policy-protocol` **0.4.1**, `sat-protocol` **0.4.0** (DRAT proof logging) + `sat-backend-dpll` **0.1.0** + `sat-backend-cdcl` **0.2.0**. ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|
@@ -458,6 +458,27 @@ An independent checker in `logic-protocol/conformance` ([logic-protocol#13](http
 - Every `explain` proof is checked (rule instance, premises in the model, negations false, built-ins true, finite, no fact below itself); why-not reasons on a sample of absent facts.
 - Every conformance test that builds a program ends with `check-model`; incremental, delta and time-step writes go through `checked`. Planted errors (extra fact, missing fact, cyclic proof) are refused.
 - Later ([logic-protocol#16](https://github.com/egao1980/logic-protocol/issues/16)): the ASP stable-model check and the `logic-protocol/sat` grounding check.
+
+## Proofs (sat-protocol 0.4.0)
+
+UNSAT answers with a DRAT proof ([sat-protocol#11](https://github.com/egao1980/sat-protocol/issues/11), epic [#615](https://github.com/egao1980/cl-stack/issues/615), layer A). The checker lives in `sat-protocol/conformance`, written apart from every backend.
+
+```lisp
+(backend-features backend) → (:proof)          ; the backend logs DRAT lines
+(solve f :proof sink)  (minimize f obj :proof sink)  (unsat-core f … :proof sink)
+(make-sat-session :proof sink)                  ; every search of the session
+(make-proof-collector) (proof-records c)        ; one record per search
+(proof-record-cnf r) (proof-record-assumptions r) (proof-record-lines r) (proof-record-status r)
+(write-drat r stream) (read-drat text) (proof-record-problem r)   ; DIMACS / DRAT for drat-trim
+(check-unsat-proof cnf proof &key assumptions) → T | (values nil line reason)
+(check-model cnf literals &key assumptions)  (check-proof-record r)
+```
+
+- A record is one search: the CNF the backend saw (after `to-cnf`, cardinality encodings, `minimize` bounds), its assumptions, its lines, its answer.
+- Backends read `*proof-sink*` once per search and `proof-add` / `proof-delete` lemmas. Under assumptions the proof ends with the clause of negated assumptions.
+- Stateful sessions give cumulative records (every input and line so far), so kept learnt clauses must be RUP.
+- `check-unsat-proof`: forward RUP, RAT on the first literal. The conformance proof checks skip on a backend without `:proof`. A backend without it signals `sat-proof-unsupported` (`continue`: no proof).
+- Next: CDCL logging ([sat-backend-cdcl#5](https://github.com/egao1980/sat-backend-cdcl/issues/5)), cores and optima ([sat-protocol#12](https://github.com/egao1980/sat-protocol/issues/12)), DPLL logging ([sat-backend-dpll#2](https://github.com/egao1980/sat-backend-dpll/issues/2)).
 
 ---
 
