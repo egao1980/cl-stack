@@ -38,4 +38,4 @@ Nested parametrize. Fixtures / markers / JUnit / timeout / diffs / shard → [RO
 
 ## Pin
 
-Load the published fork: `(cl-repo:load-system "rove" :version "0.12.1")`, or list `rove` in the test system's `:depends-on` and let `cl-repo test` install it. No git pin.
+Load the published fork: `(cl-repo:load-system "rove" :version "0.12.2")`, or list `rove` in the test system's `:depends-on` and let `cl-repo test` install it. No git pin.

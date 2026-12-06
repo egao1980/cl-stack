@@ -1,7 +1,7 @@
 # process-protocol (P2) — subprocess
 
 **Issues:** [#106](https://github.com/egao1980/cl-stack/issues/106)  
-**Current (2026-12-06):** `process-protocol` **0.4.2**, `process-backend-uiop` **0.3.4**.  
+**Current (2026-12-06):** `process-protocol` **0.4.2**, `process-backend-uiop` **0.3.5**.  
 **Status:** brief **locked** — CLOS protocol + UIOP backend **shipped** (OCI protocol **0.3.0** / uiop **0.2.0**; **0.4.0** / **0.3.0** add process groups + tree kill — [process-protocol#9](https://github.com/egao1980/process-protocol/issues/9)) · cookbook [process.md](../cookbooks/process.md)
 
 Portable process spawn / pipes / wait / kill. Python `subprocess`, Java `ProcessBuilder`, UIOP `run-program` — one app DX; backends wrap UIOP (default) or impl-private escapes.
