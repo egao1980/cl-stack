@@ -12,8 +12,10 @@
 | [middleware-timing](https://github.com/egao1980/middleware-timing) | `middleware-timing` (`stack-middleware-timing`) | `timing-handler` |
 | [middleware-headers](https://github.com/egao1980/middleware-headers) | `middleware-headers` (`stack-middleware-headers`) | `response-headers-handler` |
 | [middleware-cors](https://github.com/egao1980/middleware-cors) | `middleware-cors` (`stack-middleware-cors`) | `cors-handler`, `cors-headers` |
+| [middleware-metrics](https://github.com/egao1980/middleware-metrics) | `middleware-metrics` (`stack-middleware-metrics`) | `metrics-handler` (`/metrics`), `health-handler` (`/healthz`, `/readyz`) |
+| [middleware-rate-limit](https://github.com/egao1980/middleware-rate-limit) | `middleware-rate-limit` (`stack-middleware-rate-limit`) | `rate-limit-handler`, `check-rate-limit` |
 
-Planned: `middleware-rate-limit`, `middleware-static`, `middleware-metrics`. HTTP request accessors in headers and CORS are Clack-specific (they need `middleware-backend-clack`) until a later slice.
+Planned: `middleware-static`. HTTP request accessors in headers, CORS, metrics and rate limits are Clack-specific (they need `middleware-backend-clack`) until a later slice.
 
 **Builds on:** closer-mop and bordeaux-threads (core); [http-server-protocol](http-server.md)'s app contract, the Clack env (middleware-backend-clack, which loads no Clack system); blackbird (middleware-backend-blackbird, already a stack dependency through http-protocol)
 
@@ -366,6 +368,43 @@ The options make the outer layer; `:cors-policy` is an inner layer, so it can on
 **Tests:** a spec table (the demo's cases, each row names its Fetch section) plus the issue tests and one explanation test (refused origin and refused method).
 
 **Contract:** [middleware-cors#7](https://github.com/egao1980/middleware-cors/pull/7) (draft): stubs, a 36-row spec table, issue and explanation tests. Upstream: [policy-protocol#2](https://github.com/egao1980/policy-protocol/issues/2) (`evaluate-policy` not thread-safe: lock for now), [policy-protocol#6](https://github.com/egao1980/policy-protocol/issues/6) (no literal pattern).
+
+### Metrics and health (`metrics-handler`, `health-handler`, middleware-metrics)
+
+**Gap:** no `/metrics` or health endpoint ([middleware-protocol#7](https://github.com/egao1980/middleware-protocol/issues/7)). prometheus_client, Micrometer + Actuator and prom-client cover it. Done in [middleware-metrics](https://github.com/egao1980/middleware-metrics) 0.1.0 ([PR #1](https://github.com/egao1980/middleware-metrics/pull/1)).
+
+```lisp
+(make-handler '(metrics-handler health-handler error-handler clack-handler)
+              :app #'app
+              :metrics-backend backend      ; telemetry-protocol aggregating backend
+              :metrics-route #'request-route ; default: the :route request property
+              :ready-checks (list (cons "db" #'db-ok-p)))
+(register-health-check handler "disk" #'disk-ok-p :kind :live)
+```
+
+- One histogram, `http.server.request.duration` (OTel HTTP conventions) → `http_server_request_duration_seconds{http_request_method, http_response_status_code, http_route}`; its `_count` is the request count. Unknown methods are `_OTHER`; no route label when the route is unknown (never the raw path: unbounded series).
+- `/metrics` is telemetry-protocol's `render-prometheus` on that backend (text 0.0.4; OpenMetrics when `Accept` asks). The default backend is `*telemetry-backend*` when it aggregates, so app instruments show up too.
+- `/healthz` runs liveness checks, `/readyz` liveness then readiness: 200 or 503, `[+]name ok` / `[-]name failed: reason` lines (Kubernetes style). NIL or an error fails a check; each failure signals `health-check-failed`.
+- Put `metrics-handler` outside `error-handler` so mapped 500s count; conditions passing through are not recorded.
+
+### Rate limits (`rate-limit-handler`, middleware-rate-limit)
+
+**Gap:** no request rate limiting ([middleware-protocol#5](https://github.com/egao1980/middleware-protocol/issues/5)). slowapi, Resilience4j / Bucket4j and express-rate-limit cover it. Done in [middleware-rate-limit](https://github.com/egao1980/middleware-rate-limit) 0.1.0 ([PR #1](https://github.com/egao1980/middleware-rate-limit/pull/1)).
+
+```lisp
+(make-handler '(rate-limit-handler clack-handler)
+              :app #'app
+              :rate-limit '(100 60)          ; N per SECONDS per key, burst N
+              :rate-limit-key #'client-address
+              :rate-limit-store cache        ; any cache-protocol backend
+              :rate-limit-policy 'extra-limits)
+(check-rate-limit handler request)  ; → rate-limit-decision (takes tokens)
+(explain-rate-limit decision)       ; → text
+```
+
+- Buckets are GCRA (a token bucket kept as one number) in the cache, updated with `cache-get` + `cache-cas` and a TTL on every write: no over-admit under concurrency, no leaked keys, Redis-shared across instances. The default clock is Unix time (datetime-protocol).
+- Decisions on policy-protocol, two actions: `"limit"` (resource: route or path) whose permits carry `(limit N SECONDS)` obligations (all enforced), and `"request"` (resource: the key), forbidden on `(over-limit)`. Context facts `(method m) (client a) (key k) (route r) (user u)`. The options make the outer layer; `:rate-limit-policy` is an inner layer that adds limits or forbids.
+- Refused: 429, `Retry-After`, `rate-limited` signalled. Counted responses get `RateLimit-Limit / -Remaining / -Reset / -Policy` (draft 06).
 
 ### Not a slice: the http client
 
