@@ -1,5 +1,6 @@
 # cache-protocol (P2)
 
+**Current (2026-12-06):** `cache-backend-redis` **0.3.0**.  
 **Status:** **shipped** — [`egao1980/cache-protocol`](https://github.com/egao1980/cache-protocol) OCI **0.2.0** (`stack-cache`) + [`cache-backend-redis`](https://github.com/egao1980/cache-backend-redis) **0.2.0**.
 
 CLOS cache: `cache-get` / `cache-put` (`:ttl` seconds, any real) / `cache-delete` / `cache-incr` / `cache-cas`. Code written against the in-memory backend behaves the same on Redis / Valkey.

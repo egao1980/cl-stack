@@ -1,6 +1,7 @@
 # ag-ui-protocol (P1)
 
 **Issues:** [#187](https://github.com/egao1980/cl-stack/issues/187)
+**Current (2026-12-06):** `ag-ui-protocol` **0.4.1**, protobuf backend **0.4.0**.  
 **Status:** shipped at `ag-ui-protocol` **0.3.0** + SSE **0.2.1** + protobuf **0.3.0** + TUI **0.1.0**; current `ag-ui-protocol` **0.4.1** + protobuf **0.4.0** add the official `@ag-ui/proto` `Event` oneof (`ag-ui-protocol/proto`) — typed events, **not** JSON-RPC
 
 [AG-UI](https://docs.ag-ui.com/concepts/events). Agent ↔ UI. Client POSTs `RunAgentInput`; server streams events. All **36** upstream event types decode (`every-upstream-event-type-is-modelled`).

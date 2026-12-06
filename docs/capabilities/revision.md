@@ -1,6 +1,7 @@
 # revision-protocol (P1) — revision DAG, refs, tags, as-of
 
 **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track R · MBT [#283](https://github.com/egao1980/cl-stack/issues/283)
+**Current (2026-12-06):** `revision-protocol` **0.4.0**.  
 **Status:** brief **draft**; milestone **R0a (graph layer)** locked and implemented (0.1.0); milestone **R0b (content, targets, plans, projections, composite revisions) locked** — see [R0b — locked](#r0b--locked). Repo [`egao1980/revision-protocol`](https://github.com/egao1980/revision-protocol) (`stack-rev`). Implementation runs through **team-solve**.
 
 A CLOS protocol for versioned things that are not only files. A store holds an immutable revision DAG with movable refs and immutable tags. Designators name revisions by id, ref, tag, time (on a recorded or a valid axis) and graph position. Backends: an in-memory store (in repo), git and jj over their CLIs (`revision-backend-git`, `revision-backend-jj`), `sql-migrate` script directories, agent sessions, Lisp images.

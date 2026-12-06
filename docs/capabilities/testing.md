@@ -1,6 +1,6 @@
 # testing (Rove fork)
 
-**Status:** runner shipped — [`egao1980/rove`](https://github.com/egao1980/rove) **0.11.2** (`ghcr.io/egao1980/cl-systems/rove`). Property tests: **contract** — [rove#9](https://github.com/egao1980/rove/pull/9), tracking [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589).
+**Status:** **published**: [`egao1980/rove`](https://github.com/egao1980/rove) OCI **0.12.1** (`ghcr.io/egao1980/cl-systems/rove`). Property tests with shrinking (`rove/property`) shipped in 0.12.0 ([rove#9](https://github.com/egao1980/rove/pull/9), [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589)); 0.12.1 lowers equal choices together.
 
 Stack test runner is Rove. The fork carries what pytest / JUnit users expect; each piece is also an upstream PR. Gap table: [ROVE-GAPS.md](../ROVE-GAPS.md). Parametrize design: [ROVE-PARAMETRIZE.md](../ROVE-PARAMETRIZE.md).
 

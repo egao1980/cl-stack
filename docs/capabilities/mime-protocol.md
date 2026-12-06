@@ -1,5 +1,6 @@
 # mime-protocol (P2)
 
+**Current (2026-12-06):** OCI **0.3.7**.  
 **Status:** **shipped** — [`egao1980/mime-protocol`](https://github.com/egao1980/mime-protocol) OCI **0.3.3** (`stack-mime`)
 
 CLOS media-type / Content-Disposition / CTE / multipart. **Implements** [`serdes-protocol`](serdes.md) `:mime` and `:multipart`. Soft-hooks `http-protocol` `*data-serializers*` when that package is loaded.

@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **planned**, locked 2026-11-22. Track **L** (slices L0–L6) of [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md). Repos are created the day their slice starts (`scripts/create-first-party-repo.sh`).
+**Status:** **published**: `logic-protocol` **0.4.1** + `logic-backend-datalog` **0.4.1** (batch stratification, proof summaries), `policy-protocol` **0.4.1**, `sat-protocol` **0.3.0** + `sat-backend-dpll` **0.1.0** + `sat-backend-cdcl` **0.2.0**. ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|

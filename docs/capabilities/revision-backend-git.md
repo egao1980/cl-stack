@@ -1,7 +1,7 @@
 # revision-backend-git (V0, V1) — revision-protocol over the git CLI
 
 **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track V · protocol brief [revision.md](revision.md) · diffs [diff.md](diff.md)
-**Status:** milestone **V0 locked** and implemented; milestone **V1 locked** (contract) — see [V1 — locked](#v1--locked). Repo [`egao1980/revision-backend-git`](https://github.com/egao1980/revision-backend-git) (`stack-rev-git`), version 0.1.0 (0.2.0: revision-protocol 0.3.0, diff-protocol 0.2.1): exports, conditions, classes, documented behaviour, stub methods and the Rove suite that specifies them. Implementation runs through **team-solve**.
+**Status:** V0 and V1 **published**: [`egao1980/revision-backend-git`](https://github.com/egao1980/revision-backend-git) (`stack-rev-git`) OCI **0.5.1**. V1 details: [V1 — locked](#v1--locked).
 
 A `revision-store` and a `revision-target` over one git repository, driven through the `git` program only (no libgit2, no gitoxide). V0 = graph, refs, drift, diffs (summary and content), a read-only revision filesystem. Projections, `commit-projection`, `execute-plan`, merges as projections and linked worktrees are **V1** ([below](#v1--locked)).
 

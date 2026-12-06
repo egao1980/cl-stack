@@ -1,6 +1,6 @@
 # highlight-protocol: build-time syntax highlighting
 
-**Status:** **implemented, publish pending**. [`egao1980/highlight-protocol`](https://github.com/egao1980/highlight-protocol) **0.1.0** (package `highlight-protocol`, nickname `stack-highlight`), PR [highlight-protocol#1](https://github.com/egao1980/highlight-protocol/pull/1). Depends on [html-protocol](html-protocol.md) 0.1.1 and [css-protocol](css.md) 0.1.0.
+**Status:** **published**: [`egao1980/highlight-protocol`](https://github.com/egao1980/highlight-protocol) OCI **0.1.0** (package `highlight-protocol`, nickname `stack-highlight`). Depends on [html-protocol](html-protocol.md) 0.1.1 and [css-protocol](css.md) 0.1.0.
 
 Lexers turn source text into `(class . text)` tokens whose texts concatenate to exactly the input. The tokens render as HTML spans with a light / dark stylesheet, or as per-line token lists for a styled-run renderer.
 

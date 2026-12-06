@@ -1,7 +1,7 @@
 # tui-markdown (H1c): markdown and diff rendering for the terminal UI
 
 **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md), Track H, row H1 ("markdown and diff rendering")
-**Status:** milestone **H1c locked**. The contract is in [`egao1980/tui-markdown`](https://github.com/egao1980/tui-markdown) 0.1.0 (`tui-markdown/tests`, Rove). Every function calls `%not-implemented`. It will be implemented through **team-solve**.
+**Status:** H1c **published**: [`egao1980/tui-markdown`](https://github.com/egao1980/tui-markdown) OCI **0.2.1** (0.2.1 renders markdown-protocol images; the parser comes from [markdown-protocol](markdown.md)).
 
 H1b ([tui.md](tui.md#h1b--widgets-locked)) gave `tui-protocol/widgets` styled text runs: `text-run`, `wrap-runs`, `runs-width`, `draw-runs`. It called them "the interface a later markdown / diff renderer emits" but had no parser. H1c adds two renderers. Both turn text into **lines of runs** at a width in cells, with wide characters and combining marks handled.
 

@@ -1,6 +1,7 @@
 # SQL stack (P2) — three layers + runner
 
 **Issues:** [#101](https://github.com/egao1980/cl-stack/issues/101)  
+**Current (2026-12-06):** `sql-protocol` **0.3.0**, `sql-query` **0.2.4**, `sql-orm` **0.4.0**, `sql-migrate` **0.2.1**.  
 **Status:** three layers + runner **shipped** — `sql-protocol` **0.1.0** · `sql-query{,-postgres,-sqlite3}` **0.2.0** · `sql-orm` **0.3.0** · `sql-migrate` **0.2.1** (Alembic-style; no second DDL). **S2** (`sql-migrate` 0.2.x on `revision-protocol` + `diff-protocol`) shipped — see [sql-migrate 0.2.0 — S2 locked](#sql-migrate-020--s2-locked). Cookbook: [cookbooks/sql.md](../cookbooks/sql.md)
 
 ```text

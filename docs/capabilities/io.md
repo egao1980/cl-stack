@@ -1,6 +1,7 @@
 # io-protocol (P2)
 
 **Issues:** [#140](https://github.com/egao1980/cl-stack/issues/140)  
+**Current (2026-12-06):** `io-protocol` **0.2.0**; deadline-bounded sockets in `io-socket` **0.4.0**.  
 **Status:** wave-1 **shipped** — OCI **0.1.0** · **CLOS shell** + default **print/read** (ObjectInput / ObjectOutput–like)
 
 Portable **object streams**: `read-object` / `write-object` on Gray streams. **No serdes, no JSON.** Default = CL readable **print** / **read** (repr-like). Specialize when you need another wire form.

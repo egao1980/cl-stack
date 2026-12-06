@@ -1,6 +1,6 @@
 # Agent evals: agent-eval (Track E)
 
-**Status:** **planned**, locked 2026-11-22. Track **E** measures the [cl-stack-code](cl-stack-code.md) harness ([HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md)). **E0 is contracted**: [`egao1980/agent-eval`](https://github.com/egao1980/agent-eval), branch `agent/eval0-contract-c1bd`, version **0.1.0**. It is implemented through **team-solve** (`.team-solve/task.md`: `system: agent-eval`, `test-system: agent-eval/tests`, this brief).
+**Status:** E0 **published**: [`egao1980/agent-eval`](https://github.com/egao1980/agent-eval) OCI **0.2.0** on `eval-protocol` **0.3.0**. Track **E** measures the [cl-stack-code](cl-stack-code.md) harness.
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|

@@ -1,7 +1,7 @@
 # revision-backend-jj (V2) — revision-protocol over the jj CLI
 
 **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track V · protocol brief [revision.md](revision.md) · diffs [diff.md](diff.md) · sibling [revision-backend-git.md](revision-backend-git.md)
-**Status:** milestone **V2 locked** (contract). Repo [`egao1980/revision-backend-jj`](https://github.com/egao1980/revision-backend-jj) (`stack-rev-jj`), version 0.1.0 (0.2.0: revision-protocol 0.3.0, diff-protocol 0.2.1): exports, conditions, classes, templates, documented behaviour, stub methods and the Rove suite that specifies them. Implementation runs through **team-solve**.
+**Status:** V2 **published**: [`egao1980/revision-backend-jj`](https://github.com/egao1980/revision-backend-jj) (`stack-rev-jj`) OCI **0.3.1**.
 
 A `revision-store` and a `revision-target` over one jj repository (seen from one workspace), driven through the `jj` program only (no jj-lib). V2 = the surface of git V0: graph, refs, drift, diffs (summary and content), a read-only revision filesystem, plus what jj adds — the working copy is a commit, conflicts can be committed, change ids survive rewrites, the operation log is the recorded-time axis.
 

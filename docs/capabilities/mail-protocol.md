@@ -1,5 +1,6 @@
 # mail-protocol (P1)
 
+**Current (2026-12-06):** `mail-protocol` / `mail-backend-smtp` **0.4.0**.  
 **Status:** **shipped** — [`egao1980/mail-protocol`](https://github.com/egao1980/mail-protocol) OCI **0.3.0** (`stack-mail`) + `mail-backend-memory` / `mail-backend-smtp` **0.3.0** ([mail-protocol#6](https://github.com/egao1980/mail-protocol/pull/6), [#10](https://github.com/egao1980/mail-protocol/pull/10)), on [`mime-protocol`](mime-protocol.md) 0.3.3.
 
 Compose / parse / send. Wire format is [`mime-protocol`](mime-protocol.md). **Not** a MUA; the protocol has an IMAP client (`imap-connect` / `imap-login` / `imap-select` / `imap-search` / `imap-fetch` / `imap-idle`, 0.2.0).
