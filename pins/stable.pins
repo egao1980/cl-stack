@@ -200,7 +200,7 @@
   ("ws-backend-websocket-driver" "0.8.0")
   ;; Telemetry
   ("telemetry-protocol" "0.3.2")
-  ("telemetry-backend-otlp" "0.3.0")
+  ("telemetry-backend-otlp" "0.4.0")
   ;; AI wire
   ("mcp-protocol" "0.6.0")
   ("mcp-backend-stdio" "0.3.0")

@@ -287,7 +287,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `arrow-protocol` | **0.5.1** | serdes `:arrow` / `:parquet` (`stack-arrow`); Arrow C Data Interface, zero copy (`arrow-protocol/c-data`, 0.3.0); decimals as exact values (0.4.0); pyarrow 26 cross-check fixes (0.4.3); Parquet lists nested in lists, maps and structs (0.4.4); IPC reads large / view strings and binaries, large and fixed-size lists, and dictionary fields (0.5.0); a null column in IPC has no buffers (0.5.1) · [arrow](capabilities/arrow.md) |
 | `log-protocol` | **0.1.2** | level + filters + async; text/structured; stream sink ([cookbook](cookbooks/logging.md)) |
 | `telemetry-protocol` | **0.3.2** | traces / spans + thin metrics (`stack-telemetry`); random W3C ids; Prometheus text exposition (0.3) |
-| `telemetry-backend-otlp` | **0.3.0** | OTLP/HTTP JSON |
+| `telemetry-backend-otlp` | **0.4.0** | OTLP/HTTP JSON |
 | `cl-stack-snappy` | **1.3.1.4** | Snappy raw + framed; HTTP CE uses raw; 4th part = package revision |
 | `cl-stack-ssl` | **3.5.9.8** | OpenSSL 3.5.9 LTS overlays for stock `cl+ssl` (linux/darwin/windows); staged `SSL_CERT_*` reach child images; a dumped image makes its SSL context at first use, not at load (cl-stack-ssl#23); exports an SSL I/O surface (`ssl-read`, `ssl-write`, `ssl-get-error`, ...); reads under CCL |
 | `cl-stack-brotli` | **1.2.1.4** | Brotli 1.2.1 overlays + thin CFFI (`br`); decoding streams answer `listen` and pass each flushed block through |
