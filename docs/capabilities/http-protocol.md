@@ -1,7 +1,7 @@
 # http-protocol (wave-1)
 
 **Issues:** [#3](https://github.com/egao1980/cl-stack/issues/3) · [#29](https://github.com/egao1980/cl-stack/issues/29) · [#30](https://github.com/egao1980/cl-stack/issues/30) · [#31](https://github.com/egao1980/cl-stack/issues/31) · [#32](https://github.com/egao1980/cl-stack/issues/32) · encoding [#45](https://github.com/egao1980/cl-stack/issues/45)/[#46](https://github.com/egao1980/cl-stack/issues/46)/[#47](https://github.com/egao1980/cl-stack/issues/47)  
-**Current (2026-12-06):** `http-protocol` **0.5.1**, `http-backend-async` **0.2.38**, `http-backend-dexador` **0.2.7**.  
+**Current (2026-12-06):** `http-protocol` **0.5.2**, `http-backend-async` **0.3.2** ([shared I/O loop](#shared-io-loop-http-backend-async-03x)), `http-backend-dexador` **0.2.7**.  
 **Status:** brief locked (#29 closed); overlays + CE backends done; `#30` sync [`http-backend-dexador`](https://github.com/egao1980/http-backend-dexador) + `http` facade **done**; `#31` async [`http-backend-async`](https://github.com/egao1980/http-backend-async) on `event-protocol` **done** (HTTP/1.1 + HTTPS + redirects/cookies; live CE via `HTTP_ASYNC_LIVE`); `#32` hub corpus + OCI consumer **done**; `#54` `:auth` / `:range` / `http:trace`+`connect` **shipped**; `#71` buffered body Gray streams; `#73` `http-file` CLOS + multipart `:data`/`:files` (FS-free wire; pathlib facade → [`cl-stack-http`](https://github.com/egao1980/cl-stack-http))
 
 **Layering (Python analogy):** `http-protocol` + backends ≈ **urllib3 / httpx** (wire client). **requests-like** DX → [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) (pathlib upload/download, Session, JSON/sexp, MIME, backend select, Digest/netrc, CLOS auth protocol). OAuth2 → [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2); JWT crypto → [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) (crypto-protocol sign).
@@ -388,11 +388,24 @@ Default: **do not** signal on 4xx/5xx (httpx/requests style — inspect `status`
 |-------|----------------|-------|
 | Protocol | `egao1980/http-protocol` | generics + shared conformance |
 | Sync | [`http-backend-dexador`](https://github.com/egao1980/http-backend-dexador) | wave-1 `#30` |
-| Async | [`http-backend-async`](https://github.com/egao1980/http-backend-async) on `event-protocol` × libuv + libev | `#31` **done** (NB connect + async TLS WANT_*; cookies/redirects) |
+| Async | [`http-backend-async`](https://github.com/egao1980/http-backend-async) on `event-protocol` × libuv + libev | `#31` **done** (NB connect + async TLS WANT_*; cookies/redirects; shared I/O loop per client since 0.3.0, see below) |
 | ABCL / JVM | [`http-backend-java`](https://github.com/egao1980/http-backend-java) (`java.net.http` + WebSocket) + [`event-backend-nio`](https://github.com/egao1980/event-backend-nio) | wave-1 scaffold; HTTP/2 via HttpClient |
 | TLS natives | `egao1980/cl-stack-ssl` | async: socket-BIO + WANT_READ/WANT_WRITE on `register-io` (not run-to-completion) |
 
 Selection DX: ASDF + `*http-backend*` (same as event — no plugin registry).
+
+### Shared I/O loop (http-backend-async 0.3.x)
+
+Since 0.3.0 ([http-backend-async#105](https://github.com/egao1980/http-backend-async/pull/105)) a blocking `send` with no loop bound by the caller runs on a shared I/O thread, as Java's `HttpClient` does.
+
+- `async-io-group`: one I/O thread, one long-lived `event-protocol` loop. Callers submit with `wake-call` and wait; any number of threads share it.
+- Default client (`:io-loop :shared`) and the per-call client of `http:request` use the process-wide group of the event backend class. `:io-loop :own` gives a client its own group, started lazily, stopped by `close-async-client`. `shutdown-io-groups` runs at exit.
+- Connections stay on the loop that dialed them (`loop-pool-key`); keep-alive and h2 streams are reused across threads on that loop.
+- In-flight limits per group: `*max-in-flight*` (64), `*max-in-flight-per-host*` (16). Extra requests wait for a slot, never fail for it. Per client: `:max-in-flight` / `:max-in-flight-per-host` (implies `:io-loop :own`).
+- Conditions keep their types: made on the I/O thread, signalled again on the caller's. Closing a client fails requests in flight and waiting with `http-client-closed-error` (not retried). A dead I/O thread fails its requests with `io-loop-error`; the next request starts a new thread.
+- A caller that binds `*event-backend*` / `*event-loop*` keeps the old behaviour. A blocking `send` from an I/O callback is refused: use `send-async`.
+- Needs `event-protocol` ≥ 0.4.0 and `event-backend-libuv` ≥ 0.2.6.
+- Pending: a group of several loops (Netty-style), [http-backend-async#108](https://github.com/egao1980/http-backend-async/issues/108).
 
 ---
 
