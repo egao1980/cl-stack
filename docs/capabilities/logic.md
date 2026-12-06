@@ -442,6 +442,23 @@ No preprocessing or inprocessing in 0.1.0.
 - Statistics.
 - A `cl-stack-demos` benchmark on chains of about 500 soft literals, with timings committed, against the ≤ 5 s target.
 
+## check-model (logic-protocol 0.5.0)
+
+An independent checker in `logic-protocol/conformance` ([logic-protocol#13](https://github.com/egao1980/logic-protocol/issues/13), epic [#615](https://github.com/egao1980/cl-stack/issues/615), layer A). It shares no code with any backend: it reads the program through the front functions and evaluates bodies and built-ins with a naive nested loop.
+
+```lisp
+(check-model program &key model base rules proofs why-not) → T   ; or model-check-failure
+(check-proof proof &key model base rules)  (check-why-not why-not &key model rules)
+(check-delta delta before after)  (check-tick before-model after-base rules)
+(check-weak program rules instances &key groundings model)
+(checked program form) → delta              ; a write, then delta + check-model (+ check-tick)
+```
+
+- Closed and supported, stratum by stratum (order from `stratify`), so the model is the perfect model.
+- Every `explain` proof is checked (rule instance, premises in the model, negations false, built-ins true, finite, no fact below itself); why-not reasons on a sample of absent facts.
+- Every conformance test that builds a program ends with `check-model`; incremental, delta and time-step writes go through `checked`. Planted errors (extra fact, missing fact, cyclic proof) are refused.
+- Later ([logic-protocol#16](https://github.com/egao1980/logic-protocol/issues/16)): the ASP stable-model check and the `logic-protocol/sat` grounding check.
+
 ---
 
 ## Non-goals
