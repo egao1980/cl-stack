@@ -1,7 +1,7 @@
 # io-protocol (P2)
 
 **Issues:** [#140](https://github.com/egao1980/cl-stack/issues/140)  
-**Current (2026-12-06):** `io-protocol` **0.2.0**; deadline-bounded sockets, listeners and UDP in `io-socket` **0.6.0**.  
+**Current (2026-12-06):** `io-protocol` **0.2.0**; deadline-bounded sockets, listeners and UDP in `io-socket` **0.7.0**.  
 **Status:** wave-1 **shipped** — OCI **0.1.0** · **CLOS shell** + default **print/read** (ObjectInput / ObjectOutput–like)
 
 Portable **object streams**: `read-object` / `write-object` on Gray streams. **No serdes, no JSON.** Default = CL readable **print** / **read** (repr-like). Specialize when you need another wire form.
@@ -129,6 +129,7 @@ Same repo, system `io-socket` (nick `stack-io-socket`). Servers take connections
 - `socket-accept listener &key timeout read-timeout write-timeout nodelay` → `deadline-stream` or NIL. Timeout and `*io-deadline*` signal `io-accept-timeout` (operation `:accept`) with `extend-deadline`.
 - `close-listener` wakes every waiting accept on every OS (on Linux `close()` alone does not).
 - `tls-accept` (`io-socket/tls`, SBCL, cl-stack-ssl): accept plus a server handshake bounded by `:handshake-timeout` → `tls-stream`.
+- TLS failures (0.7.0) are `io-socket-error`s with the SSL condition as cause: `tls-io-error`, `tls-handshake-error`, `tls-ragged-eof-error`. A peer that closes without `close_notify` reads as end of file by default (as Python's `ssl`); `:strict-eof t` signals instead, restart `continue` (`tls-stream-ragged-eof-p`).
 
 ### io-socket UDP (0.6.0, SBCL)
 
