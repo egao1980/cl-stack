@@ -298,7 +298,7 @@
   ("logic-backend-datalog" "0.4.2")
   ("policy-protocol" "0.4.1")
   ("sat-protocol" "0.4.0")
-  ("sat-backend-dpll" "0.1.0")
+  ("sat-backend-dpll" "0.2.0")
   ("sat-backend-cdcl" "0.2.0")
   ;; Music
   ("music-theory" "0.6.0")
