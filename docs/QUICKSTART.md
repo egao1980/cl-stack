@@ -57,7 +57,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `plump` | **2.0.0** | lenient HTML/XML parser (html pin) |
 | `array-utils` | **1.3.0** | plump dep |
 | `io-protocol` | **0.2.0** | object streams (`read-object` / `write-object`); nick `stack-io` · [cookbook](cookbooks/io.md) |
-| `io-socket` | **0.6.0** | deadline-bounded binary socket streams, listeners (accept, TLS accept) and UDP: idle timeouts, absolute deadlines, io-protocol conditions · [io](capabilities/io.md) |
+| `io-socket` | **0.7.0** | deadline-bounded binary socket streams, listeners (accept, TLS accept) and UDP: idle timeouts, absolute deadlines, io-protocol conditions · [io](capabilities/io.md) |
 | `babel` | **0.5.0** | UTF-8 octets ↔ string ([text-unicode](capabilities/text-unicode.md)) |
 | `closer-mop` | **1.0.0** | MOP portability |
 | `usocket` | **0.8.9** | portable sockets |
@@ -263,8 +263,8 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `middleware-cors` | **0.3.1** | CORS headers and preflight, Fetch-spec conformant, decided on policy-protocol |
 | `middleware-headers` | **0.1.0** | adds configured response headers |
 | `middleware-timing` | **0.1.0** | times each request, immediate and deferred |
-| `middleware-metrics` | **0.1.0** | `/metrics` from telemetry-protocol, request duration per route and status, `/healthz` and `/readyz` |
-| `middleware-rate-limit` | **0.1.0** | token-bucket rate limits on cache-protocol, decided on policy-protocol, 429 with Retry-After |
+| `middleware-metrics` | **0.1.1** | `/metrics` from telemetry-protocol, request duration per route and status, `/healthz` and `/readyz` |
+| `middleware-rate-limit` | **0.1.1** | token-bucket rate limits on cache-protocol, decided on policy-protocol, 429 with Retry-After |
 | `session-protocol` | **0.2.1** | server-side sessions for Clack apps: store over cache-protocol, cookie policy · [session](capabilities/session.md) |
 | `cli-protocol` | **0.2.1** | CLI parse/run + Windows dialects ([cookbook](cookbooks/cli.md)) |
 | `cli-backend-clingon` | **0.2.1** | default CLI backend |
