@@ -83,11 +83,11 @@ Do not wrap kernel-strong ANSI (numbers, sequences, conditions, CLOS). Do not cl
 | 2 | FastAPI OpenAPI | **shipped** `openapi-protocol` **0.1.0** — emit + Clack `document-app`; dogfood lock below |
 | 3 | lxml / html5lib | html-protocol depth (selectors OK; still no CSS/JS engines) |
 | 4 | redis | **shipped** `cache-protocol` **0.2.0** + `cache-backend-redis` **0.3.0** (host/port, URL, AUTH, TLS) · [cache](capabilities/cache.md) |
-| 5 | dateutil `rrule` | **shipped** `datetime-protocol` **0.5.0** (`schedule` / `event-schedule`; RFC 5545 RRULE via `parse-rrule` / `print-rrule`) |
-| 6 | watchdog | **shipped** `cl-stack-pathlib` **0.10.0** `fs-watch` + `fs-backend-darwin` (FSEvents) / `fs-backend-linux` (inotify) / `fs-backend-windows` (ReadDirectoryChangesW) **0.2.0** |
-| 7 | IMAP / async SMTP | mail-protocol backends |
+| 5 | dateutil `rrule` | **shipped** `datetime-protocol` **0.5.1** (`schedule` / `event-schedule`; RFC 5545 RRULE via `parse-rrule` / `print-rrule`) |
+| 6 | watchdog | **shipped** `cl-stack-pathlib` **0.10.3** `fs-watch` + `fs-backend-darwin` (FSEvents) / `fs-backend-linux` (inotify) / `fs-backend-windows` (ReadDirectoryChangesW) **0.2.0** |
+| 7 | IMAP / async SMTP | IMAP **shipped** in `mail-protocol` **0.4.0** (`imap-client`: connect, login, select, fetch, search, append, store, idle; arguments checked as `imaplib` checks them). Async SMTP: not started |
 | 8 | pillow / openpyxl | pillow: `image-protocol` 0.2.0 editing operations (resize, thumbnail, crop, rotate, flip, composite). openpyxl reading: `doc-extract-protocol` 0.4.0 (XLSX sheets as table blocks). Writing XLSX: leave unless a demo forces it |
-| 9 | boto3 | SigV4 + S3 later — do not clone the AWS SDK |
+| 9 | boto3 | **shipped** `object-store-protocol` **0.1.0** + `object-store-backend-s3` **0.3.0** (S3 / MinIO, SigV4). Do not clone the AWS SDK |
 | 10 | rich / tqdm | CLI helpers |
 | 11 | hypothesis | **contract** `rove/property` (shrinking, seed replay) · [rove#9](https://github.com/egao1980/rove/pull/9) · [testing](capabilities/testing.md) |
 
@@ -115,7 +115,9 @@ Stay in [AI-GAP.md](AI-GAP.md). Not this file.
 
 ## P3 / leave
 
-`tkinter`, `multiprocessing` (BT + executors + process cover the useful slice), `importlib`/`venv` (ASDF + cl-repository), `xmlrpc`/`ftplib`/`poplib`, `dbm`/`shelve`, Django / Celery / numpy / pandas, HTTP/3, CL21 sugar.
+`multiprocessing` (BT + executors + process cover the useful slice), `importlib`/`venv` (ASDF + cl-repository), `xmlrpc`/`ftplib`/`poplib`, `dbm`/`shelve`, Django / Celery / numpy / pandas, HTTP/3, CL21 sugar.
+
+`tkinter`: covered by `ui-protocol` **0.2.2** (native desktop UI: node trees over canvas-protocol components, a reconciler, backends).
 
 ---
 
