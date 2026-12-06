@@ -144,6 +144,8 @@
   ("middleware-cors" "0.3.1")
   ("middleware-headers" "0.1.0")
   ("middleware-timing" "0.1.0")
+  ("middleware-metrics" "0.1.0")
+  ("middleware-rate-limit" "0.1.0")
   ("session-protocol" "0.2.1")
   ;; Crypto / secrets / auth
   ("crypto-protocol" "0.2.0")
