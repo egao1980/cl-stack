@@ -210,7 +210,7 @@ Policy while ramping: ECL + CCL + ABCL smoke are merge signals for crypto/secret
 ## Done-when (from #42)
 
 - [x] Documented impl matrix (this file) + link from overlays / README
-- [x] Hub or sibling CI runs Rove on **SBCL + ECL + ABCL** on linux/amd64 — ECL: crypto-protocol#4; ABCL: crypto-protocol#8 / secrets#6 / backend#6 merged; client **0.14.0** published; CCL PRs in flight
+- [x] Hub or sibling CI runs Rove on **SBCL + ECL + ABCL** on linux/amd64 — ECL: crypto-protocol#4; ABCL: crypto-protocol#8 / secrets#6 / backend#6 merged; client **0.14.0** published (current 0.27.77); CCL PRs in flight
 - [x] CCL job present (strongly recommended; linux/`ccl-bin`) — local Rosetta green; GHA fragment above
 - [x] Known impl-specific failures tracked — **CLISP**: clean Ubuntu MT bootstrap hang (arm64) / SIGSEGV (amd64); packaged `MT=NIL`
 - [x] Sibling-lib guidance copyable (fragments above)

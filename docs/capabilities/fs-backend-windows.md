@@ -1,6 +1,6 @@
 # fs-backend-windows (R4b-3) — ReadDirectoryChangesW change journals
 
-**Repo:** [`egao1980/fs-backend-windows`](https://github.com/egao1980/fs-backend-windows) · **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) R4 detail, rung R4b · **Protocol:** [pathlib.md § R4b-0](pathlib.md#r4b-0--locked) (`cl-stack-pathlib` 0.9.0) · siblings [fs-backend-linux.md](fs-backend-linux.md) (R4b-1), [fs-backend-darwin.md](fs-backend-darwin.md) (R4b-2)
+**Repo:** [`egao1980/fs-backend-windows`](https://github.com/egao1980/fs-backend-windows) · **Plan:** the harness plan (not public) R4 detail, rung R4b · **Protocol:** [pathlib.md § R4b-0](pathlib.md#r4b-0--locked) (`cl-stack-pathlib` 0.9.0) · siblings [fs-backend-linux.md](fs-backend-linux.md) (R4b-1), [fs-backend-darwin.md](fs-backend-darwin.md) (R4b-2)
 **Status:** **published**: [`egao1980/fs-backend-windows`](https://github.com/egao1980/fs-backend-windows) OCI **0.2.0**: R4b-3 change journals (`:rdcw`) and R4c-3 clones (`:block-clone`). Slice details below.
 
 The Windows mechanism for the R4b-0 journal protocol. Loading the system registers `:rdcw`. On Windows, `fs-watch … :mechanism :auto` and `fs-open-area … :journal :auto` then pick it for directories on local volumes with no consumer change, and `fs-area-changes` rehashes only the drained paths. The verdict is the same as for every R4b backend: `cl-stack-pathlib/journal-suite` passes with `:rdcw`, so the journal result is EQUAL to the full rescan after every corpus step.

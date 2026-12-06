@@ -1,6 +1,6 @@
 # AI protocol / backend gaps vs Python / Node / Java
 
-Scored **2026-09-14** against GitHub `main` + GHCR pins after Tracks A / B / C1–C4; long-run agent rows refreshed **2026-11-18**; versions refreshed **2026-12-05** against GHCR tags (plan of record: workspace `docs/DEMIURGE-PLAN.md`). Companion to [STDLIB-GAP.md](STDLIB-GAP.md) — that file is ANSI batteries; this one is the LLM / agent layer. Draft issue bodies: [DEMIURGE-EPICS.md](DEMIURGE-EPICS.md). Latest gap check: [GAP-CHECK-2026-12-05.md](GAP-CHECK-2026-12-05.md).
+Scored **2026-09-14** against GitHub `main` + GHCR pins after Tracks A / B / C1–C4; long-run agent rows refreshed **2026-11-18**; versions refreshed **2026-12-05** against GHCR tags (plan of record: the Demiurge plan, not public). Companion to [STDLIB-GAP.md](STDLIB-GAP.md) — that file is ANSI batteries; this one is the LLM / agent layer. Draft issue bodies: [DEMIURGE-EPICS.md](DEMIURGE-EPICS.md). Latest gap check: [GAP-CHECK-2026-12-05.md](GAP-CHECK-2026-12-05.md).
 
 **Comparators**
 

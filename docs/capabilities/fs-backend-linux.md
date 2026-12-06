@@ -1,6 +1,6 @@
 # fs-backend-linux — the inotify change journal (R4b-1)
 
-**Repo:** [`egao1980/fs-backend-linux`](https://github.com/egao1980/fs-backend-linux) (nick `stack-fs-linux`) · **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) R4 detail, rung R4b · protocol brief [pathlib.md, R4b-0](pathlib.md#r4b-0--locked)
+**Repo:** [`egao1980/fs-backend-linux`](https://github.com/egao1980/fs-backend-linux) (nick `stack-fs-linux`) · **Plan:** the harness plan (not public) R4 detail, rung R4b · protocol brief [pathlib.md, R4b-0](pathlib.md#r4b-0--locked)
 **Status:** **published**: [`egao1980/fs-backend-linux`](https://github.com/egao1980/fs-backend-linux) OCI **0.2.0**: R4b-1 inotify change journal and R4c-2 clones (`:ficlone`). Slice details below.
 
 The first OS mechanism for cl-stack-pathlib's change journals. Loading `fs-backend-linux` registers `:inotify` with `register-watch-mechanism`. On Linux, for a directory on a `local-filesystem`, `fs-watch … :mechanism :auto` (and so `fs-open-area … :journal :auto`) then gets an inotify journal instead of `:poll`, and `fs-area-changes` re-examines only the paths it drains. The result never changes (the R4b law), only the cost.

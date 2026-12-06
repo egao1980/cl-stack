@@ -1,6 +1,6 @@
 # supervisor-protocol (H8a, H8b, H8c) — process supervisor core, unit logs, log search
 
-**Repo:** [`egao1980/supervisor-protocol`](https://github.com/egao1980/supervisor-protocol) · **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) rows H8a–H8d, "Backlog note: why H8", "Decisions (2026-11-21)"
+**Repo:** [`egao1980/supervisor-protocol`](https://github.com/egao1980/supervisor-protocol) · **Plan:** the harness plan (not public) rows H8a–H8d, "Backlog note: why H8", "Decisions (2026-11-21)"
 **Status:** **published**: OCI **0.5.0**. H8a (0.1.0), H8b (0.2.0, rotated capped unit logs: [section below](#h8b-locked--rotated-capped-unit-logs-020)) and H8c (0.3.0, log search index, `restart-unit`, `close-unit-input`: [section below](#h8c-locked--log-search-index-manual-restart-stdin-close-030)) are shipped; its agent tools are [agent-tools-units.md](agent-tools-units.md). Later rungs: [H8a-1](#later-h8a-1-and-after).
 
 One in-image registry for every child the harness owns: shell jobs, rpc / MCP and language servers, spawned Lisp images, subagent threads. A **unit** has an id, a kind tag, an owner scope, labels, a command or a thread function, pid / pgid, start times, a state and an exit status. The supervisor starts units under caps with LRU eviction, restarts servers on failure with backoff, stops them graceful → grace → force (tree-wide), stops everything a scope owns when the scope closes, shuts down on image exit, publishes every state change on an ordered, replayable event stream, and records each process unit in a durable file so the next supervisor reaps what a crash left behind.
@@ -131,7 +131,7 @@ Locally (macOS, stubs): 9 cases pass (given code + the test programs), 2 skip, 1
 
 ## H8b locked — rotated, capped unit logs (0.2.0)
 
-**Status:** **H8b shipped**, version **0.2.0** (same repo, published). Contract on branch `agent/h8b-contract-b2b9` ([PR #2](https://github.com/egao1980/supervisor-protocol/pull/2)): given code, stubs (`%h8b-pending`) and the failing tests. Implementation via **team-solve**. Plan: [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) row H8b, "Decisions (2026-11-21)" item 2. H8c (search / read / tail tools) and H8d (views) build on the reader API below.
+**Status:** **H8b shipped**, version **0.2.0** (same repo, published). Contract on branch `agent/h8b-contract-b2b9` ([PR #2](https://github.com/egao1980/supervisor-protocol/pull/2)): given code, stubs (`%h8b-pending`) and the failing tests. Implementation via **team-solve**. Plan: the harness plan (not public) row H8b, "Decisions (2026-11-21)" item 2. H8c (search / read / tail tools) and H8d (views) build on the reader API below.
 
 Every unit's stdout and stderr go to rotated, size-capped segment files by default. Memory keeps only the H8a head + tail buffer, fed from the same pump. Nothing is unbounded, and nothing is lost without a trace: a dropped segment leaves a marker with exact counts, and reads that cross it report a gap. Logs stay readable after the unit finishes, after the supervisor shuts down, and after a SIGKILL, by this image or the next.
 
@@ -233,7 +233,7 @@ Retention across supervisors (old sessions' logs stay until `delete-unit-log`; H
 
 ## H8c locked — log search index, manual restart, stdin close (0.3.0)
 
-**Status:** **H8c locked**, version **0.3.0** (same repo). Contract on branch `agent/h8c-contract-238f` ([PR #3](https://github.com/egao1980/supervisor-protocol/pull/3)): given code, stubs (`%h8c-pending`) and the failing tests. Implementation via **team-solve, run 1 of 2**; run 2 is the agent tool source in agent-tools ([agent-tools-units.md](agent-tools-units.md)), which needs this one published first. Plan: [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) row H8c, "Decisions (2026-11-21)" item 2.
+**Status:** **H8c locked**, version **0.3.0** (same repo). Contract on branch `agent/h8c-contract-238f` ([PR #3](https://github.com/egao1980/supervisor-protocol/pull/3)): given code, stubs (`%h8c-pending`) and the failing tests. Implementation via **team-solve, run 1 of 2**; run 2 is the agent tool source in agent-tools ([agent-tools-units.md](agent-tools-units.md)), which needs this one published first. Plan: the harness plan (not public) row H8c, "Decisions (2026-11-21)" item 2.
 
 Agents reach unit output through search, read and tail, not raw dumps. This rung builds the engine: an incremental lexical index over the H8b segments, with structured hits for the lines an agent usually looks for first. It also adds the two controls the tool source needs and 0.2.0 lacks: a manual restart and closing a unit's stdin.
 

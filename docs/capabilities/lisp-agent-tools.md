@@ -1,6 +1,6 @@
 # lisp-mcp/agent (H4a, H4b): Lisp image tools for a native agent, and the debugger → inbox bridge
 
-**Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track H, row H4 ("`lisp-mcp/agent` native tool source (no MCP hop); … form scanner (pure / defines / mutates / io / read-eval) as permission resources; … read-only observe mode")
+**Plan:** the harness plan (not public) Track H, row H4 ("`lisp-mcp/agent` native tool source (no MCP hop); … form scanner (pure / defines / mutates / io / read-eval) as permission resources; … read-only observe mode")
 **Current (2026-12-06):** `lisp-mcp` **0.7.7**.  
 **Status:** milestone **H4a** shipped as lisp-mcp **0.6.0** (0.6.1 is current), with systems `lisp-mcp/agent` and `lisp-mcp/agent/tests` (Rove) in [`egao1980/lisp-mcp`](https://github.com/egao1980/lisp-mcp), implemented through **team-solve**. Milestone **H4b locked** (the debugger → agent inbox bridge, version target **lisp-mcp 0.7.0**, then cl-stack-code 0.6.0): [H4b — locked](#h4b--locked). H4c–H4h are listed under [Roadmap](#roadmap-h4bh4h), with the H4 goal (image-first development, 2026-11-22).
 
@@ -166,7 +166,7 @@ The debugger → inbox bridge, drift and promote-to-source, image checkpoints, r
 
 ## H4b — locked
 
-**Plan row:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track H, H4 ("debugger → agent inbox bridge (restarts gated by permissions)"), acceptance "Agent fixes a seeded bug by choosing a restart in a spawned image". H4a shipped as lisp-mcp **0.6.0** (0.6.1: edits compile in the file's package, kills wait for the image).
+**Plan row:** the harness plan (not public) Track H, H4 ("debugger → agent inbox bridge (restarts gated by permissions)"), acceptance "Agent fixes a seeded bug by choosing a restart in a spawned image". H4a shipped as lisp-mcp **0.6.0** (0.6.1: edits compile in the file's package, kills wait for the image).
 
 H4b is split over two repos, **in this order**:
 

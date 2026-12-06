@@ -1,6 +1,6 @@
 # cl-stack-pathlib — CLOS paths and pluggable filesystems
 
-**Repo:** [`egao1980/cl-stack-pathlib`](https://github.com/egao1980/cl-stack-pathlib) (nick `stack-pathlib`) · **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track H (H2) and R4
+**Repo:** [`egao1980/cl-stack-pathlib`](https://github.com/egao1980/cl-stack-pathlib) (nick `stack-pathlib`) · **Plan:** the harness plan (not public) Track H (H2) and R4
 **Status:** **published**: OCI **0.10.3**. Shipped: local / memory / `zip://`, restarts, H2a agent-tool operations, R4a snapshots + copy areas, store GC, R4b-0 change journals with the `:poll` fallback (0.9.0), R4c-0 copy-on-write clones with the portable `:copy` rung (0.10.0). OS backends: [fs-backend-darwin.md](fs-backend-darwin.md), [fs-backend-linux.md](fs-backend-linux.md), [fs-backend-windows.md](fs-backend-windows.md) (0.2.0 each: change journals and clones).
 
 A `path` is a value bound to a `filesystem`; the `fs-*` generic functions are the SPI (shaped like Java NIO `FileSystemProvider`), and the facade (`read-text`, `walk`, `glob`, …) is the pathlib / NIO `Files` DX over them. Backends today: `local-filesystem`, `memory-filesystem`, `zip-filesystem` (read-only). Errors are CLHS 9 conditions with restarts at the signal site (`create-parents`, `create-file`, `overwrite`, `ignore-missing`, `use-value`) and `retry` at the operation site — the stack's reference for [conditions.md](conditions.md).

@@ -1,6 +1,6 @@
 # revision-protocol (P1) — revision DAG, refs, tags, as-of
 
-**Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track R · MBT [#283](https://github.com/egao1980/cl-stack/issues/283)
+**Plan:** the harness plan (not public) Track R · MBT [#283](https://github.com/egao1980/cl-stack/issues/283)
 **Current (2026-12-06):** `revision-protocol` **0.4.0**.  
 **Status:** brief **draft**; milestone **R0a (graph layer)** locked and implemented (0.1.0); milestone **R0b (content, targets, plans, projections, composite revisions) locked** — see [R0b — locked](#r0b--locked). Repo [`egao1980/revision-protocol`](https://github.com/egao1980/revision-protocol) (`stack-rev`). Implementation runs through **team-solve**.
 

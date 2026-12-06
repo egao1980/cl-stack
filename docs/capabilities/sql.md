@@ -263,7 +263,7 @@ Does **not** wrap Mito. Filters are **sql-query** expressions.
 
 ## sql-orm 0.2.0 — S1 locked
 
-**Plan:** workspace `docs/HARNESS-PLAN.md` → R2 detail, milestone **S1** (algebra additions).  
+**Plan:** the harness plan (not public), R2 detail, milestone **S1** (algebra additions).  
 **Contract branch:** [`egao1980/sql-orm` `agent/sql-orm-s1-c7ff`](https://github.com/egao1980/sql-orm/tree/agent/sql-orm-s1-c7ff). Its stubs fail with `orm-error` "… is not implemented yet (sql-orm 0.2.0 S1)", and the new Rove files are the acceptance tests: `tests/s1-fixtures.lisp`, `tests/algebra-test.lisp`, `tests/reflect-test.lisp`.  
 **Scope:** `sql-orm` stays the schema algebra. It does **not** depend on `revision-protocol` or `diff-protocol`. Those come in S2 (`sql-migrate` 0.2.0). `sql-migrate` 0.1.x keeps working unchanged.
 
@@ -451,7 +451,7 @@ Each pair records its locked complete and default op kinds. 17 pairs are marked 
 
 ## sql-migrate 0.2.0 — S2 locked
 
-**Plan:** workspace `docs/HARNESS-PLAN.md` → R2 detail, milestone **S2** (linear graphs on `revision-protocol` + `diff-protocol`). S3 (branches, merge revisions, multi-head version table, footprint conflicts) and S4 (projections, capture, spec replay) come later.
+**Plan:** the harness plan (not public), R2 detail, milestone **S2** (linear graphs on `revision-protocol` + `diff-protocol`). S3 (branches, merge revisions, multi-head version table, footprint conflicts) and S4 (projections, capture, spec replay) come later.
 **Contract branch:** [`egao1980/sql-migrate` `agent/sql-migrate-s2-9d73`](https://github.com/egao1980/sql-migrate/tree/agent/sql-migrate-s2-9d73). Its stubs signal an internal `not-implemented` error ("… is not implemented yet (sql-migrate 0.2.0 S2)"). It is deliberately neither a `migrate-error` nor a `revision-error`, so no test can pass by expecting one. The new Rove files are the acceptance tests: `tests/s2-fixtures.lisp`, `engine-test.lisp`, `directory-test.lisp`, `target-test.lisp`, `compat-test.lisp`, `condition-test.lisp`. The 0.1 implementations stay in place on the branch so the 0.1 suite keeps running.
 **Dependencies:** `sql-orm` 0.2.0, `revision-protocol` 0.2.0 (local nickname `rev`), `diff-protocol` 0.2.0 (`diff`). The suite also loads `sql-query-postgres` (no driver, for the `:sql` render) and adds it to `:ci :with`. No PostgreSQL server; SQLite in memory.
 
