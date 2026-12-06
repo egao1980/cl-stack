@@ -6,10 +6,12 @@
 |-------|---------|-----|
 | Server | [`lisp-mcp`](https://github.com/egao1980/lisp-mcp) | **0.7.4** |
 | Source CST, lint, edits, indentation | [`lisp-source-protocol`](https://github.com/egao1980/lisp-source-protocol) | **0.2.7** |
-| Live image protocol | [`repl-protocol`](https://github.com/egao1980/repl-protocol) | **0.2.7** |
-| SLIME Swank wire | [`repl-backend-swank`](https://github.com/egao1980/repl-backend-swank) | **0.2.2** |
-| Sly Slynk wire | [`repl-backend-slynk`](https://github.com/egao1980/repl-backend-slynk) | **0.2.2** |
+| Live image protocol | [`repl-protocol`](https://github.com/egao1980/repl-protocol) | **0.4.1** |
+| SLIME Swank wire | [`repl-backend-swank`](https://github.com/egao1980/repl-backend-swank) | **0.3.0** |
+| Sly Slynk wire | [`repl-backend-slynk`](https://github.com/egao1980/repl-backend-slynk) | **0.3.0** |
 | MCP | [`mcp-protocol`](https://github.com/egao1980/mcp-protocol) / [`mcp-backend-stdio`](https://github.com/egao1980/mcp-backend-stdio) / [`mcp-backend-streamable-http`](https://github.com/egao1980/mcp-backend-streamable-http) | **0.3.1** / **0.2.0** / **0.3.0** |
+
+Since 0.4.0 `repl-protocol` also has backends for Python, JavaScript, shells and PowerShell ([brief](../capabilities/repl.md)). The Swank/Slynk shared code is the `repl-protocol/swank-family` system. lisp-mcp uses the two Lisp backends only.
 
 | If you know | Here |
 |-------------|------|
