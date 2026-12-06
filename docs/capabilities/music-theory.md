@@ -1,6 +1,7 @@
 # music-theory (P2): pitch, interval, key, meter, chord symbols
 
 **Issues:** open: [music-theory#3](https://github.com/egao1980/music-theory/issues/3) (MT1 follow-ups), [#11](https://github.com/egao1980/music-theory/issues/11) and [#13](https://github.com/egao1980/music-theory/issues/13) (logic migration, [below](#logic-migration)), [#18](https://github.com/egao1980/music-theory/issues/18) (chromatic notes as the leading tone of the note before), [#21](https://github.com/egao1980/music-theory/issues/21) (church modes), [#22](https://github.com/egao1980/music-theory/issues/22) (key fit with a tuning offset: [MT5](#mt5-key-fit-with-a-tuning-offset-060-contract))
+**Wave 2:** [Open Music Theory coverage](#wave-2-open-music-theory-coverage-planned), slices MT6–MT16 (epic [cl-stack#616](https://github.com/egao1980/cl-stack/issues/616); issues #24–#36), planned
 **Status:** **shipped**: slices MT0–MT4 and the 0.5.1 and 0.5.2 amendments, [`egao1980/music-theory`](https://github.com/egao1980/music-theory) OCI **0.5.2** published. **MT5 (0.6.0): implemented, OCI 0.6.0 published** ([progress](#progress))
 **Repos:** `music-theory` (nick `stack-music`)
 **Builds on:** nothing. Pure CL with exact rational arithmetic and no dependencies. MT4 evaluated [music-spelling](https://github.com/ntrocado/music-spelling) (Apache-2.0) for an unmodified import and rejected it: nothing is imported ([MT4](#mt4-spelling-key-detection-transposition-050-done)).
@@ -179,6 +180,135 @@ Each slice is one team-solve run against a contract branch in `music-theory`. MT
 
 ---
 
+## Wave 2: Open Music Theory coverage (planned)
+
+Epic [cl-stack#616](https://github.com/egao1980/cl-stack/issues/616): a chapter-by-chapter check of *Open Music Theory* v2 (Gotham, Gullings, Hamm, Hughes, Jarvis, Lavengood, Peterson; VIVA 2021–23; text CC BY-SA 4.0; <https://viva.pressbooks.pub/openmusictheory/>) against this library, 2026-12-06. OMT names what a slice must cover. Facts and tables go into code, in our own words; no prose or notation images are copied (the images are CC BY-NC-SA). The site answers scripts with 403: read it in a browser, or use the archive.org item `open-music-theory`.
+
+Rules for every slice:
+
+- One team-solve run per slice, on a contract branch, in the order below. All slices touch `package.lisp`, so they run one after another in this repo.
+- Values and arithmetic only. Recognition, analysis and style choices stay with consumers (logic-protocol programs).
+- Fixtures are generated with music21 (BSD-3) by a script under `tests/fixtures/` run with `uv run --with music21`, as in MT0–MT4, and frozen. Where music21 and OMT disagree, OMT wins and the row says so.
+- Decided 2026-12-06: the schema catalog (MT11) stays in this library. Counterpoint and fugue rules stay out (a private consumer keeps them for now); MT7 gives them their vocabulary.
+
+| Slice | Version | Issues | Needs | OMT part |
+|-------|---------|--------|-------|----------|
+| MT6 modes, scales, collections | 0.7.0 | [#21](https://github.com/egao1980/music-theory/issues/21), [#25](https://github.com/egao1980/music-theory/issues/25) | – | I, VI, VII, VIII |
+| MT7 names, consonance, motion, chords from pitches | 0.8.0 | [#28](https://github.com/egao1980/music-theory/issues/28), [#24](https://github.com/egao1980/music-theory/issues/24) | – | I, II |
+| MT8 Roman numerals II and figured bass | 0.9.0 | [#30](https://github.com/egao1980/music-theory/issues/30), [#29](https://github.com/egao1980/music-theory/issues/29) | MT6 (modal numerals) | I, IV, V |
+| MT9 key relations and modulation | 0.10.0 | [#31](https://github.com/egao1980/music-theory/issues/31) | MT8 | I, IV, V |
+| MT10 chord-scales and substitutions | 0.11.0 | [#33](https://github.com/egao1980/music-theory/issues/33) | MT6 | VI |
+| MT11 schema catalog | 0.12.0 | [#36](https://github.com/egao1980/music-theory/issues/36) | MT6, MT8 | II, V, VI, VII |
+| MT12 rhythm vocabulary | 0.13.0 | [#34](https://github.com/egao1980/music-theory/issues/34), [#3](https://github.com/egao1980/music-theory/issues/3) | – | I, VI, VII, in development |
+| MT13 instruments and voices | 0.14.0 | [#35](https://github.com/egao1980/music-theory/issues/35) | – | I, IV, X |
+| MT14 pitch-class sets | 0.15.0 | [#26](https://github.com/egao1980/music-theory/issues/26) | – | VIII |
+| MT15 twelve-tone rows | 0.16.0 | [#27](https://github.com/egao1980/music-theory/issues/27) | MT14 | IX |
+| MT16 neo-Riemannian transformations | 0.17.0 | [#32](https://github.com/egao1980/music-theory/issues/32) | – | V |
+
+### MT6: modes, scales, collections (0.7.0)
+
+**OMT:** I *Introduction to Diatonic Modes and the Chromatic "Scale"*; VI *Blues Melodies and the Blues Scale*; VII *Modal Schemas*, *Pentatonic Harmony*; VIII *Diatonic Modes*, *Collections*.
+**Stubbed:** `key-mode` widened to the seven church modes (`+mode-signatures+` rows: lydian +1, mixolydian −1, dorian −2, aeolian −3, phrygian −4, locrian −5), `parse-key` / `key-name` for mode words, `scale-degrees` / `degree-of` / `pitch-of-degree` in a mode; a `scale` value (name, interval pattern, tonic), `scale-pitches`, `scale-contains-p`, `scales-containing`; rows: chromatic, major and minor pentatonic, blues, whole-tone, octatonic (half-whole, whole-half), hexatonic, acoustic.
+**Open, to lock in the contract:** spelling of octatonic, whole-tone and hexatonic scales (no single right answer); `detect-key` stays major/minor (the profiles have no modal rows); `:major` / `:minor` stay the names of Ionian / Aeolian.
+**Fixtures:** music21 `scale.*` over all 12 tonics (35 spelled tonics for the diatonic modes).
+**Tests:** MT2's tests unchanged; mode ∘ parallel-major signature offsets; every scale's pitch-class set; `scales-containing` finds the source scale.
+**After:** [score-backend-musicxml#9](https://github.com/egao1980/score-backend-musicxml/issues/9) reads `<mode>dorian</mode>`.
+**References:** music21 `scale` module; Persichetti, *Twentieth-Century Harmony* (1961), ch. 2 (scale materials).
+
+### MT7: names, consonance, motion, chords from pitches (0.8.0)
+
+**OMT:** I *Major Scales, Scale Degrees, and Key Signatures*, *Minor Scales…*, *Intervals* (consonance and dissonance), *Triads*, *Seventh Chords* (identifying, doubling, spacing); II *Introduction to Species Counterpoint* (consonance and dissonance, types of motion).
+**Stubbed:** `degree-name` (tonic … leading tone, subtonic), `solfege` (movable do; do-based and la-based minor; chromatic syllables up and down), `interval-consonance` (→ `:perfect` `:imperfect` `:dissonant`; the fourth against the bass is an argument), `motion-type` (two pitches → two pitches: `:parallel` `:similar` `:contrary` `:oblique`), `identify-chord` (sounding pitches → chord symbol, inversion, missing and doubled members; several readings ranked).
+**Fixtures:** music21 `chord.Chord(...).commonName` / `root()` / `inversion()` over all triads and sevenths in all inversions and spacings; interval table from MT0.
+**Tests:** `chord-tones` ∘ `identify-chord` = id; incomplete chords (no fifth); ambiguous sets (C6 / Am7, °7) return every reading.
+**References:** music21 `chord`, `interval`; Fux, *Gradus ad Parnassum* (1725), for the motion types.
+
+### MT8: Roman numerals II and figured bass (0.9.0)
+
+**OMT:** I *Inversion and Figured Bass* (incl. other figured bass symbols); IV *Strengthening Endings with Cadential 6/4*; V *Augmented Sixth Chords*, *The German Diminished Third Chord*, *Common-Tone Chords (CT°7 & CT+6)*, *Altered and Extended Dominant Chords*; VII *Modal Schemas* (♭VII, ♭VI in a mode).
+**Stubbed:** `parse-roman` / `roman-name` / `chord-for` / `roman-for` for It+6, Fr+6, Ger+6, Ger°3, CT°7, CT+6, `Cad64`, V9 / V11 / V13 and altered fifths and ninths; numerals in the church-mode keys of MT6; a `figures` value with `parse-figures` / `print-figures` (stacked numbers, accidentals, slashes, a bare accidental for the third, dashes), `figures-pitches` (bass + figures + key → spelled pitches), `figures-for` (chord over a bass → figures).
+**Open, to lock in the contract:** how an augmented sixth is stored (a new quality, or a tag beside `degree`); whether `Cad64` is a numeral or a reading of `I64`.
+**Fixtures:** music21 `roman.RomanNumeral` (figures `It6`, `Fr43`, `Ger65`, `Cad64`, `V9`) in all 30 keys; `figuredBass.notation` for the figure grammar.
+**Tests:** round trips; the three sixths share ♭6̂ and ♯4̂; Ger+6 is enharmonic to V7 of ♭II; MT2's 60 pairs unchanged.
+**References:** music21 `roman`, `figuredBass`; Aldwell, Schachter & Cadwallader, *Harmony and Voice Leading* (4th ed.), for labels where OMT gives a choice.
+
+### MT9: key relations and modulation (0.10.0)
+
+**OMT:** I *Minor Scales…* (parallel and relative relationships, circle of fifths); IV *Extended Tonicization and Modulation to Closely Related Keys*; V *Chromatic Modulation* (reinterpreting diminished sevenths, augmented options, equal divisions of the octave).
+**Stubbed:** `relative-key`, `parallel-key`, `closely-related-keys`, `key-distance` (signature steps), `pivot-chords` (key a, key b → chords diatonic to both, as numerals in each), `enharmonic-readings` (a °7's four keys; Ger+6 ↔ V7; an augmented triad's three), `octave-division-keys` (major-third and minor-third cycles).
+**Fixtures:** all 30 keys × closely related sets (5 each); pivot tables by hand from the diatonic triads, cross-checked with music21 `key.Key.getRelative()` / `getParallel()`.
+**Tests:** symmetry (a pivots to b ⇔ b to a); relative ∘ relative = id; every reading of a °7 spells the same four pitch classes.
+**References:** Schoenberg, *Structural Functions of Harmony* (1954), chart of regions, for distance; Weber's key table.
+
+### MT10: chord-scales and substitutions (0.11.0)
+
+**OMT:** VI *Chord-Scale Theory* (basic relationships, major keys, progressions within a key, limitations), *Substitutions* (applied chords, mode mixture, tritone substitution), *ii–V–I* (applied ii–Vs, turnarounds), *Embellishing Chords*.
+**Stubbed:** `chord-scales` (chord symbol, optional key → scales, in order), `avoid-notes` (chord-scale pair → degrees a minor ninth above a chord tone), `tritone-substitute`, `applied-dominant`, `applied-ii-v`, `mixture-substitutes`.
+**Fixtures:** the chord-scale table by hand from the cited sources (ma7 → Ionian / Lydian, mi7 → Dorian …, V7 → Mixolydian / altered / half-whole), all 12 roots.
+**Tests:** every chord tone lies in every scale offered; a tritone substitute keeps the third and seventh; substitutions transpose with the key.
+**References:** Nettles & Graf, *The Chord Scale Theory & Jazz Harmony* (1997); Levine, *The Jazz Theory Book* (1995); Mulholland & Hojnacki, *The Berklee Book of Jazz Harmony* (2013).
+
+### MT11: schema catalog (0.12.0)
+
+**OMT:** II *Ground Bass*, *Galant Schemas*, *Galant Schemas — Summary*, *The Rule of the Octave and Harmonizing the Scale with Sequences*, *Sequences*; V *Chromatic Sequences*, *Parallel Chromatic Sequences* (omnibus); VI *ii–V–I*, *Blues Harmony* (12-bar, jazz blues); VII *Blues-Based Schemas*, *Four-Chord Schemas*, *Classical Schemas*, *Puff Schemas*, *Modal Schemas*.
+**Stubbed:** a `schema` value (name, mode, Roman numerals, optional outer-voice scale degrees, optional bar layout), `find-schema`, `list-schemas`, `schema-chords` (schema, key → chord symbols); a `harmonic-sequence` value (model, interval of transposition, count) with `sequence-chords`.
+**Rows:** 12-bar and jazz blues; plagal, minor iv, double-plagal, extended plagal; doo-wop, singer-songwriter, hopscotch; lament, circle of fifths; puff; Mixolydian ♭VII, Aeolian ♭VII–♭VI, Dorian IV, Lydian II; ii–V–I major and minor, turnarounds; the galant list of OMT's summary (Meyer, Prinner, Romanesca, Fonte, Monte, Ponte, Quiescenza, Do-Re-Mi, Sol-Fa-Mi …); rule of the octave, major and minor, up and down; descending fifths, ascending 5–6, descending 5–6 and their chromatic forms; omnibus.
+**Data only.** Finding a schema in a chord track is a consumer's logic-protocol program.
+**Tests:** each row realises in all keys of its mode; numerals parse with MT8; sequences return to the model after the stated count.
+**References:** Gjerdingen, *Music in the Galant Style* (2007); Doll, *Hearing Harmony* (2017), and Biamonte, "Triadic Modal and Pentatonic Patterns in Rock Music" (*Music Theory Spectrum* 32/2, 2010), for the pop names; Christensen, "The *Règle de l'Octave* in Thorough-Bass Theory and Practice" (*Acta Musicologica* 64, 1992).
+
+### MT12: rhythm vocabulary (0.13.0)
+
+**OMT:** I *Other Rhythmic Essentials* (borrowed divisions, hypermeter, syncopation); VI *Swing Rhythms*; VII *Rhythm and Meter in Pop Music* (straight syncopation, tresillo); in development: *Twentieth-Century Rhythmic Techniques*, *Hypermeter*, *Metrical Dissonance*.
+**Stubbed:** `syncopation` (onsets against a meter → per-onset strength from `metric-weight`), `swing-onsets` / `unswing-onsets` (ratio argument), `grouping-onsets` (additive groups such as 3+3+2 → onsets), `hypermetric-weight` (bar index, grouping), `metric-modulation` (old tempo + note-value equivalence → new tempo), `metrical-dissonance` (grouping Gx/y and displacement Dx+y labels for two layers); closes the meter items of [#3](https://github.com/egao1980/music-theory/issues/3).
+**Fixtures:** by hand (exact rationals); Carter-style modulations (dotted quarter = quarter).
+**Tests:** swing ∘ unswing = id; a tresillo is 3+3+2 over 8; straight on-beat lines score zero syncopation.
+**References:** Krebs, *Fantasy Pieces: Metrical Dissonance in the Music of Robert Schumann* (1999); Longuet-Higgins & Lee, "The Rhythmic Interpretation of Monophonic Music" (*Music Perception* 1/4, 1984), for the syncopation measure; Lerdahl & Jackendoff, *A Generative Theory of Tonal Music* (1983), for metric grids.
+
+### MT13: instruments and voices (0.14.0)
+
+**OMT:** I *Notation of Notes, Clefs, and Ledger Lines* (clefs and ranges); I *Roman Numerals and SATB Chord Construction* (voice ranges: S C4–G5, A G3–D5, T C3–G4, B F2–D4); X *Core Principles of Orchestration*, *Transcription from Piano*.
+**Stubbed:** an `instrument` value (id, name, family, written range, comfortable range, transposition interval, clefs), `find-instrument`, `sounding-pitch` / `written-pitch`, `in-range-p`, `clef-for`.
+**Rows:** SATB voices; the standard orchestra and band instruments; piano, organ, guitar, bass guitar. Ids are MusicXML 4.0 instrument sound ids.
+**Fixtures:** music21 `instrument.*` transpositions and ranges, cross-checked by hand against Adler.
+**Tests:** written ∘ sounding = id; B♭ clarinet, F horn, alto sax, piccolo and double bass transpositions.
+**References:** Adler, *The Study of Orchestration* (4th ed., 2016), range charts; MusicXML 4.0 `sounds.xml`.
+
+### MT14: pitch-class sets (0.15.0)
+
+**OMT:** VIII *Pitch and Pitch Class*, *Intervals in Integer Notation*, *Pitch-Class Sets, Normal Order, and Transformations*, *Set Class and Prime Form*.
+**Stubbed:** `pitch-interval` (ordered, unordered), `pc-interval`, `interval-class`, a `pc-set` value, `normal-order`, `pc-transpose`, `pc-invert`, `prime-form`, `interval-class-vector`, `set-class` (Forte name ↔ prime form), `z-related`, `pc-complement`, `pc-subset-p`.
+**Open, to lock in the contract:** Forte's or Rahn's prime form for the few set classes where they differ; OMT follows the Rahn / Straus packing.
+**Fixtures:** all 4096 pitch-class sets through music21 `chord.Chord.primeForm` / `forteClass` / `intervalVector`.
+**Tests:** prime form is invariant under Tn and TnI; 224 set classes over all cardinalities; a set and its complement have matching interval-class vectors up to the known offset.
+**References:** Forte, *The Structure of Atonal Music* (1973), appendix 1; Rahn, *Basic Atonal Theory* (1980); Straus, *Introduction to Post-Tonal Theory* (4th ed., 2016).
+
+### MT15: twelve-tone rows (0.16.0)
+
+**OMT:** IX *Basics of Twelve-Tone Theory*, *Naming Conventions for Rows*, *Row Properties*; *Analysis Examples – Webern Op. 21 and 24* (fixtures).
+**Stubbed:** a `tone-row` value, `row-form` (P, I, R, RI at a level; `:naming :fixed-zero` or `:first-note`), `row-matrix`, `all-interval-row-p`, `derived-row-p` (generating trichord or tetrachord), `row-invariants` (segments kept between two forms), `hexachord-combinatorial-forms`.
+**Fixtures:** music21 `serial` historical rows (Webern op. 21, 24, 30; Schoenberg op. 25, 33a; Berg *Lyric Suite*) and their matrices.
+**Tests:** 48 forms, fewer for symmetric rows (op. 21 has 24); R ∘ R = id; op. 24 derives from one trichord.
+**References:** music21 `serial`; Babbitt, "Set Structure as a Compositional Determinant" (*Journal of Music Theory* 5/1, 1961); Straus (as MT14), ch. 6.
+
+### MT16: neo-Riemannian transformations (0.17.0)
+
+**OMT:** V *Neo-Riemannian Triadic Progressions* (transformations, the Tonnetz, chains and cycles, other transformations).
+**Stubbed:** `nr-transform` (P, L, R and the compounds N, S, H on a major or minor triad), `nr-word` (apply a word such as "PLR"), `nr-path` (shortest word between two triads), `nr-cycle` (PL hexatonic, PR octatonic, LR), `tonnetz-position`.
+**Fixtures:** music21 `analysis.neoRiemannian` over the 24 triads.
+**Tests:** P, L, R are involutions; PL has period 3, PR period 4, LR period 12; every pair of triads has a path.
+**References:** Cohn, "Maximally Smooth Cycles, Hexatonic Systems, and the Analysis of Late-Romantic Triadic Progressions" (*Music Analysis* 15/1, 1996) and "Introduction to Neo-Riemannian Theory" (*Journal of Music Theory* 42/2, 1998).
+
+### Not planned from OMT
+
+- Part-writing, voicing and counterpoint rules (II species and 16th-century style; IV; VI *Jazz Voicings*), fugal answers: consumer logic programs
+- Analysis by judgement: texture types (I *Texture*), harmonic elision (V), fragile, absent and emergent tonics (VII), the phrase model (IV), segmentation (VIII)
+- Form labels: [score.md](score.md) SC7
+- Teaching method and essays: sight-singing, dictation, conducting, listening, *Analyzing with …*, *Composing with Twelve Tones*, *History and Context of Serialism*, anthology, workbook
+- Chapters added to the live book after the 2022–23 snapshot: re-check when MT11 and MT12 are contracted
+
+---
+
 ## Progress
 
 | Slice | Package | State |
@@ -203,4 +333,5 @@ The logic-family policy ([logic.md](logic.md)) covers rules, precedence and sele
 - Microtones, tunings and temperaments (`alter` rationals are reserved). MT5 reads pitch centres with cents only to measure one global offset from 12-TET at A440. Spelled pitches stay in 12-TET, and the per-note deviations are reported, not modelled
 - Non-Western pitch systems
 - Harmonic analysis, cadence detection and voice-leading rules (consumer logic programs)
+- From Open Music Theory: see [Not planned from OMT](#not-planned-from-omt)
 - Any file format, MIDI or audio (see [score.md](score.md), [audio.md](audio.md))

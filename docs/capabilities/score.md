@@ -182,6 +182,40 @@ The corpus, the shape matrix across formats (`print-matrix`), and the MuseScore 
 
 ---
 
+## Wave 2: Open Music Theory coverage (planned)
+
+From the epic [cl-stack#616](https://github.com/egao1980/cl-stack/issues/616) (source, licence and working rules: [music-theory.md](music-theory.md#wave-2-open-music-theory-coverage-planned)). Three slices; SC7 and SC9 need nothing from music-theory's wave and can start at once.
+
+| Slice | Repos | Issue | Needs |
+|-------|-------|-------|-------|
+| SC7 form and analysis annotations | score-protocol, score-backend-musicxml | [score-protocol#14](https://github.com/egao1980/score-protocol/issues/14) | – |
+| SC8 figured bass | score-protocol, score-backend-musicxml, engrave | [score-protocol#15](https://github.com/egao1980/score-protocol/issues/15) | music-theory MT8 |
+| SC9 unpitched percussion | score-protocol, score-backend-musicxml, score-backend-midi | [score-protocol#16](https://github.com/egao1980/score-protocol/issues/16) | – |
+
+### SC7: form and analysis annotations
+
+**OMT:** III *Foundational Concepts for Phrase-Level Forms*, *The Phrase, Archetypes, and Unique Forms*, *Hybrid Phrase-Level Forms*, *Expansion and Contraction at the Phrase Level*, *Formal Sections in General*, *Binary Form*, *Ternary Form*, *Sonata Form*, *Rondo*; IV *Introduction to Harmony, Cadences, and Phrase Endings*; VII *Introduction to Form in Popular Music*, *AABA Form and Strophic Form*, *Verse-Chorus Form*.
+**Scope:** typed span annotations over a bar range, nested: section (core and auxiliary: intro, verse, prechorus, chorus, bridge, outro; A / B / A′; exposition, development, recapitulation, coda; refrain, episode), phrase (sentence, period, hybrid, repeated, compound), phrase role (basic idea, contrasting idea, presentation, continuation, antecedent, consequent, cadential); cadence labels on an event (PAC, IAC, HC, DC, PC; MC, EEC, ESC); a Roman-numeral annotation beside `chord-symbol-anchor`, holding a music-theory `roman-numeral` and a key. Edits and views as for other elements. MusicXML: `<harmony>` with `<numeral>` / `<function>`; sections and phrases have no MusicXML element, so they travel as rehearsal text one way and are reported as a lossy conversion.
+**Holds labels only.** Finding phrases and cadences is consumer analysis.
+**Tests:** nesting check (a phrase inside one section); spans survive measure edits; round trip through the s-expression form.
+**References:** Caplin, *Classical Form* (1998), for phrase functions; Hepokoski & Darcy, *Elements of Sonata Theory* (2006), for MC / EEC / ESC; de Clercq, "Sections and Successions in Successful Songs" (PhD diss., Eastman, 2012), for pop section names; MusicXML 4.0 `<harmony>`.
+
+### SC8: figured bass
+
+**OMT:** I *Inversion and Figured Bass*.
+**Scope:** a `figured-bass` element anchored to a bass event with a duration, holding music-theory `figures` (MT8); MusicXML `<figured-bass>` read and write; engraving under the staff.
+**Tests:** MusicXML round trip of the W3C `figured-bass` examples; figures follow their bass note through edits.
+**References:** MusicXML 4.0 `<figured-bass>`; Gould, *Behind Bars* (2011), for placement.
+
+### SC9: unpitched percussion
+
+**OMT:** in development, *Drumbeats* (the acoustic drum kit, five-line staff notation, snare and backbeat, kick, cymbals).
+**Scope:** an unpitched note (display step and octave, instrument id), percussion clef, notehead kinds (normal, x, circle-x, diamond), a drum-kit map between instrument ids and General MIDI percussion keys; MusicXML `<unpitched>`, `<notehead>`, `<midi-unpitched>`; SMF channel 10 in score-backend-midi.
+**Tests:** a rock beat (kick, snare backbeat, closed hi-hat) round trips through MusicXML and SMF; pitched operations (transpose, spell) skip unpitched notes.
+**References:** Weinberg, *Guide to Standardized Drumset Notation* (PAS, 1998); General MIDI 1 percussion key map (keys 35–81); MusicXML 4.0 `<unpitched>`.
+
+---
+
 ## Progress
 
 ### Shipped
@@ -229,5 +263,5 @@ The corpus, the shape matrix across formats (`print-matrix`), and the MuseScore 
 - Engraving, layout and page formatting ([engrave.md](engrave.md))
 - MEI, ABC, LilyPond and MNX import or export
 - Real-time MIDI, MIDI 2.0 / UMP, SMPTE time division
-- Tablature, percussion maps, figured bass
+- Tablature. Percussion maps and figured bass moved to wave 2 (SC9, SC8)
 - Audio ([audio.md](audio.md))
