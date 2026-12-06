@@ -294,8 +294,8 @@
   ("io-socket" "0.5.0")
   ("sysinfo-protocol" "0.1.1")
   ;; Logic / policy / SAT
-  ("logic-protocol" "0.4.1")
-  ("logic-backend-datalog" "0.4.1")
+  ("logic-protocol" "0.5.0")
+  ("logic-backend-datalog" "0.4.2")
   ("policy-protocol" "0.4.1")
   ("sat-protocol" "0.4.0")
   ("sat-backend-dpll" "0.1.0")
