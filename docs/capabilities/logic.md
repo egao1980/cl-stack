@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **published**: `logic-protocol` **0.4.1** + `logic-backend-datalog` **0.4.1** (batch stratification, proof summaries), `policy-protocol` **0.4.1**, `sat-protocol` **0.4.0** (DRAT proof logging) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.2.0**. ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+**Status:** **published**: `logic-protocol` **0.4.1** + `logic-backend-datalog` **0.4.1** (batch stratification, proof summaries), `policy-protocol` **0.4.1**, `sat-protocol` **0.5.0** (DRAT proof logging, certificates) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.3.0** (DRAT proofs). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|
@@ -459,7 +459,7 @@ An independent checker in `logic-protocol/conformance` ([logic-protocol#13](http
 - Every conformance test that builds a program ends with `check-model`; incremental, delta and time-step writes go through `checked`. Planted errors (extra fact, missing fact, cyclic proof) are refused.
 - Later ([logic-protocol#16](https://github.com/egao1980/logic-protocol/issues/16)): the ASP stable-model check and the `logic-protocol/sat` grounding check.
 
-## Proofs (sat-protocol 0.4.0)
+## Proofs (sat-protocol 0.4.0, 0.5.0)
 
 UNSAT answers with a DRAT proof ([sat-protocol#11](https://github.com/egao1980/sat-protocol/issues/11), epic [#615](https://github.com/egao1980/cl-stack/issues/615), layer A). The checker lives in `sat-protocol/conformance`, written apart from every backend.
 
@@ -479,7 +479,24 @@ UNSAT answers with a DRAT proof ([sat-protocol#11](https://github.com/egao1980/s
 - Stateful sessions give cumulative records (every input and line so far), so kept learnt clauses must be RUP.
 - `check-unsat-proof`: forward RUP, RAT on the first literal. The conformance proof checks skip on a backend without `:proof`. A backend without it signals `sat-proof-unsupported` (`continue`: no proof).
 - sat-backend-dpll **0.2.0** logs ([sat-backend-dpll#2](https://github.com/egao1980/sat-backend-dpll/issues/2)): one RUP clause per refuted branch (the negated path of assumptions and decision values), one RAT clause per pure literal, deletes a refuted subtree's clauses, ends with the negated assumptions. Every conformance proof check runs on it. Without a sink the search costs the same (PHP(10,9): 646 ms vs 603 ms on 0.1.0); a collector about 2.7x.
-- Next: CDCL logging ([sat-backend-cdcl#5](https://github.com/egao1980/sat-backend-cdcl/issues/5)), cores and optima ([sat-protocol#12](https://github.com/egao1980/sat-protocol/issues/12)).
+- sat-backend-cdcl **0.3.0** logs ([sat-backend-cdcl#5](https://github.com/egao1980/sat-backend-cdcl/issues/5)): each learnt clause after minimisation, each clause a reduction deletes, the empty clause or the negated final-conflict clause. Stateful sessions check too. A sink changes no answer or statistic; without one the gate instances run as fast as on 0.2.0 (within noise). drat-trim verifies its proofs.
+
+### Certificates (sat-protocol 0.5.0)
+
+Optima and cores come with proofs too ([sat-protocol#12](https://github.com/egao1980/sat-protocol/issues/12)). Needs a backend with `:proof`.
+
+```lisp
+(minimize f obj :certificate t) → model cost optimal-p certificate   ; any strategy, plain or :lex
+(unsat-core f … :certificate t) → core t certificate
+(certify-optimum backend cnf objective literals &key assumptions encoding)   ; index level
+(certify-core backend cnf inputs core)
+(check-optimum-certificate c)  (check-core-certificate c &key inputs)       ; sat-protocol/conformance
+```
+
+- Optimum: the model, its cost per level, and per level of positive cost a proof that "earlier levels at their optimum, this level <= cost - 1" is UNSAT. The checker recomputes the costs and builds the bounds itself.
+- Core: a proof that the CNF under the core alone is UNSAT; every core member must be an input.
+- Trusted: the cardinality encodings (exhaustive small-scope test in sat-protocol) and the formula-to-CNF mapping.
+- The conformance minimize, lex, strategy, core and final-conflict tests check certificates on every logging backend.
 
 ---
 
