@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **published**: `logic-protocol` **0.4.1** + `logic-backend-datalog` **0.4.1** (batch stratification, proof summaries), `policy-protocol` **0.4.1**, `sat-protocol` **0.4.0** (DRAT proof logging) + `sat-backend-dpll` **0.1.0** + `sat-backend-cdcl` **0.2.0**. ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+**Status:** **published**: `logic-protocol` **0.4.1** + `logic-backend-datalog` **0.4.1** (batch stratification, proof summaries), `policy-protocol` **0.4.1**, `sat-protocol` **0.4.0** (DRAT proof logging) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.2.0**. ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|
@@ -478,7 +478,8 @@ UNSAT answers with a DRAT proof ([sat-protocol#11](https://github.com/egao1980/s
 - Backends read `*proof-sink*` once per search and `proof-add` / `proof-delete` lemmas. Under assumptions the proof ends with the clause of negated assumptions.
 - Stateful sessions give cumulative records (every input and line so far), so kept learnt clauses must be RUP.
 - `check-unsat-proof`: forward RUP, RAT on the first literal. The conformance proof checks skip on a backend without `:proof`. A backend without it signals `sat-proof-unsupported` (`continue`: no proof).
-- Next: CDCL logging ([sat-backend-cdcl#5](https://github.com/egao1980/sat-backend-cdcl/issues/5)), cores and optima ([sat-protocol#12](https://github.com/egao1980/sat-protocol/issues/12)), DPLL logging ([sat-backend-dpll#2](https://github.com/egao1980/sat-backend-dpll/issues/2)).
+- sat-backend-dpll **0.2.0** logs ([sat-backend-dpll#2](https://github.com/egao1980/sat-backend-dpll/issues/2)): one RUP clause per refuted branch (the negated path of assumptions and decision values), one RAT clause per pure literal, deletes a refuted subtree's clauses, ends with the negated assumptions. Every conformance proof check runs on it. Without a sink the search costs the same (PHP(10,9): 646 ms vs 603 ms on 0.1.0); a collector about 2.7x.
+- Next: CDCL logging ([sat-backend-cdcl#5](https://github.com/egao1980/sat-backend-cdcl/issues/5)), cores and optima ([sat-protocol#12](https://github.com/egao1980/sat-protocol/issues/12)).
 
 ---
 
