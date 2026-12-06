@@ -1,6 +1,6 @@
 # agent-tools (H2b) — the coding agent's file tools
 
-**Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track H, row H2 (Decisions: agent-tools is its own repo, so the agent core gains no dependencies)
+**Plan:** the harness plan (not public) Track H, row H2 (Decisions: agent-tools is its own repo, so the agent core gains no dependencies)
 **Status:** H2b **published**: [`egao1980/agent-tools`](https://github.com/egao1980/agent-tools) OCI **0.4.1** (0.4.1 serializes writes to one file across concurrent tool calls). Shell / pty tools, background jobs and the shell command scanner are **H2c**: [agent-tools-shell.md](agent-tools-shell.md).
 
 `agent-tools` gives an `ai-agent-protocol` agent the small core toolset a coding agent needs on files: `read`, `write`, `edit`, `multi_edit`, `glob`, `grep`, `ls`. One `file-tools` object is one tool source over one directory tree of any `cl-stack-pathlib` filesystem. It builds on the H2a pathlib surface ([pathlib.md](pathlib.md): ranged reads, SHA-256 content hashes, atomic + CAS writes, ignore matcher, `fs-grep`) and on diff-protocol's `:text` engine ([diff.md](diff.md)) for edit previews.

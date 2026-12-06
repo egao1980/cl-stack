@@ -27,6 +27,8 @@ E2E CI: workflow **Metapackage E2E** (issues `#21` / `#22`) — clean runner, or
 |-----|------|
 | **[docs/QUICKSTART.md](docs/QUICKSTART.md)** | **Start here** — cl-repository bootstrap + current pins + minimal HTTP/event |
 | [docs/STDLIB-GAP.md](docs/STDLIB-GAP.md) | ANSI/CDR/CL21 vs Python/Java structural matrix |
+| [docs/STDLIB-MODULES.md](docs/STDLIB-MODULES.md) | Python stdlib and popular modules: backlog and what shipped |
+| [docs/GAP-CHECK-2026-12-05.md](docs/GAP-CHECK-2026-12-05.md) ([ru](docs/GAP-CHECK-2026-12-05.ru.md)) | Module-level gap check vs Python, Java and Node.js + lane plan |
 | [docs/AI-GAP.md](docs/AI-GAP.md) | LLM / agent / wire gaps vs 2026 Python / Node / Java |
 | [docs/DEMIURGE-EPICS.md](docs/DEMIURGE-EPICS.md) | Paste-ready issue bodies for eval / router / task / enterprise / [#197](https://github.com/egao1980/cl-stack/issues/197) |
 | [docs/API.md](docs/API.md) | Protocol / facade / backend conventions |
@@ -45,6 +47,7 @@ E2E CI: workflow **Metapackage E2E** (issues `#21` / `#22`) — clean runner, or
 | [docs/overlay-ci.md](docs/overlay-ci.md) | Multi-arch publish CI prior art + Windows runners |
 | [docs/LICENSE-POLICY.md](docs/LICENSE-POLICY.md) | MIT + inbound allowlist |
 | [docs/ROVE-GAPS.md](docs/ROVE-GAPS.md) | Test-runner dogfood vs pytest/JUnit |
+| [docs/ROVE-PARAMETRIZE.md](docs/ROVE-PARAMETRIZE.md) | Rove `deftest-parametrize` design |
 | [tests/corpus/README.md](tests/corpus/README.md) | Corpus layout + PROVENANCE rules |
 
 ## Corpus smoke

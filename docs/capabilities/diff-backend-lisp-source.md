@@ -1,6 +1,6 @@
 # diff-backend-lisp-source (R3): form-level diffs of Common Lisp source
 
-**Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track R, milestone **R3** ("Round-trip on the workspace's own `.lisp` history; comments preserved") · protocol brief [diff.md](diff.md) · source tooling [`lisp-source-protocol`](https://github.com/egao1980/lisp-source-protocol)
+**Plan:** the harness plan (not public) Track R, milestone **R3** ("Round-trip on the workspace's own `.lisp` history; comments preserved") · protocol brief [diff.md](diff.md) · source tooling [`lisp-source-protocol`](https://github.com/egao1980/lisp-source-protocol)
 **Status:** R3 **published**: [`egao1980/diff-backend-lisp-source`](https://github.com/egao1980/diff-backend-lisp-source) (`stack-diff-lisp`) OCI **0.2.2**, with the Rove suite `diff-backend-lisp-source/tests`.
 
 A `diff-protocol` engine whose states are Common Lisp source **strings**. It diffs at the level of top-level forms (`defun foo`, `defmethod m :around (c t)`, `defclass …`), goes inside a form for structural edits, and merges three ways form by form: edits to different forms merge cleanly, two different edits to one form conflict. Text is never normalised: comments, blank lines, indentation, `#+`/`#-` and `#.` stay byte for byte, and nothing is evaluated.

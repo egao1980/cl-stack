@@ -2,7 +2,7 @@
 
 **Status (2026-09-14):** Tracks A, B, and C1–C4 shipped 2026-09-13/14 (`demiurge` **0.3.5**, `demiurge-parity` **0.1.3** S1–S8). **C5 is HOLD** (GraphQL, SCIM, ssh/sftp, WebDAV/CalDAV, OpenSearch, webhooks — do not spec further). Wrap-up left: B7c S9-corporate, B8 v2 demos. **Current (2026-11-18):** `demiurge` **0.4.2** (decision KS + memory chronicle adapter; 0.4.0 released 2026-09-18), `demiurge-parity` **0.1.9** (H7 serve-boundary / chaos gates, mock-tier deep research vs 0.4.1). Bodies below are historical paste-ready drafts — leftover checkboxes are not current status.
 
-Plan of record: workspace `docs/DEMIURGE-PLAN.md` (2026-09-13). Rows: [AI-GAP.md](AI-GAP.md).
+Plan of record: the Demiurge plan (not public) (2026-09-13). Rows: [AI-GAP.md](AI-GAP.md).
 
 Existing issues — do **not** duplicate:
 
@@ -37,7 +37,7 @@ Golden-set evals + promotion gates for demiurge A/B KS trials. Feedback ingest (
 - conditions + `skip-case` / `retry-case` / `score-as-failure`
 
 ## Depends on
-None remaining. Plan: workspace `docs/DEMIURGE-PLAN.md` A1. Companion [AI-GAP.md](https://github.com/egao1980/cl-stack/blob/main/docs/AI-GAP.md).
+None remaining. Plan: the Demiurge plan (not public) A1. Companion [AI-GAP.md](https://github.com/egao1980/cl-stack/blob/main/docs/AI-GAP.md).
 
 ## Done when
 - [x] Core GFs + built-in scorers + gate policies + Rove
@@ -179,7 +179,7 @@ Paste as a **comment** (or replace the body). Original #197 predates the stack p
 ```markdown
 ## Status (2026-09-13)
 
-Plan of record: workspace `docs/DEMIURGE-PLAN.md`. Companion: [AI-GAP.md](https://github.com/egao1980/cl-stack/blob/main/docs/AI-GAP.md). Wire adapters [#196](https://github.com/egao1980/cl-stack/issues/196) shipped as `blackboard-wire` 0.1.0.
+Plan of record: the Demiurge plan (not public). Companion: [AI-GAP.md](https://github.com/egao1980/cl-stack/blob/main/docs/AI-GAP.md). Wire adapters [#196](https://github.com/egao1980/cl-stack/issues/196) shipped as `blackboard-wire` 0.1.0.
 
 **Do not revive `egao1980/demiurge`.** Fresh checkout `demiurge/` — composition product only. No `cl-mcp-sdk` / `cl-a2a` / `cl-openai` / dexador / hunchentoot.
 

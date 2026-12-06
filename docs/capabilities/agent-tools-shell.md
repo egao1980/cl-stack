@@ -1,6 +1,6 @@
 # agent-tools (H2c): the coding agent's shell tools
 
-**Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track H, row H2 ("shell on `pty-protocol` with timeouts, output caps and background jobs; shell command scanner feeding permission resources")
+**Plan:** the harness plan (not public) Track H, row H2 ("shell on `pty-protocol` with timeouts, output caps and background jobs; shell command scanner feeding permission resources")
 **Status:** H2c **published** in [`egao1980/agent-tools`](https://github.com/egao1980/agent-tools) (shipped in 0.2.0; current OCI **0.4.1**). The file tools are H2b ([agent-tools.md](agent-tools.md)).
 
 `shell-tools` is a second tool source in `agent-tools`, next to `file-tools`. It runs shell commands for an `ai-agent-protocol` agent through five tools:

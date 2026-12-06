@@ -1,6 +1,6 @@
 # agent-tools (H8c): tools over supervised units and their logs
 
-**Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) row H8c, "Decisions (2026-11-21)" item 2 ("agents reach it through search/read/tail tools, not raw dumps")
+**Plan:** the harness plan (not public) row H8c, "Decisions (2026-11-21)" item 2 ("agents reach it through search/read/tail tools, not raw dumps")
 **Status:** H8c **published** in [`egao1980/agent-tools`](https://github.com/egao1980/agent-tools) (shipped in 0.3.0; current OCI **0.4.1**), on [supervisor-protocol](supervisor.md) 0.3.0+ (current **0.5.0**). File tools: [agent-tools.md](agent-tools.md). Shell tools: [agent-tools-shell.md](agent-tools-shell.md).
 
 `unit-tools` is a third tool source in `agent-tools`, next to `file-tools` and `shell-tools`. It gives an `ai-agent-protocol` agent five tools over a `supervisor-protocol` supervisor:

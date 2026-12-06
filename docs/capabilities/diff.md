@@ -1,6 +1,6 @@
 # diff-protocol (R0 + R1) — diffs as values
 
-**Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track R · MBT [#283](https://github.com/egao1980/cl-stack/issues/283)
+**Plan:** the harness plan (not public) Track R · MBT [#283](https://github.com/egao1980/cl-stack/issues/283)
 **Current (2026-12-06):** `diff-protocol` **0.4.0**.  
 **Status:** brief **locked for R0** (shipped, diff-protocol 0.1.0) and **locked for R1** (text engine, tree engine, `:unified`, the diff-protocol#2 fix — see [R1 — locked](#r1--locked)). **0.3.0** exports the [engine extension API](#engine-extension-api-030) ([diff-protocol#6](https://github.com/egao1980/diff-protocol/issues/6), [#7](https://github.com/egao1980/diff-protocol/issues/7)). Contract: [`egao1980/diff-protocol`](https://github.com/egao1980/diff-protocol) `diff-protocol/tests` (Rove). Implementation via **team-solve**.
 
