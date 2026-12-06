@@ -1,5 +1,6 @@
 # schema-protocol (P2)
 
+**Current (2026-12-06):** `schema-protocol` **0.2.3**, `schema-protocol-json` **0.1.4**.  
 **Status:** wave-1 **shipped** — CLOS interchange models (`defschema` / `defenum` / `:tag` unions). JSON Schema emit/parse is a **format implementor**, not this package. Cookbook: [schema.md](../cookbooks/schema.md)
 
 Python Pydantic is the **feature checklist**. It is **not** the API.

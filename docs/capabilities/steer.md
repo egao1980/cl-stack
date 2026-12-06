@@ -1,6 +1,7 @@
 # steer-protocol (P3)
 
 **Issues:** [#198](https://github.com/egao1980/cl-stack/issues/198)
+**Current (2026-12-06):** `steer-protocol` **0.4.0**.  
 **Status:** wave-1 `steer-protocol` **0.1.0** + `ai-agent-protocol` **0.2.2** `:steering`. Current **0.3.0**: tool-bearing skills + git-backed versioned store (0.2), path-scoped `AGENTS.md` `instruction-discovery` + `build-system-prompt` (0.3; agent `:instructions-discovery`) · cookbook [steer.md](../cookbooks/steer.md)
 
 CLOS **rules / skills** compiled into a system prompt. **Not** A2A `agent-skill`. **Not** GFs on `llm-protocol`. **Not** RAG.

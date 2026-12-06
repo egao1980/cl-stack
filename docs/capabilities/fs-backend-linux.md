@@ -1,7 +1,7 @@
 # fs-backend-linux — the inotify change journal (R4b-1)
 
 **Repo:** [`egao1980/fs-backend-linux`](https://github.com/egao1980/fs-backend-linux) (nick `stack-fs-linux`) · **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) R4 detail, rung R4b · protocol brief [pathlib.md, R4b-0](pathlib.md#r4b-0--locked)
-**Status:** **R4b-1 brief locked**, version 0.1.0. Contract on branch `agent/r4b1-contract-9592` (`fs-backend-linux/tests`, Rove): the exports, the `inotify-journal` class, the libc bindings and the registration are given; the behaviour is stubbed (`%r4b1-pending`). Implementation via **team-solve**. **R4c-2 locked** (below): `:ficlone` reflink clones, version **0.2.0**, on `cl-stack-pathlib` 0.10.0's clone protocol, with a CI job on real btrfs / XFS loop volumes; overlayfs moves to R4d. Contract not yet authored (`%r4c2-pending`).
+**Status:** **published**: [`egao1980/fs-backend-linux`](https://github.com/egao1980/fs-backend-linux) OCI **0.2.0**: R4b-1 inotify change journal and R4c-2 clones (`:ficlone`). Slice details below.
 
 The first OS mechanism for cl-stack-pathlib's change journals. Loading `fs-backend-linux` registers `:inotify` with `register-watch-mechanism`. On Linux, for a directory on a `local-filesystem`, `fs-watch … :mechanism :auto` (and so `fs-open-area … :journal :auto`) then gets an inotify journal instead of `:poll`, and `fs-area-changes` re-examines only the paths it drains. The result never changes (the R4b law), only the cost.
 

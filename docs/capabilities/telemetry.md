@@ -1,7 +1,7 @@
 # telemetry-protocol
 
 **Issues:** [telemetry-protocol#4](https://github.com/egao1980/telemetry-protocol/issues/4) (random ids, fixed in 0.2.1) · [telemetry-protocol#5](https://github.com/egao1980/telemetry-protocol/issues/5) (Prometheus exposition) · epic [#587](https://github.com/egao1980/cl-stack/issues/587)  
-**Status:** traces + instruments shipped (0.2.x); Prometheus exposition **locked**, contract PR open
+**Status:** **published**: `telemetry-protocol` OCI **0.3.2** (traces, instruments, Prometheus text exposition, thread-safe id fallback) + `telemetry-backend-otlp` **0.3.0**.
 
 Traces, spans and metric instruments for libraries and apps. Libs call `with-span` / `record` unconditionally; the default backend does nothing. Logs stay in [log-protocol](logging.md): correlate with `current-trace-id` / `current-span-id` in `log-protocol:with-context`.
 

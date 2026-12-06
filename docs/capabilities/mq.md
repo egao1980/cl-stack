@@ -1,5 +1,6 @@
 # mq-protocol (P2)
 
+**Current (2026-12-06):** `mq-backend-amqp` **0.4.1**, `mq-backend-kafka` **0.2.3**.  
 **Status:** **shipped** — [`egao1980/mq-protocol`](https://github.com/egao1980/mq-protocol) OCI **0.1.0** (`stack-mq`) + [`mq-backend-amqp`](https://github.com/egao1980/mq-backend-amqp) **0.2.0** (RabbitMQ) + [`mq-backend-kafka`](https://github.com/egao1980/mq-backend-kafka) **0.2.1** (librdkafka). Live canary: [`mq-parity`](https://github.com/egao1980/mq-parity) **0.2.0** (RabbitMQ, Redpanda / Kafka through the backends' own transports).
 
 CLOS message queues: `publish` / `poll-messages` / `ack` / `nack` (+ `subscribe`, transactions), `mq-message` (key, payload octets, headers, delivery tag, redelivered, exchange, topic), `mq-backend-capabilities`.

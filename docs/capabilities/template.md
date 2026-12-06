@@ -1,5 +1,6 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
+**Current (2026-12-06):** `template-protocol` **0.2.4**, `template-backend-jinja` **0.2.2**.  
 **Status:** **T0, IR 0.2 and T1 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. T2 (HTML) is next. Open questions are listed at the end.
 **Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).

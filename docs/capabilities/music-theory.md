@@ -2,6 +2,7 @@
 
 **Issues:** open: [music-theory#3](https://github.com/egao1980/music-theory/issues/3) (MT1 follow-ups), [#11](https://github.com/egao1980/music-theory/issues/11) and [#13](https://github.com/egao1980/music-theory/issues/13) (logic migration, [below](#logic-migration)), [#18](https://github.com/egao1980/music-theory/issues/18) (chromatic notes as the leading tone of the note before), [#21](https://github.com/egao1980/music-theory/issues/21) (church modes), [#22](https://github.com/egao1980/music-theory/issues/22) (key fit with a tuning offset: [MT5](#mt5-key-fit-with-a-tuning-offset-060-contract))
 **Wave 2:** [Open Music Theory coverage](#wave-2-open-music-theory-coverage-planned), slices MT6–MT16 (epic [cl-stack#616](https://github.com/egao1980/cl-stack/issues/616); issues #24–#36), planned
+**Current (2026-12-06):** OCI **0.6.0**.  
 **Status:** **shipped**: slices MT0–MT4 and the 0.5.1 and 0.5.2 amendments, [`egao1980/music-theory`](https://github.com/egao1980/music-theory) OCI **0.5.2** published. **MT5 (0.6.0): implemented, OCI 0.6.0 published** ([progress](#progress))
 **Repos:** `music-theory` (nick `stack-music`)
 **Builds on:** nothing. Pure CL with exact rational arithmetic and no dependencies. MT4 evaluated [music-spelling](https://github.com/ntrocado/music-spelling) (Apache-2.0) for an unmodified import and rejected it: nothing is imported ([MT4](#mt4-spelling-key-detection-transposition-050-done)).

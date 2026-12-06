@@ -1,6 +1,7 @@
 # rpc-protocol (P1)
 
 **Issues:** [#170](https://github.com/egao1980/cl-stack/issues/170) · related [#106](https://github.com/egao1980/cl-stack/issues/106)  
+**Current (2026-12-06):** `rpc-protocol` **0.2.0**, `rpc-protocol-json` **0.1.2**, stdio **0.4.1**, http **0.1.2**, sse **0.1.3**.  
 **Status:** wave-1 **done** — modes **0.2.0** + JSON-RPC codec **0.1.0** + in-process **0.1.0** + stdio/http/sse **0.1.1** · cookbook [rpc.md](../cookbooks/rpc.md)
 
 ```text

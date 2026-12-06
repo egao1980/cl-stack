@@ -1,6 +1,7 @@
 # Concurrency (bordeaux-threads / bt2)
 
 **Issues:** [#95](https://github.com/egao1980/cl-stack/issues/95)  
+**Current (2026-12-06):** `cl-stack-executors` **0.2.0** adds futures, `pmap`, `wait-all` and `as-completed`.  
 **Status:** pin **locked** — Bordeaux-Threads **v0.9.4** (bt2 API)
 
 Portable threads default for the stack. Actor frameworks / lparallel = later optional.

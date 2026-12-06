@@ -1,6 +1,7 @@
 # event-protocol (wave-1)
 
 **Issues:** [#2](https://github.com/egao1980/cl-stack/issues/2) · [#13](https://github.com/egao1980/cl-stack/issues/13) · [#14](https://github.com/egao1980/cl-stack/issues/14)  
+**Current (2026-12-06):** `event-protocol` **0.4.0**, `event-backend-libuv` **0.2.6**.  
 **Status:** brief locked; `#15`–`#17` done (libuv/libev backends + OCI overlays + clean-container smoke); `#18` conformance lives in this repo + backend CI
 
 Pluggable event loops (asyncio policies / NIO `SelectorProvider` shape). One app-level async DX; multiple native backends behind `event-protocol`.

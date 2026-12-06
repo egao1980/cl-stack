@@ -1,5 +1,6 @@
 # encoding-protocol (P2)
 
+**Current (2026-12-06):** OCI **0.6.2**.  
 **Status:** **shipped** — [`egao1980/encoding-protocol`](https://github.com/egao1980/encoding-protocol) OCI **0.3.0** (`stack-encoding`)
 
 RFC 4648 (Base16/32/64), RFC 2045 quoted-printable, classic byte RLE, RFC 3986 percent-encoding (0.3.0), strict UTF-8 decoding (0.3.0). Core depends only on Babel. Load `encoding-protocol/serdes` to register [`serdes-protocol`](serdes.md) `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` (`:hex`) / `:quoted-printable` / `:rle`.

@@ -1,6 +1,7 @@
 # http-server-protocol (wave-2)
 
 **Issues:** [#93](https://github.com/egao1980/cl-stack/issues/93) · [#100](https://github.com/egao1980/cl-stack/issues/100)  
+**Current (2026-12-06):** `http-server-protocol` **0.4.0**, Hunchentoot **0.3.0**, Woo **0.5.0**, HTTP/2 **0.5.0**; middleware: [middleware.md](middleware.md).  
 **Status:** brief **locked** (#100) — CLOS protocol + backends (not “pin Clack alone”)
 
 Pluggable HTTP **servers**. One app DX; multiple accept-loop backends. Client stack stays [`http-protocol`](http-protocol.md) / [`cl-stack-http`](https://github.com/egao1980/cl-stack-http).

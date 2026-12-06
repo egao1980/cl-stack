@@ -1,5 +1,6 @@
 # conversation-protocol (P1)
 
+**Current (2026-12-06):** `conversation-protocol` **0.5.0**, `conversation-backend-sql` **0.1.0**.  
 **Status:** wave-1 `conversation-protocol` **0.1.0** + `ai-agent-protocol` **0.2.2** `:memory`. Current **0.3.0**: `summary-memory` / `token-window-memory` (0.2), `compact-turns` (0.3; agent `:compaction`); SQL store in [`conversation-backend-sql`](https://github.com/egao1980/conversation-backend-sql) **0.1.0** · cookbook [conversation.md](../cookbooks/conversation.md)
 
 CLOS **conversation memory** over [`llm-turn`](llm.md). **Not** RAG. **Not** GFs on `llm-protocol`.

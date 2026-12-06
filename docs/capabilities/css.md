@@ -1,6 +1,6 @@
 # CSS: css-protocol, css-backend-lass, engels (H4h-0b)
 
-**Status:** **planned**, locked 2026-11-22. Slice group **H4h-0b** (the canvas theme) of [canvas.md](canvas.md).
+**Status:** **published**: `css-protocol` OCI **0.1.0**, `css-backend-lass` **0.1.0**, `engels` **0.2.1**. Slice group **H4h-0b** (the canvas theme) of [canvas.md](canvas.md).
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|

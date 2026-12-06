@@ -1,6 +1,7 @@
 # datetime / TZ / calendars (P2)
 
 **Issues:** [#105](https://github.com/egao1980/cl-stack/issues/105)  
+**Current (2026-12-06):** OCI **0.5.1**.  
 **Status:** wave-1 **shipped** — first-party CLOS protocol + IANA data package + holiday/trading calendars. **Not** a `local-time` pin. Cookbook: [datetime.md](../cookbooks/datetime.md)
 
 ```text

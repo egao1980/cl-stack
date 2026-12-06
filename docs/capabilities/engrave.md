@@ -1,7 +1,7 @@
 # engrave-protocol (P2): scores to SVG pages, timemaps and PDF
 
 **Issues:** follow-ups in [Progress](#progress)
-**Status:** EN0 **contract**: [`engrave-protocol`](https://github.com/egao1980/engrave-protocol) 0.1.0, [draft PR #1](https://github.com/egao1980/engrave-protocol/pull/1) (`%en0-pending` stubs; a reference implementation passes all 2229 assertions). EN1 to EN3: decisions below, contracts written when each run starts. The Verovio backend is **feasible** ([EN1 feasibility](#en1-feasibility-verovio-through-a-native-overlay)); its repo is not created yet.
+**Status:** EN0 **published**: [`engrave-protocol`](https://github.com/egao1980/engrave-protocol) OCI **0.1.0** (reference `null-engine`, conformance checks). EN1 to EN3: decisions below, contracts written when each run starts. The Verovio backend is **feasible** ([EN1 feasibility](#en1-feasibility-verovio-through-a-native-overlay)); its repo is not created yet.
 **Repos:** `engrave-protocol` (nick `stack-engrave`) · planned `engrave-backend-verovio` (EN1) · optional `engrave-backend-lilypond` (EN3)
 **Builds on:** [score-protocol](score.md) 0.2.0 (model, ids, `condensed-view`, `unfold`), [music-theory](music-theory.md) 0.5.0 (tempo arithmetic), [xml-protocol](xml-protocol.md) + `xml-backend-native`, FSet; [canvas](canvas.md) 0.2.2 (`svg-fragment`, tests only); [browser](browser.md) (`print-pdf`, EN2); `asdf-native` and [platform overlays](../overlays.md) (EN1); compute-protocol (EN3)
 

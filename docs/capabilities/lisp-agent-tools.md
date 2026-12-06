@@ -1,6 +1,7 @@
 # lisp-mcp/agent (H4a, H4b): Lisp image tools for a native agent, and the debugger → inbox bridge
 
 **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track H, row H4 ("`lisp-mcp/agent` native tool source (no MCP hop); … form scanner (pure / defines / mutates / io / read-eval) as permission resources; … read-only observe mode")
+**Current (2026-12-06):** `lisp-mcp` **0.7.7**.  
 **Status:** milestone **H4a** shipped as lisp-mcp **0.6.0** (0.6.1 is current), with systems `lisp-mcp/agent` and `lisp-mcp/agent/tests` (Rove) in [`egao1980/lisp-mcp`](https://github.com/egao1980/lisp-mcp), implemented through **team-solve**. Milestone **H4b locked** (the debugger → agent inbox bridge, version target **lisp-mcp 0.7.0**, then cl-stack-code 0.6.0): [H4b — locked](#h4b--locked). H4c–H4h are listed under [Roadmap](#roadmap-h4bh4h), with the H4 goal (image-first development, 2026-11-22).
 
 H4a has three parts:

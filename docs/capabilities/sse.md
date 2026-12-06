@@ -1,6 +1,7 @@
 # sse-protocol (P1)
 
 **Issues:** [#184](https://github.com/egao1980/cl-stack/issues/184)  
+**Current (2026-12-06):** `sse-protocol` **0.1.5**, `sse-backend-http` **0.1.2**, `sse-backend-clack` **0.1.1**.  
 **Status:** wave-1 **done** (`sse-protocol` **0.1.1** + http/clack backends **0.1.1**) · cookbook [sse.md](../cookbooks/sse.md)
 
 W3C / WHATWG Server-Sent Events (`text/event-stream`). Shared by MCP Streamable HTTP, A2A `message/stream`, AG-UI default transport.

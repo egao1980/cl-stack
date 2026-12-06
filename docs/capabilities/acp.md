@@ -1,6 +1,6 @@
 # acp-protocol (ACP-0 … ACP-3): the Agent Client Protocol family
 
-**Status:** ACP-0 **contracted** — branch `agent/acp0-contract-67a5` of [`egao1980/acp-protocol`](https://github.com/egao1980/acp-protocol), version **0.1.0**, through **team-solve** (`.team-solve/task.md`: `system: acp-protocol`, `test-system: acp-protocol/tests`, this brief). ACP-1 … ACP-3: [Slices](#slices).
+**Status:** ACP-0 **published**: [`egao1980/acp-protocol`](https://github.com/egao1980/acp-protocol) OCI **0.1.0** (codec, capabilities, dispatcher, loopback). ACP-1 **published**: `acp-backend-stdio` **0.1.1**. ACP-2, ACP-3: [Slices](#slices).
 
 [ACP](https://agentclientprotocol.com) is the editor ↔ agent protocol: Zed, JetBrains, Emacs agent-shell and others launch a coding agent as a subprocess and talk JSON-RPC 2.0 to it over stdio. The editor is the **client**; it owns the files, the terminals and the user. The agent runs prompt turns and streams their progress back. Our agent is [cl-stack-code](cl-stack-code.md) (through a new `cl-stack-code/acp` system over its SDK); our client side is for tests, conformance, and later a Lisp editor front end.
 

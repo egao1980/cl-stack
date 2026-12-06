@@ -1,7 +1,7 @@
 # Config facade (env + TOML)
 
 **Issues:** [#92](https://github.com/egao1980/cl-stack/issues/92) · [#98](https://github.com/egao1980/cl-stack/issues/98) · [#99](https://github.com/egao1980/cl-stack/issues/99)  
-**Status:** **done** — [`egao1980/cl-stack-config`](https://github.com/egao1980/cl-stack-config) `0.2.0` + tomlet on GHCR; cookbook [config.md](../cookbooks/config.md). **0.3.0** (publish pending, [cl-stack-config#8](https://github.com/egao1980/cl-stack-config/issues/8)): `.env` files and typed settings, see [.env and typed settings](#env-and-typed-settings-030)
+**Status:** **published**: [`egao1980/cl-stack-config`](https://github.com/egao1980/cl-stack-config) OCI **0.3.1** + tomlet on GHCR; cookbook [config.md](../cookbooks/config.md). 0.3.0 added `.env` files and typed settings ([.env and typed settings](#env-and-typed-settings-030)); 0.3.1 reads INI as Python's `configparser` does.
 
 One app DX for configuration: structured file + environment overlay + explicit overrides. Avoid N× envy / ad-hoc `uiop:getenv` stacks.
 

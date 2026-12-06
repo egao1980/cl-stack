@@ -1,7 +1,7 @@
 # fs-backend-darwin (R4b-2) — FSEvents change journals
 
 **Repo:** [`egao1980/fs-backend-darwin`](https://github.com/egao1980/fs-backend-darwin) · **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) R4 detail, rung R4b · **Protocol:** [pathlib.md § R4b-0](pathlib.md#r4b-0--locked) (`cl-stack-pathlib` 0.9.0)
-**Status:** **R4b-2 locked**, version **0.1.0**. Contract on branch `agent/r4b2-contract-65ba` (`fs-backend-darwin/tests`, Rove): given code, stubs (`%r4b2-pending`) and the failing tests. Implementation via **team-solve**. **R4c-1 locked** (below): `:clonefile` APFS clones, version **0.2.0**, on `cl-stack-pathlib` 0.10.0's clone protocol; contract not yet authored (`%r4c1-pending`).
+**Status:** **published**: [`egao1980/fs-backend-darwin`](https://github.com/egao1980/fs-backend-darwin) OCI **0.2.0**: R4b-2 change journals (`:fsevents`) and R4c-1 clones (`:clonefile`). Slice details below.
 
 The macOS mechanism for the R4b-0 journal protocol. Loading the system registers `:fsevents`; on macOS, `fs-watch … :mechanism :auto` and `fs-open-area … :journal :auto` then pick it for local directories with no consumer change, and `fs-area-changes` rehashes only the drained paths. The verdict is the same as every R4b backend: `cl-stack-pathlib/journal-suite` passes with `:fsevents`, i.e. the journal result is EQUAL to the full rescan after every corpus step.
 
