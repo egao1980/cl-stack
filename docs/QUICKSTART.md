@@ -131,9 +131,9 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `logic-protocol` | **0.5.0** | facts, rules, queries, incremental update, proofs (Track L) · [logic](capabilities/logic.md) |
 | `logic-backend-datalog` | **0.4.2** | pure-Lisp Datalog: semi-naive, incremental (DRed), stratified negation |
 | `policy-protocol` | **0.4.1** | permit / forbid / ask, layers, obligations, explained decisions on logic-protocol |
-| `sat-protocol` | **0.4.0** | formulas, CNF, cardinality and pseudo-Boolean constraints, solve / minimize, unsat cores, sessions, DIMACS, DRAT proofs |
+| `sat-protocol` | **0.5.0** | formulas, CNF, cardinality and pseudo-Boolean constraints, solve / minimize, unsat cores, sessions, DIMACS, DRAT proofs, certificates for optima and cores |
 | `sat-backend-dpll` | **0.2.0** | DPLL SAT backend, DRAT proofs |
-| `sat-backend-cdcl` | **0.2.0** | CDCL SAT backend: watched literals, clause learning, VSIDS, restarts, incremental sessions |
+| `sat-backend-cdcl` | **0.3.0** | CDCL SAT backend: watched literals, clause learning, VSIDS, restarts, incremental sessions, DRAT proofs |
 | `http2-spec` | **0.1.0** | RFC 9113 stream states + flow control `defspec`; MBT driver + frozen regression traces for `http2` ≥ 2.1.2 |
 | `rpc-protocol` | **0.2.0** | RPC modes (`stack-rpc`) · [cookbook](cookbooks/rpc.md) |
 | `rpc-protocol-json` | **0.1.2** | JSON-RPC 2.0 codec |
