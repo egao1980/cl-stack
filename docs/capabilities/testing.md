@@ -30,6 +30,20 @@ API (package `rove/property`):
 
 Conditions and restarts: `property-error` → `generator-exhausted` (`gen-such-that` gave up; runner restart `skip-example` discards the example), `property-unsatisfiable` (`skipped`; every example skipped), `deadline-exceeded` (`elapsed`, `deadline`; counts as a failing example and is shrunk).
 
+## Coverage (`cl-repo test --coverage`) — coverage.py / JaCoCo role
+
+Shipped in cl-repository-client **0.28.0** ([cl-repository#320](https://github.com/egao1980/cl-repository/issues/320)). Works with any test runner; SBCL 2.6.0+ (sb-cover).
+
+```sh
+cl-repo test --coverage
+cl-repo test --coverage-min 80 --coverage-html coverage/html --coverage-lcov coverage/lcov.info
+```
+
+- Instruments the project's own systems in the checkout (the system under test and what its test systems load); test systems and dependencies stay plain
+- Prints expressions (sb-cover), branches and lines per file and in total; `--coverage-min` checks total expressions (condition `coverage-below-minimum`, restart `continue`)
+- Other Lisps, older SBCL, `CL_REPO_TEST_IN_PROCESS=1`: `coverage-unsupported`, exit 1
+- CI: `test-system.yml` `with: { coverage: "true", coverage-min: "80" }` → summary in the log, `coverage-<os>` artifact (LCOV + HTML)
+
 ## Locked decisions
 
 | Decision | Choice |
