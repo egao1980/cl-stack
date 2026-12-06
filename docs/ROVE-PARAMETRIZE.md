@@ -1,7 +1,7 @@
 # Rove `deftest-parametrize` design
 
-**Upstream PR:** [fukamachi/rove#76](https://github.com/fukamachi/rove/pull/76)  
-**Fork:** [egao1980/rove](https://github.com/egao1980/rove) (`cursor/parametrize-3a7a`)  
+**Upstream PR:** [fukamachi/rove#76](https://github.com/fukamachi/rove/pull/76) (open)  
+**Fork:** [egao1980/rove](https://github.com/egao1980/rove), merged ([fork#1](https://github.com/egao1980/rove/pull/1)); published as `rove` **0.12.1** on GHCR  
 **Issues:** cl-stack #7 / #27 / #28
 
 ## Goal
@@ -34,8 +34,8 @@ Hooks, reporters, and `run-test` see normal per-row tests.
 
 ## Non-goals (later gaps)
 
-Nested parametrize. Fixtures / markers / JUnit / timeout / diffs / shard → [ROVE-GAPS.md](ROVE-GAPS.md) (shipped on the fork, 0.10.2).
+Nested parametrize. Fixtures / markers / JUnit / timeout / diffs / shard → [ROVE-GAPS.md](ROVE-GAPS.md) (shipped on the fork since 0.10.2; marks, timeout and shard merged upstream in fukamachi/rove#77).
 
 ## Pin
 
-Until upstream merges: pin `github egao1980/rove` (branch or post-merge master).
+Load the published fork: `(cl-repo:load-system "rove" :version "0.12.1")`, or list `rove` in the test system's `:depends-on` and let `cl-repo test` install it. No git pin.
