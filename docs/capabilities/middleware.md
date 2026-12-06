@@ -1,7 +1,7 @@
 # middleware-protocol (P2): middleware for any handler, through method combination
 
 **Issues:** [#427](https://github.com/egao1980/cl-stack/issues/427) (this brief; the analysis and D1 to D11 are recorded there) · consumers [#426](https://github.com/egao1980/cl-stack/issues/426) (session-protocol) and [rpc-backend-htmx#19](https://github.com/egao1980/rpc-backend-htmx/issues/19)
-**Status:** 0.3.0 (2026-12-05): `middleware-protocol` is the abstract layer only; adapters and middlewares moved to their own repos, one per middleware, no behaviour change. M0 **implemented and published**: [`middleware-protocol`](https://github.com/egao1980/middleware-protocol) 0.1.0, [PR #1](https://github.com/egao1980/middleware-protocol/pull/1) (merged; team-solve, 112 tests, 356 assertions, green on ubuntu, macOS and Windows); 0.1.1 fixes [#3](https://github.com/egao1980/middleware-protocol/issues/3); M2 is [#2](https://github.com/egao1980/middleware-protocol/issues/2); M3 (CORS) contract [#9](https://github.com/egao1980/middleware-protocol/pull/9). Contract history: (`%m0-pending` stubs; a reference implementation passes all 356 assertions). M1 and later: decisions below, contracts written when each run starts.
+**Status:** 0.4.0 (2026-12-06): M2 done, errors in deferred responses (`map-response-errors`) and the dispatch benchmark ([#2](https://github.com/egao1980/middleware-protocol/issues/2), [PR #17](https://github.com/egao1980/middleware-protocol/pull/17)); adapters middleware-backend-clack 0.2.0 and middleware-backend-blackbird 0.2.0 implement it. 0.3.0 (2026-12-05): `middleware-protocol` is the abstract layer only; adapters and middlewares moved to their own repos, one per middleware, no behaviour change. M0 **implemented and published**: [`middleware-protocol`](https://github.com/egao1980/middleware-protocol) 0.1.0, [PR #1](https://github.com/egao1980/middleware-protocol/pull/1) (merged; team-solve, 112 tests, 356 assertions, green on ubuntu, macOS and Windows); 0.1.1 fixes [#3](https://github.com/egao1980/middleware-protocol/issues/3); M2 is [#2](https://github.com/egao1980/middleware-protocol/issues/2); M3 (CORS) contract [#9](https://github.com/egao1980/middleware-protocol/pull/9). Contract history: (`%m0-pending` stubs; a reference implementation passes all 356 assertions). M1 and later: decisions below, contracts written when each run starts.
 **Repos:** one per piece; each depends on `middleware-protocol`.
 
 | Repo | Package (nick) | What |
@@ -125,7 +125,7 @@ The stack already works this way:
 | **Slot names** | A mixin's slot names are symbols of its own package, never shared names, and its initargs are keywords named after the mixin (`:timing-report`, `:error-function`, `:response-headers`) | Slots with the same name merge in CLOS. The M0 reference first had `function-handler` and `error-handler` sharing a `%function` slot, so `:function` and `:error-function` overwrote each other. A test now pins it |
 | **Property bag** | `request` with `:properties` (copied at initialization). `request-property` (EQL keys; it returns the value and whether the key is present), `setf`, `remove-request-property`, `request-properties` (a fresh plist). Not synchronized. Requests of other types have no bag | D6. One object travels through every layer and into `finish-response`, also later for a deferred response |
 | **Deferred shapes** | `map-response` on `t` calls FUNCTION now. middleware-backend-clack claims `function` as the Clack streaming response: FUNCTION sees the list given to the responder, and the writer comes back unchanged. No other adapter may claim `function`. middleware-backend-blackbird maps a promise to a new promise of `(map-response value fn)`, which is recursive, so a promise of a streaming response is mapped as streaming; a rejection passes through without calling FUNCTION | D7. Clack apps return raw functions, so wrapping them in objects would break every short-circuit that streams |
-| **`error-handler`** | `:error-type` (default `error`), `:error-function` (request, condition → response). `handler-bind` on `condition` filtered by `:error-type`. `handle-error` runs inside the handler, so inner restarts such as `use-value` work and cleanup runs after the decision. When `handle-error` returns, that value is the layer's response. The `decline` restart (and function) lets the same condition go on; `decline` with no restart active signals `control-error`, as `muffle-warning` does. With no `:error-function`, the handler declines. Conditions from `handle-error` itself, and conditions raised while a deferred response is produced, are not handled | D9; CLHS 9 names first (`use-value`, `control-error`), one domain restart for the one decision that is the handler's |
+| **`error-handler`** | `:error-type` (default `error`), `:error-function` (request, condition → response). `handler-bind` on `condition` filtered by `:error-type`. `handle-error` runs inside the handler, so inner restarts such as `use-value` work and cleanup runs after the decision. When `handle-error` returns, that value is the layer's response. The `decline` restart (and function) lets the same condition go on; `decline` with no restart active signals `control-error`, as `muffle-warning` does. With no `:error-function`, the handler declines. Conditions from `handle-error` itself are not handled. Since 0.4.0 (M2) conditions raised while a deferred response is produced get the same treatment through `map-response-errors` | D9; CLHS 9 names first (`use-value`, `control-error`), one domain restart for the one decision that is the handler's |
 | **`timing-handler`** (middleware-timing) | `:timing-report` (request, response, seconds) and `:timing-clock` (default: internal real time in seconds). The clock is read on entry and when the response is produced (for streaming, at the head; for a promise, at resolution). There is no report and no clock reading when the report is NIL. Errors are not reported; put it outside `error-handler` to time mapped errors | Logging and metrics to a function, with no logging dependency in the core |
 | **Clack bridge** (middleware-backend-clack) | `clack-app handler &key request-class` → `(lambda (env) …)`, a fresh `clack-request` per call, and the response returned as it is. `clack-handler` (`:app`) calls the app with `(list* :middleware.request request env)`; `env-request` reads it back. Layers that change the env install a new plist with `(setf clack-request-env)`. middleware-backend-clack loads no Clack system | http-server-protocol's app contract. Inner Clack apps reach the request's properties (a session) |
 | **`response-headers-handler`** (middleware-headers) | An `:around` on `(response-headers-handler clack-request)`: it adds each configured header whose name (STRING-EQUAL) the response lacks, in order, to a new list, also to streamed heads and to short-circuit answers. It does not apply to other request classes | Security headers on every response, like htmx-app's CSP |
@@ -151,6 +151,7 @@ The stack already works this way:
 (defgeneric request-properties (request))                  ; → fresh plist
 
 (defgeneric map-response (response function))              ; T: now; adapters: deferred shapes
+(defgeneric map-response-errors (response function))       ; 0.4.0. T: unchanged; adapters: error path
 
 (defclass error-handler (handler) ())                      ; :error-type :error-function
 (defgeneric handle-error (handler request condition))      ; → response; may DECLINE
@@ -161,9 +162,9 @@ The stack already works this way:
 (defclass clack-handler (handler) ())                      ; :app, CLACK-HANDLER-APP
 (defun clack-app (handler &key (request-class 'clack-request)))
 (defun env-request (env))                                  ; :MIDDLEWARE.REQUEST
-;; + MAP-RESPONSE on FUNCTION (Clack streaming)
+;; + MAP-RESPONSE, MAP-RESPONSE-ERRORS on FUNCTION (Clack streaming)
 
-;; middleware-backend-blackbird: + MAP-RESPONSE on BLACKBIRD:PROMISE
+;; middleware-backend-blackbird: + MAP-RESPONSE, MAP-RESPONSE-ERRORS on BLACKBIRD:PROMISE
 ;; middleware-timing (stack-middleware-timing)
 (defclass timing-handler (handler) ())                     ; :timing-report :timing-clock
 ;; middleware-headers (stack-middleware-headers)
@@ -230,7 +231,20 @@ Dispatch is CLOS's cached effective method, with no chain object and no closure 
 - each mixin `:around` that maps the response makes one more;
 - the Clack bridge allocates one request object and two conses for `:middleware.request`.
 
-`make-handler` builds a class once per mixin list (under a lock) and an instance per call. M0 has no benchmark (see the follow-ups).
+`make-handler` builds a class once per mixin list (under a lock) and an instance per call.
+
+Measured (M2, `cl-repo test middleware-protocol/bench`, SBCL 2.6.11, Apple M4, best of 5 × 1,000,000 calls, ns per call):
+
+| Layers | pass-through mixin | mapping mixin | closure chain | mapping closure chain |
+|---:|---:|---:|---:|---:|
+| 0 | 20.2 | 20.8 | 5.7 | 5.7 |
+| 1 | 22.1 | 27.7 | 5.5 | 6.8 |
+| 4 | 25.2 | 48.9 | 5.6 | 11.0 |
+| 16 | 36.8 | 134.4 | 9.0 | 32.0 |
+
+- Fixed cost of `handle` on a `handler`: about 20 ns (hooks, the base method's closure, `map-response`), against 6 ns for a bare closure call.
+- Per layer: a pass-through `:around` adds 1.0 ns; one that maps the response adds 7.0 ns (a `map-response` call and a closure). A closure chain adds 0.2 ns (tail call) or 1.7 ns (mapping its value).
+- For a server handler these are noise next to I/O; a hot in-process path with many mapping layers pays about 4× a hand-written chain.
 
 ---
 
@@ -280,8 +294,13 @@ Dispatch is CLOS's cached effective method, with no chain object and no closure 
 
 ### M2: errors in deferred responses
 
-- `error-handler` for conditions raised while a deferred response is produced: promise rejections through `bb:catcher` inside middleware-backend-blackbird's shape; a streaming body that fails before its head.
-- A micro-benchmark of the dispatch cost per layer against a hand-written closure chain.
+**Done** (0.4.0, [PR #17](https://github.com/egao1980/middleware-protocol/pull/17)).
+
+- `map-response-errors (response function)`: the error path of a deferred shape. FUNCTION gets a condition and returns `(values response handled-p)`. The method on T returns the response unchanged; a shape with no method keeps the 0.3.0 behaviour.
+- `error-handler` returns `(map-response-errors inner-response fn)`. A condition of its type raised while the response is produced gets `handle-error` with the layer's request and the `decline` restart, as an immediate one. Its own replacement is not mapped again.
+- middleware-backend-clack 0.2.0: a streaming body that fails before its head is answered with the replacement; after the head, conditions go on to the server.
+- middleware-backend-blackbird 0.2.0: a rejected promise resolves with the replacement (`bb:catcher`); `decline` keeps the rejection. A promise of a streaming response gets the streaming path.
+- Benchmark: system `middleware-protocol/bench`; results in Cost above.
 
 ### M3: CORS (`cors-handler`, middleware-cors)
 
@@ -372,6 +391,6 @@ The http client keeps `prepare-request` / `handle-response` and `:around` on `se
 ### Follow-ups
 
 - [rpc-backend-htmx#20](https://github.com/egao1980/rpc-backend-htmx/issues/20): move the token gate and the CSP header into middleware-protocol mixins (after M0 ships).
-- [middleware-protocol#2](https://github.com/egao1980/middleware-protocol/issues/2): M2, errors in deferred responses, and the dispatch benchmark.
+- [middleware-protocol#2](https://github.com/egao1980/middleware-protocol/issues/2): M2, errors in deferred responses, and the dispatch benchmark. Done in 0.4.0 ([#17](https://github.com/egao1980/middleware-protocol/pull/17)).
 - [middleware-protocol#3](https://github.com/egao1980/middleware-protocol/issues/3): M0 follow-ups, done in 0.1.1 ([#8](https://github.com/egao1980/middleware-protocol/pull/8)): `decline-unavailable` (a reported `control-error`), `invalid-mixins` prints circular lists, a `use-value` restart on `invalid-mixins` (retries `handler-class` / `make-handler`), build errors signalled after the cache lock is released.
 - [middleware-protocol#4](https://github.com/egao1980/middleware-protocol/issues/4): CORS (M3), contract [#9](https://github.com/egao1980/middleware-protocol/pull/9). CORS issues moved to middleware-cors ([#1](https://github.com/egao1980/middleware-cors/issues/1) to [#6](https://github.com/egao1980/middleware-cors/issues/6)); 0.2.0 on policy-protocol: M3 above.
