@@ -102,7 +102,7 @@
   ("l10n-backend-icu4j" "0.1.2")
   ;; Event
   ("event-protocol" "0.4.0")
-  ("event-backend-libuv" "0.2.6")
+  ("event-backend-libuv" "0.2.7")
   ("event-backend-libev" "0.2.2" :platforms (:unix))
   ("event-backend-nio" "0.1.2")
   ("cl-stack-executors" "0.2.0")
@@ -125,7 +125,7 @@
   ("http-encoding-snappy" "0.1.1")
   ("http-backend-dexador" "0.2.7")
   ("http-backend-async" "0.2.38")
-  ("http2" "2.1.15")
+  ("http2" "2.1.16")
   ("http-backend-winhttp" "0.1.4" :platforms (:windows))
   ("http-backend-java" "0.1.1")
   ("cl-stack-http" "0.2.1")
