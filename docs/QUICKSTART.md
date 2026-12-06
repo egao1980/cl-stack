@@ -89,7 +89,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `tomlet` | **0.1.0** | TOML parser (config pin) |
 | `toml-protocol` | **0.1.0** | TOML decode + emit |
 | `toml-backend-tomlet` | **0.1.0** | tomlet decode + first-party emit |
-| `http-protocol` | **0.5.1** | wire client; `proxy-kind` :https for an `https://` proxy (TLS to the proxy, never cleartext), `proxy-tls-unsupported` for backends that cannot (http-protocol#53); Basic auth via encoding-protocol; `http-body-pipe` + H2 request DATA; `:auto` codecs; CE gzip/br/zstd/**snappy** (a missing codec backend is probed once); multipart boundaries: 128 random bits from a process-local state, and an in-memory part that contains the boundary gets a new one; `:files` / multipart content must be a stream, a string or octets, checked when the file or part is made; `http-client-defaults` exported for backend-specific client keys (0.4.6, http-backend-async#94); Content-Encoding bodies decode as they arrive: a gzip or br event stream reaches the reader event by event (`stream-read-available`, 0.5.0, http-protocol#47; snappy still decodes the whole body at once) |
+| `http-protocol` | **0.5.2** | wire client; `proxy-kind` :https for an `https://` proxy (TLS to the proxy, never cleartext), `proxy-tls-unsupported` for backends that cannot (http-protocol#53); Basic auth via encoding-protocol; `http-body-pipe` + H2 request DATA; `:auto` codecs; CE gzip/br/zstd/**snappy** (a missing codec backend is probed once); multipart boundaries: 128 random bits from a process-local state, and an in-memory part that contains the boundary gets a new one; `:files` / multipart content must be a stream, a string or octets, checked when the file or part is made; `http-client-defaults` exported for backend-specific client keys (0.4.6, http-backend-async#94); Content-Encoding bodies decode as they arrive: a gzip or br event stream reaches the reader event by event (`stream-read-available`, 0.5.0, http-protocol#47; snappy still decodes the whole body at once) |
 | `cl-stack-http` | **0.2.1** | requests-like facade (`stack-http`); JSON via `json-protocol`/jzon; re-exports the `http-protocol` response readers and conditions; proxy precedence as in requests: a request `:proxy`, then the session's, then the environment under `:trust-env`; `:trust-env nil` never reads `*_proxy` (cl-stack-http#34, #35); `:auto` off Windows: blocking calls dexador → async, `-async` calls async (libuv) → dexador (one libuv loop per thread is not safe yet, event-backend-libuv#31); no event-loop wiring needed |
 | `quri` | **0.7.3** | URI parse / resolve / encode (fork) |
 | `cl-stack-pathlib` | **0.10.3** | CLOS path + FS (`stack-pathlib`; `zip://`; snapshot-store GC (`snapshot-store-ids` / `-delete`); ranged reads, SHA-256, atomic + `:expected-hash` / `:mode` writes, `fs-chmod` / `(setf fs-mode)`, gitignore matcher, `grep`, `stat`; `with-temp-*` / `rmtree` / `copytree` / `which`) · [conditions](cookbooks/conditions.md); `symlink-p` on Windows = reparse point |
@@ -338,7 +338,7 @@ Channel / pin-file format: [pins.md](pins.md). Overlay platforms: [overlays.md](
 ### HTTP/2 preference (`http-protocol` 0.3.1+)
 
 ```lisp
-(cl-repo:load-system "http-protocol" :version "0.5.1")
+(cl-repo:load-system "http-protocol" :version "0.5.2")
 (cl-repo:load-system "http-backend-async" :version "0.2.38")
 (cl-repo:load-system "event-backend-libuv" :version "0.2.6")
 
