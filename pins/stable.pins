@@ -82,7 +82,7 @@
   ("schema-protocol-arrow" "0.1.2")
   ("schema-protocol-avro" "0.1.2")
   ;; Paths / time
-  ("cl-stack-pathlib" "0.10.2")
+  ("cl-stack-pathlib" "0.10.3")
   ("datetime-protocol" "0.5.1")
   ("cl-stack-tzdata" "2026.6.0.1")
   ("cl-stack-calendars" "0.51.2")
