@@ -1,6 +1,6 @@
 # testing (Rove fork)
 
-**Status:** **published**: [`egao1980/rove`](https://github.com/egao1980/rove) OCI **0.13.1** (`ghcr.io/egao1980/cl-systems/rove`). Property tests with shrinking (`rove/property`) shipped in 0.12.0 ([rove#9](https://github.com/egao1980/rove/pull/9), [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589)); 0.12.1 lowers equal choices together. Function and method mocks (`rove/mock`) shipped in 0.13.0 ([rove#12](https://github.com/egao1980/rove/pull/12), [cl-stack#590](https://github.com/egao1980/cl-stack/issues/590)); 0.13.1 puts `closer-mop` in the package metadata.
+**Status:** **published**: [`egao1980/rove`](https://github.com/egao1980/rove) OCI **0.13.2** (`ghcr.io/egao1980/cl-systems/rove`). Property tests with shrinking (`rove/property`) shipped in 0.12.0 ([rove#9](https://github.com/egao1980/rove/pull/9), [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589)); 0.12.1 lowers equal choices together. Function and method mocks (`rove/mock`) shipped in 0.13.0 ([rove#12](https://github.com/egao1980/rove/pull/12), [cl-stack#590](https://github.com/egao1980/cl-stack/issues/590)); 0.13.1 puts `closer-mop` in the package metadata; 0.13.2 writes that entry so qlot reads it ([cl-repository#345](https://github.com/egao1980/cl-repository/issues/345)).
 
 Stack test runner is Rove. The fork carries what pytest / JUnit users expect; each piece is also an upstream PR. Gap table: [ROVE-GAPS.md](../ROVE-GAPS.md). Parametrize design: [ROVE-PARAMETRIZE.md](../ROVE-PARAMETRIZE.md).
 

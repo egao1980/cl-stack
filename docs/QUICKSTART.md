@@ -318,7 +318,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `cl-stack-executors` | **0.2.0** | BT pools backends *may* plug into `submit`; futures and `pmap` (0.2.0) |
 | `cffi` | **0.24.1** | via cl-stack-systems import |
 | `asdf-native` | **0.3.3** | `(:native-library "foo")` ASDF component: natives load at ASDF load by absolute path (env override → `native/` overlay → `lib/<os>-<arch>/`); cl-repo derives overlays from it · [overlays](overlays.md) |
-| `rove` | **0.13.1** | test framework (fork: `deftest-parametrize`, property tests); `with-fixture` returns the body's values (0.12.2, cl-stack#630); `rove/mock` function and method mocks (0.13.0, cl-stack#590) · [testing](capabilities/testing.md) |
+| `rove` | **0.13.2** | test framework (fork: `deftest-parametrize`, property tests); `with-fixture` returns the body's values (0.12.2, cl-stack#630); `rove/mock` function and method mocks (0.13.0, cl-stack#590); qlot consumers get every dependency again (0.13.2, cl-repository#345) · [testing](capabilities/testing.md) |
 
 Channel / pin-file format: [pins.md](pins.md). Overlay platforms: [overlays.md](overlays.md).
 
