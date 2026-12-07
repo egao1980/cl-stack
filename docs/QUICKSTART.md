@@ -57,13 +57,13 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `plump` | **2.0.0** | lenient HTML/XML parser (html pin) |
 | `array-utils` | **1.3.0** | plump dep |
 | `io-protocol` | **0.2.0** | object streams (`read-object` / `write-object`); nick `stack-io` · [cookbook](cookbooks/io.md) |
-| `io-socket` | **0.8.0** | deadline-bounded binary socket streams, listeners (accept, TLS accept), UDP, Unix-domain sockets and Windows named pipes: idle timeouts, absolute deadlines, io-protocol conditions · [io](capabilities/io.md) |
+| `io-socket` | **0.9.1** | deadline-bounded binary socket streams, listeners (accept, TLS accept), UDP, Unix-domain sockets (SBCL, CCL, ECL, ABCL) and Windows named pipes: idle timeouts, absolute deadlines, io-protocol conditions · [io](capabilities/io.md) |
 | `babel` | **0.5.0** | UTF-8 octets ↔ string ([text-unicode](capabilities/text-unicode.md)) |
 | `closer-mop` | **1.0.0** | MOP portability |
 | `usocket` | **0.8.9** | portable sockets |
 | `ip-protocol` | **0.1.1** | IPv4/IPv6 + CIDR (`stack-ip`); IPv6 text in RFC 5952 form (ip-protocol#3); no IPv4-mapped IPv6 · [ip-protocol](capabilities/ip-protocol.md) |
-| `dns-protocol` | **0.1.0** | DNS record queries (A, AAAA, MX, TXT, SRV, CNAME, PTR, NS, SOA), strict wire codec, EDNS0; dnspython parity (cl-stack#588) · [brief](capabilities/dns.md) |
-| `dns-backend-stub` | **0.1.0** | Pure-Lisp stub resolver: UDP over io-socket, TCP fallback, resolv.conf / Windows settings, timeouts and retries |
+| `dns-protocol` | **0.2.0** | DNS record queries (A, AAAA, MX, TXT, SRV, CNAME, PTR, NS, SOA), strict wire codec, EDNS0; dnspython parity (cl-stack#588) · [brief](capabilities/dns.md) |
+| `dns-backend-stub` | **0.1.2** | Pure-Lisp stub resolver: UDP over io-socket, TCP fallback, resolv.conf / Windows settings, timeouts and retries |
 | `cl-ppcre` | **2.1.2** | regex |
 | `serapeum` | **0.1.0** | utilities (collections / itertools slice) |
 | `string-case` | **0.0.2** | serapeum dep |
