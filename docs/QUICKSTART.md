@@ -57,7 +57,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `plump` | **2.0.0** | lenient HTML/XML parser (html pin) |
 | `array-utils` | **1.3.0** | plump dep |
 | `io-protocol` | **0.2.0** | object streams (`read-object` / `write-object`); nick `stack-io` · [cookbook](cookbooks/io.md) |
-| `io-socket` | **0.9.1** | deadline-bounded binary socket streams, listeners (accept, TLS accept), UDP, Unix-domain sockets (SBCL, CCL, ECL, ABCL) and Windows named pipes: idle timeouts, absolute deadlines, io-protocol conditions · [io](capabilities/io.md) |
+| `io-socket` | **0.10.0** | deadline-bounded binary socket streams, listeners (accept, TLS accept), UDP with multicast, Unix-domain sockets (SBCL, CCL, ECL, ABCL) and Windows named pipes: idle timeouts, absolute deadlines, io-protocol conditions · [io](capabilities/io.md) |
 | `babel` | **0.5.0** | UTF-8 octets ↔ string ([text-unicode](capabilities/text-unicode.md)) |
 | `closer-mop` | **1.0.0** | MOP portability |
 | `usocket` | **0.8.9** | portable sockets |

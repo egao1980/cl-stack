@@ -293,7 +293,7 @@
   ("toml-protocol" "0.1.0")
   ("toml-backend-tomlet" "0.1.0")
   ;; IO / system information
-  ("io-socket" "0.9.1")
+  ("io-socket" "0.10.0")
   ("dns-protocol" "0.2.0")
   ("dns-backend-stub" "0.1.2")
   ("sysinfo-protocol" "0.1.3")
