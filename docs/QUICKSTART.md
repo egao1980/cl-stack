@@ -116,6 +116,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `crypto-protocol` | **0.3.0** | seal/unseal + hazmat + **sign/verify** + X.509 / PEM / PKCS#8 / PKCS#12 (`stack-crypto`) |
 | `crypto-backend-ironclad` | **0.2.3** | digest/HMAC/AEAD/sign + secrets (Ironclad; UUID v7); `generate-key-pair :bits` for RSA, crypto conditions for bad options and keys (#20) |
 | `crypto-backend-openssl` | **0.1.1** | X.509 parse/build, PEM, PKCS#8, PKCS#12, digest/HMAC (OpenSSL via cl-stack-ssl) |
+| `asn1-protocol` | **0.1.0** | ASN.1 DER/BER decode + encode in pure Lisp (`asn1`); `define-asn1-type` schemas, X.509 / PKCS#8 / #10 / #12 in `asn1-pkix`, OID registry with ML-DSA / ML-KEM / SLH-DSA; size, depth and element limits · [brief](capabilities/asn1.md) |
 | `secrets-protocol` | **0.1.3** | CSPRNG/tokens/UUID v4+v7/password KDF API |
 | `process-protocol` | **0.4.2** | subprocess `run`/`launch` + `set-signal`/`raise-signal`; env merge, octet I/O, `:process-group` + `kill :tree`, `process-pid` (`stack-process`) · [cookbook](cookbooks/process.md) |
 | `process-backend-uiop` | **0.3.5** | UIOP backend (default); Windows tree kill via job object; `run` keeps one timeout deadline across the child wait and the pipe joins (0.3.5, process-backend-uiop#19) |
