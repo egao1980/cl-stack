@@ -49,7 +49,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `json-backend-jzon` | **0.3.1** | default JSON backend (com.inuoe.jzon); JSONL + event pull |
 | `json-backend-yason` | **0.3.1** | alternate JSON backend (yason) |
 | `yaml-protocol` | **0.3.0** | YAML 1.2 native parser; JSON⊂YAML same Lisp mapping; serdes `:yaml`; block output without trailing blanks |
-| `openapi-protocol` | **0.1.0** | OpenAPI 3.1 emit + Clack `document-app` (`stack-openapi`) |
+| `openapi-protocol` | **0.2.0** | OpenAPI 3.1 emit + Clack `document-app` (`stack-openapi`); 0.2.0: `add-operation` binds path / query / body with schema-protocol on http-server-protocol routes, 422 problem+json, `make-document :router` (openapi-protocol#2) |
 | `xml-protocol` | **0.1.0** | well-formed XML 1.0 + NS Infoset / events / writer; serdes `:xml`; nick `stack-xml` · [cookbook](cookbooks/xml.md) |
 | `xml-backend-native` | **0.1.1** | default XML backend (XXE-safe Lisp parser) |
 | `html-protocol` | **0.1.2** | lenient HTML parse/serialize + tiny CSS `select`; nick `stack-html` · [html-protocol](capabilities/html-protocol.md) |
