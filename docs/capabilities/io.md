@@ -1,7 +1,7 @@
 # io-protocol (P2)
 
 **Issues:** [#140](https://github.com/egao1980/cl-stack/issues/140)  
-**Current (2026-12-07):** `io-protocol` **0.2.0**; deadline-bounded sockets, listeners and UDP, Unix-domain sockets and Windows named pipes in `io-socket` **0.8.0**.  
+**Current (2026-12-07):** `io-protocol` **0.2.0**; deadline-bounded sockets, listeners and UDP, Unix-domain sockets and Windows named pipes in `io-socket` **0.9.1** (UDP and Unix sockets on CCL, ECL and ABCL too).  
 **Status:** wave-1 **shipped** — OCI **0.1.0** · **CLOS shell** + default **print/read** (ObjectInput / ObjectOutput–like)
 
 Portable **object streams**: `read-object` / `write-object` on Gray streams. **No serdes, no JSON.** Default = CL readable **print** / **read** (repr-like). Specialize when you need another wire form.
@@ -131,19 +131,29 @@ Same repo, system `io-socket` (nick `stack-io-socket`). Servers take connections
 - `tls-accept` (`io-socket/tls`, SBCL, cl-stack-ssl): accept plus a server handshake bounded by `:handshake-timeout` → `tls-stream`.
 - TLS failures (0.7.0) are `io-socket-error`s with the SSL condition as cause: `tls-io-error`, `tls-handshake-error`, `tls-ragged-eof-error`. A peer that closes without `close_notify` reads as end of file by default (as Python's `ssl`); `:strict-eof t` signals instead, restart `continue` (`tls-stream-ragged-eof-p`).
 
-### io-socket UDP (0.6.0, SBCL)
+### io-socket UDP (0.6.0; CCL, ECL, ABCL since 0.9.0)
 
 - `udp-open &key host port connect-host connect-port family reuse-address broadcast read-timeout write-timeout` → `udp-socket`.
 - `udp-send socket buffer &key host port` (no address when connected); `udp-receive socket buffer` → `(values count host port size)`, SIZE > COUNT when truncated; NIL once closed.
 - Receives are bounded like stream reads (`io-read-timeout`, `extend-deadline`); `udp-close` from another thread wakes a waiting receive.
 - `udp-broadcast`, `udp-join-group` / `udp-leave-group`, `udp-set-multicast` (loop, ttl, interface); IPv4 and IPv6.
+- 0.9.0 (io-protocol#34): CCL, ECL and ABCL over usocket datagram sockets, same API and conditions. Multicast there: `io-unimplemented`. ECL: IPv4 only. `udp-connect` on an open socket re-opens it on the same port.
+- 0.9.1: ECL `udp-receive` takes each datagram once (`recvfrom` through `c-inline`; ECL's sb-bsd-sockets left it queued). ECL TCP I/O and timed connect run on the descriptor (`poll`, non-blocking `recv` / `send`).
 
-### io-socket Unix-domain sockets and named pipes (0.8.0, SBCL)
+### io-socket Unix-domain sockets and named pipes (0.8.0; Unix sockets on CCL, ECL, ABCL since 0.9.0)
 
 - `unix-connect path &key connect-timeout read-timeout write-timeout abstract` → `deadline-stream`; `unix-listen path &key backlog mode unlink-stale abstract` → `socket-listener` (`socket-accept`, `tls-accept`, `close-listener` as for TCP; `with-unix-listener`).
 - macOS, Linux, Windows 10 1803+ (AF_UNIX). Linux abstract names: `:abstract t` or a leading NUL.
 - Stale socket file replaced; live listener or non-socket file refused. `:mode` set before `listen()`. `close-listener` removes the file.
-- `socket-peer-credentials stream` → `(:pid :uid :gid)`, the keys the OS reports (SO_PEERCRED, getpeereid + LOCAL_PEERPID, SIO_AF_UNIX_GETPEERPID).
+- `socket-peer-credentials stream` → `(:pid :uid :gid)`, the keys the OS reports (SO_PEERCRED, getpeereid + LOCAL_PEERPID, SIO_AF_UNIX_GETPEERPID). A non-AF_UNIX stream signals `io-socket-error` on every OS (0.8.1, io-protocol#35: macOS gave TCP peers uid 0).
+- 0.9.0 (io-protocol#34): Unix sockets on CCL (`:address-family :file`), ECL (sb-bsd-sockets `local-socket`), ABCL (java.nio UNIX channels, Java 16+). Peer credentials: CCL and ECL `(:pid :uid :gid)`; ABCL `(:user :group)` names (Java's SO_PEERCRED). No abstract names there. Named pipes stay SBCL (Windows).
+
+| | UDP | Unix sockets | Peer credentials | Named pipes |
+|--|--|--|--|--|
+| SBCL | yes | yes | `:pid :uid :gid` per OS | Windows |
+| CCL | yes | yes | `:pid :uid :gid` | no |
+| ECL | IPv4 | yes | `:pid :uid :gid` (Linux) | no |
+| ABCL | yes | yes | `:user :group` | no |
 - Windows named pipes: `pipe-listen name &key instances reject-remote message` → `pipe-listener`; `pipe-connect name` → `deadline-stream`. Overlapped I/O, same timeouts and shutdown.
 - `tls-stream-info tls` → `(:version :cipher :group)`.
 - Tests cross-check Python `socket.AF_UNIX` and `multiprocessing.connection` (uv).
