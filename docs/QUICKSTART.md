@@ -253,7 +253,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `engrave-protocol` | **0.1.0** | scores to SVG pages with id maps, timemaps and PDF · [engrave](capabilities/engrave.md) |
 | `transcribe-protocol` | **0.1.0** | monophonic audio-to-notes model and protocol · [transcribe](capabilities/transcribe.md) |
 | `transcribe-backend-pyin` | **0.1.0** | pYIN pitch tracking + HMM note segmentation |
-| `http-server-protocol` | **0.4.0** | CLOS server; Clack env; `:log` / `:backlog` on `serve` (http-server-protocol#25, #26); Hunchentoot / Woo / **`http-server-backend-http2` 0.5.0** (`http2-server-log`, http2 lines to the log, needs `http2` ≥ 2.1.15) |
+| `http-server-protocol` | **0.5.0** | CLOS server; Clack env; named routes: `{id:int}` templates, `url-for`, 405 + `Allow`, mounts (http-server-protocol#15); `:log` / `:backlog` on `serve` (http-server-protocol#25, #26); Hunchentoot / Woo / **`http-server-backend-http2` 0.5.0** (`http2-server-log`, http2 lines to the log, needs `http2` ≥ 2.1.15) |
 | `http-server-backend-hunchentoot` | **0.3.0** | default server backend (Windows + Unix); `:backlog` → listen backlog, worker cap via `make-hunchentoot-backend :max-thread-count :max-accept-count` (#26) |
 | `http-server-backend-woo` | **0.5.0** | Unix / libev second backend; TLS files honoured or refused (#23); bind errors from `start`, `running-p` follows the loop (#24); text 500 body (#25) |
 | `http-server-backend-http2` | **0.5.0** | HTTP/2 Clack backend (RFC 8441 Extended CONNECT) |

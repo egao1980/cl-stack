@@ -1,7 +1,7 @@
 # http-server-protocol (wave-2)
 
 **Issues:** [#93](https://github.com/egao1980/cl-stack/issues/93) · [#100](https://github.com/egao1980/cl-stack/issues/100)  
-**Current (2026-12-06):** `http-server-protocol` **0.4.0**, Hunchentoot **0.3.0**, Woo **0.5.0**, HTTP/2 **0.5.0**; middleware: [middleware.md](middleware.md).  
+**Current (2026-12-06):** `http-server-protocol` **0.5.0** (named routes), Hunchentoot **0.3.0**, Woo **0.5.0**, HTTP/2 **0.5.0**; middleware: [middleware.md](middleware.md).  
 **Status:** brief **locked** (#100) — CLOS protocol + backends (not “pin Clack alone”)
 
 Pluggable HTTP **servers**. One app DX; multiple accept-loop backends. Client stack stays [`http-protocol`](http-protocol.md) / [`cl-stack-http`](https://github.com/egao1980/cl-stack-http).
@@ -171,6 +171,33 @@ Minimal JSON API:
 (stack-http-server:with-server (s #'app :port 8080)
   …)  ; hit with stack-http:get / post :json
 ```
+
+---
+
+## Named routes (0.5.0, http-server-protocol#15)
+
+A router is a Clack app. Gap-check epic #587; openapi-protocol#2 builds request binding on it.
+
+```lisp
+(let ((r (stack-http-server:make-router)))
+  (stack-http-server:add-route r "/users/{id:int}" #'show-user :name "user")
+  (stack-http-server:add-route r "/users/{id:int}" #'update-user :name "user-put" :method :put)
+  (stack-http-server:url-for r "user" :id 42)      ; → "/users/42"
+  (stack-http-server:serve (stack-http-server:router-app r) :port 8080))
+```
+
+| Decision | Choice |
+|----------|--------|
+| Template | `{name}`, `{name:int}`, `float`, `uuid`, `path`; a parameter is a whole segment (Starlette / OpenAPI braces). Converters are CLOS (`parse-route-value`, `format-route-value`, `register-route-converter`) |
+| Match order | Werkzeug's: static, then int / float / uuid, then string, then path, then mounts; backtracking. A fixed per-segment order with no layered rules, so a trie walk outside the logic family. Per-route access rules: middleware on policy-protocol |
+| Methods | keyword, list, or `T`; GET answers HEAD; 405 carries `Allow` |
+| Trailing slash | Werkzeug strict slashes: `/users/` answers `/users` with 308; `/about` does not answer `/about/` |
+| Percent-encoding | split the raw `:request-uri` path, then decode each segment (encoding-protocol); `%2F` stays in its segment (Werkzeug decodes first: the one difference) |
+| Mounts | `mount` a router (namespace, `url-for "ns:name"`) or a Clack app (`:script-name` / `:path-info`) under a prefix template |
+| Handler env | `:route`, `:route.template`, `:route.params`, `:route.router`; `:on-match` hook (e.g. the middleware `:route` property for metrics and rate limits) |
+| Upper layers | `route-properties` plist, `map-routes` (full template + qualified name), `route-parameters` (name, key, converter) |
+| Errors | `routing-error` tree, `route-conflict` (`replace-route`), `route-template-error`, `url-build-error`; `use-value` on `match-route` / `url-for` |
+| Parity | Werkzeug 3.1 gold: 46 matches + 11 builds (`tests/parity/werkzeug_gold.py`) |
 
 ---
 
