@@ -1,7 +1,7 @@
 # io-protocol (P2)
 
 **Issues:** [#140](https://github.com/egao1980/cl-stack/issues/140)  
-**Current (2026-12-06):** `io-protocol` **0.2.0**; deadline-bounded sockets, listeners and UDP in `io-socket` **0.7.0**.  
+**Current (2026-12-07):** `io-protocol` **0.2.0**; deadline-bounded sockets, listeners and UDP, Unix-domain sockets and Windows named pipes in `io-socket` **0.8.0**.  
 **Status:** wave-1 **shipped** — OCI **0.1.0** · **CLOS shell** + default **print/read** (ObjectInput / ObjectOutput–like)
 
 Portable **object streams**: `read-object` / `write-object` on Gray streams. **No serdes, no JSON.** Default = CL readable **print** / **read** (repr-like). Specialize when you need another wire form.
@@ -137,6 +137,16 @@ Same repo, system `io-socket` (nick `stack-io-socket`). Servers take connections
 - `udp-send socket buffer &key host port` (no address when connected); `udp-receive socket buffer` → `(values count host port size)`, SIZE > COUNT when truncated; NIL once closed.
 - Receives are bounded like stream reads (`io-read-timeout`, `extend-deadline`); `udp-close` from another thread wakes a waiting receive.
 - `udp-broadcast`, `udp-join-group` / `udp-leave-group`, `udp-set-multicast` (loop, ttl, interface); IPv4 and IPv6.
+
+### io-socket Unix-domain sockets and named pipes (0.8.0, SBCL)
+
+- `unix-connect path &key connect-timeout read-timeout write-timeout abstract` → `deadline-stream`; `unix-listen path &key backlog mode unlink-stale abstract` → `socket-listener` (`socket-accept`, `tls-accept`, `close-listener` as for TCP; `with-unix-listener`).
+- macOS, Linux, Windows 10 1803+ (AF_UNIX). Linux abstract names: `:abstract t` or a leading NUL.
+- Stale socket file replaced; live listener or non-socket file refused. `:mode` set before `listen()`. `close-listener` removes the file.
+- `socket-peer-credentials stream` → `(:pid :uid :gid)`, the keys the OS reports (SO_PEERCRED, getpeereid + LOCAL_PEERPID, SIO_AF_UNIX_GETPEERPID).
+- Windows named pipes: `pipe-listen name &key instances reject-remote message` → `pipe-listener`; `pipe-connect name` → `deadline-stream`. Overlapped I/O, same timeouts and shutdown.
+- `tls-stream-info tls` → `(:version :cipher :group)`.
+- Tests cross-check Python `socket.AF_UNIX` and `multiprocessing.connection` (uv).
 
 ---
 
