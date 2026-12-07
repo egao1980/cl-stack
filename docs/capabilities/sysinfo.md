@@ -22,7 +22,9 @@ Conventions: [API.md](../API.md).
 | **Windows** | kernel32 (with the psapi `K32*` calls), ntdll `NtQuerySystemInformation` / `NtQueryInformationProcess`, iphlpapi `GetAdaptersAddresses` / `GetIfEntry2`, advapi32 (process user), shell32 `CommandLineToArgvW`, powrprof `CallNtPowerInformation`. 64-bit only |
 | **Records** | Read-only structs. Bytes, seconds (double-float), percent 0–100 rounded to 0.1, Unix-epoch times. NIL slot = the OS does not report the field |
 | **Missing metric** | `unsupported-metric` (a `sysinfo-error`); `supports-p` says NIL for it (e.g. `load-average` on Windows, `cpu-frequency` on Apple silicon) |
-| **Processes** | `process-lookup-error` › `no-such-process` (› `zombie-process`), `access-denied`. `process-iterate` skips pids it may not read |
+| **Processes** | `process-lookup-error` › `no-such-process` (› `zombie-process`), `access-denied`. `process-iterate` skips pids it may not read; before each skip it signals `skipping-process` (not an error) with restarts `continue` (skip) and `use-value` (another `process-info`) |
+| **Restarts** | Every public call offers `use-value`: return a value instead of the error (`load-average` takes a list of three) |
+| **Status (macOS)** | `p_stat` is SRUN for nearly every process, so status comes from flags as in psutil (session leader → `:sleeping`; system, exiting → `:idle`) |
 | **CPU percent** | No hidden state: `cpu-percent` returns `(values percent sample)`; pass the sample as `:since` next time, or `:interval` to sleep between two samples |
 
 ## Surface
@@ -51,7 +53,7 @@ Portable code depends on all three backends:
 ## Tests
 
 - `sysinfo-protocol/suite`: `run-sysinfo-suite :backend b` checks invariants on the live machine (used ≤ total, percent in range, own pid listed, …). Every backend runs it.
-- `sysinfo-protocol/parity`: `run-psutil-parity :backend b` runs psutil through `uv run --with psutil` before and after our sample. Fixed facts must match; moving counters must fall between the two psutil samples; levels (memory in use, load) get a tolerance. CI gets uv from the reusable test workflow's `uv: "true"` input; a missing uv fails the parity test in CI and skips it on a dev machine.
+- `sysinfo-protocol/parity`: `run-psutil-parity :backend b` runs psutil through `uv run --with psutil` before and after our sample. Fixed facts must match (status too, for pid 1 and a sleeping child the runner starts); moving counters must fall between the two psutil samples; levels (memory in use, load) get a tolerance. CI gets uv from the reusable test workflow's `uv: "true"` input; a missing uv fails the parity test in CI and skips it on a dev machine.
 
 ## Not yet
 
