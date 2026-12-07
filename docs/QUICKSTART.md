@@ -119,10 +119,10 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `secrets-protocol` | **0.1.3** | CSPRNG/tokens/UUID v4+v7/password KDF API |
 | `process-protocol` | **0.4.2** | subprocess `run`/`launch` + `set-signal`/`raise-signal`; env merge, octet I/O, `:process-group` + `kill :tree`, `process-pid` (`stack-process`) · [cookbook](cookbooks/process.md) |
 | `process-backend-uiop` | **0.3.5** | UIOP backend (default); Windows tree kill via job object; `run` keeps one timeout deadline across the child wait and the pipe joins (0.3.5, process-backend-uiop#19) |
-| `sysinfo-protocol` | **0.1.1** | CPU, memory, disks, network, processes (psutil parity); load one OS backend |
+| `sysinfo-protocol` | **0.1.2** | CPU, memory, disks, network, processes (psutil parity); load one OS backend · [brief](capabilities/sysinfo.md) |
 | `sysinfo-backend-darwin` | **0.1.0** | macOS sysinfo backend (sysctl, Mach host statistics, libproc) |
-| `sysinfo-backend-linux` | **0.1.0** | Linux sysinfo backend (procfs, sysfs, statvfs) |
-| `sysinfo-backend-windows` | **0.1.0** | Windows sysinfo backend (kernel32, ntdll, psapi, iphlpapi) |
+| `sysinfo-backend-linux` | **0.1.1** | Linux sysinfo backend (procfs, sysfs, statvfs) |
+| `sysinfo-backend-windows` | **0.1.1** | Windows sysinfo backend (kernel32, ntdll, psapi, iphlpapi) |
 | `named-readtables` | **0.9** | fset dep (SBCL 2.6 pin, not QL 20250622) |
 | `fset` | **2.4.4** | functional sets/maps (`fset2`); spec-protocol runtime |
 | `misc-extensions` | **4.3.2** | fset |
