@@ -310,4 +310,4 @@
   ("transcribe-protocol" "0.1.0")
   ("transcribe-backend-pyin" "0.1.0")
   ;; Testing
-  ("rove" "0.12.2")))
+  ("rove" "0.13.1")))
