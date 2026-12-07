@@ -137,7 +137,8 @@ Same repo, system `io-socket` (nick `stack-io-socket`). Servers take connections
 - `udp-send socket buffer &key host port` (no address when connected); `udp-receive socket buffer` → `(values count host port size)`, SIZE > COUNT when truncated; NIL once closed.
 - Receives are bounded like stream reads (`io-read-timeout`, `extend-deadline`); `udp-close` from another thread wakes a waiting receive.
 - `udp-broadcast`, `udp-join-group` / `udp-leave-group`, `udp-set-multicast` (loop, ttl, interface); IPv4 and IPv6.
-- 0.9.0 (io-protocol#34): CCL, ECL and ABCL over usocket datagram sockets, same API and conditions. Multicast there: `io-unimplemented`. ECL: IPv4 only. `udp-connect` on an open socket re-opens it on the same port.
+- 0.9.0 (io-protocol#34): CCL, ECL and ABCL over usocket datagram sockets, same API and conditions. ECL: IPv4 only. `udp-connect` on an open socket re-opens it on the same port.
+- 0.10.0 (io-protocol#39): multicast on CCL (`setsockopt` via `external-call`), ECL (`c-inline`, IPv4 only) and ABCL (java.nio `DatagramChannel.join` → `MembershipKey`, `setOption(IP_MULTICAST_*)`); same API and conditions as SBCL. CCL and ABCL UDP sockets now open in the address's own family (usocket made them dual-stack IPv6).
 - 0.9.1: ECL `udp-receive` takes each datagram once (`recvfrom` through `c-inline`; ECL's sb-bsd-sockets left it queued). ECL TCP I/O and timed connect run on the descriptor (`poll`, non-blocking `recv` / `send`).
 
 ### io-socket Unix-domain sockets and named pipes (0.8.0; Unix sockets on CCL, ECL, ABCL since 0.9.0)
