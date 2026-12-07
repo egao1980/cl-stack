@@ -41,10 +41,80 @@ Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md).
 | **Keys / nonces** | `(simple-array (unsigned-byte 8) (*))` | No strings-as-keys |
 | **RNG** | Via **secrets-protocol** | One CSPRNG story |
 | **Password hashing** | **secrets-protocol** | Not a Cipher |
-| **Signatures / PKI** | **Shipped** `sign`/`verify` | `:ed25519` `:rsa-pss-sha256` `:ecdsa-p256-sha256`; `:rsa-pkcs1-sha256` for JWT RS256 only. Thin key octets (raw Ed25519). No CA/OCSP/PKCS#11. Vectors: RFC 8032 + Wycheproof excerpt (Ed25519 / ECDSA P-256 P1363) in `crypto-backend-ironclad` |
+| **Signatures / PKI** | **Shipped** `sign`/`verify` | `:ed25519` `:rsa-pss-sha256` `:ecdsa-p256-sha256` `:ecdsa-p384-sha384` `:ecdsa-p521-sha512`, PQ `:ml-dsa-*` `:slh-dsa-*` (0.4.0); `:rsa-pkcs1-sha256` for JWT RS256 only. Thin key octets (raw Ed25519). No CA/OCSP/PKCS#11. Vectors: RFC 8032 + Wycheproof excerpt (Ed25519 / ECDSA P-256 P1363) in `crypto-backend-ironclad` |
 | **Default backend (A)** | **Ironclad** via `crypto-backend-ironclad` (also implements secrets-protocol) | Already imported; pure Lisp |
 | **Watchlist (B)** | OpenSSL via cl+ssl / custom EVP | When hardware AES or FIPS matters |
 | **Windows** | Required | Ironclad = no native overlay |
+
+## Algorithm defaults (2026-12)
+
+Reviewed on 7 December 2026, after a week of news about AI-found attacks on
+lattice crypto. What we read, in short:
+
+- 30 Nov: Anthropic published papers on AI-found attacks against lattice
+  schemes. Singapore's CSA said they do "not currently pose a practical threat
+  to the existing PQC standards" and advised to keep moving to ML-KEM and
+  ML-DSA ([AD-2026-020](https://www.csa.gov.sg/alerts-and-advisories/advisories/ad-2026-020/)).
+  Confidence in structured lattices dropped a little; hash-based signatures
+  (SLH-DSA) are the conservative hedge.
+- 2 Dec: the NSA suite did not change: ML-KEM-1024 and ML-DSA-87 for national
+  security systems (CNSA 2.0); RSA 3072+ and P-384 are fine as the classical
+  interim (CNSA 1.0). It urges moving to PQ now.
+- NCSC and BSI kept their guidance and raised the urgency (NCSC: priority
+  systems by 2031, all by 2035).
+- 3 Dec: the large vendors backed the NIST PQC standards again; Cloudflare
+  moved its full-PQ target to 2027.
+- Practitioners ([symbolic.software, 2 Dec](https://symbolic.software/blog/2026-12-02-post-quantum-transition/)):
+  hybrid key exchange (X25519MLKEM768 in TLS) as the default during the
+  move, ML-DSA as the default PQ signature, AES-256 as the careful choice for
+  long-lived data. No public practical break of P-256, X25519 or Ed25519, but
+  less margin than before: plan to retire classical-only paths in about 2–3
+  years.
+- Claims that AI factored RSA-2048 have nothing behind them (no paper, code or
+  factors) ([CoinDesk, 29 Nov](https://www.coindesk.com/tech/2026/11/29/top-cryptographers-form-review-group-as-rumors-swirl-over-ai-breakthroughs-in-encryption)).
+- Nothing we read weakens AES-256-GCM, SHA-256 / SHA-384, HMAC or
+  ChaCha20-Poly1305.
+
+Other coverage: [Al Jazeera, 1 Dec](https://www.aljazeera.com/economy/2026/12/1/anthropic-unveils-algorithm-that-could-theoretically-break-post-quantum-enc),
+[i10x analysis](https://i10x.ai/news/analysis-post-quantum-migration-ai-cryptanalysis-nsa-ncsc-bsi)
+(secondary; some claims there are unverified).
+
+What the stack does about it:
+
+| What | Before | Now | Where |
+|------|--------|-----|-------|
+| `seal` / `digest` / `hmac` | AES-256-GCM / SHA-256 / HMAC-SHA256 | same | crypto-protocol |
+| New EC key (`generate-key-pair :ec`) | P-256 | **P-384** | crypto-protocol 0.4.0 (`*default-ec-curve*`), both backends |
+| New RSA key | 2048 bits | **3072 bits** (`*default-rsa-bits*`) | crypto-protocol 0.4.0, both backends |
+| RSA under 2048 bits | ironclad: error; openssl: allowed | `crypto-weak-key`; restart `continue` makes it anyway, `use-value` picks other bits | crypto-protocol 0.4.0 |
+| `sign` without `:algorithm` | error | from the key: P-384 → ECDSA-SHA384, RSA → PSS-SHA256, Ed25519, ML-DSA, SLH-DSA | crypto-protocol 0.4.0 |
+| Certificate hash | SHA-256 always | matches the key: SHA-384 for P-384, SHA-512 for P-521 | crypto-protocol 0.4.0 |
+| Ed25519 | allowed | still allowed; classical only, so pair it with a PQ path for anything that lives past 2029 | — |
+| KEM | none | ML-KEM-512/768/1024 and hybrid X25519 + ML-KEM-768 (`*default-kem-algorithm*`) | crypto-protocol 0.4.0, crypto-backend-openssl 0.2.0 |
+| PQ signatures | none | ML-DSA-44/65/87 (`*default-pq-signature-algorithm*` = ML-DSA-65), SLH-DSA (all 12 sets); keys, PKCS#8, X.509 | crypto-protocol 0.4.0, crypto-backend-openssl 0.2.0 |
+| TLS key exchange | OpenSSL 3.5 default | same, checked: X25519MLKEM768 first (a stack-to-stack handshake uses it) | cl-stack-ssl 3.5.9.9 |
+| TLS versions and suites | OpenSSL default (DEFAULT still had RSA key exchange and CBC) | TLS 1.2 minimum, TLS 1.2 suites ECDHE + AES-GCM / ChaCha20 only; opt out with `*tls-defaults*` / `CL_STACK_SSL_NO_TLS_DEFAULTS` | cl-stack-ssl 3.5.9.9 |
+
+The Ironclad backend has no post-quantum algorithms: those calls signal
+`crypto-unsupported` and name crypto-backend-openssl. A class mixing both
+backends gets AEAD from Ironclad and PQ from OpenSSL.
+
+```lisp
+(multiple-value-bind (sk pk) (stack-crypto:generate-kem-key-pair :x25519-ml-kem-768)
+  (multiple-value-bind (secret ciphertext) (stack-crypto:kem-encapsulate pk)
+    (equalp secret (stack-crypto:kem-decapsulate sk ciphertext))))        ; → T
+
+(let ((key (stack-crypto:generate-key-pair :ml-dsa-65)))
+  (stack-crypto:verify msg (stack-crypto:sign msg :key key)
+                       :key (stack-crypto:private-key-public-key key)))
+```
+
+Still to come: classical `sign` with OpenSSL key objects (crypto-protocol#18),
+hybrid certificates / composite signatures once the IETF drafts settle, a PQ
+JWT / JOSE story in cl-stack-jwt, and the HTTP clients reporting the TLS group
+they got. When the next review moves a default, it changes here first.
+
+---
 
 ### Sealed blob (recipe wire format)
 
@@ -170,3 +240,4 @@ Parity: gold files from PyCA `cryptography`; Lisp-made certs / keys / PKCS#12 re
 - [x] OCI publish `crypto-protocol` **0.1.1** + `crypto-backend-ironclad` **0.1.1** (crypto + secrets)
 - [x] Pin Ironclad via `cl-stack-systems` (already imported)
 - [x] X.509 / PEM / PKCS#8 / PKCS#12: `crypto-protocol` **0.3.0** + `crypto-backend-openssl` **0.1.0** (crypto-protocol#16)
+- [x] Algorithm defaults (2026-12) + PQ KEM / signatures: `crypto-protocol` **0.4.0**, `crypto-backend-openssl` **0.2.0**, `crypto-backend-ironclad` **0.3.0**, `cl-stack-ssl` **3.5.9.9**

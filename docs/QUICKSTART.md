@@ -113,9 +113,9 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `sql-backend-sqlite3` | **0.2.0** | sqlite3 connectivity |
 | `sql-backend-postgres` | **0.2.0** | postgres connectivity |
 | `cl-stack-oauth2` | **0.2.0** | OAuth2 scopes/grants/PKCE/401 refresh (`stack-oauth2`) |
-| `crypto-protocol` | **0.3.0** | seal/unseal + hazmat + **sign/verify** + X.509 / PEM / PKCS#8 / PKCS#12 (`stack-crypto`) |
-| `crypto-backend-ironclad` | **0.2.3** | digest/HMAC/AEAD/sign + secrets (Ironclad; UUID v7); `generate-key-pair :bits` for RSA, crypto conditions for bad options and keys (#20) |
-| `crypto-backend-openssl` | **0.1.1** | X.509 parse/build, PEM, PKCS#8, PKCS#12, digest/HMAC (OpenSSL via cl-stack-ssl) |
+| `crypto-protocol` | **0.4.0** | seal/unseal + hazmat + **sign/verify** + X.509 / PEM / PKCS#8 / PKCS#12 (`stack-crypto`); 2026-12 key defaults (P-384, RSA 3072, `crypto-weak-key`); PQ KEM (`generate-kem-key-pair`, `kem-encapsulate`) and ML-DSA / SLH-DSA names |
+| `crypto-backend-ironclad` | **0.3.0** | digest/HMAC/AEAD/sign + secrets (Ironclad; UUID v7); `generate-key-pair :bits` / `:curve`; ECDSA P-384 / P-521; PQ calls signal `crypto-unsupported` |
+| `crypto-backend-openssl` | **0.2.0** | X.509 parse/build, PEM, PKCS#8, PKCS#12, digest/HMAC (OpenSSL via cl-stack-ssl); ML-KEM + hybrid X25519MLKEM768, ML-DSA, SLH-DSA (keys, sign/verify, certificates) |
 | `asn1-protocol` | **0.1.0** | ASN.1 DER/BER decode + encode in pure Lisp (`asn1`); `define-asn1-type` schemas, X.509 / PKCS#8 / #10 / #12 in `asn1-pkix`, OID registry with ML-DSA / ML-KEM / SLH-DSA; size, depth and element limits · [brief](capabilities/asn1.md) |
 | `secrets-protocol` | **0.1.3** | CSPRNG/tokens/UUID v4+v7/password KDF API |
 | `process-protocol` | **0.4.2** | subprocess `run`/`launch` + `set-signal`/`raise-signal`; env merge, octet I/O, `:process-group` + `kill :tree`, `process-pid` (`stack-process`) · [cookbook](cookbooks/process.md) |
@@ -298,7 +298,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `telemetry-protocol` | **0.3.2** | traces / spans + thin metrics (`stack-telemetry`); random W3C ids; Prometheus text exposition (0.3) |
 | `telemetry-backend-otlp` | **0.4.0** | OTLP/HTTP JSON |
 | `cl-stack-snappy` | **1.3.1.4** | Snappy raw + framed; HTTP CE uses raw; 4th part = package revision |
-| `cl-stack-ssl` | **3.5.9.8** | OpenSSL 3.5.9 LTS overlays for stock `cl+ssl` (linux/darwin/windows); staged `SSL_CERT_*` reach child images; a dumped image makes its SSL context at first use, not at load (cl-stack-ssl#23); exports an SSL I/O surface (`ssl-read`, `ssl-write`, `ssl-get-error`, ...); reads under CCL |
+| `cl-stack-ssl` | **3.5.9.9** | OpenSSL 3.5.9 LTS overlays for stock `cl+ssl` (linux/darwin/windows); staged `SSL_CERT_*` reach child images; a dumped image makes its SSL context at first use, not at load (cl-stack-ssl#23); exports an SSL I/O surface (`ssl-read`, `ssl-write`, `ssl-get-error`, ...); reads under CCL; TLS defaults: TLS 1.2 minimum, ECDHE + AEAD suites, OpenSSL's X25519MLKEM768-first key shares (`apply-tls-defaults`, `ssl-group-name`) |
 | `cl-stack-brotli` | **1.2.1.4** | Brotli 1.2.1 overlays + thin CFFI (`br`); decoding streams answer `listen` and pass each flushed block through |
 | `cl-stack-zstd` | **1.5.7.5** | Zstandard 1.5.7 overlays + thin CFFI (`zstd`); decoding streams answer `listen` and pass each flushed block through |
 | `http-encoding-chipz` | **0.1.2** | `gzip` / `deflate` Content-Encoding; decoded live |
