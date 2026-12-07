@@ -61,7 +61,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `babel` | **0.5.0** | UTF-8 octets ↔ string ([text-unicode](capabilities/text-unicode.md)) |
 | `closer-mop` | **1.0.0** | MOP portability |
 | `usocket` | **0.8.9** | portable sockets |
-| `ip-protocol` | **0.1.0** | IPv4/IPv6 + CIDR (`stack-ip`); no IPv4-mapped IPv6 · [ip-protocol](capabilities/ip-protocol.md) |
+| `ip-protocol` | **0.1.1** | IPv4/IPv6 + CIDR (`stack-ip`); IPv6 text in RFC 5952 form (ip-protocol#3); no IPv4-mapped IPv6 · [ip-protocol](capabilities/ip-protocol.md) |
 | `cl-ppcre` | **2.1.2** | regex |
 | `serapeum` | **0.1.0** | utilities (collections / itertools slice) |
 | `string-case` | **0.0.2** | serapeum dep |
@@ -114,8 +114,8 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `sql-backend-postgres` | **0.2.0** | postgres connectivity |
 | `cl-stack-oauth2` | **0.2.0** | OAuth2 scopes/grants/PKCE/401 refresh (`stack-oauth2`) |
 | `crypto-protocol` | **0.3.0** | seal/unseal + hazmat + **sign/verify** + X.509 / PEM / PKCS#8 / PKCS#12 (`stack-crypto`) |
-| `crypto-backend-ironclad` | **0.2.2** | digest/HMAC/AEAD/sign + secrets (Ironclad; UUID v7) |
-| `crypto-backend-openssl` | **0.1.0** | X.509 parse/build, PEM, PKCS#8, PKCS#12, digest/HMAC (OpenSSL via cl-stack-ssl) |
+| `crypto-backend-ironclad` | **0.2.3** | digest/HMAC/AEAD/sign + secrets (Ironclad; UUID v7); `generate-key-pair :bits` for RSA, crypto conditions for bad options and keys (#20) |
+| `crypto-backend-openssl` | **0.1.1** | X.509 parse/build, PEM, PKCS#8, PKCS#12, digest/HMAC (OpenSSL via cl-stack-ssl) |
 | `secrets-protocol` | **0.1.3** | CSPRNG/tokens/UUID v4+v7/password KDF API |
 | `process-protocol` | **0.4.2** | subprocess `run`/`launch` + `set-signal`/`raise-signal`; env merge, octet I/O, `:process-group` + `kill :tree`, `process-pid` (`stack-process`) · [cookbook](cookbooks/process.md) |
 | `process-backend-uiop` | **0.3.5** | UIOP backend (default); Windows tree kill via job object; `run` keeps one timeout deadline across the child wait and the pipe joins (0.3.5, process-backend-uiop#19) |
@@ -254,8 +254,8 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `engrave-protocol` | **0.1.0** | scores to SVG pages with id maps, timemaps and PDF · [engrave](capabilities/engrave.md) |
 | `transcribe-protocol` | **0.1.0** | monophonic audio-to-notes model and protocol · [transcribe](capabilities/transcribe.md) |
 | `transcribe-backend-pyin` | **0.1.0** | pYIN pitch tracking + HMM note segmentation |
-| `http-server-protocol` | **0.5.0** | CLOS server; Clack env; named routes: `{id:int}` templates, `url-for`, 405 + `Allow`, mounts (http-server-protocol#15); `:log` / `:backlog` on `serve` (http-server-protocol#25, #26); Hunchentoot / Woo / **`http-server-backend-http2` 0.5.0** (`http2-server-log`, http2 lines to the log, needs `http2` ≥ 2.1.15) |
-| `http-server-backend-hunchentoot` | **0.3.0** | default server backend (Windows + Unix); `:backlog` → listen backlog, worker cap via `make-hunchentoot-backend :max-thread-count :max-accept-count` (#26) |
+| `http-server-protocol` | **0.5.2** | CLOS server; Clack env; named routes: `{id:int}` templates, `url-for`, 405 + `Allow`, mounts (http-server-protocol#15; `%2F` kept under a prefix, #30); `:log` / `:backlog` on `serve` (http-server-protocol#25, #26); Hunchentoot / Woo / **`http-server-backend-http2` 0.5.0** (`http2-server-log`, http2 lines to the log, needs `http2` ≥ 2.1.15) |
+| `http-server-backend-hunchentoot` | **0.3.1** | default server backend (Windows + Unix); bad `%` escapes reach the app (#29); `:backlog` → listen backlog, worker cap via `make-hunchentoot-backend :max-thread-count :max-accept-count` (#26) |
 | `http-server-backend-woo` | **0.5.0** | Unix / libev second backend; TLS files honoured or refused (#23); bind errors from `start`, `running-p` follows the loop (#24); text 500 body (#25) |
 | `http-server-backend-http2` | **0.5.0** | HTTP/2 Clack backend (RFC 8441 Extended CONNECT) |
 | `middleware-protocol` | **0.4.0** | abstract handler middleware: one `handle` GF, mixins, `map-response`, `error-handler` · [middleware](capabilities/middleware.md) |
