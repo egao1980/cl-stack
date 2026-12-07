@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **published**: `logic-protocol` **0.4.1** + `logic-backend-datalog` **0.4.1** (batch stratification, proof summaries), `policy-protocol` **0.4.1**, `sat-protocol` **0.5.0** (DRAT proof logging, certificates) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.3.0** (DRAT proofs). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+**Status:** **published**: `logic-protocol` **0.4.1** + `logic-backend-datalog` **0.4.1** (batch stratification, proof summaries), `policy-protocol` **0.4.1**, `sat-protocol` **0.6.0** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.4.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|
@@ -497,6 +497,18 @@ Optima and cores come with proofs too ([sat-protocol#12](https://github.com/egao
 - Core: a proof that the CNF under the core alone is UNSAT; every core member must be an input.
 - Trusted: the cardinality encodings (exhaustive small-scope test in sat-protocol) and the formula-to-CNF mapping.
 - The conformance minimize, lex, strategy, core and final-conflict tests check certificates on every logging backend.
+
+### Quint models (sat-protocol 0.6.0, sat-backend-cdcl 0.4.0)
+
+Layer B of [#615](https://github.com/egao1980/cl-stack/issues/615): each model is one `defspec` (spec-protocol), emitted to Quint, checked by TLC on a small bound, and replayed against the code.
+
+- Sessions ([sat-protocol#13](https://github.com/egao1980/sat-protocol/issues/13)): `sat-protocol/spec`. Clause levels with push / pop, assumptions, answers, models, cores, all brute force over 3 variables. 12 frozen `quint run --mbt` traces in `sat-protocol/conformance`; `session-driver` replays them on `*sat-backend*`, so every backend's test-op runs them (CDCL native sessions, DPLL through the default path). Push / pop map to selector variables; models and cores are checked by evaluation.
+- CDCL search ([sat-backend-cdcl#6](https://github.com/egao1980/sat-backend-cdcl/issues/6)): `sat-backend-cdcl/spec`. Decide, propagate, conflict, 1UIP analysis, learn, backjump, restart, forget. `cdcl-backend :trace-hook` reports the solver's events; the tests replay traced runs on the model step by step and check the watch lists at each decision. Six frozen runs re-run on the solver with forced `:order` / `:phase`.
+
+```lisp
+(sat-protocol/conformance:replay-session-traces :backend b)       ; => 12, or a spec-conformance-divergence
+(make-instance 'cdcl-backend :trace-hook (lambda (event &rest args) …))
+```
 
 ---
 
