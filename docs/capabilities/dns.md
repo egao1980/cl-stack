@@ -1,0 +1,49 @@
+# dns-protocol — DNS record queries (dnspython role)
+
+**Issue:** [#588](https://github.com/egao1980/cl-stack/issues/588) (gap check [#587](https://github.com/egao1980/cl-stack/issues/587))  
+**Repos:** [`dns-protocol`](https://github.com/egao1980/dns-protocol) · [`dns-backend-stub`](https://github.com/egao1980/dns-backend-stub)  
+**Current (2026-12-07):** protocol **0.1.0**, stub backend **0.1.0**.  
+**Status:** shipped, alpha. Codec checked against dnspython in CI on Linux, macOS and Windows.
+
+Record lookups beyond "name → address": MX, TXT, SRV, CNAME, PTR, NS, SOA. Python has dnspython, Java JNDI DNS, Node `node:dns`.
+
+Conventions: [API.md](../API.md).
+
+---
+
+## Decisions
+
+| Decision | Choice |
+|----------|--------|
+| **Shape** | CLOS protocol (`dns-protocol`: records, codec, conditions, `resolve`) + backends implementing `resolver-query` (query message in, response out). Loading a backend sets `*dns-resolver*` |
+| **First backend** | `dns-backend-stub`: pure Lisp over io-socket UDP (io-protocol#20), TCP when truncated. SBCL only, as io-socket UDP |
+| **Settings** | `/etc/resolv.conf` on Unix (nameserver, search, domain, ndots, timeout, attempts, rotate, use-vc); `GetNetworkParams` on Windows |
+| **Names** | Strings without the final dot, presentation escapes (`a\.b`, `\032`). Non-ASCII is refused: IDNA first |
+| **Records** | One class per type with typed slots (`record-address` is an ip-protocol address); unknown types → `generic-record` with raw RDATA |
+| **Decoder** | Untrusted input: bounds checks, backward-only compression pointers, label / name limits, exact RDATA, one OPT, no trailing octets, counts checked before allocating → `dns-format-error` with the offset |
+| **Conditions** | `dns-name-error` (NXDOMAIN), `dns-no-answer`, `dns-server-failure`, `dns-refused`, `dns-response-error`, `dns-timeout`, `dns-no-nameservers`, `dns-format-error`, `dns-syntax-error`; `resolve` offers `use-value` and `retry` |
+| **Safety** | Connected UDP socket, random id, reply must match id and question; spoofed and garbage datagrams are dropped |
+| **Reference** | dnspython through `uv run --with dnspython`: gold fixtures both ways plus a live cross-check |
+
+## Surface
+
+```lisp
+(dns-protocol:resolve "example.com" :mx)        ; → (#<MX-RECORD example.com. 300 IN MX 10 mail.example.com.>), response
+(dns-protocol:resolve-addresses "example.com")  ; → A then AAAA, ip-protocol addresses
+(dns-protocol:reverse-lookup "192.0.2.1")       ; → ("host.example.com")
+(dns-protocol:encode-message (dns-protocol:make-query "example.com" :srv))
+(dns-protocol:message-text (dns-protocol:decode-message octets))   ; dnspython's to_text() form
+```
+
+dnspython → here: `resolver.resolve(name, type)` → `resolve`, `resolve_address` → `reverse-lookup`, `message.make_query` → `make-query`, `to_wire` / `from_wire` → `encode-message` / `decode-message`, `NXDOMAIN` / `NoAnswer` / `NoNameservers` / `LifetimeTimeout` → `dns-name-error` / `dns-no-answer` / `dns-no-nameservers` / `dns-timeout`.
+
+## Tests
+
+- `dns-protocol`: 20 dnspython-built messages decode to dnspython's text and encode back to the same octets; 17 malformed ones (pointer loops, forward pointers, long names, truncated RDATA, two OPTs, …) are refused as dnspython refuses them; dnspython decodes what we encode; a fuzz pass only ever sees `dns-format-error`.
+- `dns-backend-stub`: a loopback UDP + TCP server in the tests drops, truncates, sends wrong ids and garbage, answers SERVFAIL or refuses EDNS. Live queries only with `DNS_LIVE_TESTS=1`.
+
+## Not yet
+
+- OS resolver backend (getaddrinfo / res_query / DnsQuery_W), DNS over HTTPS (http-protocol) and TLS.
+- DNSSEC validation, a cache, more typed records (CAA, NAPTR, SVCB/HTTPS, TLSA).
+- Windows: per-adapter servers and the search list from the registry.
