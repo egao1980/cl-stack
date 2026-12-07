@@ -49,7 +49,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `json-backend-jzon` | **0.3.1** | default JSON backend (com.inuoe.jzon); JSONL + event pull |
 | `json-backend-yason` | **0.3.1** | alternate JSON backend (yason) |
 | `yaml-protocol` | **0.3.0** | YAML 1.2 native parser; JSON⊂YAML same Lisp mapping; serdes `:yaml`; block output without trailing blanks |
-| `openapi-protocol` | **0.2.0** | OpenAPI 3.1 emit + Clack `document-app` (`stack-openapi`); 0.2.0: `add-operation` binds path / query / body with schema-protocol on http-server-protocol routes, 422 problem+json, `make-document :router` (openapi-protocol#2) |
+| `openapi-protocol` | **0.2.1** | OpenAPI 3.1 emit + Clack `document-app` (`stack-openapi`); 0.2.0: `add-operation` binds path / query / body with schema-protocol on http-server-protocol routes, 422 problem+json, `make-document :router` (openapi-protocol#2); 0.2.1: components emitted as JSON Schema 2020-12 with percent-encoded `$ref`s |
 | `xml-protocol` | **0.1.0** | well-formed XML 1.0 + NS Infoset / events / writer; serdes `:xml`; nick `stack-xml` · [cookbook](cookbooks/xml.md) |
 | `xml-backend-native` | **0.1.1** | default XML backend (XXE-safe Lisp parser) |
 | `html-protocol` | **0.1.2** | lenient HTML parse/serialize + tiny CSS `select`; nick `stack-html` · [html-protocol](capabilities/html-protocol.md) |
@@ -72,7 +72,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `trivial-macroexpand-all` | **0.1.0** | serapeum dep |
 | `parse-declarations-1.0` | **1.0** | serapeum dep |
 | `unicode-protocol` | **0.1.2** | UCD/normalize/case/IDNA/breaks/uset (`stack-unicode`) · [cookbook](cookbooks/unicode.md) |
-| `unicode-backend-cl-unicode` | **0.1.0** | portable default unicode backend |
+| `unicode-backend-cl-unicode` | **0.1.1** | portable default unicode backend; IDNA map no longer loops on repeated mapped input (0.1.1) |
 | `unicode-backend-sbcl` | **0.1.0** | SBCL `sb-unicode` (no `:idna`) |
 | `unicode-backend-icu` | **0.1.1** | ICU4C CFFI backend |
 | `unicode-backend-icu4j` | **0.1.2** | ICU4J / ABCL (auto-bind `#+abcl`) |
@@ -165,7 +165,7 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `blackboard-journal` | **0.1.0** | task-protocol journal adapter for blackboard-protocol |
 | `blackboard-wire` | **0.1.0** | MCP / A2A / AG-UI adapters over blackboard-protocol |
 | `capability-protocol` | **0.3.0** | `defcapability` + registry (`stack-capability`); `:llm-compaction` |
-| `schema-protocol-json` | **0.1.4** | `:json` schema-document backend (LLM `:output`, AG-UI, MCP tools) |
+| `schema-protocol-json` | **0.5.0** | `:json` schema-document backend (LLM `:output`, AG-UI, MCP tools); JSON Schema validator for drafts 2020-12 … 04, 100% of the required JSON-Schema-Test-Suite (0.2.0); `/formats` assertions on stack libraries, `/http` opt-in remote refs (0.3.0); CLOS compile runs unmapped keywords through the validator (0.4.0); Node cross-check vs hyperjump / ajv (0.5.0) |
 | `schema-protocol-xsd` | **0.1.4** | `:xsd` backend; `decode-validating` (`stack-schema-xsd`) |
 | `schema-protocol-arrow` | **0.1.2** | `:arrow` emit + parse (IPC / Parquet) + table↔objects (`stack-schema-arrow`) |
 | `schema-protocol-avro` | **0.1.2** | `:avro` emit/parse (`stack-schema-avro`) |
