@@ -115,9 +115,9 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `sql-backend-sqlite3` | **0.2.0** | sqlite3 connectivity |
 | `sql-backend-postgres` | **0.2.0** | postgres connectivity |
 | `cl-stack-oauth2` | **0.2.0** | OAuth2 scopes/grants/PKCE/401 refresh (`stack-oauth2`) |
-| `crypto-protocol` | **0.4.0** | seal/unseal + hazmat + **sign/verify** + X.509 / PEM / PKCS#8 / PKCS#12 (`stack-crypto`); 2026-12 key defaults (P-384, RSA 3072, `crypto-weak-key`); PQ KEM (`generate-kem-key-pair`, `kem-encapsulate`) and ML-DSA / SLH-DSA names |
-| `crypto-backend-ironclad` | **0.3.0** | digest/HMAC/AEAD/sign + secrets (Ironclad; UUID v7); `generate-key-pair :bits` / `:curve`; ECDSA P-384 / P-521; PQ calls signal `crypto-unsupported` |
-| `crypto-backend-openssl` | **0.2.0** | X.509 parse/build, PEM, PKCS#8, PKCS#12, digest/HMAC (OpenSSL via cl-stack-ssl); ML-KEM + hybrid X25519MLKEM768, ML-DSA, SLH-DSA (keys, sign/verify, certificates) |
+| `crypto-protocol` | **0.5.1** | seal/unseal + hazmat + **sign/verify** + X.509 / CSR / PEM / PKCS#8 / PKCS#12 parsed and built in Lisp on asn1-protocol (`stack-crypto`); 2026-12 key defaults (P-384, RSA 3072, `crypto-weak-key`); PQ KEM (`generate-kem-key-pair`, `kem-encapsulate`) and ML-DSA / SLH-DSA names |
+| `crypto-backend-ironclad` | **0.4.0** | digest/HMAC/AEAD/sign + secrets (Ironclad; UUID v7); certificates, key files, PKCS#12 on every OS (not constant-time: servers use openssl); `generate-key-pair :bits` / `:curve`; ECDSA P-384 / P-521; PQ calls signal `crypto-unsupported` |
+| `crypto-backend-openssl` | **0.3.0** | RSA / ECDSA sign with key objects, native X.509 / PKCS#8 / PKCS#12 building (`*use-openssl-x509*`), digest/HMAC (OpenSSL via cl-stack-ssl); ML-KEM + hybrid X25519MLKEM768, ML-DSA, SLH-DSA (keys, sign/verify, certificates) |
 | `asn1-protocol` | **0.1.0** | ASN.1 DER/BER decode + encode in pure Lisp (`asn1`); `define-asn1-type` schemas, X.509 / PKCS#8 / #10 / #12 in `asn1-pkix`, OID registry with ML-DSA / ML-KEM / SLH-DSA; size, depth and element limits · [brief](capabilities/asn1.md) |
 | `secrets-protocol` | **0.1.3** | CSPRNG/tokens/UUID v4+v7/password KDF API |
 | `process-protocol` | **0.4.2** | subprocess `run`/`launch` + `set-signal`/`raise-signal`; env merge, octet I/O, `:process-group` + `kill :tree`, `process-pid` (`stack-process`) · [cookbook](cookbooks/process.md) |

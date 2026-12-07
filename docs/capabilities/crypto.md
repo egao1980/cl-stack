@@ -202,11 +202,27 @@ Certificates and keys are plain data (DER + parsed fields); `crypto-backend-open
 ;;; Restart: use-password (load-private-key, load-pkcs12)
 ```
 
-Parity: gold files from PyCA `cryptography`; Lisp-made certs / keys / PKCS#12 read back by PyCA and `openssl`. Next: CSR, sign a CSR, JWK, OpenSSL keys in `sign` / `verify` (crypto-protocol#18).
+Parity: Java (JDK + Bouncy Castle) is the main reference, PyCA `cryptography` the second; Lisp-made certs / keys / PKCS#12 are read back by both. Next: JWK, chain building.
 
-### ASN.1 layer (asn1-protocol 0.1.0)
+### In Lisp on asn1-protocol (crypto-protocol 0.5, crypto-protocol#20)
 
-[`asn1-protocol`](asn1.md) is pure-Lisp DER / BER with schemas for X.509, PKCS #8, #10 and #12 (`asn1-pkix`) and the PQ OIDs (ML-DSA, ML-KEM, SLH-DSA). Step 2 moves certificate and key-file parsing / building into crypto-protocol on top of it, so `crypto-backend-ironclad` gets X.509 too; backends keep only the math.
+Since 0.5.0 crypto-protocol parses and builds certificates, CSRs (PKCS#10), PKCS#8 and PKCS#12 itself on [`asn1-protocol`](asn1.md) (`asn1-pkix` schemas), PEM on encoding-protocol. Backends keep the math: sign / verify chosen from the algorithm OID (ECDSA r‖s ↔ DER in the protocol), digest, HMAC, PBKDF2, AES / 3DES CBC, random bytes, key generation.
+
+```lisp
+(make-csr key &key subject subject-alt-names key-usage extended-key-usage hash)
+(load-csr data) (encode-csr csr) (verify-csr-signature csr)
+(make-certificate :request csr :issuer ca-cert :signing-key ca-key)
+(make-private-key :ec :curve :p-384 :d d :point q) (key-components key)
+(ecdsa-raw-to-der raw) (ecdsa-der-to-raw der size)
+;; backend math: backend-pbkdf2 backend-cbc-encrypt backend-cbc-decrypt
+;;   backend-random-bytes backend-pkcs12-kdf backend-derive-public-key
+```
+
+- **Untrusted input:** asn1 limits (input length, depth, elements), `*max-kdf-iterations*` (1 000 000, `continue` restart); asn1 / base64 errors become `crypto-format-error` with `crypto-error-cause`. A fuzz test (6000 mutants of certs, CSRs, keys, PKCS#12) sees only `crypto-error`s.
+- **crypto-backend-ironclad 0.4.0:** certificates, key files and PKCS#12 on every OS, no native library; `generate-key-pair` returns protocol key objects (RSA e = 65537). Ironclad RSA / ECDSA are **not constant-time**: fine for loading and verifying certificates; servers signing under load use crypto-backend-openssl. PQ stays OpenSSL-only (`crypto-unsupported`).
+- **crypto-backend-openssl 0.3.0:** RSA / ECDSA with key objects (crypto-protocol#18); `*use-openssl-x509*` (T: native building; NIL: the protocol's code), tests run both ways.
+- **0.5.1:** ECDSA certificates may pair any curve with any SHA hash (`:ecdsa-p384-sha256`).
+- Keywords: `certificate-signature-algorithm` is the asn1 OID name (`:sha256-with-rsa-encryption`, `:ecdsa-with-sha384`, `:ml-dsa-65`).
 
 ---
 
