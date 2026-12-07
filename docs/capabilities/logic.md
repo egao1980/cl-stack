@@ -459,6 +459,15 @@ An independent checker in `logic-protocol/conformance` ([logic-protocol#13](http
 - Every conformance test that builds a program ends with `check-model`; incremental, delta and time-step writes go through `checked`. Planted errors (extra fact, missing fact, cyclic proof) are refused.
 - Later ([logic-protocol#16](https://github.com/egao1980/logic-protocol/issues/16)): the ASP stable-model check and the `logic-protocol/sat` grounding check.
 
+## DRed model (logic-backend-datalog 0.4.3)
+
+A Quint model of the incremental maintenance, replayed against the backend ([logic-backend-datalog#10](https://github.com/egao1980/logic-backend-datalog/issues/10), epic [#615](https://github.com/egao1980/cl-stack/issues/615), layer B). A `defspec` in `tests/spec/dred.lisp` (system `logic-backend-datalog/spec`), emitted to `tests/spec/Dred.qnt`.
+
+- One program over 3 constants: closure with a cycle and a chord, mutual recursion, a fact with two derivations, negation over lower strata, two rule groups for `add-rules`, `:next` rules.
+- Actions `update`, `add-rules`, `tick`, each over-delete, re-derive, insert, stratum by stratum.
+- Invariants: the model is the least model from scratch and closed, the delta is the net change, every fact has a derivation, a fact that keeps a second derivation survives.
+- TLC covers every reachable state locally (36,124). The test-op replays 12 frozen `--mbt` traces (240 steps) under `:reference` and `:auto`, and needs a trace of a broken model (no re-derive) to diverge.
+
 ## Proofs (sat-protocol 0.4.0, 0.5.0)
 
 UNSAT answers with a DRAT proof ([sat-protocol#11](https://github.com/egao1980/sat-protocol/issues/11), epic [#615](https://github.com/egao1980/cl-stack/issues/615), layer A). The checker lives in `sat-protocol/conformance`, written apart from every backend.
