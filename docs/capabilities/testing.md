@@ -1,6 +1,6 @@
 # testing (Rove fork)
 
-**Status:** **published**: [`egao1980/rove`](https://github.com/egao1980/rove) OCI **0.13.2** (`ghcr.io/egao1980/cl-systems/rove`). Property tests with shrinking (`rove/property`) shipped in 0.12.0 ([rove#9](https://github.com/egao1980/rove/pull/9), [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589)); 0.12.1 lowers equal choices together. Function and method mocks (`rove/mock`) shipped in 0.13.0 ([rove#12](https://github.com/egao1980/rove/pull/12), [cl-stack#590](https://github.com/egao1980/cl-stack/issues/590)); 0.13.1 puts `closer-mop` in the package metadata; 0.13.2 writes that entry so qlot reads it ([cl-repository#345](https://github.com/egao1980/cl-repository/issues/345)).
+**Status:** **published**: [`egao1980/rove`](https://github.com/egao1980/rove) OCI **0.13.3** (`ghcr.io/egao1980/cl-systems/rove`). Property tests with shrinking (`rove/property`) shipped in 0.12.0 ([rove#9](https://github.com/egao1980/rove/pull/9), [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589)); 0.12.1 lowers equal choices together. Function and method mocks (`rove/mock`) shipped in 0.13.0 ([rove#12](https://github.com/egao1980/rove/pull/12), [cl-stack#590](https://github.com/egao1980/cl-stack/issues/590)); 0.13.1 puts `closer-mop` in the package metadata; 0.13.2 writes that entry so qlot reads it ([cl-repository#345](https://github.com/egao1980/cl-repository/issues/345)).
 
 Stack test runner is Rove. The fork carries what pytest / JUnit users expect; each piece is also an upstream PR. Gap table: [ROVE-GAPS.md](../ROVE-GAPS.md). Parametrize design: [ROVE-PARAMETRIZE.md](../ROVE-PARAMETRIZE.md).
 
@@ -52,7 +52,7 @@ Conditions and restarts: `property-error` → `generator-exhausted` (`gen-such-t
 |---|---|
 | **Restore** | `unwind-protect` cleanup in the thread that set the mock up; nested mocks of one name restore in order |
 | **Threads** | Global like `patch`: all threads see the mock and are recorded; one name is not mocked from two threads at once |
-| **Compiled-in calls** | Documented, not worked around: inlined / compiler-macro / source-transform callers keep the original (warning); SBCL may trust a same-file function's derived return type (CLHS 3.2.2.3) |
+| **Compiled-in calls** | Documented, not worked around: inlined / compiler-macro / source-transform callers keep the original (warning), also code compiled while the mock runs (SBCL still inlines; a constant `(funcall 'accessor x)` is a direct call). A `notinline` call, the symbol in a variable or `fdefinition` see the mock; SBCL may trust a same-file function's derived return type (CLHS 3.2.2.3) |
 | **Matching** | Arguments compare with `equal`; no matchers (`ANY`) or auto-specced attribute mocks in v1 |
 
 ## Coverage (`cl-repo test --coverage`) — coverage.py / JaCoCo role
