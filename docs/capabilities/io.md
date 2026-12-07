@@ -1,7 +1,7 @@
 # io-protocol (P2)
 
 **Issues:** [#140](https://github.com/egao1980/cl-stack/issues/140)  
-**Current (2026-12-07):** `io-protocol` **0.2.0**; deadline-bounded sockets, listeners and UDP, Unix-domain sockets and Windows named pipes in `io-socket` **0.9.1** (UDP and Unix sockets on CCL, ECL and ABCL too).  
+**Current (2026-12-07):** `io-protocol` **0.2.0**; deadline-bounded sockets, listeners and UDP, Unix-domain sockets and Windows named pipes in `io-socket` **0.10.1** (UDP, multicast and Unix sockets on CCL, ECL and ABCL too; ECL is IPv4 only and signals `io-unimplemented` for IPv6).  
 **Status:** wave-1 **shipped** — OCI **0.1.0** · **CLOS shell** + default **print/read** (ObjectInput / ObjectOutput–like)
 
 Portable **object streams**: `read-object` / `write-object` on Gray streams. **No serdes, no JSON.** Default = CL readable **print** / **read** (repr-like). Specialize when you need another wire form.
