@@ -5,7 +5,7 @@
 
 One app DX for digests, MACs, and authenticated encryption. Libs depend on the protocol; apps pick a crypto backend (default **Ironclad**). Mirrors **PyCA cryptography** (recipes + hazmat), **Java JCA** (MessageDigest / Mac / Cipher), and **OpenSSL 3 EVP** (high-level AEAD) — not Boost (no first-party Boost.Crypto).
 
-**Repos:** [`egao1980/crypto-protocol`](https://github.com/egao1980/crypto-protocol) · backend [`egao1980/crypto-backend-ironclad`](https://github.com/egao1980/crypto-backend-ironclad) (own project — same pattern as `sql-query-*` / `event-backend-*`).
+**Repos:** [`egao1980/crypto-protocol`](https://github.com/egao1980/crypto-protocol) · backends [`egao1980/crypto-backend-ironclad`](https://github.com/egao1980/crypto-backend-ironclad), [`egao1980/crypto-backend-openssl`](https://github.com/egao1980/crypto-backend-openssl) (X.509 / key files) (own project — same pattern as `sql-query-*` / `event-backend-*`).
 
 **Related:** [`secrets-protocol`](secrets.md) owns CSPRNG, tokens, constant-time compare, UUID, password hashing.
 
@@ -101,6 +101,41 @@ Package nick: `stack-crypto`.
 
 ---
 
+## X.509 and key files (0.3.0, crypto-protocol#16)
+
+Certificates and keys are plain data (DER + parsed fields); `crypto-backend-openssl` (libcrypto from cl-stack-ssl) parses, builds and encodes. Shape: PyCA `x509` / `serialization`, Java `CertificateFactory` / `KeyStore`, Node `X509Certificate` / `KeyObject`.
+
+```lisp
+(defclass certificate () …)   ; certificate-der -subject -subject-string -issuer
+                              ; -serial-number -not-before -not-after
+                              ; -subject-alt-names -key-usage -extended-key-usage
+                              ; -ca-p -path-length -signature-algorithm -public-key
+(defclass private-key (crypto-key) …)  ; key-der = PKCS#8; private-key-public-key
+(defclass public-key (crypto-key) …)   ; key-der = SubjectPublicKeyInfo
+
+(decode-pem data) → ((label . der) …)      (encode-pem label der) → string
+(load-certificate data &key format) / (load-certificates data)  ; PEM bundle or DER
+(encode-certificate cert &key (encoding :pem))
+(certificate-fingerprint cert &key (algorithm :sha256))
+(verify-certificate-signature cert issuer)  ; T or crypto-authentication-error
+(make-certificate &key subject issuer public-key signing-key serial-number
+                       not-before days not-after subject-alt-names key-usage
+                       extended-key-usage ca path-length hash key-identifiers)
+(make-self-signed-certificate private-key &key subject …)
+(load-private-key data &key password format)   ; PKCS#8 plain/encrypted, PKCS#1, SEC1
+(encode-private-key key &key encoding format password)  ; :pkcs8 / :traditional
+(load-public-key data) / (encode-public-key key &key encoding)
+(load-pkcs12 data &key password) → (values key cert extra-certs)
+(encode-pkcs12 &key private-key certificate ca-certificates password name)
+
+;;; Conditions: crypto-format-error, crypto-password-required, crypto-bad-password
+;;; Restart: use-password (load-private-key, load-pkcs12)
+```
+
+Parity: gold files from PyCA `cryptography`; Lisp-made certs / keys / PKCS#12 read back by PyCA and `openssl`. Next: CSR, sign a CSR, JWK, OpenSSL keys in `sign` / `verify` (crypto-protocol#18).
+
+---
+
 ## Bakeoff
 
 | Criterion | Ironclad | OpenSSL EVP (cl+ssl) | TweetNaCl-style |
@@ -115,7 +150,7 @@ Package nick: `stack-crypto`.
 
 ## Non-goals (wave-1)
 
-- Full PKI / X.509 / TLS (→ cl-stack-ssl)
+- Full PKI (chain building, CRL / OCSP) and TLS (→ cl-stack-ssl); X.509 and key files shipped in 0.3.0, see below
 - Homegrown CBC+HMAC “Fernet clone” when GCM works
 - Algorithm agility negotiation protocols
 - HSM / PKCS#11
@@ -130,3 +165,4 @@ Package nick: `stack-crypto`.
 - [x] Cookbook [crypto.md](../cookbooks/crypto.md)
 - [x] OCI publish `crypto-protocol` **0.1.1** + `crypto-backend-ironclad` **0.1.1** (crypto + secrets)
 - [x] Pin Ironclad via `cl-stack-systems` (already imported)
+- [x] X.509 / PEM / PKCS#8 / PKCS#12: `crypto-protocol` **0.3.0** + `crypto-backend-openssl` **0.1.0** (crypto-protocol#16)

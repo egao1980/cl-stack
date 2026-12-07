@@ -113,8 +113,9 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `sql-backend-sqlite3` | **0.2.0** | sqlite3 connectivity |
 | `sql-backend-postgres` | **0.2.0** | postgres connectivity |
 | `cl-stack-oauth2` | **0.2.0** | OAuth2 scopes/grants/PKCE/401 refresh (`stack-oauth2`) |
-| `crypto-protocol` | **0.2.0** | seal/unseal + hazmat + **sign/verify** (`stack-crypto`) |
+| `crypto-protocol` | **0.3.0** | seal/unseal + hazmat + **sign/verify** + X.509 / PEM / PKCS#8 / PKCS#12 (`stack-crypto`) |
 | `crypto-backend-ironclad` | **0.2.2** | digest/HMAC/AEAD/sign + secrets (Ironclad; UUID v7) |
+| `crypto-backend-openssl` | **0.1.0** | X.509 parse/build, PEM, PKCS#8, PKCS#12, digest/HMAC (OpenSSL via cl-stack-ssl) |
 | `secrets-protocol` | **0.1.3** | CSPRNG/tokens/UUID v4+v7/password KDF API |
 | `process-protocol` | **0.4.2** | subprocess `run`/`launch` + `set-signal`/`raise-signal`; env merge, octet I/O, `:process-group` + `kill :tree`, `process-pid` (`stack-process`) · [cookbook](cookbooks/process.md) |
 | `process-backend-uiop` | **0.3.5** | UIOP backend (default); Windows tree kill via job object; `run` keeps one timeout deadline across the child wait and the pipe joins (0.3.5, process-backend-uiop#19) |
