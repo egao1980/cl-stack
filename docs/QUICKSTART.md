@@ -62,6 +62,8 @@ No `CL_SOURCE_REGISTRY`. No `ql:quickload`. A missing `:depends-on` or qlfile na
 | `closer-mop` | **1.0.0** | MOP portability |
 | `usocket` | **0.8.9** | portable sockets |
 | `ip-protocol` | **0.1.1** | IPv4/IPv6 + CIDR (`stack-ip`); IPv6 text in RFC 5952 form (ip-protocol#3); no IPv4-mapped IPv6 · [ip-protocol](capabilities/ip-protocol.md) |
+| `dns-protocol` | **0.1.0** | DNS record queries (A, AAAA, MX, TXT, SRV, CNAME, PTR, NS, SOA), strict wire codec, EDNS0; dnspython parity (cl-stack#588) · [brief](capabilities/dns.md) |
+| `dns-backend-stub` | **0.1.0** | Pure-Lisp stub resolver: UDP over io-socket, TCP fallback, resolv.conf / Windows settings, timeouts and retries |
 | `cl-ppcre` | **2.1.2** | regex |
 | `serapeum` | **0.1.0** | utilities (collections / itertools slice) |
 | `string-case` | **0.0.2** | serapeum dep |
