@@ -1,6 +1,6 @@
 # testing (Rove fork)
 
-**Status:** **published**: [`egao1980/rove`](https://github.com/egao1980/rove) OCI **0.12.2** (`ghcr.io/egao1980/cl-systems/rove`). Property tests with shrinking (`rove/property`) shipped in 0.12.0 ([rove#9](https://github.com/egao1980/rove/pull/9), [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589)); 0.12.1 lowers equal choices together.
+**Status:** **published**: [`egao1980/rove`](https://github.com/egao1980/rove) OCI **0.13.1** (`ghcr.io/egao1980/cl-systems/rove`). Property tests with shrinking (`rove/property`) shipped in 0.12.0 ([rove#9](https://github.com/egao1980/rove/pull/9), [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589)); 0.12.1 lowers equal choices together. Function and method mocks (`rove/mock`) shipped in 0.13.0 ([rove#12](https://github.com/egao1980/rove/pull/12), [cl-stack#590](https://github.com/egao1980/cl-stack/issues/590)); 0.13.1 puts `closer-mop` in the package metadata.
 
 Stack test runner is Rove. The fork carries what pytest / JUnit users expect; each piece is also an upstream PR. Gap table: [ROVE-GAPS.md](../ROVE-GAPS.md). Parametrize design: [ROVE-PARAMETRIZE.md](../ROVE-PARAMETRIZE.md).
 
@@ -29,6 +29,31 @@ API (package `rove/property`):
 - Settings: `*property-seed*` (NIL = fresh), `*property-examples*` (100), `*property-deadline*` (seconds or NIL, default NIL), `*property-max-shrinks*` (1000)
 
 Conditions and restarts: `property-error` → `generator-exhausted` (`gen-such-that` gave up; runner restart `skip-example` discards the example), `property-unsatisfiable` (`skipped`; every example skipped), `deadline-exceeded` (`elapsed`, `deadline`; counts as a failing example and is shrunk).
+
+## Mocks (`rove/mock`) — unittest.mock role
+
+**Gap:** each repo hand-rolled stubs. `rove/mock` is an opt-in secondary system: depend on `"rove/mock"`. Needs `closer-mop` (method specializers) and `bordeaux-threads`.
+
+```lisp
+(with-mocked-functions ((fetch-url :returns "<html/>" :as m))
+  (crawl "https://example.com")
+  (ok (mock-called-once-with-p m "https://example.com")))
+
+(with-mocked-methods (((area :as m) :around ((s square)) (* 10 (call-next-method))))
+  (ok (= 40 (area (make-instance 'square :side 2)))))
+```
+
+- `with-mocked-functions ((name [replacement] &key as returns wraps create)*)`: global `fdefinition` swap; `replacement` (side_effect), `:returns` (return_value, evaluated once, multiple values kept), `:wraps t` (spy on the original), `:create t` (undefined name, unbound again after)
+- `with-mocked-methods ((name-or-(name :as var) {qualifier}* lambda-list . body)*)`: a `defmethod` for the extent; a method with the same qualifiers and specializers is put back, a new generic function is unbound again; `call-next-method` works; `&key` arguments recorded through an added `&rest`
+- Records (`mock-call`: `args` `values` `returned-p` `thread`) under a lock: `mock-calls` `mock-call-count` `mock-called-p` `mock-call-args-list` `mock-last-call-args` `mock-called-with-p` `mock-called-once-with-p` `mock-any-call-p` `mock-reset`; `make-mock` + `mock-function` for a standalone callback
+- Conditions: `mock-error` (macro, special operator, `COMMON-LISP` function, plain function given to `with-mocked-methods`), `mock-undefined-function` (restart `create-function`), warning `mock-inline-warning` (declaimed inline, compiler macro, SBCL source transform)
+
+| Decision | Choice |
+|---|---|
+| **Restore** | `unwind-protect` cleanup in the thread that set the mock up; nested mocks of one name restore in order |
+| **Threads** | Global like `patch`: all threads see the mock and are recorded; one name is not mocked from two threads at once |
+| **Compiled-in calls** | Documented, not worked around: inlined / compiler-macro / source-transform callers keep the original (warning); SBCL may trust a same-file function's derived return type (CLHS 3.2.2.3) |
+| **Matching** | Arguments compare with `equal`; no matchers (`ANY`) or auto-specced attribute mocks in v1 |
 
 ## Coverage (`cl-repo test --coverage`) — coverage.py / JaCoCo role
 
