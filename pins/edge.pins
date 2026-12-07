@@ -39,7 +39,7 @@
   ("json-backend-yason" "0.3.1")
   ("json-patch" "0.1.0")
   ("yaml-protocol" "0.3.0")
-  ("openapi-protocol" "0.1.0")
+  ("openapi-protocol" "0.2.0")
   ("cl-stack-config" "0.3.1")
   ;; CLI / logging / serdes
   ("cli-protocol" "0.2.1")
