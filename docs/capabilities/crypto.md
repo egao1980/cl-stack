@@ -7,7 +7,7 @@ One app DX for digests, MACs, and authenticated encryption. Libs depend on the p
 
 **Repos:** [`egao1980/crypto-protocol`](https://github.com/egao1980/crypto-protocol) · backends [`egao1980/crypto-backend-ironclad`](https://github.com/egao1980/crypto-backend-ironclad), [`egao1980/crypto-backend-openssl`](https://github.com/egao1980/crypto-backend-openssl) (X.509 / key files) (own project — same pattern as `sql-query-*` / `event-backend-*`).
 
-**Related:** [`secrets-protocol`](secrets.md) owns CSPRNG, tokens, constant-time compare, UUID, password hashing.
+**Related:** [`asn1-protocol`](asn1.md) (DER / BER, X.509 schemas) · [`secrets-protocol`](secrets.md) owns CSPRNG, tokens, constant-time compare, UUID, password hashing.
 
 Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md).
 
@@ -133,6 +133,10 @@ Certificates and keys are plain data (DER + parsed fields); `crypto-backend-open
 ```
 
 Parity: gold files from PyCA `cryptography`; Lisp-made certs / keys / PKCS#12 read back by PyCA and `openssl`. Next: CSR, sign a CSR, JWK, OpenSSL keys in `sign` / `verify` (crypto-protocol#18).
+
+### ASN.1 layer (asn1-protocol 0.1.0)
+
+[`asn1-protocol`](asn1.md) is pure-Lisp DER / BER with schemas for X.509, PKCS #8, #10 and #12 (`asn1-pkix`) and the PQ OIDs (ML-DSA, ML-KEM, SLH-DSA). Step 2 moves certificate and key-file parsing / building into crypto-protocol on top of it, so `crypto-backend-ironclad` gets X.509 too; backends keep only the math.
 
 ---
 
