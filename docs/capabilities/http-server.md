@@ -1,7 +1,7 @@
 # http-server-protocol (wave-2)
 
 **Issues:** [#93](https://github.com/egao1980/cl-stack/issues/93) · [#100](https://github.com/egao1980/cl-stack/issues/100)  
-**Current (2026-12-06):** `http-server-protocol` **0.5.0** (named routes), Hunchentoot **0.3.0**, Woo **0.5.0**, HTTP/2 **0.5.0**; middleware: [middleware.md](middleware.md).  
+**Current (2026-12-07):** `http-server-protocol` **0.7.0** (named routes, per-route client certificates), Hunchentoot **0.6.0**, Woo **0.6.0**, HTTP/2 **0.6.0** (request bodies; needs http2 2.1.19, cl-stack-ssl 3.5.9.10); middleware: [middleware.md](middleware.md).  
 **Status:** brief **locked** (#100) — CLOS protocol + backends (not “pin Clack alone”)
 
 Pluggable HTTP **servers**. One app DX; multiple accept-loop backends. Client stack stays [`http-protocol`](http-protocol.md) / [`cl-stack-http`](https://github.com/egao1980/cl-stack-http).
@@ -119,6 +119,8 @@ http-server-error
 - POST JSON body → handler uses `stack-json:decode` / `encode` → round-trip  
 - `stop` is idempotent; second `start` after stop works  
 - Woo tests **skip on Windows** / non-Unix CI
+- Request body (#41): `check-echo-body` (14 B and 2 MiB, Content-Length and chunked) on Hunchentoot and Woo; HTTP/2: JSON, 1 MiB past the flow-control windows, unread 1 MiB, empty  
+- Mutual TLS per route (#42) on all three backends
 
 ---
 
@@ -198,6 +200,17 @@ A router is a Clack app. Gap-check epic #587; openapi-protocol#2 builds request 
 | Upper layers | `route-properties` plist, `map-routes` (full template + qualified name), `route-parameters` (name, key, converter) |
 | Errors | `routing-error` tree, `route-conflict` (`replace-route`), `route-template-error`, `url-build-error`; `use-value` on `match-route` / `url-for` |
 | Parity | Werkzeug 3.1 gold: 46 matches + 11 builds (`tests/parity/werkzeug_gold.py`) |
+
+---
+
+## Request body and mutual TLS (0.7.0, http-server-protocol#41, #42)
+
+| Decision | Choice |
+|----------|--------|
+| Request body | every backend: `:raw-body` (binary stream that ends at the body's end, chunked too), `:content-length` (NIL when chunked), `:content-type`. HTTP/2 collects the stream's DATA frames before the app runs |
+| Client certificate | `:ssl-client-ca` + `:ssl-client-verify` (`:required` default, `:optional`) on each TLS backend; env `:ssl-client-cert` (DER octets) + `:ssl-client-verified`; `env-client-cert`, `client-cert-verified-p`. Not parsed: no X.509 in crypto-protocol yet (crypto-protocol#16) |
+| Per route | `:client-cert :required` on `add-route` / `mount`; missing or unverified → 403 `application/problem+json` (RFC 9457). One flag per route, so no policy-protocol; richer rules (by subject, issuer) go through policy-protocol middleware |
+| Known gaps | Woo: a body whose first write is exactly 1 MiB gets no reply (#43); a request pipelined after a chunked body is dropped (fast-http, #36) |
 
 ---
 
