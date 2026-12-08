@@ -40,3 +40,5 @@ Conventions: [API.md](../API.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md).
 - Wrapping `cl-mime`
 - HTTP Content-Encoding
 - email MUA / IMAP
+
+Demo: [cl-stack-demos `harness/mime-multipart`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/mime-multipart) (0.3.0, with a cross-read by Python's `email` package).
