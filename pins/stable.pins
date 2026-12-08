@@ -187,7 +187,7 @@
   ("rpc-protocol-json" "0.1.2")
   ("rpc-protocol-grpc" "0.2.0")
   ("rpc-backend-inprocess" "0.1.0")
-  ("rpc-backend-stdio" "0.4.1")
+  ("rpc-backend-stdio" "0.5.0")
   ("rpc-backend-http" "0.1.2")
   ("rpc-backend-sse" "0.1.3")
   ("sse-protocol" "0.1.5")

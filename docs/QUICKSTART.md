@@ -145,7 +145,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `rpc-protocol-json` | **0.1.2** | JSON-RPC 2.0 codec |
 | `rpc-protocol-grpc` | **0.2.0** | gRPC binding. `:call-stream` / `:bidi-stream` → `grpc-stream` |
 | `rpc-backend-inprocess` | **0.1.0** | in-process unary |
-| `rpc-backend-stdio` | **0.4.1** | Newline JSON-RPC over process-protocol. One write lock per transport |
+| `rpc-backend-stdio` | **0.5.0** | Newline JSON-RPC over process-protocol. One write lock per transport; `start-stdio-rpc-transport` launches a `:command` child eagerly |
 | `rpc-backend-http` | **0.1.2** | JSON-RPC POST (client + Clack) |
 | `rpc-backend-sse` | **0.1.3** | JSON-RPC as SSE `data:` |
 | `sse-protocol` | **0.1.5** | `text/event-stream` framing (`stack-sse`) · [cookbook](cookbooks/sse.md) |
