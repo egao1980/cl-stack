@@ -146,6 +146,7 @@
   ("middleware-timing" "0.1.0")
   ("middleware-metrics" "0.1.1")
   ("middleware-rate-limit" "0.1.1")
+  ("middleware-token-gate" "0.1.0")
   ("session-protocol" "0.2.2")
   ;; Crypto / secrets / auth
   ("crypto-protocol" "0.5.1")

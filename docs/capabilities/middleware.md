@@ -22,8 +22,9 @@
 | [middleware-cors](https://github.com/egao1980/middleware-cors) | `middleware-cors` (`stack-middleware-cors`) | `cors-handler`, `cors-headers` |
 | [middleware-metrics](https://github.com/egao1980/middleware-metrics) | `middleware-metrics` (`stack-middleware-metrics`) | `metrics-handler` (`/metrics`), `health-handler` (`/healthz`, `/readyz`) |
 | [middleware-rate-limit](https://github.com/egao1980/middleware-rate-limit) | `middleware-rate-limit` (`stack-middleware-rate-limit`) | `rate-limit-handler`, `check-rate-limit` |
+| [middleware-token-gate](https://github.com/egao1980/middleware-token-gate) | `middleware-token-gate` (`stack-middleware-token-gate`) | `token-gate-handler`, `token-gate-url`, `token-gate-decision` |
 
-Planned: `middleware-static`. HTTP request accessors in headers, CORS, metrics and rate limits are Clack-specific (they need `middleware-backend-clack`) until a later slice.
+Planned: `middleware-static`. HTTP request accessors in headers, CORS, metrics, rate limits and the token gate are Clack-specific (they need `middleware-backend-clack`) until a later slice.
 
 **Builds on:** closer-mop and bordeaux-threads (core); [http-server-protocol](http-server.md)'s app contract, the Clack env (middleware-backend-clack, which loads no Clack system); blackbird (middleware-backend-blackbird, already a stack dependency through http-protocol)
 
@@ -421,6 +422,24 @@ The options make the outer layer; `:cors-policy` is an inner layer, so it can on
 - Decisions go through policy-protocol, with two actions: `"limit"` (resource: route or path), whose permits carry `(limit N SECONDS)` obligations (all enforced), and `"request"` (resource: the key), forbidden on `(over-limit)`. The context facts are `(method m) (client a) (key k) (route r) (user u)`. The options make the outer layer; `:rate-limit-policy` is an inner layer that adds limits or forbids.
 - A refused request gets 429 and `Retry-After`, and `rate-limited` is signalled. Counted responses get `RateLimit-Limit / -Remaining / -Reset / -Policy` (draft 06).
 
+### Token gate (`token-gate-handler`, middleware-token-gate)
+
+**Gap:** a local web app (a canvas, a notebook, a dev tool on 127.0.0.1) must answer only the person who started it. Jupyter's token login and VS Code server's connection token cover it. Moved out of rpc-backend-htmx 0.6.1 into [middleware-token-gate](https://github.com/egao1980/middleware-token-gate) 0.1.0 ([rpc-backend-htmx#20](https://github.com/egao1980/rpc-backend-htmx/issues/20)); rpc-backend-htmx 0.7.0 uses it.
+
+```lisp
+(make-handler '(token-gate-handler clack-handler)
+              :app #'app
+              :token-gate-token token        ; 32-512 chars of [A-Za-z0-9_-], once per run
+              :token-gate-name "run-7")      ; cookie name + URL field
+(token-gate-url "http://127.0.0.1:8080/" token :name "run-7")  ; open once
+(token-gate-decision handler request)        ; → decision, location (uses nothing up)
+```
+
+- Two secrets: the bootstrap token travels in the one-time URL and is good for one exchange (303 to the clean URL); the cookie holds a separate 256-bit session secret (secrets-protocol), HttpOnly, SameSite=Strict. Constant-time compares; the bootstrap use is a locked test-and-set, so of concurrent exchanges exactly one wins.
+- The rules are the policy `token-gate-policy` (rules `exchange`, `session-cookie`, `bad-exchange`, default `no-session`); a permitted exchange carries the `use-bootstrap` obligation.
+- `token-gate-forbidden` (the 403) and `token-gate-answer` (the gate step) are generic: rpc-backend-htmx gives its error fragment and wraps the step in its request boundary so the gate fails closed. A request that is not a `clack-request` signals an error and never passes.
+- The CSP header did not move: rpc-backend-htmx entries may each set their own policy (#13), known only after the inner request ran, which a fixed `response-headers-handler` cannot carry.
+
 ### Not a slice: the http client
 
 The http client keeps `prepare-request` / `handle-response` and `:around` on `send` (D11). A mixin that serves both inbound and outbound specializes `handle` and `send` (a cookbook note, no adapter).
@@ -429,7 +448,7 @@ The http client keeps `prepare-request` / `handle-response` and `:around` on `se
 
 - **session-protocol S0b** (contract: [session-protocol#4](https://github.com/egao1980/session-protocol/pull/4)): `session-handler` is a mixin. `prepare-request` begins the session (request property `:session`). `finish-response` commits it and sets the cookie through `map-response`, so a streamed response commits before its body. The two-phase functions (`begin-session` / `finish-session`) stay the transport-neutral core.
 - **rpc-backend-htmx#19:** the app becomes a `clack-handler`. Sessions, the client address (#15) and rate limits are mixins, inside the token gate.
-- **Migration** (follow-up [rpc-backend-htmx#20](https://github.com/egao1980/rpc-backend-htmx/issues/20)): `htmx-app`'s token gate becomes an `:around` mixin that short-circuits with 403, and its CSP header becomes `response-headers-handler`, outside the gate.
+- **Migration** ([rpc-backend-htmx#20](https://github.com/egao1980/rpc-backend-htmx/issues/20), done in rpc-backend-htmx 0.7.0): `htmx-app`'s token gate is middleware-token-gate's mixin. The CSP header stays the app's own outermost layer, since each entry may set its own policy (#13).
 
 ---
 
@@ -444,7 +463,7 @@ The http client keeps `prepare-request` / `handle-response` and `:around` on `se
 
 ### Follow-ups
 
-- [rpc-backend-htmx#20](https://github.com/egao1980/rpc-backend-htmx/issues/20): move the token gate and the CSP header into middleware-protocol mixins (after M0 ships).
+- [rpc-backend-htmx#20](https://github.com/egao1980/rpc-backend-htmx/issues/20): the token gate moved to middleware-token-gate 0.1.0 (rpc-backend-htmx 0.7.0); the CSP stays per entry in rpc-backend-htmx.
 - [middleware-protocol#2](https://github.com/egao1980/middleware-protocol/issues/2): M2, errors in deferred responses, and the dispatch benchmark. Done in 0.4.0 ([#17](https://github.com/egao1980/middleware-protocol/pull/17)).
 - [middleware-protocol#3](https://github.com/egao1980/middleware-protocol/issues/3): M0 follow-ups, done in 0.1.1 ([#8](https://github.com/egao1980/middleware-protocol/pull/8)): `decline-unavailable` (a reported `control-error`), `invalid-mixins` prints circular lists, a `use-value` restart on `invalid-mixins` (retries `handler-class` / `make-handler`), build errors signalled after the cache lock is released.
 - [middleware-protocol#4](https://github.com/egao1980/middleware-protocol/issues/4): CORS (M3), contract [#9](https://github.com/egao1980/middleware-protocol/pull/9). CORS issues moved to middleware-cors ([#1](https://github.com/egao1980/middleware-cors/issues/1) to [#6](https://github.com/egao1980/middleware-cors/issues/6)); 0.2.0 on policy-protocol: M3 above.
