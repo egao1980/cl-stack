@@ -196,7 +196,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `agent-runtime-protocol` | **0.1.0** | agent runtime: task lifecycle, workspaces, network policy |
 | `agent-runtime-backend-ax` | **0.1.0** | AX gRPC backend for agent-runtime-protocol |
 | `agent-runtime-backend-podman` | **0.1.0** | Podman backend for agent-runtime-protocol (long-lived fenced tasks) |
-| `compute-protocol` | **0.4.0** | sandboxed compute: `run-sandboxed`, native trusted backend · [confinement](capabilities/confinement.md) |
+| `compute-protocol` | **0.5.0** | sandboxed compute: `run-sandboxed`, native trusted backend (process-group kill, `:env-mode`) · [confinement](capabilities/confinement.md) |
 | `compute-backend-podman` | **0.3.0** | rootless Podman backend for compute-protocol (warm sessions, cp, build) |
 | `eval-protocol` | **0.3.0** | datasets, scorers, gates · [evals](capabilities/evals.md) |
 | `decision-protocol` | **0.1.1** | typed batched probabilities |

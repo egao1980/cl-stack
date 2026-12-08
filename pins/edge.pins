@@ -242,7 +242,7 @@
   ("task-backend-sql" "0.2.0")
   ("memory-protocol" "0.1.1")
   ("decision-protocol" "0.1.1")
-  ("compute-protocol" "0.4.0")
+  ("compute-protocol" "0.5.0")
   ("compute-backend-podman" "0.3.0")
   ("agent-runtime-protocol" "0.1.0")
   ("agent-runtime-backend-ax" "0.1.0")
