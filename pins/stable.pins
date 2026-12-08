@@ -28,10 +28,10 @@
   ("babel" "0.5.0")
   ("bordeaux-threads" "0.9.4")
   ("global-vars" "1.0.0")
-  ("trivial-garbage" "0.21")
+  ("trivial-garbage" "0.21.1")
   ;; Identity / URI / MIME
   ("cl-idna" "0.1.0")
-  ("quri" "0.7.3")
+  ("quri" "0.7.4")
   ("cl-mime" "0.5.1")
   ("com.inuoe.jzon" "1.1.4")
   ("yason" "0.8.3")
