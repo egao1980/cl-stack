@@ -197,7 +197,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `agent-runtime-backend-ax` | **0.1.0** | AX gRPC backend for agent-runtime-protocol |
 | `agent-runtime-backend-podman` | **0.1.1** | Podman backend for agent-runtime-protocol (long-lived fenced tasks) |
 | `compute-protocol` | **0.5.0** | sandboxed compute: `run-sandboxed`, native trusted backend (process-group kill, `:env-mode`) · [confinement](capabilities/confinement.md) |
-| `compute-backend-podman` | **0.3.0** | rootless Podman backend for compute-protocol (warm sessions, cp, build) |
+| `compute-backend-podman` | **0.3.1** | rootless Podman backend for compute-protocol (warm sessions, cp, build) |
 | `eval-protocol` | **0.3.1** | datasets, scorers, gates. `scorer-error` names the scorer and is signalled with the failing frames live (eval-protocol#4) · [evals](capabilities/evals.md) |
 | `decision-protocol` | **0.1.1** | typed batched probabilities |
 | `memory-protocol` | **0.1.1** | append-only identity-scoped memory log |
@@ -271,7 +271,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `middleware-timing` | **0.1.0** | times each request, immediate and deferred |
 | `middleware-metrics` | **0.1.1** | `/metrics` from telemetry-protocol, request duration per route and status, `/healthz` and `/readyz` |
 | `middleware-rate-limit` | **0.1.1** | token-bucket rate limits on cache-protocol, decided on policy-protocol, 429 with Retry-After |
-| `session-protocol` | **0.2.1** | server-side sessions for Clack apps: store over cache-protocol, cookie policy · [session](capabilities/session.md) |
+| `session-protocol` | **0.2.2** | server-side sessions for Clack apps: store over cache-protocol, cookie policy · [session](capabilities/session.md) |
 | `cli-protocol` | **0.2.1** | CLI parse/run + Windows dialects ([cookbook](cookbooks/cli.md)) |
 | `cli-backend-clingon` | **0.2.1** | default CLI backend |
 | `cli-backend-adopt` | **0.1.0** | alternate CLI backend |
