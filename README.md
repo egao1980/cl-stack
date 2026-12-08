@@ -9,6 +9,7 @@ I want to build fun things in Common Lisp without rebuilding the infrastructure 
 ## How it is put together
 
 - **Protocols and backends.** Each capability is a thin CLOS protocol (classes and generic functions). Implementations live in separate backend libraries. One interface can run on an existing Lisp library, on native code or on the JVM: `http-protocol` has backends on Dexador, libuv / libev, WinHTTP and Java.
+- **Reuse first.** Writing everything from scratch is not a goal. Wherever a good open-source library exists, cl-stack wraps it as a backend, and I report the issues I find and send fixes upstream as pull requests.
 - **Facades.** `cl-stack-*` libraries add a friendly API on top, close to what you know from `requests` or `pathlib`.
 - **Packages over OCI.** [cl-repository](https://github.com/egao1980/cl-repository) (`cl-repo`) installs everything from any OCI registry. The default, `ghcr.io/egao1980`, is just a development-time convenience for me: you can publish to and install from any OCI registry, including one you host yourself. Native libraries ship prebuilt per OS and architecture, so users need no C compiler. Versions and digests go into a lock file. It builds on plain ASDF and stays out of your project.
 - **Small libraries.** Every protocol and backend is its own repository under [`egao1980`](https://github.com/egao1980), usable without the rest of the stack.
