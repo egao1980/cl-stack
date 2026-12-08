@@ -1,6 +1,6 @@
 # Cookbook: headless terminals (`terminal-protocol` + `pty-protocol`)
 
-**Audience:** anyone who wants to drive a terminal program from Lisp: TUI tests, agents that read a screen, recording replay.
+This cookbook is for anyone who wants to drive a terminal program from Lisp: TUI tests, agents that read a screen, replaying recordings. A terminal emulator keeps the screen as data, and a pty runs a real program against it.
 
 | Piece | Package | OCI |
 |-------|---------|-----|
@@ -10,7 +10,7 @@
 | PTY protocol (`stack-pty`) | [`pty-protocol`](https://github.com/egao1980/pty-protocol) | **0.1.0** |
 | PTY backend: forkpty / ConPTY | [`pty-backend-native`](https://github.com/egao1980/pty-backend-native) | **0.2.1** |
 
-Briefs: [terminal.md](../capabilities/terminal.md) (#264), [pty.md](../capabilities/pty.md) (#270). Every example below runs as written on both terminal backends. They're checked against a real `sh` on a real pty.
+The briefs are [terminal.md](../capabilities/terminal.md) (#264) and [pty.md](../capabilities/pty.md) (#270). Every example below runs as written on both terminal backends. They're checked against a real `sh` on a real pty.
 
 ```lisp
 (asdf:load-system "terminal-backend-ghostty")   ; or "terminal-backend-lisp"
@@ -19,7 +19,7 @@ Briefs: [terminal.md](../capabilities/terminal.md) (#264), [pty.md](../capabilit
 (defun utf8 (string) (babel:string-to-octets string :encoding :utf-8))
 ```
 
-The emulator is fed **octets**, the bytes a program writes, and splits across reads are fine. Nothing here opens a window: the screen is data.
+The emulator is fed **octets**, the bytes a program writes. A sequence may be split across reads. Nothing here opens a window: the screen is data.
 
 ---
 
@@ -49,7 +49,7 @@ The emulator is fed **octets**, the bytes a program writes, and splits across re
 
 `terminal-snapshot` returns `:lines`, `:cells` (a vector of rows of `cell`), `:cursor`, `:title`, `:pwd` and `:screen`. All values are plain structs, so `equalp` compares them. Colours are resolved: palette entries come back as `rgb`, and "no colour of its own" is `:default`.
 
-For a renderer, use frames instead (`make-frame`, `frame-update` → `:none` / `:partial` / `:full`, `do-frame-rows … :dirty-only t`, `frame-mark-clean`).
+A renderer should use frames (`make-frame`, `frame-update` → `:none` / `:partial` / `:full`, `do-frame-rows … :dirty-only t`, `frame-mark-clean`).
 
 Search and copy work on the viewport in cell columns (0.2), the same on every backend:
 
@@ -62,7 +62,7 @@ Search and copy work on the viewport in cell columns (0.2), the same on every ba
 
 ## 3. Testing a TUI without a terminal
 
-Render your program's output into a terminal and assert on the screen, not on escape-sequence soup:
+Render your program's output into a terminal and assert on the screen, so the test never has to match raw escape sequences:
 
 ```lisp
 (defun draw-box (stream width title)

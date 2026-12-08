@@ -1,6 +1,6 @@
 # Cookbook: Config (env + TOML / INI)
 
-**Audience:** apps that need a file + environment overlay (12-factor-ish).
+**Audience:** apps that read settings from a file and lay environment variables over it (12-factor-ish).
 
 **Package:** [`cl-stack-config`](https://github.com/egao1980/cl-stack-config) (`stack-config`)  
 **Brief:** [config.md](../capabilities/config.md)
@@ -36,12 +36,14 @@ enabled = true
 
 ## 2. Env overlay
 
+Environment variables with the prefix map to config paths:
+
 | Env | Path |
 |-----|------|
 | `APP_DEBUG=true` | `debug` |
 | `APP_DATABASE__HOST=db` | `database.host` |
 
-Precedence: **file < env < `:overrides`**.
+Later sources win: **file < env < `:overrides`**.
 
 ```lisp
 ;; APP_DATABASE__HOST=db.example already in the process env:
@@ -63,7 +65,16 @@ Precedence: **file < env < `:overrides`**.
 
 ## 4. INI
 
-`.ini` / `.cfg` / `.conf` autodetect; or `:format :ini`. No interpolation. From 0.3.1 the file is read as Python's `configparser.RawConfigParser()` reads it (botocore's `~/.aws` reader): comments are whole lines only, option names are lowercased, section names and quotes are kept, and indented lines continue a value. `parse-ini` keywords bring back inline comments (`:inline-comments t`) and case-kept names (`:key-case :preserve`); see the [README](https://github.com/egao1980/cl-stack-config#ini-files).
+Files ending in `.ini`, `.cfg` or `.conf` are detected automatically. You can also pass `:format :ini`. There is no interpolation.
+
+From 0.3.1 the file is read as Python's `configparser.RawConfigParser()` reads it (botocore's `~/.aws` reader):
+
+- Comments are whole lines only.
+- Option names are lowercased.
+- Section names and quotes are kept.
+- Indented lines continue a value.
+
+`parse-ini` keywords bring back inline comments (`:inline-comments t`) and case-kept names (`:key-case :preserve`). See the [README](https://github.com/egao1980/cl-stack-config#ini-files).
 
 ```ini
 [database]

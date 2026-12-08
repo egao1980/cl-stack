@@ -1,13 +1,13 @@
 # Cookbook: steer (rules / skills)
 
-**Audience:** inject rules or `SKILL.md` into the system prompt. **Not** A2A `agent-skill` (card advertisement). **Not** RAG — [rag.md](rag.md).
+**Audience:** you want to put rules or a `SKILL.md` into the system prompt. This is **not** the A2A `agent-skill`, which advertises skills on an agent card. It is **not** RAG either: for that see [rag.md](rag.md).
 
 | Piece | Package | OCI |
 |-------|---------|-----|
 | Protocol + in-memory + loader (`stack-steer`) | [`steer-protocol`](https://github.com/egao1980/steer-protocol) | **0.3.0** |
 | Agent hook | [`ai-agent-protocol`](https://github.com/egao1980/ai-agent-protocol) | **0.7.0** |
 
-Brief: [steer.md](../capabilities/steer.md). Conversation history → [conversation.md](conversation.md).
+The brief is [steer.md](../capabilities/steer.md). For conversation history see [conversation.md](conversation.md).
 
 ```lisp
 (cl-repo:load-system "steer-protocol" :version "0.3.0")
@@ -17,7 +17,7 @@ Brief: [steer.md](../capabilities/steer.md). Conversation history → [conversat
 
 ## 1. Rules + SKILL.md
 
-One type: `steer-directive` with `:kind` `:rule` or `:skill`.
+There is one type, `steer-directive`, with `:kind` `:rule` or `:skill`.
 
 ```lisp
 (asdf:load-system "steer-protocol")
@@ -28,9 +28,13 @@ One type: `steer-directive` with `:kind` `:rule` or `:skill`.
   (stack-steer:apply-steering "review this" src))
 ```
 
-`compile-steering` → one system-prompt string (`# rule: name` / `# skill: name`). Disabled directives are skipped. `load-skills-from-directory` walks `**/SKILL.md`.
+`compile-steering` returns one system-prompt string with `# rule: name` / `# skill: name` headings. Disabled directives are skipped. `load-skills-from-directory` walks `**/SKILL.md`.
 
-Frontmatter is Cursor/Codex YAML (`name`, `description`). Missing source → `steer-missing-source` (`use-value`). Unknown name → `steer-unknown-directive` (`use-value` / `continue`). Missing file → `steer-skill-not-found` (`use-value`).
+The frontmatter is Cursor/Codex YAML (`name`, `description`). The errors and their restarts:
+
+- A missing source signals `steer-missing-source` (`use-value`).
+- An unknown name signals `steer-unknown-directive` (`use-value` / `continue`).
+- A missing file signals `steer-skill-not-found` (`use-value`).
 
 ---
 
@@ -44,7 +48,7 @@ Frontmatter is Cursor/Codex YAML (`name`, `description`). Missing source → `st
                                                            :body "Always cite.")))
 ```
 
-`prepare-agent-turns` applies after memory recall; compiled text merges into the `:system` turn. `defagent` accepts `(:steering form)`.
+`prepare-agent-turns` applies steering after memory recall. The compiled text merges into the `:system` turn. `defagent` accepts `(:steering form)`.
 
 ---
 
@@ -78,6 +82,6 @@ The prompt gives one guidance line per tool that is actually present.
 
 ## What not to do
 
-- Don’t name this `agent-skill` — that’s A2A card advertisement.
-- Don’t hang GFs on `llm-protocol` or `rag-protocol`.
-- Don’t treat a skill body as a tool handler — tools stay on `ai-agent-protocol`.
+- Don’t name this `agent-skill`. That name is A2A card advertisement.
+- Don’t hang generic functions on `llm-protocol` or `rag-protocol`.
+- Don’t treat a skill body as a tool handler. Tools stay on `ai-agent-protocol`.

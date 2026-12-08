@@ -1,6 +1,6 @@
 # Cookbook: RPC (`rpc-protocol`)
 
-**Audience:** JSON-RPC 2.0 over in-process / stdio / HTTP POST / SSE — the wire MCP, A2A, and friends sit on.
+**Audience:** you want JSON-RPC 2.0 over in-process calls, stdio, HTTP POST or SSE. This is the wire that MCP, A2A and similar protocols sit on.
 
 | Piece | Package | OCI |
 |-------|---------|-----|
@@ -11,9 +11,9 @@
 | HTTP POST | [`rpc-backend-http`](https://github.com/egao1980/rpc-backend-http) | **0.1.2** |
 | SSE | [`rpc-backend-sse`](https://github.com/egao1980/rpc-backend-sse) | **0.1.2** |
 | gRPC binding | [`rpc-protocol-grpc`](https://github.com/egao1980/rpc-protocol-grpc) | **0.2.0** |
-| gRPC canary | [`grpc-parity`](https://github.com/egao1980/grpc-parity) | Lisp → grpcio (CI-only) |
+| gRPC canary | [`grpc-parity`](https://github.com/egao1980/grpc-parity) | Lisp calls grpcio (CI-only) |
 
-Brief: [rpc.md](../capabilities/rpc.md) (#170). Modes live on the protocol; JSON-RPC is a **codec**; transports are backends. **Not** AG-UI (typed events, never a JSON-RPC envelope).
+The brief is [rpc.md](../capabilities/rpc.md) (#170). The modes live on the protocol, JSON-RPC is a **codec**, and transports are backends. This is **not** AG-UI, which sends typed events and never a JSON-RPC envelope.
 
 ```lisp
 (cl-repo:load-system "rpc-protocol" :version "0.2.0")
@@ -37,13 +37,13 @@ Brief: [rpc.md](../capabilities/rpc.md) (#170). Modes live on the protocol; JSON
 ;; ⇒ "hi"
 ```
 
-Load binds `*rpc-transport*`. `rpc-notify` is fire-and-forget on the same handler.
+Loading the system binds `*rpc-transport*`. `rpc-notify` is fire-and-forget on the same handler.
 
 ---
 
 ## 2. Stdio (newline JSON-RPC over a subprocess)
 
-MCP’s local default. Framing is **newline-delimited** JSON-RPC, not length-prefix.
+This is MCP’s local default. The framing is **newline-delimited** JSON-RPC, not length-prefix.
 
 ```lisp
 (asdf:load-system "rpc-backend-stdio")
@@ -54,7 +54,7 @@ MCP’s local default. Framing is **newline-delimited** JSON-RPC, not length-pre
   (rpc-protocol:rpc-call "echo" "hi" :transport tx))
 ```
 
-Serve on `*standard-input*` / `*standard-output*` (or `:input` / `:output` streams):
+To serve on `*standard-input*` / `*standard-output*` (or on `:input` / `:output` streams):
 
 ```lisp
 (rpc-protocol:rpc-serve
@@ -64,13 +64,13 @@ Serve on `*standard-input*` / `*standard-output*` (or `:input` / `:output` strea
  :transport (rpc-backend-stdio:make-stdio-rpc-transport))
 ```
 
-Needs `process-protocol:*process-backend*` when using `:command`.
+With `:command` you need `process-protocol:*process-backend*` bound.
 
 ---
 
 ## 3. HTTP POST
 
-Client via `http-protocol`; server is a Clack app.
+The client goes through `http-protocol`. The server is a Clack app.
 
 ```lisp
 (asdf:load-system "rpc-backend-http")
@@ -91,13 +91,13 @@ Client via `http-protocol`; server is a Clack app.
                 :url "http://127.0.0.1:8080/rpc")))
 ```
 
-Or `rpc-serve` on an `http-rpc-transport` (binds Hunchentoot if `*http-server-backend*` is nil).
+You can also call `rpc-serve` on an `http-rpc-transport`. It binds Hunchentoot if `*http-server-backend*` is nil.
 
 ---
 
 ## 4. JSON-RPC-over-SSE
 
-POST a JSON-RPC request; the reply is one SSE `message` event whose `data:` is the JSON-RPC response. Used by MCP Streamable HTTP and A2A `message/stream`.
+You POST a JSON-RPC request. The reply is one SSE `message` event whose `data:` is the JSON-RPC response. MCP Streamable HTTP and A2A `message/stream` use this.
 
 ```lisp
 (asdf:load-system "rpc-backend-sse")
@@ -120,7 +120,7 @@ POST a JSON-RPC request; the reply is one SSE `message` event whose `data:` is t
                 :url "http://127.0.0.1:8080/")))
 ```
 
-Needs `sse-protocol:*sse-backend*` on the client (`sse-backend-http`). `rpc-serve` does not forward `:host` / `:port` — use `make-rpc-sse-app` (or `backend-rpc-serve` with those keys).
+The client needs `sse-protocol:*sse-backend*` bound (`sse-backend-http`). `rpc-serve` does not forward `:host` / `:port`. Use `make-rpc-sse-app`, or `backend-rpc-serve` with those keys.
 
 ---
 
@@ -128,17 +128,17 @@ Needs `sse-protocol:*sse-backend*` on the client (`sse-backend-http`). `rpc-serv
 
 | Mode | GF | Wave-1 transports |
 |------|----|-------------------|
-| `:call-response` | `rpc-call` | all four |
-| `:notify` | `rpc-notify` | all four |
-| `:call-stream` / `:client-stream` / `:bidi-stream` | `rpc-call-stream` / … | default methods signal unimplemented |
+| `:call-response` | `rpc-call` | All four |
+| `:notify` | `rpc-notify` | All four |
+| `:call-stream` / `:client-stream` / `:bidi-stream` | `rpc-call-stream` / … | The default methods signal unimplemented |
 
-`rpc-invoke` dispatches on `:mode`. gRPC maps 1:1 except `:notify` (no wire equivalent) — go through [`rpc-protocol-grpc`](https://github.com/egao1980/rpc-protocol-grpc), not `grpc-protocol` from an agent-wire backend.
+`rpc-invoke` dispatches on `:mode`. gRPC maps 1:1, except for `:notify`, which has no wire equivalent. From an agent-wire backend, go through [`rpc-protocol-grpc`](https://github.com/egao1980/rpc-protocol-grpc), not `grpc-protocol`.
 
 ---
 
 ## What not to do
 
-- Don’t wrap AG-UI in JSON-RPC. Official HTTP is `POST RunAgentInput` → SSE of typed events.
-- Don’t copy a second JSON-RPC codec into MCP/A2A backends — call `rpc-protocol` GFs.
-- Don’t put framing in `process-protocol` — that’s this layer.
-- Don’t call `grpc-protocol` from an agent-wire backend — `rpc-protocol-grpc` is the adapter.
+- Don’t wrap AG-UI in JSON-RPC. The official HTTP shape is `POST RunAgentInput`, answered with an SSE stream of typed events.
+- Don’t copy a second JSON-RPC codec into MCP/A2A backends. Call the `rpc-protocol` generic functions.
+- Don’t put framing in `process-protocol`. Framing belongs to this layer.
+- Don’t call `grpc-protocol` from an agent-wire backend. `rpc-protocol-grpc` is the adapter.

@@ -1,12 +1,12 @@
 # http-server-protocol (wave-2)
 
 **Issues:** [#93](https://github.com/egao1980/cl-stack/issues/93) · [#100](https://github.com/egao1980/cl-stack/issues/100)  
-**Current (2026-12-07):** `http-server-protocol` **0.7.0** (named routes, per-route client certificates), Hunchentoot **0.6.0**, Woo **0.6.0**, HTTP/2 **0.6.0** (request bodies; needs http2 2.1.19, cl-stack-ssl 3.5.9.10); middleware: [middleware.md](middleware.md).  
-**Status:** brief **locked** (#100) — CLOS protocol + backends (not “pin Clack alone”)
+**Current (2026-12-07):** `http-server-protocol` **0.7.0** (named routes, per-route client certificates), Hunchentoot **0.6.0**, Woo **0.6.0**, HTTP/2 **0.6.0** (request bodies; needs http2 2.1.19 and cl-stack-ssl 3.5.9.10). Middleware is covered in [middleware.md](middleware.md).  
+**Status:** the brief is **locked** (#100). It is a CLOS protocol with backends (not “pin Clack alone”).
 
-Pluggable HTTP **servers**. One app DX; multiple accept-loop backends. Client stack stays [`http-protocol`](http-protocol.md) / [`cl-stack-http`](https://github.com/egao1980/cl-stack-http).
+`http-server-protocol` is the HTTP **server** side of the stack. Applications get one interface, and several accept-loop backends can run behind it. The client side stays in [`http-protocol`](http-protocol.md) / [`cl-stack-http`](https://github.com/egao1980/cl-stack-http).
 
-Conventions: [API.md](../API.md). Event loops: [event-protocol.md](event-protocol.md). JSON: [json-protocol.md](json-protocol.md).
+Conventions are in [API.md](../API.md). Event loops: [event-protocol.md](event-protocol.md). JSON: [json-protocol.md](json-protocol.md).
 
 ---
 
@@ -14,25 +14,25 @@ Conventions: [API.md](../API.md). Event loops: [event-protocol.md](event-protoco
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Shape** | **CLOS protocol + backends** (same as http/event/json) | Issue disposition upgraded from “pin Clack only”; stack rule is protocol → backend → facade |
-| **App contract** | **[Clack](https://github.com/fukamachi/clack) env** (Lack-compatible) | De-facto CL WSGI; don’t invent a second app plist. Protocol **owns lifecycle + CLOS types**; apps are still `(lambda (env) → response)` Clack functions |
-| **Middleware** | **[middleware-protocol](middleware.md)** (amended by [#427](https://github.com/egao1980/cl-stack/issues/427)): mixin classes with `:around` methods on `handle`; `middleware-backend-clack` turns a handler into a Clack app (`clack-app`) | Stack middleware (sessions, headers, timing, error mapping) is written once and applies to any handler, not only Clack apps. Lack stays importable for apps that want it: a Lack app or a Lack-built stack can be the primary of a `clack-handler` |
-| **Default backend (A)** | **[Hunchentoot](https://github.com/edicl/hunchentoot)** via Clack adapter | **Windows primary** + linux/darwin; no libev; mature; good for dev + portable prod |
-| **Second backend (B)** | **[Woo](https://github.com/fukamachi/woo)** | Fast Unix accept loop on **libev**; shares native story with `event-backend-libev` |
-| **HTTP/2 backend** | **`http-server-backend-http2` 0.2.0** (same repo; zellerin `http2`) | TLS required. Advertises `ENABLE_CONNECT_PROTOCOL`. CONNECT dispatched on `process-end-headers` (not `peer-ends-http-stream`) |
-| **Not wave-2 default** | Bare Clack-without-protocol | Apps that want raw Clack still can; stack DX goes through protocol |
-| **Selection DX** | ASDF + `*http-server-backend*` | Load `http-server-backend-hunchentoot` (default) or `…-woo`; no plugin registry |
-| **JSON APIs** | `json-protocol` / `stack-json` in handlers | Cookbook = minimal JSON API over protocol |
-| **TLS terminate** | Backend-specific in wave-2; prefer reverse-proxy in cookbooks | Full TLS accept = follow-on (cl-stack-ssl server path) |
-| **WebSocket upgrade** | Out of this protocol → `ws-protocol` / `ws-backend-websocket-driver` **0.4.4** | H1 Upgrade + H2 CONNECT live there; this backend is generic Clack |
+| **Shape** | **CLOS protocol plus backends** (same as http/event/json) | The issue started as “pin Clack only” and was upgraded. The stack rule is protocol → backend → facade |
+| **App contract** | **[Clack](https://github.com/fukamachi/clack) env** (Lack-compatible) | Clack is the de-facto WSGI of Common Lisp, so we do not invent a second app plist. The protocol **owns the lifecycle and the CLOS types**. Apps are still `(lambda (env) → response)` Clack functions |
+| **Middleware** | **[middleware-protocol](middleware.md)** (amended by [#427](https://github.com/egao1980/cl-stack/issues/427)): mixin classes with `:around` methods on `handle`. `middleware-backend-clack` turns a handler into a Clack app (`clack-app`) | Stack middleware (sessions, headers, timing, error mapping) is written once and applies to any handler, Clack app or otherwise. Lack stays importable for apps that want it: a Lack app or a Lack-built stack can be the primary of a `clack-handler` |
+| **Default backend (A)** | **[Hunchentoot](https://github.com/edicl/hunchentoot)** through the Clack adapter | **Windows primary**, plus linux/darwin. It needs no libev, is mature, and suits development and portable production |
+| **Second backend (B)** | **[Woo](https://github.com/fukamachi/woo)** | A fast Unix accept loop on **libev**. It shares its native library with `event-backend-libev` |
+| **HTTP/2 backend** | **`http-server-backend-http2` 0.2.0** (same repo; zellerin `http2`) | TLS is required. It advertises `ENABLE_CONNECT_PROTOCOL`. CONNECT is dispatched on `process-end-headers` (not `peer-ends-http-stream`) |
+| **Not wave-2 default** | Bare Clack without the protocol | Apps that want raw Clack can still use it. The stack's own interface goes through the protocol |
+| **Selection DX** | ASDF plus `*http-server-backend*` | Load `http-server-backend-hunchentoot` (the default) or `…-woo`. There is no plugin registry |
+| **JSON APIs** | `json-protocol` / `stack-json` in handlers | The cookbook shows a minimal JSON API over the protocol |
+| **TLS terminate** | Backend-specific in wave-2; cookbooks prefer a reverse proxy | Full TLS accept is a follow-on (the cl-stack-ssl server path) |
+| **WebSocket upgrade** | Outside this protocol: it belongs to `ws-protocol` / `ws-backend-websocket-driver` **0.4.4** | H1 Upgrade and H2 CONNECT live there. This backend is generic Clack |
 
-**Supersedes** epic #93 wording “Non-goals: new server protocol reinventing Clack.” We **do not reinvent the Clack env**. We **do** add a thin CLOS server protocol so backends swap like the client stack.
+This **supersedes** the wording of epic #93, “Non-goals: new server protocol reinventing Clack.” We **do not reinvent the Clack env**. We **do** add a thin CLOS server protocol, so that backends swap the way they do in the client stack.
 
 ---
 
 ## Bakeoff scorecard (#100)
 
-Scores: **1** (poor) … **5** (excellent) for cl-stack needs.
+Each option is scored from **1** (poor) to **5** (excellent) against what cl-stack needs.
 
 | Criterion | Hunchentoot | Woo | “Clack pin only” |
 |-----------|-------------|-----|------------------|
@@ -44,30 +44,30 @@ Scores: **1** (poor) … **5** (excellent) for cl-stack needs.
 | Maintenance | **4** | **4** | **4** |
 | **Wave-2 role** | **Default (A)** | **Second (B)** | reject as sole story |
 
-**Verdict:** protocol + **Hunchentoot default**, **Woo second (Unix)**. Pin Clack as the app layer both backends speak. Middleware: [middleware-protocol](middleware.md) (Lack stays importable).
+**Verdict:** a protocol with **Hunchentoot as the default** and **Woo second (Unix)**. Clack is pinned as the app layer both backends speak. Middleware is [middleware-protocol](middleware.md) (Lack stays importable).
 
 ---
 
 ## Repo layout (locked)
 
-Separate repos per layer (event/http precedent):
+Each layer has its own repo, following the event/http precedent:
 
 | Layer | Repo |
 |-------|------|
 | Protocol + shared conformance | `egao1980/http-server-protocol` |
 | Default backend A | `egao1980/http-server-backend-hunchentoot` |
 | Second backend B (Unix) | `egao1980/http-server-backend-woo` |
-| Optional thin facade (later) | `egao1980/cl-stack-http-server` — only if cookbooks need more than protocol DX |
+| Optional thin facade (later) | `egao1980/cl-stack-http-server`, only if cookbooks need more than the protocol offers |
 
-Wave-2 MVP may ship A (+ protocol) in one repo with two ASDF systems **only if** publish stays simple; prefer split before metapackage pin.
+The wave-2 MVP may ship A and the protocol in one repo with two ASDF systems **only if** publishing stays simple. Prefer the split before the metapackage pin.
 
-**Third-party imports** (`cl-stack-systems`): `clack`, `lack` (+ needed lack modules), `hunchentoot`, `woo` (+ deps). First-party protocol/backends publish from owning repos.
+**Third-party imports** (`cl-stack-systems`): `clack`, `lack` (and the lack modules needed), `hunchentoot`, `woo` (and its deps). The first-party protocol and backends publish from their owning repos.
 
 ---
 
 ## Protocol surface
 
-Package nick: `stack-http-server` (system `http-server-protocol`).
+The package nickname is `stack-http-server` (system `http-server-protocol`).
 
 ### Value types
 
@@ -79,7 +79,7 @@ Package nick: `stack-http-server` (system `http-server-protocol`).
 (defvar *http-server-backend* nil)    ; factory / current backend object
 ```
 
-Clack `env` keys remain normative (`:request-method`, `:script-name`, `:path-info`, `:query-string`, `:headers`, `:raw-body`, `:remote-addr`, …). Protocol may expose thin accessors that read/write that plist — **not** a parallel env schema.
+The Clack `env` keys remain normative (`:request-method`, `:script-name`, `:path-info`, `:query-string`, `:headers`, `:raw-body`, `:remote-addr`, …). The protocol may expose thin accessors that read and write that plist. It must **not** define a parallel env schema.
 
 ### Generics / DX
 
@@ -115,11 +115,11 @@ http-server-error
 
 ### Conformance (shared tests)
 
-- Start on ephemeral port → `cl-stack-http` / `http-protocol` GET `/` → 200  
-- POST JSON body → handler uses `stack-json:decode` / `encode` → round-trip  
-- `stop` is idempotent; second `start` after stop works  
-- Woo tests **skip on Windows** / non-Unix CI
-- Request body (#41): `check-echo-body` (14 B and 2 MiB, Content-Length and chunked) on Hunchentoot and Woo; HTTP/2: JSON, 1 MiB past the flow-control windows, unread 1 MiB, empty  
+- Start on an ephemeral port, then a `cl-stack-http` / `http-protocol` GET of `/` returns 200  
+- POST a JSON body, the handler uses `stack-json:decode` / `encode`, and the data round-trips  
+- `stop` is idempotent, and a second `start` after a stop works  
+- Woo tests **skip on Windows** and on non-Unix CI
+- Request body (#41): `check-echo-body` (14 B and 2 MiB, with Content-Length and chunked) on Hunchentoot and Woo. On HTTP/2: JSON, 1 MiB past the flow-control windows, an unread 1 MiB body, and an empty body  
 - Mutual TLS per route (#42) on all three backends
 
 ---
@@ -128,14 +128,14 @@ http-server-error
 
 ### A — Hunchentoot
 
-- Implement via `clack:clackup` / `clack.handler.hunchentoot` **or** direct Hunchentoot easy-handler bridge that still accepts a Clack app (prefer Clack handler for one app shape).
-- No libev; Windows CI must run A.
+- Implement it through `clack:clackup` / `clack.handler.hunchentoot`, **or** through a direct Hunchentoot easy-handler bridge that still accepts a Clack app. Prefer the Clack handler, so there is one app shape.
+- It needs no libev. Windows CI must run A.
 
 ### B — Woo
 
-- `clack.handler.woo` / Woo directly with Clack app.
-- Depends on libev (system package or future overlay alignment with `event-backend-libev`).
-- Document: Unix-only; not the Windows default.
+- Use `clack.handler.woo`, or Woo directly with a Clack app.
+- It depends on libev (a system package, or later an overlay shared with `event-backend-libev`).
+- Document that it is Unix-only and is not the Windows default.
 
 ### Escape hatch
 
@@ -144,13 +144,13 @@ http-server-error
 (clack:clackup #'my-app :server :hunchentoot :port 8080)
 ```
 
-Protocol is the **stack default** for cookbooks / meta — not a ban on Clack.
+The protocol is the **stack default** for the cookbooks and the metapackage. It does not ban Clack.
 
 ---
 
 ## Cookbook (with impl)
 
-Minimal JSON API:
+A minimal JSON API:
 
 ```lisp
 (asdf:load-system "http-server-backend-hunchentoot")
@@ -178,7 +178,7 @@ Minimal JSON API:
 
 ## Named routes (0.5.0, http-server-protocol#15)
 
-A router is a Clack app. Gap-check epic #587; openapi-protocol#2 builds request binding on it.
+A router maps URL templates to handlers, and it is itself a Clack app. This is part of the gap-check epic #587. openapi-protocol#2 builds request binding on it.
 
 ```lisp
 (let ((r (stack-http-server:make-router)))
@@ -190,16 +190,16 @@ A router is a Clack app. Gap-check epic #587; openapi-protocol#2 builds request 
 
 | Decision | Choice |
 |----------|--------|
-| Template | `{name}`, `{name:int}`, `float`, `uuid`, `path`; a parameter is a whole segment (Starlette / OpenAPI braces). Converters are CLOS (`parse-route-value`, `format-route-value`, `register-route-converter`) |
-| Match order | Werkzeug's: static, then int / float / uuid, then string, then path, then mounts; backtracking. A fixed per-segment order with no layered rules, so a trie walk outside the logic family. Per-route access rules: middleware on policy-protocol |
-| Methods | keyword, list, or `T`; GET answers HEAD; 405 carries `Allow` |
-| Trailing slash | Werkzeug strict slashes: `/users/` answers `/users` with 308; `/about` does not answer `/about/` |
-| Percent-encoding | split the raw `:request-uri` path, then decode each segment (encoding-protocol); `%2F` stays in its segment (Werkzeug decodes first: the one difference) |
-| Mounts | `mount` a router (namespace, `url-for "ns:name"`) or a Clack app (`:script-name` / `:path-info`) under a prefix template |
-| Handler env | `:route`, `:route.template`, `:route.params`, `:route.router`; `:on-match` hook (e.g. the middleware `:route` property for metrics and rate limits) |
-| Upper layers | `route-properties` plist, `map-routes` (full template + qualified name), `route-parameters` (name, key, converter) |
-| Errors | `routing-error` tree, `route-conflict` (`replace-route`), `route-template-error`, `url-build-error`; `use-value` on `match-route` / `url-for` |
-| Parity | Werkzeug 3.1 gold: 46 matches + 11 builds (`tests/parity/werkzeug_gold.py`) |
+| Template | `{name}`, `{name:int}`, and the converters `float`, `uuid`, `path`. A parameter is a whole segment (Starlette / OpenAPI braces). Converters are CLOS (`parse-route-value`, `format-route-value`, `register-route-converter`) |
+| Match order | Werkzeug's order: static, then int / float / uuid, then string, then path, then mounts, with backtracking. This is a fixed per-segment order with no layered rules, so it is a trie walk outside the logic family. Per-route access rules are middleware on policy-protocol |
+| Methods | A keyword, a list, or `T`. GET answers HEAD. A 405 carries `Allow` |
+| Trailing slash | Werkzeug strict slashes: `/users/` answers `/users` with a 308, and `/about` does not answer `/about/` |
+| Percent-encoding | Split the raw `:request-uri` path, then decode each segment (encoding-protocol). `%2F` stays in its segment. Werkzeug decodes first: that is the one difference |
+| Mounts | `mount` a router (with a namespace, `url-for "ns:name"`) or a Clack app (`:script-name` / `:path-info`) under a prefix template |
+| Handler env | `:route`, `:route.template`, `:route.params`, `:route.router`, and an `:on-match` hook (e.g. the middleware `:route` property for metrics and rate limits) |
+| Upper layers | The `route-properties` plist, `map-routes` (full template and qualified name), `route-parameters` (name, key, converter) |
+| Errors | The `routing-error` tree, `route-conflict` (restart `replace-route`), `route-template-error`, `url-build-error`. `use-value` is offered on `match-route` / `url-for` |
+| Parity | Werkzeug 3.1 gold: 46 matches and 11 builds (`tests/parity/werkzeug_gold.py`) |
 
 ---
 
@@ -207,18 +207,18 @@ A router is a Clack app. Gap-check epic #587; openapi-protocol#2 builds request 
 
 | Decision | Choice |
 |----------|--------|
-| Request body | every backend: `:raw-body` (binary stream that ends at the body's end, chunked too), `:content-length` (NIL when chunked), `:content-type`. HTTP/2 collects the stream's DATA frames before the app runs |
-| Client certificate | `:ssl-client-ca` + `:ssl-client-verify` (`:required` default, `:optional`) on each TLS backend; env `:ssl-client-cert` (DER octets) + `:ssl-client-verified`; `env-client-cert`, `client-cert-verified-p`. Not parsed: no X.509 in crypto-protocol yet (crypto-protocol#16) |
-| Per route | `:client-cert :required` on `add-route` / `mount`; missing or unverified → 403 `application/problem+json` (RFC 9457). One flag per route, so no policy-protocol; richer rules (by subject, issuer) go through policy-protocol middleware |
-| Known gaps | Woo: a body whose first write is exactly 1 MiB gets no reply (#43); a request pipelined after a chunked body is dropped (fast-http, #36) |
+| Request body | Every backend provides `:raw-body` (a binary stream that ends at the body's end, chunked too), `:content-length` (NIL when chunked) and `:content-type`. HTTP/2 collects the stream's DATA frames before the app runs |
+| Client certificate | Each TLS backend takes `:ssl-client-ca` and `:ssl-client-verify` (`:required` by default, or `:optional`). The env gets `:ssl-client-cert` (DER octets) and `:ssl-client-verified`. The accessors are `env-client-cert` and `client-cert-verified-p`. The certificate is not parsed: there is no X.509 in crypto-protocol yet (crypto-protocol#16) |
+| Per route | Pass `:client-cert :required` to `add-route` / `mount`. A missing or unverified certificate gets a 403 `application/problem+json` (RFC 9457). It is one flag per route, so no policy-protocol. Richer rules (by subject, issuer) go through policy-protocol middleware |
+| Known gaps | Woo: a body whose first write is exactly 1 MiB gets no reply (#43). A request pipelined after a chunked body is dropped (fast-http, #36) |
 
 ---
 
 ## Non-goals (this wave)
 
-- Full ASGI/HTTP2 server stack  
-- Production Woo hardening / multi-worker supervisors  
-- Replacing Clack env with a new app DSL  
+- A full ASGI/HTTP2 server stack  
+- Production Woo hardening and multi-worker supervisors  
+- Replacing the Clack env with a new app DSL  
 - Server-side WebSocket framing (owned by `ws-protocol`)  
 - Built-in TLS as the default deploy story (proxy-first)
 
@@ -226,10 +226,10 @@ A router is a Clack app. Gap-check epic #587; openapi-protocol#2 builds request 
 
 ## Implementation tasks
 
-- [x] #100 Brief + bakeoff (this doc)
+- [x] #100 Brief and bakeoff (this doc)
 - [x] Import Clack/Lack/Hunchentoot/(Woo) into `cl-stack-systems` (#114)
-- [x] `http-server-protocol` + Hunchentoot backend + GHCR + pins (#115)
-- [x] Woo backend (Unix) + skip-on-Windows CI (#116)
-- [x] Cookbook + smoke (SBCL × Hunchentoot; Woo Ubuntu job) — [http-server.md](../cookbooks/http-server.md)
+- [x] `http-server-protocol`, the Hunchentoot backend, GHCR and pins (#115)
+- [x] Woo backend (Unix) with CI that skips on Windows (#116)
+- [x] Cookbook and smoke test (SBCL × Hunchentoot; a Woo Ubuntu job): [http-server.md](../cookbooks/http-server.md)
 
-Child issues: #114 / #115 / #116 under #93.
+The child issues are #114 / #115 / #116 under #93.

@@ -8,11 +8,11 @@ It is the HTML counterpart of [tui-markdown](tui-markdown.md). It turns the mark
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Output** | html-protocol nodes (`render-markdown`), or a string (`markdown-html`). CommonMark reference-renderer shapes: a newline after each block, tight items without `<p>`, `class="language-X"` on code | Callers put the nodes in their own trees (pages, canvases) and the serializer does the escaping |
-| **Tables** | `align="left/right/center"` attributes, not `style=` | Strict-CSP pages (canvas-protocol) forbid inline styles |
-| **URLs** | A `:url` function `(url kind)` → url or NIL. The default `safe-url` reads URLs as a browser does, then drops `javascript:`, `vbscript:`, `file:` and non-image `data:`. NIL renders a link as its text and an image as its alt | Rewriting (site-relative paths, links between posts) and safety are the same hook |
-| **Headings** | `:heading-offset` (capped at 6), `:heading-ids` (`heading-slug`, unique per call) | A page's title is its h1; post headings link by anchor |
-| **Unknown nodes** | `unknown-markdown-node` with `continue` (render nothing) and `use-value` (nodes instead) | The AST grows (org-markup, later extensions); a caller decides |
+| **Output** | html-protocol nodes (`render-markdown`), or a string (`markdown-html`). The shapes follow the CommonMark reference renderer: a newline after each block, tight items without `<p>`, and `class="language-X"` on code. | Callers put the nodes in their own trees (pages, canvases), and the serializer does the escaping. |
+| **Tables** | `align="left/right/center"` attributes, not `style=`. | Strict-CSP pages (canvas-protocol) forbid inline styles. |
+| **URLs** | A `:url` function `(url kind)` that returns a url or NIL. The default, `safe-url`, reads URLs as a browser does, then drops `javascript:`, `vbscript:`, `file:` and non-image `data:`. With NIL, a link renders as its text and an image as its alt. | Rewriting (site-relative paths, links between posts) and safety are the same hook. |
+| **Headings** | `:heading-offset` (capped at 6) and `:heading-ids` (`heading-slug`, unique per call). | A page's title is its h1. Post headings link by anchor. |
+| **Unknown nodes** | `unknown-markdown-node`, with the restarts `continue` (render nothing) and `use-value` (render the given nodes in its place). | The AST grows (org-markup, later extensions), and a caller decides. |
 
 ## Surface
 

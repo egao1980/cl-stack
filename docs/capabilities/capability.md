@@ -4,7 +4,9 @@
 **Current (2026-12-06):** `capability-protocol` **0.3.0**.  
 **Status:** wave-1 **done** (`capability-protocol` **0.2.1**, colocated in [`blackboard-protocol`](https://github.com/egao1980/blackboard-protocol)); current **0.2.3** (policy interceptors) · cookbook [blackboard.md](../cookbooks/blackboard.md)
 
-Extract of Demiurge `defcapability` / registry. Core `.asd` has **zero** AI-wire deps. MCP *projects* a capability as `mcp-tool` in an adapter ([`blackboard-wire`](https://github.com/egao1980/blackboard-wire)).
+A capability is a named set of operations registered on a host (a board or a live catalogue). This protocol is an extract of the Demiurge `defcapability` macro and its registry.
+
+The core `.asd` has **zero** AI-wire dependencies. MCP *projects* a capability as an `mcp-tool`, and that happens in an adapter ([`blackboard-wire`](https://github.com/egao1980/blackboard-wire)).
 
 ---
 
@@ -12,13 +14,13 @@ Extract of Demiurge `defcapability` / registry. Core `.asd` has **zero** AI-wire
 
 | Decision | Choice |
 |----------|--------|
-| **Shape** | Abstract `capability` + `defcapability` + `defcatalogue` + query GFs on a host (board or live catalogue) |
-| **Dispatch** | Typed GFs + portable `invoke-operation` (no SBCL eql-specializer) |
-| **Not MCP** | Do not map world I/O onto `mcp-tool` in this layer |
-| **COW** | Cap/KS registries **shared by pointer** across `fork-workspace`. Sandboxed I/O is an adapter (e.g. workspace-local compute env). |
-| **Catalogues** | Vocabulary (`defcatalogue` / `catalogue-defines-p`) vs instances (`register-capability` / `get-capability` / `capability-supported-p`). Interned spec is read-only; `make-catalogue` copies for live register. Registering a name not in the vocabulary → `unknown-capability`. |
-| **Domains (GFs only)** | `:world` — `:compute` `:code-editing` `:version-control` `:web-search` `:communication`. `:llm` — `:llm-generation` (complete / stream-complete) plus modality names (`:llm-vision` `:llm-audio` `:llm-video` `:llm-files` `:llm-speech` …). **No** provider types here. |
-| **Schema** | Optional `schema-protocol` on op descriptors. Not required wave-1. |
+| **Shape** | An abstract `capability`, plus `defcapability`, `defcatalogue` and query generic functions on a host. The host is a board or a live catalogue. |
+| **Dispatch** | Typed generic functions and a portable `invoke-operation`. No SBCL eql-specializer. |
+| **Not MCP** | Do not map world I/O onto `mcp-tool` in this layer. |
+| **COW** | The capability and KS registries are **shared by pointer** across `fork-workspace`. Sandboxed I/O is an adapter (for example a workspace-local compute env). |
+| **Catalogues** | A catalogue separates vocabulary from instances. Vocabulary is `defcatalogue` / `catalogue-defines-p`. Instances are `register-capability` / `get-capability` / `capability-supported-p`. The interned spec is read-only, and `make-catalogue` copies it for live registration. Registering a name that is not in the vocabulary signals `unknown-capability`. |
+| **Domains (GFs only)** | `:world` holds `:compute` `:code-editing` `:version-control` `:web-search` `:communication`. `:llm` holds `:llm-generation` (complete / stream-complete) plus modality names (`:llm-vision` `:llm-audio` `:llm-video` `:llm-files` `:llm-speech` …). **No** provider types here. |
+| **Schema** | Optional `schema-protocol` on op descriptors. Not required in wave-1. |
 
 ---
 
@@ -37,7 +39,7 @@ Extract of Demiurge `defcapability` / registry. Core `.asd` has **zero** AI-wire
 (defun make-catalogue (name))
 ```
 
-Concrete backends (`llm-protocol` / `llm-protocol-openai`, compute via `process-protocol`) are **separate repos**. They implement these GFs; they do not pull MCP/A2A into `capability-protocol`. Demiurge **consumes** the protocol — it does not define it.
+Concrete backends (`llm-protocol` / `llm-protocol-openai`, compute via `process-protocol`) live in separate repos. They implement these generic functions and do not pull MCP or A2A into `capability-protocol`. Demiurge consumes the protocol. It does not define it.
 
 ---
 
@@ -45,5 +47,5 @@ Concrete backends (`llm-protocol` / `llm-protocol-openai`, compute via `process-
 
 - Provider HTTP clients
 - MCP / A2A / AG-UI
-- Plugin DSL beyond `defcapability`
-- Worktree / git isolation (capability *may* take a workspace argument)
+- A plugin DSL beyond `defcapability`
+- Worktree / git isolation (a capability *may* take a workspace argument)

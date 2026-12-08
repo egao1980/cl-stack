@@ -2,13 +2,13 @@
 
 **Issues:** [#91](https://github.com/egao1980/cl-stack/issues/91) · [#96](https://github.com/egao1980/cl-stack/issues/96) · [#97](https://github.com/egao1980/cl-stack/issues/97)  
 **Current (2026-12-06):** `json-protocol` **0.3.0**, `json-backend-jzon` / `json-backend-yason` **0.3.1**.  
-**Status:** **done** — [`egao1980/json-protocol`](https://github.com/egao1980/json-protocol) `0.2.1` + backends on GHCR. [`yaml-protocol`](https://github.com/egao1980/yaml-protocol) is a **separate repo** that **extends** JSON (`yaml-backend` ⊆ `json-backend`). Default YAML emit is **block**; `:style :json` is optional. JSON backends are optional for YAML. Cookbook [json.md](../cookbooks/json.md); `cl-stack-http` **0.1.11** uses jzon via protocol
+**Status:** **done**. [`egao1980/json-protocol`](https://github.com/egao1980/json-protocol) `0.2.1` and the backends are on GHCR. [`yaml-protocol`](https://github.com/egao1980/yaml-protocol) is a **separate repo** that **extends** JSON (`yaml-backend` ⊆ `json-backend`). YAML is emitted in **block** style by default, and `:style :json` is optional. JSON backends are optional for YAML. The cookbook is [json.md](../cookbooks/json.md). `cl-stack-http` **0.1.11** uses jzon through the protocol.
 
-CLOS encode/decode contract for JSON (RFC 8259). One app DX; swappable backends. YAML is `yaml-protocol`. XML is [`xml-protocol`](xml-protocol.md). CSV is [`csv-protocol`](csv-protocol.md).
+`json-protocol` is the CLOS contract for encoding and decoding JSON (RFC 8259). Applications get one interface, and the backends are swappable. YAML is `yaml-protocol`. XML is [`xml-protocol`](xml-protocol.md). CSV is [`csv-protocol`](csv-protocol.md).
 
-**Serdes:** `json-protocol` **implements** [`serdes-protocol`](serdes.md) for `:format :json` (depends on serdes interface; registers methods — not wrapped by a separate serdes-backend-json). Follow-on bump when serdes ships (#133).
+**Serdes:** `json-protocol` **implements** [`serdes-protocol`](serdes.md) for `:format :json`. It depends on the serdes interface and registers methods itself; there is no separate serdes-backend-json wrapping it. A follow-on bump comes when serdes ships (#133).
 
-Conventions: [API.md](../API.md). Pins: [pins.md](../pins.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md) (JSON / CSV / XML → protocol + pin).
+Conventions are in [API.md](../API.md). Pins: [pins.md](../pins.md). The gap row is in [STDLIB-GAP.md](../STDLIB-GAP.md) (JSON / CSV / XML → protocol and pin).
 
 ---
 
@@ -16,28 +16,28 @@ Conventions: [API.md](../API.md). Pins: [pins.md](../pins.md). Gap row: [STDLIB-
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **DX target** | Python `json` / httpx `r.json()` shape | `encode` / `decode`; cookbooks teach one API |
-| **Default pin (backend A)** | **[com.inuoe.jzon](https://github.com/Zulu-Inuoe/jzon)** (ASDF `com.inuoe.jzon`) — OCI `1.1.4` via [`cl-stack-systems`](https://github.com/egao1980/cl-stack-systems) | RFC 8259-first, MIT, call-site options (no ambient specials), parse depth limits, strong JSONTestSuite / review scores |
-| **Alternate (backend B)** | **[yason](https://github.com/phmarek/yason)** | Already wired in [`cl-stack-http`](https://github.com/egao1980/cl-stack-http); keep as escape hatch + migration path |
-| **Not default** | **jonathan** | Fast on tiny payloads; weak on large JSON + safety-0 history — unsuitable as stack default |
-| **Also considered** | **shasht** | Strong modern contender (symmetry); revisit if jzon pin friction appears — not wave-2 dual-default |
-| **Object type** | **hash-table**, keys = **strings** | Matches jzon defaults + current `cl-stack-http` decode (`:object-as :hash-table`) |
-| **Array type** | **vector** | Protocol normalizes; backends map lists↔vectors as needed |
-| **`null`** | Keyword **`:null`** | Distinct from `nil` / false; backends map to/from library-native null |
-| **`false` / `true`** | **`nil` / `t`** | JSON boolean false ≠ empty list; encoders must not emit `null` for boolean false |
-| **Numbers** | CL reals; prefer **double-float** for JSON floats | Set `*read-default-float-format*` to `double-float` in backend decode path where relevant |
-| **Symbols on encode** | Object keys: symbol-name **downcase**; values: error unless backend documents coercion | Avoid silent keyword/`null` footguns |
-| **Streaming** | Via [`serdes-protocol`](serdes.md): **JSONL** (`stream-*-value` / `map-jsonl`) + **event/pull** (`parse-next-event`, jzon-aligned) for large files | Whole-value remains default DX; streaming is first-class, not an afterthought |
-| **Errors** | Conditions (`json-error` tree), not bare `error` | Parse / encode / type / limit |
-| **HTTP integration** | Protocol owns codecs; `http-protocol` `*json-encoder*` / `*json-decoder*` bind to them | `cl-stack-http` migrates off direct yason calls |
+| **DX target** | The shape of Python `json` / httpx `r.json()` | `encode` / `decode`. The cookbooks teach one API |
+| **Default pin (backend A)** | **[com.inuoe.jzon](https://github.com/Zulu-Inuoe/jzon)** (ASDF `com.inuoe.jzon`), OCI `1.1.4` through [`cl-stack-systems`](https://github.com/egao1980/cl-stack-systems) | It puts RFC 8259 first, is MIT, takes its options at the call site (no ambient specials), has parse depth limits, and scores well on JSONTestSuite and in reviews |
+| **Alternate (backend B)** | **[yason](https://github.com/phmarek/yason)** | Already wired into [`cl-stack-http`](https://github.com/egao1980/cl-stack-http). Kept as an escape hatch and a migration path |
+| **Not default** | **jonathan** | Fast on tiny payloads, but weak on large JSON and with a safety-0 history. Unsuitable as the stack default |
+| **Also considered** | **shasht** | A strong modern contender (symmetry). Revisit it if the jzon pin causes friction. It is not a second default for wave-2 |
+| **Object type** | **hash-table**, with **string** keys | Matches the jzon defaults and the current `cl-stack-http` decode (`:object-as :hash-table`) |
+| **Array type** | **vector** | The protocol normalizes. Backends map lists↔vectors as needed |
+| **`null`** | The keyword **`:null`** | Distinct from `nil` / false. Backends map to and from the library's native null |
+| **`false` / `true`** | **`nil` / `t`** | JSON boolean false ≠ the empty list. Encoders must not emit `null` for boolean false |
+| **Numbers** | CL reals; prefer **double-float** for JSON floats | Set `*read-default-float-format*` to `double-float` in the backend's decode path where relevant |
+| **Symbols on encode** | As object keys, the symbol name is **downcased**. As values, they are an error unless the backend documents a coercion | Avoids silent keyword/`null` mistakes |
+| **Streaming** | Through [`serdes-protocol`](serdes.md): **JSONL** (`stream-*-value` / `map-jsonl`) and **event/pull** parsing (`parse-next-event`, aligned with jzon) for large files | Whole-value calls remain the default. Streaming is a first-class feature |
+| **Errors** | Conditions (the `json-error` tree), not bare `error` | Parse / encode / type / limit |
+| **HTTP integration** | The protocol owns the codecs. `http-protocol` `*json-encoder*` / `*json-decoder*` bind to them | `cl-stack-http` moves off direct yason calls |
 
-Selection DX: ASDF + `*json-backend*` (no plugin registry) — same as http/event.
+A backend is selected with ASDF and `*json-backend*` (no plugin registry), the same as in http/event.
 
 ---
 
 ## Bakeoff scorecard (#96)
 
-Scores: **1** (poor) … **5** (excellent) for cl-stack needs. Sources: [Sabra Crolleton JSON review](https://sabracrolleton.github.io/json-review) (2023-05), jzon README / JSONTestSuite notes, stack usage.
+Each library is scored from **1** (poor) to **5** (excellent) against what cl-stack needs. Sources: the [Sabra Crolleton JSON review](https://sabracrolleton.github.io/json-review) (2023-05), the jzon README and JSONTestSuite notes, and use in the stack.
 
 | Criterion | yason | jzon | jonathan | shasht |
 |-----------|-------|------|----------|--------|
@@ -51,7 +51,7 @@ Scores: **1** (poor) … **5** (excellent) for cl-stack needs. Sources: [Sabra C
 | Maintenance / liveliness | **3** | **4** | **2** | **4** |
 | **Wave-2 role** | **Alternate (B)** | **Default (A)** | reject | watchlist |
 
-† jonathan: excellent on &lt;~200 B; collapses on large documents — disqualifies as default.
+† jonathan is excellent on &lt;~200 B and collapses on large documents. That disqualifies it as the default.
 
 **Verdict:** default pin = **jzon**. Keep **yason** as backend B so `cl-stack-http` can switch via protocol without a big-bang rewrite. Do **not** pin jonathan.
 
@@ -62,16 +62,16 @@ Scores: **1** (poor) … **5** (excellent) for cl-stack needs. Sources: [Sabra C
 | Layer | Repo |
 |-------|------|
 | Protocol + shared tests | `egao1980/json-protocol` |
-| Default backend A | `egao1980/json-backend-jzon` (or colocated `json-protocol/jzon` **only if** publish story stays simple — prefer separate repo matching event/http) |
-| Alternate backend B | `egao1980/json-backend-yason` (thin; may start inside `json-protocol` as secondary system) |
+| Default backend A | `egao1980/json-backend-jzon` (or colocated as `json-protocol/jzon` **only if** publishing stays simple; prefer a separate repo, matching event/http) |
+| Alternate backend B | `egao1980/json-backend-yason` (thin; may start inside `json-protocol` as a secondary system) |
 
-Prefer **separate repos per layer** (event/http precedent) once A ships. Wave-2 MVP may ship `json-protocol` + `json-backend-jzon` systems in one repo with two ASDF systems if that accelerates `#97`; split before metapackage pin if CI/publish aches.
+Prefer **separate repos per layer** (the event/http precedent) once A ships. The wave-2 MVP may ship the `json-protocol` and `json-backend-jzon` systems in one repo with two ASDF systems if that speeds up `#97`. Split them before the metapackage pin if CI or publishing becomes painful.
 
 ---
 
 ## Protocol surface
 
-Package nick: `stack-json` (system `json-protocol`) — not `json` (clashes with other libs).
+The package nickname is `stack-json` (system `json-protocol`). It is not `json`, because that clashes with other libraries.
 
 ### Value mapping (normative)
 
@@ -93,7 +93,7 @@ Package nick: `stack-json` (system `json-protocol`) — not `json` (clashes with
 - Output is **compact** (no whitespace between tokens).
 - Conformance: `json-protocol/tests` `conformance-test.lisp` runs the same exact-string cases on every backend.
 
-**Boolean false vs empty:** Encoding `(encode nil)` is **ambiguous** in CL. Locked rule:
+**Boolean false vs empty:** encoding `(encode nil)` is **ambiguous** in CL. The locked rule:
 
 - `(encode nil :false-nil t)` or dedicated `(encode-false)` — **prefer** keyword arg on encode: `:null-nil` default **nil** meaning `nil` → JSON `false`; pass `:null` for JSON null.
 - Decoding never maps `null` → `nil`.
@@ -116,7 +116,7 @@ Package nick: `stack-json` (system `json-protocol`) — not `json` (clashes with
 (json:true-p object) (json:false-p object)  ; for decoded values
 ```
 
-Facade may also expose `encode-to-octets` / `decode-octets` (UTF-8 via Babel) for HTTP bodies.
+The facade may also expose `encode-to-octets` / `decode-octets` (UTF-8 through Babel) for HTTP bodies.
 
 ### Conditions
 
@@ -127,12 +127,12 @@ json-error
 └── json-limit-error          ; depth / size cap exceeded
 ```
 
-Restarts: `use-value` where cheap; otherwise signal and let callers handle.
+Restarts: `use-value` where it is cheap. Otherwise signal and let callers handle it.
 
 ### Non-goals (this capability)
 
 - JSON Schema / JSON Pointer / JSON Patch
-- CLOS mop→JSON automatic mapping (json-mop etc. = app layer)
+- Automatic CLOS mop→JSON mapping (json-mop etc. belong to the app layer)
 - CSV / XML
 - Streaming parsers (P2)
 - ICU / i18n
@@ -141,18 +141,18 @@ Restarts: `use-value` where cheap; otherwise signal and let callers handle.
 
 ## HTTP / stack integration
 
-1. `json-protocol` + `json-backend-jzon` publish to GHCR; add to `pins/stable.pins`.
+1. `json-protocol` and `json-backend-jzon` publish to GHCR and are added to `pins/stable.pins`.
 2. `cl-stack-http` `encode-json` / `decode-json` become thin wrappers over `json:encode` / `json:decode` (default backend jzon).
-3. `http-protocol` `*json-encoder*` / `*json-decoder*` set from json-protocol install hook (same shape as today’s yason install).
+3. `http-protocol` `*json-encoder*` / `*json-decoder*` are set from a json-protocol install hook (the same shape as today’s yason install).
 4. Apps that need yason semantics load `json-backend-yason` and bind `*json-backend*`.
 
 ---
 
 ## Implementation tasks
 
-- [x] #96 Brief + bakeoff (this doc)
-- [x] #97 Implement protocol + jzon backend + GHCR pin (+ yason alternate)
+- [x] #96 Brief and bakeoff (this doc)
+- [x] #97 Implement the protocol, the jzon backend and the GHCR pin (plus the yason alternate)
 
 ## Cookbook (follow-on)
 
-Minimal slice in `docs/cookbooks/` once `#97` lands: encode alist → POST JSON; `response` body → `json:decode`.
+A minimal slice goes into `docs/cookbooks/` once `#97` lands: encode an alist and POST it as JSON, then pass the `response` body to `json:decode`.

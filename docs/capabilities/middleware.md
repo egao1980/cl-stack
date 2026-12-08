@@ -1,8 +1,16 @@
 # middleware-protocol (P2): middleware for any handler, through method combination
 
-**Issues:** [#427](https://github.com/egao1980/cl-stack/issues/427) (this brief; the analysis and D1 to D11 are recorded there) · consumers [#426](https://github.com/egao1980/cl-stack/issues/426) (session-protocol) and [rpc-backend-htmx#19](https://github.com/egao1980/rpc-backend-htmx/issues/19)
-**Status:** 0.4.0 (2026-12-06): M2 done, errors in deferred responses (`map-response-errors`) and the dispatch benchmark ([#2](https://github.com/egao1980/middleware-protocol/issues/2), [PR #17](https://github.com/egao1980/middleware-protocol/pull/17)); adapters middleware-backend-clack 0.2.0 and middleware-backend-blackbird 0.2.0 implement it. 0.3.0 (2026-12-05): `middleware-protocol` is the abstract layer only; adapters and middlewares moved to their own repos, one per middleware, no behaviour change. M0 **implemented and published**: [`middleware-protocol`](https://github.com/egao1980/middleware-protocol) 0.1.0, [PR #1](https://github.com/egao1980/middleware-protocol/pull/1) (merged; team-solve, 112 tests, 356 assertions, green on ubuntu, macOS and Windows); 0.1.1 fixes [#3](https://github.com/egao1980/middleware-protocol/issues/3); M2 is [#2](https://github.com/egao1980/middleware-protocol/issues/2); M3 (CORS) contract [#9](https://github.com/egao1980/middleware-protocol/pull/9). Contract history: (`%m0-pending` stubs; a reference implementation passes all 356 assertions). M1 and later: decisions below, contracts written when each run starts.
-**Repos:** one per piece; each depends on `middleware-protocol`.
+**Issues:** [#427](https://github.com/egao1980/cl-stack/issues/427) is this brief; the analysis and D1 to D11 are recorded there. The consumers are [#426](https://github.com/egao1980/cl-stack/issues/426) (session-protocol) and [rpc-backend-htmx#19](https://github.com/egao1980/rpc-backend-htmx/issues/19).
+
+**Status:**
+
+- 0.4.0 (2026-12-06): M2 is done. It covers errors in deferred responses (`map-response-errors`) and the dispatch benchmark ([#2](https://github.com/egao1980/middleware-protocol/issues/2), [PR #17](https://github.com/egao1980/middleware-protocol/pull/17)). The adapters middleware-backend-clack 0.2.0 and middleware-backend-blackbird 0.2.0 implement it.
+- 0.3.0 (2026-12-05): `middleware-protocol` is the abstract layer only. Adapters and middlewares moved to their own repos, one per middleware, with no behaviour change.
+- M0 is **implemented and published**: [`middleware-protocol`](https://github.com/egao1980/middleware-protocol) 0.1.0, [PR #1](https://github.com/egao1980/middleware-protocol/pull/1) (merged; team-solve, 112 tests, 356 assertions, green on ubuntu, macOS and Windows). 0.1.1 fixes [#3](https://github.com/egao1980/middleware-protocol/issues/3). M2 is [#2](https://github.com/egao1980/middleware-protocol/issues/2). The M3 (CORS) contract is [#9](https://github.com/egao1980/middleware-protocol/pull/9).
+- Contract history: `%m0-pending` stubs; a reference implementation passes all 356 assertions.
+- M1 and later: decisions below, contracts written when each run starts.
+
+**Repos:** one per piece. Each depends on `middleware-protocol`.
 
 | Repo | Package (nick) | What |
 |------|----------------|------|
@@ -345,17 +353,17 @@ The options make the outer layer; `:cors-policy` is an inner layer, so it can on
 
 **Behaviour** (Fetch section in brackets):
 
-- An `:around` on `(cors-handler clack-request)`; other request classes pass through.
-- Origin: echoed as sent when allowed. `Origin` that is not one serialized origin or `null` (two values, a space list, a path) is refused (3.3.4, RFC 6454 7.3). Another scheme or port is another origin.
-- Methods compare byte for byte; GET, HEAD and POST pass unlisted; `Allow-Methods` lists the configured methods as written, no upcasing (4.8 step 7.5, 2.2.1).
-- `"*"` in methods / allow-headers is the wildcard when credentials are off, a plain name when on; `Authorization` needs listing by name (`:all` echoes it) (3.3.4, 3.3.5, 4.8 steps 7.5-7.7).
+- It is an `:around` on `(cors-handler clack-request)`. Other request classes pass through.
+- Origin: it is echoed as sent when allowed. An `Origin` that is not one serialized origin or `null` (two values, a space list, a path) is refused (3.3.4, RFC 6454 7.3). Another scheme or port is another origin.
+- Methods compare byte for byte. GET, HEAD and POST pass unlisted. `Allow-Methods` lists the configured methods as written, with no upcasing (4.8 step 7.5, 2.2.1).
+- `"*"` in methods / allow-headers is the wildcard when credentials are off and a plain name when they are on. `Authorization` needs listing by name (`:all` echoes it) (3.3.4, 3.3.5, 4.8 steps 7.5-7.7).
 - Never `Allow-Origin: *` with credentials (4.10 step 3).
 - Caches: a static `*` configuration (plain `:all`, `:cors-send-wildcard t`, no credentials) sends `*` on every response, `Origin` or not, with no `Vary`. Any other configuration sends `Vary: Origin` on every response that is not a preflight answer: allowed, refused, no `Origin`. Function values make the configuration dynamic; without `Origin` they are not called.
-- A preflight (`OPTIONS` with `Origin` and `Access-Control-Request-Method`) is answered at once with 200; the app does not run. Refused origin: no CORS headers. Refused method: origin headers only. Max-Age only on preflight answers.
-- A response that already has `Access-Control-Allow-Origin` is left alone; an existing `Vary` gets `, Origin` appended.
-- A refused CORS request (origin, method or headers) signals `cors-request-refused` (a plain `condition`, `signal`): a `handler-bind` around `handle` can log `explain-cors` / the decision; unhandled, nothing happens.
+- A preflight (`OPTIONS` with `Origin` and `Access-Control-Request-Method`) is answered at once with 200, and the app does not run. A refused origin gets no CORS headers. A refused method gets the origin headers only. Max-Age goes only on preflight answers.
+- A response that already has `Access-Control-Allow-Origin` is left alone. An existing `Vary` gets `, Origin` appended.
+- A refused CORS request (origin, method or headers) signals `cors-request-refused` (a plain `condition`, `signal`). A `handler-bind` around `handle` can log `explain-cors` or the decision. Unhandled, nothing happens.
 
-**Conditions:** `cors-option-error` (`type-error`): readers `cors-option-error-option` (the initarg, e.g. `:cors-max-age`) and `cors-option-error-function-p`; `type-error-expected-type` is a readable type (`(or null (integer 0))`), never an internal deftype; the report names the option. At `make-instance`: restart `store-value` (store a new value, checked again). For a function's value per request: `use-value` (this request only). A circular option list is a `cors-option-error`, never a hang. `policy-protocol` / `logic-protocol` conditions pass through unwrapped.
+**Conditions:** `cors-option-error` is a `type-error`. Its readers are `cors-option-error-option` (the initarg, e.g. `:cors-max-age`) and `cors-option-error-function-p`. `type-error-expected-type` is a readable type (`(or null (integer 0))`), never an internal deftype, and the report names the option. At `make-instance` the restart is `store-value` (store a new value, checked again). For a function's value per request it is `use-value` (this request only). A circular option list is a `cors-option-error`, never a hang. `policy-protocol` / `logic-protocol` conditions pass through unwrapped.
 
 **Locked:**
 
@@ -363,7 +371,14 @@ The options make the outer layer; `:cors-policy` is an inner layer, so it can on
 - Preflight status 200 (Flask-CORS and Spring; npm `cors` uses 204; the spec allows any ok status).
 - Decisions (origin, method, headers, Allow-Origin form) go through `policy-protocol` on the default Datalog backend (`logic-backend-datalog` loads it).
 
-**Out of scope:** the preflight cache (`Access-Control-Max-Age` is only passed on), Private Network Access (`Access-Control-Allow-Private-Network`), checking that configured origins are serialized origins (`"https://a.example/"` matches nothing), regex origins (use a glob in a `:cors-policy` or a function), per-route options (compose per route with `make-handler`), `(setf cors-handler-…)` checks.
+**Out of scope:**
+
+- the preflight cache (`Access-Control-Max-Age` is only passed on);
+- Private Network Access (`Access-Control-Allow-Private-Network`);
+- checking that configured origins are serialized origins (`"https://a.example/"` matches nothing);
+- regex origins (use a glob in a `:cors-policy` or a function);
+- per-route options (compose per route with `make-handler`);
+- `(setf cors-handler-…)` checks.
 
 **Tests:** a spec table (the demo's cases, each row names its Fetch section) plus the issue tests and one explanation test (refused origin and refused method).
 
@@ -382,10 +397,10 @@ The options make the outer layer; `:cors-policy` is an inner layer, so it can on
 (register-health-check handler "disk" #'disk-ok-p :kind :live)
 ```
 
-- One histogram, `http.server.request.duration` (OTel HTTP conventions) → `http_server_request_duration_seconds{http_request_method, http_response_status_code, http_route}`; its `_count` is the request count. Unknown methods are `_OTHER`; no route label when the route is unknown (never the raw path: unbounded series).
+- There is one histogram, `http.server.request.duration` (OTel HTTP conventions) → `http_server_request_duration_seconds{http_request_method, http_response_status_code, http_route}`. Its `_count` is the request count. Unknown methods are `_OTHER`. There is no route label when the route is unknown (never the raw path: unbounded series).
 - `/metrics` is telemetry-protocol's `render-prometheus` on that backend (text 0.0.4; OpenMetrics when `Accept` asks). The default backend is `*telemetry-backend*` when it aggregates, so app instruments show up too.
-- `/healthz` runs liveness checks, `/readyz` liveness then readiness: 200 or 503, `[+]name ok` / `[-]name failed: reason` lines (Kubernetes style). NIL or an error fails a check; each failure signals `health-check-failed`.
-- Put `metrics-handler` outside `error-handler` so mapped 500s count; conditions passing through are not recorded.
+- `/healthz` runs the liveness checks, and `/readyz` runs liveness then readiness. The answer is 200 or 503, with `[+]name ok` / `[-]name failed: reason` lines (Kubernetes style). NIL or an error fails a check, and each failure signals `health-check-failed`.
+- Put `metrics-handler` outside `error-handler` so mapped 500s count. Conditions passing through are not recorded.
 
 ### Rate limits (`rate-limit-handler`, middleware-rate-limit)
 
@@ -402,9 +417,9 @@ The options make the outer layer; `:cors-policy` is an inner layer, so it can on
 (explain-rate-limit decision)       ; → text
 ```
 
-- Buckets are GCRA (a token bucket kept as one number) in the cache, updated with `cache-get` + `cache-cas` and a TTL on every write: no over-admit under concurrency, no leaked keys, Redis-shared across instances. The default clock is Unix time (datetime-protocol).
-- Decisions on policy-protocol, two actions: `"limit"` (resource: route or path) whose permits carry `(limit N SECONDS)` obligations (all enforced), and `"request"` (resource: the key), forbidden on `(over-limit)`. Context facts `(method m) (client a) (key k) (route r) (user u)`. The options make the outer layer; `:rate-limit-policy` is an inner layer that adds limits or forbids.
-- Refused: 429, `Retry-After`, `rate-limited` signalled. Counted responses get `RateLimit-Limit / -Remaining / -Reset / -Policy` (draft 06).
+- Buckets are GCRA (a token bucket kept as one number) in the cache, updated with `cache-get` + `cache-cas` and a TTL on every write. That means no over-admit under concurrency, no leaked keys, and buckets that are Redis-shared across instances. The default clock is Unix time (datetime-protocol).
+- Decisions go through policy-protocol, with two actions: `"limit"` (resource: route or path), whose permits carry `(limit N SECONDS)` obligations (all enforced), and `"request"` (resource: the key), forbidden on `(over-limit)`. The context facts are `(method m) (client a) (key k) (route r) (user u)`. The options make the outer layer; `:rate-limit-policy` is an inner layer that adds limits or forbids.
+- A refused request gets 429 and `Retry-After`, and `rate-limited` is signalled. Counted responses get `RateLimit-Limit / -Remaining / -Reset / -Policy` (draft 06).
 
 ### Not a slice: the http client
 

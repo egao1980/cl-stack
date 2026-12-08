@@ -1,9 +1,9 @@
 # schema-protocol (P2)
 
 **Current (2026-12-07):** `schema-protocol` **0.2.3**, `schema-protocol-json` **0.5.0**.  
-**Status:** wave-1 **shipped** — CLOS interchange models (`defschema` / `defenum` / `:tag` unions). JSON Schema emit/parse is a **format implementor**, not this package. Cookbook: [schema.md](../cookbooks/schema.md)
+**Status:** wave-1 is **shipped**. It provides CLOS interchange models (`defschema`, `defenum`, `:tag` unions). Emitting and parsing JSON Schema is done by a **format implementor**, not by this package. Cookbook: [schema.md](../cookbooks/schema.md)
 
-Python Pydantic is the **feature checklist**. It is **not** the API.
+`schema-protocol` describes the shape of data that crosses a boundary, then parses, validates and dumps values of that shape. Python's Pydantic is the **feature checklist**. It is **not** the API.
 
 ```text
 schema-protocol            ← metaclass + parse / validate / dump
@@ -16,7 +16,7 @@ schema-protocol-avro       ← registers :avro
 serdes-protocol / json-protocol / xml-protocol / arrow-protocol / avro-protocol   ← instance bytes
 ```
 
-**Not** [`sql-orm`](sql.md) `defmodel` (persistence). **Not** [`cl-stack-config`](config.md) (env/TOML settings). Use `defschema` for API / RPC / tool payloads.
+This is **not** the [`sql-orm`](sql.md) `defmodel`, which is for persistence. It is **not** [`cl-stack-config`](config.md), which is for env and TOML settings. Use `defschema` for API, RPC and tool payloads.
 
 Conventions: [API.md](../API.md). Used by [ag-ui.md](ag-ui.md), [llm.md](llm.md), [mcp.md](mcp.md).
 
@@ -26,21 +26,21 @@ Conventions: [API.md](../API.md). Used by [ag-ui.md](ag-ui.md), [llm.md](llm.md)
 
 | Decision | Choice |
 |----------|--------|
-| **Shape** | `schema-class` metaclass + `defschema`. Lisp type specifiers on slots. |
-| **Null** | JSON null = `:null` (same as `json-protocol`). Lisp `nil` is JSON **false**. |
-| **Coercion** | Opt-in (`:coerce t`) + `coerce-field` methods. |
-| **Extras** | `:extra :forbid` (default) / `:ignore` / `:allow` (bag in `schema-extras`). **Inherited** (`nil` → parent). |
-| **Key style** | `:key-style :downcase` (default) / `:kebab` / `:snake` / `:camel` / `:preserve`. **Not inherited** — omit → `:downcase`. |
-| **Unions** | CLOS subclasses + `:tag` slot. Not a parallel tagged-union DSL. |
+| **Shape** | The `schema-class` metaclass and `defschema`. Slots carry Lisp type specifiers. |
+| **Null** | JSON null is `:null` (the same as in `json-protocol`). Lisp `nil` is JSON **false**. |
+| **Coercion** | Opt-in (`:coerce t`), with `coerce-field` methods. |
+| **Extras** | `:extra :forbid` (the default), `:ignore` or `:allow` (the bag is in `schema-extras`). **Inherited**: `nil` means take the parent's setting. |
+| **Key style** | `:key-style :downcase` (the default), `:kebab`, `:snake`, `:camel` or `:preserve`. **Not inherited**: when omitted it is `:downcase`. |
+| **Unions** | CLOS subclasses and a `:tag` slot. There is no parallel tagged-union DSL. |
 | **Enums** | `defenum` with proto-style aliases (name / `TYPE_MEMBER` / number / `allow_alias`). |
-| **Pattern** | Function designator, not a regex string. |
-| **Schema documents** | `emit-schema` / `parse-schema` + `register-schema-format` (same shape as serdes). Default `*schema-format*` is `:json`. Unknown format → `schema-unknown-format`. |
-| **JSON Schema** | [`schema-protocol-json`](https://github.com/egao1980/schema-protocol-json) **0.5.0** — `:json` backend. `json-schema` wraps `(emit-schema … :format :json)`. Also a full instance validator (drafts 2020-12 … 04); see [JSON Schema validation](#json-schema-validation). |
-| **XSD** | [`schema-protocol-xsd`](https://github.com/egao1980/schema-protocol-xsd) **0.1.4** — `:xsd` backend; trees are `xml-protocol` `xml-element`; `decode-validating` = decode then `validate-instance`. 1.0 default, `:version :1.1` for alternatives / openContent / assert. Closed XPath subset. |
-| **Arrow** | [`schema-protocol-arrow`](https://github.com/egao1980/schema-protocol-arrow) **0.1.2** — `:arrow` backend (emit + parse from `arrow-schema` / IPC / Parquet). Bytes stay in [`arrow-protocol`](arrow.md). |
-| **Avro** | [`schema-protocol-avro`](https://github.com/egao1980/avro-protocol) **0.1.2** — `:avro` backend (`defschema` ↔ Avro JSON tree). Binary codec is [`avro-protocol`](avro-protocol.md) (`avro-protocol:parse-schema` is the writer schema, not this). |
-| **Wire** | Default parse/dump speak hash-tables / plists / alists. `parse`/`dump` `:format` goes through `serdes-protocol` when loaded (instance values). Distinct from `emit-schema`/`parse-schema` `:format`. |
-| **Restarts** | Per field, while that field is being parsed: `use-value`, `skip-field`, `use-default`. `schema-fail` signals immediately (restart still live). `schema-issue` collects; `%raise-issues` fires after. |
+| **Pattern** | A function designator, not a regex string. |
+| **Schema documents** | `emit-schema` / `parse-schema` and `register-schema-format` (the same shape as serdes). The default `*schema-format*` is `:json`. An unknown format signals `schema-unknown-format`. |
+| **JSON Schema** | [`schema-protocol-json`](https://github.com/egao1980/schema-protocol-json) **0.5.0** is the `:json` backend. `json-schema` wraps `(emit-schema … :format :json)`. It is also a full instance validator (drafts 2020-12 … 04). See [JSON Schema validation](#json-schema-validation). |
+| **XSD** | [`schema-protocol-xsd`](https://github.com/egao1980/schema-protocol-xsd) **0.1.4** is the `:xsd` backend. Trees are `xml-protocol` `xml-element`s. `decode-validating` decodes and then calls `validate-instance`. 1.0 is the default, and `:version :1.1` adds alternatives, openContent and assert. It supports a closed XPath subset. |
+| **Arrow** | [`schema-protocol-arrow`](https://github.com/egao1980/schema-protocol-arrow) **0.1.2** is the `:arrow` backend (emit, and parse from `arrow-schema`, IPC or Parquet). The bytes stay in [`arrow-protocol`](arrow.md). |
+| **Avro** | [`schema-protocol-avro`](https://github.com/egao1980/avro-protocol) **0.1.2** is the `:avro` backend (`defschema` ↔ Avro JSON tree). The binary codec is [`avro-protocol`](avro-protocol.md). Its `avro-protocol:parse-schema` reads the writer schema and is a different function from this one. |
+| **Wire** | By default, parse and dump speak hash-tables, plists and alists. The `:format` of `parse`/`dump` goes through `serdes-protocol` when it is loaded, and it concerns instance values. It is distinct from the `:format` of `emit-schema`/`parse-schema`. |
+| **Restarts** | Per field, while that field is being parsed: `use-value`, `skip-field`, `use-default`. `schema-fail` signals immediately (the restart is still live). `schema-issue` collects, and `%raise-issues` fires afterwards. |
 
 ---
 
@@ -93,14 +93,14 @@ Conditions: `schema-error` → `schema-validation-error` (`schema-validation-err
 
 `schema-protocol-json` validates JSON instances against JSON Schema documents. The fisxoj/json-schema route is dropped.
 
-- **Drafts:** 2020-12 (default), 2019-09, draft-07, draft-06, draft-04, picked by `$schema`. `$vocabulary`, `$dynamicRef` / `$recursiveRef`, `unevaluated*`, `$id` / `$anchor`, bundled documents. The meta-schemas ship with the package, so nothing is fetched.
-- **API:** `compile-validator` once, then `valid-instance-p`, `evaluate-instance` (`:flag` / `:basic` / `:detailed` output) or `validate-instance` (signals `json-schema-validation-error`, a `schema-validation-error`).
-- **Refs:** registry chain (per call → `*schema-registry*` → meta-schemas). Remote refs are offline by default. `schema-protocol-json/http` adds `make-http-resolver` over http-protocol, with a host allow-list and a size cap.
-- **Untrusted input:** `json-schema-ref-cycle`, `json-schema-limit-error` (depth 512), `json-schema-regex-error`; restarts `use-value` / `register-schema` / `continue`.
-- **Regex:** ECMA-262 → cl-ppcre translation; `\p{…}` through unicode-protocol.
-- **format:** annotation by default. With `:format-assertion t`, `schema-protocol-json/formats` checks through datetime-protocol, ip-protocol, cl-stack-idna, mail-protocol, quri and json-patch. The gaps are filed in those libraries (datetime-protocol#19, ip-protocol#5, mail-protocol#25, cl-stack-idna#6, cl-stack#672).
-- **Compile to CLOS:** keywords a schema-class cannot hold (`oneOf`, `not`, `allOf`, `if`, `multipleOf`, `uniqueItems`, …) run through the validator after `parse`. `pattern` maps to `:pattern`. Emit is valid against each draft's meta-schema.
-- **Compliance:** JSON-Schema-Test-Suite `e2a68a15`, required tests 100% on every draft, no skips (1319 / 1292 / 972 / 878 / 672). A Node check compares against @hyperjump/json-schema and ajv: every difference is listed in a gold file, and ours matches the suite in each. Speed: about 0.5 µs per validation on SBCL. ajv's generated code takes 0.06 µs, the hyperjump interpreter 1.06 µs.
+- **Drafts:** 2020-12 (the default), 2019-09, draft-07, draft-06 and draft-04, picked by `$schema`. It supports `$vocabulary`, `$dynamicRef` / `$recursiveRef`, `unevaluated*`, `$id` / `$anchor` and bundled documents. The meta-schemas ship with the package, so nothing is fetched.
+- **API:** call `compile-validator` once. Then use `valid-instance-p`, `evaluate-instance` (with `:flag`, `:basic` or `:detailed` output) or `validate-instance`. The last one signals `json-schema-validation-error`, which is a `schema-validation-error`.
+- **Refs:** references are looked up through a chain of registries (per call → `*schema-registry*` → meta-schemas). Remote refs are offline by default. `schema-protocol-json/http` adds `make-http-resolver` over http-protocol, with a host allow-list and a size cap.
+- **Untrusted input:** the conditions are `json-schema-ref-cycle`, `json-schema-limit-error` (depth 512) and `json-schema-regex-error`. The restarts are `use-value`, `register-schema` and `continue`.
+- **Regex:** ECMA-262 patterns are translated to cl-ppcre. `\p{…}` goes through unicode-protocol.
+- **format:** an annotation by default. With `:format-assertion t`, `schema-protocol-json/formats` checks through datetime-protocol, ip-protocol, cl-stack-idna, mail-protocol, quri and json-patch. The gaps are filed in those libraries (datetime-protocol#19, ip-protocol#5, mail-protocol#25, cl-stack-idna#6, cl-stack#672).
+- **Compile to CLOS:** keywords that a schema-class cannot hold (`oneOf`, `not`, `allOf`, `if`, `multipleOf`, `uniqueItems`, …) run through the validator after `parse`. `pattern` maps to `:pattern`. The emitted schema is valid against each draft's meta-schema.
+- **Compliance:** JSON-Schema-Test-Suite `e2a68a15`. The required tests pass 100% on every draft, with no skips (1319 / 1292 / 972 / 878 / 672). A Node check compares against @hyperjump/json-schema and ajv: every difference is listed in a gold file, and ours matches the suite in each. Speed: about 0.5 µs per validation on SBCL. ajv's generated code takes 0.06 µs, and the hyperjump interpreter takes 1.06 µs.
 
 ```lisp
 (let ((v (stack-schema-json:compile-validator

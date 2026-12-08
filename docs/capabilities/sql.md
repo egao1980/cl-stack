@@ -2,7 +2,9 @@
 
 **Issues:** [#101](https://github.com/egao1980/cl-stack/issues/101)  
 **Current (2026-12-06):** `sql-protocol` **0.3.0**, `sql-query` **0.2.4**, `sql-orm` **0.4.0**, `sql-migrate` **0.2.1**.  
-**Status:** three layers + runner **shipped** — `sql-protocol` **0.1.0** · `sql-query{,-postgres,-sqlite3}` **0.2.0** · `sql-orm` **0.3.0** · `sql-migrate` **0.2.1** (Alembic-style; no second DDL). **S2** (`sql-migrate` 0.2.x on `revision-protocol` + `diff-protocol`) shipped — see [sql-migrate 0.2.0 — S2 locked](#sql-migrate-020--s2-locked). Cookbook: [cookbooks/sql.md](../cookbooks/sql.md)
+**Status:** The three layers and the runner are shipped: `sql-protocol` **0.1.0**, `sql-query{,-postgres,-sqlite3}` **0.2.0**, `sql-orm` **0.3.0** and `sql-migrate` **0.2.1** (Alembic-style; no second DDL). S2 (`sql-migrate` 0.2.x on `revision-protocol` + `diff-protocol`) is shipped too: see [S2 locked](#sql-migrate-020--s2-locked). Cookbook: [cookbooks/sql.md](../cookbooks/sql.md)
+
+The SQL stack has three layers and a runner: `sql-protocol` for connectivity and pooling, `sql-query` for the CLOS DSL, `sql-orm` for the ORM, and `sql-migrate` as the revision runner.
 
 ```text
 sql-migrate          ← revision runner                ~ Alembic (linear 0.1.0)
@@ -18,7 +20,7 @@ sql-protocol         ← connectivity + pooling         ~ Engine / Connection / 
 sql-backend-*        ← driver backends                ~ DBAPI drivers
 ```
 
-Apps pick the layer they need. Libs that only execute SQL depend on **`sql-protocol`**. Query builders depend on protocol (+ optionally emit via it). ORM depends on query + protocol.
+Applications pick the layer they need. Libraries that only execute SQL depend on `sql-protocol`. Query builders depend on the protocol, and can optionally emit through it. The ORM depends on the query layer and the protocol.
 
 Conventions: [API.md](../API.md). Config: [config.md](config.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md).
 
@@ -28,9 +30,9 @@ Conventions: [API.md](../API.md). Config: [config.md](config.md). Gap: [STDLIB-G
 
 | Layer | Java | Python | CL |
 |-------|------|--------|-----|
-| **Connectivity** | JDBC `DataSource` / pool | DB-API + SQLAlchemy Engine/Pool | **cl-dbi** + drivers |
-| **SQL generation** | **jOOQ** / QueryDSL | **SQLAlchemy Core** | **first-party CLOS DSL** (`sql-query`; SxQL = prior art only) |
-| **ORM** | JPA / Hibernate | **SQLAlchemy ORM** | **first-party `sql-orm`** (`defmodel`; not Mito) |
+| **Connectivity** | JDBC `DataSource` / pool | DB-API + SQLAlchemy Engine/Pool | cl-dbi + drivers |
+| **SQL generation** | jOOQ / QueryDSL | SQLAlchemy Core | A first-party CLOS DSL (`sql-query`). SxQL is prior art only |
+| **ORM** | JPA / Hibernate | SQLAlchemy ORM | First-party `sql-orm` (`defmodel`; not Mito) |
 
 ---
 
@@ -38,17 +40,17 @@ Conventions: [API.md](../API.md). Config: [config.md](config.md). Gap: [STDLIB-G
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Separation** | **Three first-party systems** (separate repos) | Clear deps; no ORM in the protocol |
-| **Connectivity pin** | **[cl-dbi](https://github.com/fukamachi/cl-dbi)** | Portable DBI; do not reimplement drivers |
-| **Default driver (A)** | **SQLite3** (`dbd-sqlite3`) | Windows-primary + CI zero-ops |
-| **Second driver (B)** | **PostgreSQL** (`dbd-postgres`) | Prod services |
-| **MySQL** | Watchlist dialect | cl-dbi support; not wave-1 emit target |
-| **Postmodern** | Escape hatch only | Postgres-native; not portable default |
-| **Query layer** | **First-party CLOS lispy DSL** in `sql-query` | Composable AST, dialects, DDL + DML + procedures, raw fragments |
-| **SxQL** | Prior art only (may stay imported elsewhere) | **Not** the public `sql-query` / `sql-orm` API |
-| **ORM** | **First-party lispy CLOS** (`sql-orm`) | `defmodel`, relations, `:compute`, schema-op migrations; SQLAlchemy = feature checklist only |
-| **Pooling** | **In `sql-protocol` wave-1** (simple pool) | User-required; not deferred |
-| **Row shape** | plist default; optional alist/hash | json-protocol kinship |
+| **Separation** | Three first-party systems, in separate repos | Clear dependencies; no ORM in the protocol |
+| **Connectivity pin** | [cl-dbi](https://github.com/fukamachi/cl-dbi) | A portable DBI; do not reimplement drivers |
+| **Default driver (A)** | SQLite3 (`dbd-sqlite3`) | Windows-primary + CI zero-ops |
+| **Second driver (B)** | PostgreSQL (`dbd-postgres`) | Production services |
+| **MySQL** | Watchlist dialect | cl-dbi support; not a wave-1 emit target |
+| **Postmodern** | Escape hatch only | Postgres-native; not the portable default |
+| **Query layer** | A first-party CLOS lispy DSL in `sql-query` | Composable AST, dialects, DDL + DML + procedures, raw fragments |
+| **SxQL** | Prior art only (may stay imported elsewhere) | It is not the public `sql-query` / `sql-orm` API |
+| **ORM** | First-party lispy CLOS (`sql-orm`) | `defmodel`, relations, `:compute`, schema-op migrations. SQLAlchemy is a feature checklist only |
+| **Pooling** | In `sql-protocol` in wave-1 (a simple pool) | User-required; not deferred |
+| **Row shape** | A plist by default; alist or hash optional | json-protocol kinship |
 | **Config** | DSN-ish keys via `cl-stack-config` | `database.driver`, `database.url`, … |
 | **Natives** | SQLite / libpq system or overlay follow-on | Document until overlays |
 
@@ -56,11 +58,11 @@ Conventions: [API.md](../API.md). Config: [config.md](config.md). Gap: [STDLIB-G
 
 ## Layer 1 — `sql-protocol` (connectivity)
 
-**Repo:** [`egao1980/sql-protocol`](https://github.com/egao1980/sql-protocol) · nick **`stack-sql`** · OCI **0.1.0**  
+**Repo:** [`egao1980/sql-protocol`](https://github.com/egao1980/sql-protocol), nick `stack-sql`, OCI **0.1.0**  
 **Backends:** `sql-backend-sqlite3`, `sql-backend-postgres`
 
-Owns: connect / disconnect / ping / execute / fetch* / transactions / **pool**.  
-Does **not** own query DSL or DAO macros.
+This layer owns connect, disconnect, ping, execute, fetch\*, transactions and the pool.  
+It does not own the query DSL or DAO macros.
 
 ```lisp
 (defclass sql-backend () ())
@@ -91,21 +93,21 @@ Does **not** own query DSL or DAO macros.
 (defun raw-connection (connection) …)  ; underlying dbi connection when needed
 ```
 
-**Pooling (wave-1 minimum):** fixed max size, checkout/release, wait or error when exhausted.  
-**Conditions:** `sql-error` → connection / programming / integrity / operational / `sql-pool-timeout`.
+**Pooling (wave-1 minimum):** a fixed maximum size, checkout and release, and a wait or an error when the pool is exhausted.  
+**Conditions:** `sql-error` → connection, programming, integrity, operational, `sql-pool-timeout`.
 
 ---
 
 ## Layer 2 — `sql-query` (CLOS SQL DSL / Core)
 
-**Repo:** [`egao1980/sql-query`](https://github.com/egao1980/sql-query) · nick **`stack-sql-query`** · OCI **0.2.0**  
+**Repo:** [`egao1980/sql-query`](https://github.com/egao1980/sql-query), nick `stack-sql-query`, OCI **0.2.0**  
 **Dialects:** [`sql-query-sqlite3`](https://github.com/egao1980/sql-query-sqlite3) · [`sql-query-postgres`](https://github.com/egao1980/sql-query-postgres) · [`sql-query-csv`](https://github.com/egao1980/sql-query-csv)  
-**Depends on:** `sql-protocol` (execute helpers; compile path has **no** hard driver dep)  
+**Depends on:** `sql-protocol` for the execute helpers. The compile path has no hard driver dependency.  
 **Issue:** [#148](https://github.com/egao1980/cl-stack/issues/148)
 
-Owns: **composable CLOS AST**, **ANSI dialect** (only builtin), compile → `(sql-string . params)`, DX to run on a connection.  
-Vendor SQL → **dialect backend systems** (same protocol/backend pattern as `sql-protocol` / `sql-backend-*`).  
-Does **not** own connections/pools or ORM.
+This layer owns the composable CLOS AST, the ANSI dialect (the only builtin one), compiling to `(sql-string . params)`, and the DX to run on a connection.  
+Vendor SQL goes to dialect backend systems, the same protocol/backend pattern as `sql-protocol` / `sql-backend-*`.  
+It does not own connections, pools or the ORM.
 
 ### Shape (locked)
 
@@ -121,7 +123,7 @@ expression / clause / statement   ← CLOS classes (immutable-ish value objects 
    execute-query / fetch-*-query  ← sql-protocol
 ```
 
-**Lispy DX** — constructors that return objects (not a giant `macrolet` DSL that hides composition):
+**Lispy DX.** Constructors return objects. This is not a giant `macrolet` DSL that hides composition:
 
 ```lisp
 ;; DML
@@ -168,7 +170,7 @@ expression / clause / statement   ← CLOS classes (immutable-ish value objects 
         (sql-fragment "created_at > now() - interval '? days'" days)))
 ```
 
-**Composition:** statements/clauses are objects; `merge-query` / `and-where` / appending clauses via generics — no string concat as the public model.
+**Composition:** statements and clauses are objects. They compose through `merge-query`, `and-where` and generics that append clauses. String concatenation is not the public model.
 
 **Dialects (protocol / backend):**
 
@@ -189,15 +191,15 @@ expression / clause / statement   ← CLOS classes (immutable-ish value objects 
 (defgeneric emit-sql (dialect node stream ctx) …)
 ```
 
-Default compile dialect = **ANSI**. Open dialect hooks: `sql-extension`, `emit-alter-table-action`, `emit-create-type-kind`, `emit-create-table-extra`, `emit-insert-prefix` / `emit-insert-extras`, `emit-trigger-execute`, `register-sql-extension`, …
+The default compile dialect is ANSI. Open dialect hooks: `sql-extension`, `emit-alter-table-action`, `emit-create-type-kind`, `emit-create-table-extra`, `emit-insert-prefix` / `emit-insert-extras`, `emit-trigger-execute`, `register-sql-extension`, …
 
-**Extension registry (types & operators):** SQL types can **read/write Lisp values as SQL expressions** — not just DDL names. JSON/BSON/arrays stay out of core; backends register adapters (`register-sql-type` / `register-sql-op` / `register-sql-func`).
+**Extension registry (types & operators):** SQL types can read and write Lisp values as SQL expressions. They are more than DDL names. JSON, BSON and arrays stay out of core. Backends register adapters (`register-sql-type` / `register-sql-op` / `register-sql-func`).
 
-**Literals vs params:** bare values / `lit` always emit SQL literal text. `?` / `$n` only from `bindparam` or `sql-fragment`.
+**Literals vs params:** bare values and `lit` always emit SQL literal text. `?` / `$n` come only from `bindparam` or `sql-fragment`.
 
 ### SQLAlchemy Core parity (shipped vs later)
 
-Track against SQLAlchemy 2.0 Core expression language + schema/DDL (not ORM). Feature checklist only — APIs stay Lisp.
+This tracks the SQLAlchemy 2.0 Core expression language and schema/DDL (not the ORM). It is a feature checklist only: the APIs stay Lisp.
 
 | Core area | Shipped (`sql-query` 0.2.0 + dialect backends) | Later / out of scope |
 |-----------|-----------------------------------------------|----------------------|
@@ -210,13 +212,13 @@ Track against SQLAlchemy 2.0 Core expression language + schema/DDL (not ORM). Fe
 | `text()` | `sql-fragment` / `sql-raw` | — |
 | Schema / DDL | tables/indexes/views/schemas/sequences; type/domain; cast; grant/revoke; function/trigger; assertion; collation; CTAS; TABLE LIKE; TEMP; CHECK OPTION; ALTER COLUMN/DOMAIN; generated columns; DEFERRABLE | complex vendor ALTER only |
 | Procedures | `proc-*` + lispy `body`; ANSI SQL/PSM + PG plpgsql | richer handlers / SIGNAL |
-| Dialects | **ANSI** builtin; **sqlite3** + **postgres** (+ csv) | mysql backend |
+| Dialects | ANSI builtin; sqlite3 + postgres (+ csv) | mysql backend |
 | Upsert | PG/SQLite `on-conflict`; SQLite `insert-or` / `replace-into` | — |
 | Vendor extras | PG COPY, matviews, partitions; PG ENUM/base TYPE | FDW, RLS, VACUUM/EXPLAIN, embedded SQL |
 | Compile / execute | `compile-sql`; `execute-query` `fetch-*-query` | Result typing, async |
-| Inspector / reflection | — | follow-on (`sql-orm` schema-ops cover model-side) |
+| Inspector / reflection | — | A follow-on (`sql-orm` schema-ops cover the model side) |
 
-**Done-when for #148:** wave-1 Core rows green + ANSI/backends split + Rove/CI — **met on `main`**. OCI **0.2.0** published (`sql-query`, `sql-query-postgres`, `sql-query-sqlite3`).
+**Done-when for #148:** wave-1 Core rows green, the ANSI/backends split, and Rove/CI. This is **met on `main`**. OCI **0.2.0** is published (`sql-query`, `sql-query-postgres`, `sql-query-sqlite3`).
 
 ### Non-goals (`sql-query`)
 
@@ -230,15 +232,15 @@ Track against SQLAlchemy 2.0 Core expression language + schema/DDL (not ORM). Fe
 
 ## Layer 3 — `sql-orm` (first-party CLOS ORM)
 
-**Repo:** [`egao1980/sql-orm`](https://github.com/egao1980/sql-orm) · nick **`stack-sql-orm`** · OCI **0.3.0**  
-**Depends on:** `sql-protocol`, `sql-query` (+ dialect backend for live DB)  
+**Repo:** [`egao1980/sql-orm`](https://github.com/egao1980/sql-orm), nick `stack-sql-orm`, OCI **0.3.0**  
+**Depends on:** `sql-protocol`, `sql-query` (plus a dialect backend for a live database)  
 **Issue:** [#149](https://github.com/egao1980/cl-stack/issues/149) · merged PR [#1](https://github.com/egao1980/sql-orm/pull/1)  
 **Cookbook:** [cookbooks/sql.md](../cookbooks/sql.md)
 
-Owns: `defmodel`, relations, `:compute`, persistence generics, schema snapshot/diff → reversible `schema-op` → sql-query DDL.  
-**0.2.0 (S1, contract locked):** pure snapshot fold, `alter-column-op`, faithful `diff-schema :complete t`, `reflect-schema` (SQLite, PostgreSQL; DuckDB since 0.4.0), footprints — see [sql-orm 0.2.0 — S1 locked](#sql-orm-020--s1-locked).  
-**0.3.0:** the SQLite `alter-column-op` rebuild keeps foreign keys, keys, CHECKs, indexes and triggers, and refuses what it cannot keep — see [`alter-column-op`](#alter-column-op) ([sql-orm#14](https://github.com/egao1980/sql-orm/pull/14)).  
-Does **not** wrap Mito. Filters are **sql-query** expressions.
+This layer owns `defmodel`, relations, `:compute`, the persistence generics, and the path schema snapshot/diff → reversible `schema-op` → sql-query DDL.  
+**0.2.0 (S1, contract locked):** a pure snapshot fold, `alter-column-op`, a faithful `diff-schema :complete t`, `reflect-schema` (SQLite, PostgreSQL; DuckDB since 0.4.0) and footprints. See [S1 locked](#sql-orm-020--s1-locked).  
+**0.3.0:** the SQLite `alter-column-op` rebuild keeps foreign keys, keys, CHECKs, indexes and triggers, and refuses what it cannot keep. See [`alter-column-op`](#alter-column-op) ([sql-orm#14](https://github.com/egao1980/sql-orm/pull/14)).  
+It does not wrap Mito. Filters are sql-query expressions.
 
 ```lisp
 (asdf:load-system "sql-backend-sqlite3")
@@ -568,15 +570,15 @@ A `diff-protocol` engine whose states are sql-orm snapshots. `engine-name` → `
 | ORM | `egao1980/sql-orm` | OCI **0.3.0** |
 | Migrate | `egao1980/sql-migrate` | OCI **0.2.1** |
 
-**Imports** (`cl-stack-systems`): `cl-dbi`, `dbd-*`, … as needed. SxQL/Mito are **not** required by the first-party SQL stack.
+**Imports** (`cl-stack-systems`): `cl-dbi`, `dbd-*`, … as needed. The first-party SQL stack does not require SxQL or Mito.
 
 ---
 
 ## Bakeoff
 
-**cl-dbi** for connectivity; **first-party CLOS DSL** for generation; **first-party `sql-orm`** for DAO/schema.  
-Postmodern escape hatch; CLSQL reject.  
-SxQL/Mito = prior art only — not the public façade.
+The choices are cl-dbi for connectivity, a first-party CLOS DSL for generation, and first-party `sql-orm` for DAO/schema.  
+Postmodern is an escape hatch. CLSQL is rejected.  
+SxQL and Mito are prior art only. They are not the public façade.
 
 ---
 
@@ -584,17 +586,17 @@ SxQL/Mito = prior art only — not the public façade.
 
 See [cookbooks/sql.md](../cookbooks/sql.md).
 
-1. Connectivity: SQLite connect / execute / txn / pool — **done** with `sql-protocol`  
-2. Core: composable select/insert + DDL + `sql-fragment` on protocol connection  
-3. ORM: `defmodel` CRUD + schema-op upgrade/downgrade (SQLite CI)
+1. Connectivity: SQLite connect, execute, transactions and pool. Done with `sql-protocol`  
+2. Core: composable select/insert, DDL and `sql-fragment` on a protocol connection  
+3. ORM: `defmodel` CRUD and schema-op upgrade/downgrade (SQLite CI)
 4. Migrate: `sql-migrate` linear `upgrade` / `downgrade` / `stamp` on those ops
 
 ---
 
 ## Non-goals (this wave)
 
-- Postmodern as default  
-- Full PgBouncer-grade pool product  
+- Postmodern as the default  
+- A full PgBouncer-grade pool product  
 - NoSQL  
 - Multi-tenant routers  
 - Full SQL:2003 / every PG extension  
@@ -603,16 +605,16 @@ See [cookbooks/sql.md](../cookbooks/sql.md).
 
 ## Implementation tasks
 
-- [x] Brief lock (three-layer) — #101  
-- [x] Import cl-dbi / dbd-* — [#146](https://github.com/egao1980/cl-stack/issues/146)  
-- [x] `sql-protocol` + pool + sqlite3/postgres — [#147](https://github.com/egao1980/cl-stack/issues/147)  
-- [x] `sql-query` ANSI Core DSL + dialect backends (wave-1 on `main`) — [#148](https://github.com/egao1980/cl-stack/issues/148)  
+- [x] Brief lock (three-layer): #101  
+- [x] Import cl-dbi / dbd-*: [#146](https://github.com/egao1980/cl-stack/issues/146)  
+- [x] `sql-protocol` + pool + sqlite3/postgres: [#147](https://github.com/egao1980/cl-stack/issues/147)  
+- [x] `sql-query` ANSI Core DSL + dialect backends (wave-1 on `main`): [#148](https://github.com/egao1980/cl-stack/issues/148)  
 - [x] OCI publish `sql-query{,-sqlite3,-postgres}` **0.2.0**  
-- [x] `sql-orm` merge + OCI **0.1.0** + cookbook — [#149](https://github.com/egao1980/cl-stack/issues/149)  
-- [x] `sql-migrate` **0.1.0** linear runner + OCI — [sql-migrate#1](https://github.com/egao1980/sql-migrate/pull/1)  
+- [x] `sql-orm` merge + OCI **0.1.0** + cookbook: [#149](https://github.com/egao1980/cl-stack/issues/149)  
+- [x] `sql-migrate` **0.1.0** linear runner + OCI: [sql-migrate#1](https://github.com/egao1980/sql-migrate/pull/1)  
 - [x] S2 contract: `sql-migrate` 0.2.0 brief section, skeleton and Rove suites on `agent/sql-migrate-s2-9d73`  
 - [x] S2 implementation + OCI `sql-migrate` **0.2.0** / **0.2.1**  
-- [x] `sql-orm` **0.3.0**: SQLite alter-column rebuild keeps FKs / keys / CHECKs / indexes / triggers — [#308](https://github.com/egao1980/cl-stack/issues/308)  
+- [x] `sql-orm` **0.3.0**: SQLite alter-column rebuild keeps foreign keys, keys, CHECKs, indexes and triggers: [#308](https://github.com/egao1980/cl-stack/issues/308)  
 - [ ] S3 branches / merges / multi-head version table; S4 projections, drift capture, spec replay
 
-**Impl order:** ~~imports → connectivity → query → ORM → migrate~~ — **wave-1 complete**. OpenAPI next.
+**Implementation order:** ~~imports → connectivity → query → ORM → migrate~~. Wave-1 is complete. OpenAPI is next.

@@ -1,9 +1,9 @@
 # protobuf-protocol (P1)
 
 **Current (2026-12-06):** `protobuf-protocol` **0.3.0**, `protobuf-backend-cl-protobufs` **0.3.1**.  
-**Status:** **shipped** — [`egao1980/protobuf-protocol`](https://github.com/egao1980/protobuf-protocol) OCI **0.2.0** + [`protobuf-backend-cl-protobufs`](https://github.com/egao1980/protobuf-backend-cl-protobufs) **0.2.0**; serdes `:protobuf` + proto3 JSON / WKT
+**Status:** **shipped**. [`egao1980/protobuf-protocol`](https://github.com/egao1980/protobuf-protocol) is on OCI at **0.2.0**, with [`protobuf-backend-cl-protobufs`](https://github.com/egao1980/protobuf-backend-cl-protobufs) **0.2.0**. It includes serdes `:protobuf` and proto3 JSON / WKT.
 
-Binary protobuf encode/decode. Required for A2A’s official gRPC binding and AG-UI’s optional protobuf transport.
+Binary protobuf encoding and decoding. A2A’s official gRPC binding requires it, and so does AG-UI’s optional protobuf transport.
 
 This is the **format** layer. gRPC *calls* live in [`grpc-protocol`](grpc.md).
 
@@ -13,11 +13,11 @@ This is the **format** layer. gRPC *calls* live in [`grpc-protocol`](grpc.md).
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Shape** | Implements [serdes-protocol](serdes.md) `:protobuf` | Brief already reserved protobuf as a serdes implementor |
-| **Default backend (A)** | `protobuf-backend-cl-protobufs` | egao1980 fork; WKT Lisp vendored (`2.0-rc2+`) so load needs no protoc. Unix overlays still ship `protoc` + plugin for user `.proto` |
-| **Second backend** | none wave-1 | ABCL/Java protobuf later if needed |
-| **Values** | CLOS proto messages (cl-protobufs classes) | Don’t invent a parallel DOM |
-| **Octets first** | `encode-to-octets` / `decode-octets` | SSE/gRPC want bytes, not UTF-8 strings |
+| **Shape** | Implements [serdes-protocol](serdes.md) `:protobuf`. | The brief already reserved protobuf as a serdes implementor. |
+| **Default backend (A)** | `protobuf-backend-cl-protobufs` | It is the egao1980 fork. The WKT Lisp is vendored (`2.0-rc2+`), so loading needs no protoc. The Unix overlays still ship `protoc` and the plugin for user `.proto` files. |
+| **Second backend** | None in wave-1. | ABCL/Java protobuf can come later if needed. |
+| **Values** | CLOS proto messages (cl-protobufs classes). | Don’t invent a parallel DOM. |
+| **Octets first** | `encode-to-octets` / `decode-octets` | SSE and gRPC want bytes, not UTF-8 strings. |
 
 ## Repo layout
 
@@ -40,7 +40,7 @@ This is the **format** layer. gRPC *calls* live in [`grpc-protocol`](grpc.md).
 (serdes:register-format :protobuf (make-instance 'protobuf-backend))
 ```
 
-Schema compile (protoc / cl-protobufs ASDF) stays in the backend. Protocol does not shell out.
+Schema compilation (protoc / cl-protobufs ASDF) stays in the backend. The protocol does not shell out.
 
 ## Non-goals
 

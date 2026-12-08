@@ -1,11 +1,11 @@
 # telemetry-protocol
 
 **Issues:** [telemetry-protocol#4](https://github.com/egao1980/telemetry-protocol/issues/4) (random ids, fixed in 0.2.1) · [telemetry-protocol#5](https://github.com/egao1980/telemetry-protocol/issues/5) (Prometheus exposition) · epic [#587](https://github.com/egao1980/cl-stack/issues/587)  
-**Status:** **published**: `telemetry-protocol` OCI **0.3.2** (traces, instruments, Prometheus text exposition, thread-safe id fallback) + `telemetry-backend-otlp` **0.4.0**.
+**Status:** **published**. `telemetry-protocol` OCI **0.3.2** has traces, instruments, Prometheus text exposition and a thread-safe id fallback. `telemetry-backend-otlp` is at **0.4.0**.
 
-Traces, spans and metric instruments for libraries and apps. Libs call `with-span` / `record` unconditionally; the default backend does nothing. Logs stay in [log-protocol](logging.md): correlate with `current-trace-id` / `current-span-id` in `log-protocol:with-context`.
+`telemetry-protocol` provides traces, spans and metric instruments for libraries and applications. Libraries call `with-span` and `record` unconditionally, and the default backend does nothing. Logs stay in [log-protocol](logging.md). To correlate them, put `current-trace-id` and `current-span-id` into `log-protocol:with-context`.
 
-Repo: [`egao1980/telemetry-protocol`](https://github.com/egao1980/telemetry-protocol) (package `telemetry-protocol`, nick `stack-telemetry`). Exporter: [`telemetry-backend-otlp`](https://github.com/egao1980/telemetry-backend-otlp) (OTLP/HTTP JSON). Conventions: [API.md](../API.md). Ids: [secrets.md](secrets.md).
+Repo: [`egao1980/telemetry-protocol`](https://github.com/egao1980/telemetry-protocol) (package `telemetry-protocol`, nickname `stack-telemetry`). Exporter: [`telemetry-backend-otlp`](https://github.com/egao1980/telemetry-backend-otlp) (OTLP/HTTP JSON). Conventions: [API.md](../API.md). Ids: [secrets.md](secrets.md).
 
 ---
 
@@ -13,10 +13,10 @@ Repo: [`egao1980/telemetry-protocol`](https://github.com/egao1980/telemetry-prot
 
 | Ecosystem | Library | What we take |
 |-----------|---------|--------------|
-| OpenTelemetry | API + SDK | span model, W3C ids, instrument kinds, GenAI semconv (`gen_ai.*`) |
-| Python | `prometheus_client` | text 0.0.4 + OpenMetrics output (gold files), GC collector idea |
-| Java | Micrometer | one registry, many export formats |
-| Node.js | `prom-client` | `register.metrics()` string, `collectDefaultMetrics` |
+| OpenTelemetry | API + SDK | The span model, W3C ids, instrument kinds, GenAI semantic conventions (`gen_ai.*`) |
+| Python | `prometheus_client` | Text 0.0.4 and OpenMetrics output (gold files), and the idea of a GC collector |
+| Java | Micrometer | One registry, many export formats |
+| Node.js | `prom-client` | The `register.metrics()` string, `collectDefaultMetrics` |
 
 ---
 
@@ -52,11 +52,11 @@ noop-telemetry-backend · recording-telemetry-backend   ; in tree
 ```
 
 - Spans carry `start-unix-ns` / `end-unix-ns` for exporters.
-- Trace / span ids: 32 / 16 lowercase hex, never all zero. From `secrets-protocol:token-hex` when `*secrets-backend*` is set, else a random state seeded once per image (#4).
+- Trace ids are 32 lowercase hex digits and span ids are 16. They are never all zero. They come from `secrets-protocol:token-hex` when `*secrets-backend*` is set, and otherwise from a random state seeded once per image (#4).
 
 ### Conditions
 
-- `telemetry-error` (`message`). Signalled for a non-span `:parent`, an unknown instrument kind, and an instrument re-registered with another kind (`use-value` restart: supply the instrument).
+- `telemetry-error` (`message`). It is signalled for a `:parent` that is not a span, for an unknown instrument kind, and for an instrument re-registered with another kind. In that last case the `use-value` restart lets you supply the instrument.
 
 ---
 
@@ -64,7 +64,7 @@ noop-telemetry-backend · recording-telemetry-backend   ; in tree
 
 ### Gap
 
-Metrics leave only through OTLP. `prometheus_client`, Micrometer and `prom-client` all serve the Prometheus text format from a scrape endpoint.
+Metrics can leave only through OTLP. `prometheus_client`, Micrometer and `prom-client` all serve the Prometheus text format from a scrape endpoint.
 
 ### API (contract)
 
@@ -96,28 +96,28 @@ metric-sample-name / -labels / -value
 
 ### Conditions and restarts
 
-- `invalid-metric-value` (`telemetry-error`; slots `instrument`, `value`): a negative or non-real counter increment, a non-real gauge or histogram value. Restarts: `use-value` (record another value), `continue` (drop the point).
-- Unknown `format` → `telemetry-error`.
+- `invalid-metric-value` (a `telemetry-error` with slots `instrument` and `value`). It is signalled for a negative or non-real counter increment, and for a non-real gauge or histogram value. The restarts are `use-value` (record another value) and `continue` (drop the point).
+- An unknown `format` signals `telemetry-error`.
 
 ### Locked decisions
 
 | Decision | Choice |
 |----------|--------|
-| Where | in `telemetry-protocol` itself: formatting only. HTTP serving is the app's handler (`prometheus-content-type` + `render-prometheus`); for middleware-protocol apps, `metrics-handler` in [middleware-metrics](https://github.com/egao1980/middleware-metrics) serves `/metrics` (middleware.md) |
-| Aggregation | new `aggregating-telemetry-backend`; noop / recording stay as they are |
-| Kinds | counter → `counter` (`_total`); up-down-counter → `gauge`; gauge → last value; histogram → cumulative `_bucket{le}` + `+Inf`, `_count`, `_sum` |
-| Names | invalid characters (`.`, `-`, …) → `_`; unit suffix appended unless already present |
-| Units | Prometheus words pass through; UCUM `s` `ms` `By` `1` → `seconds` `milliseconds` `bytes` `ratio`; `{…}` annotations dropped. `# UNIT` only in OpenMetrics |
-| Labels | attribute keys mapped like names; values as Python `str()` (floats of any format `0.5`, `1e+20`, `nan`; integers `200`; ratios `1/2`; other values `princ`-ed); escaped `\\` `\"` `\n`; label names sorted (as `prometheus_client`) |
-| Order | families in registration order, then collectors in registration order; series in first-record order |
-| Numbers | `prometheus_client` `floatToGoString`: `5.0`, `1.2345678e+07`, `+Inf`, `-Inf`, `NaN` |
-| HELP | description, `\\` and `\n` escaped; no description → no `# HELP` line |
-| Histogram NaN | a NaN observation adds to `_sum` only: no bucket, no `_count` (as `prometheus_client` 0.26.0; Go `client_golang` counts it in `+Inf`). telemetry-protocol 0.3.1 |
-| Histogram buckets | instrument boundaries; none → OTel defaults (0 5 10 25 50 75 100 250 500 750 1000 2500 5000 7500 10000) |
-| `_created` series | not emitted |
-| OpenMetrics | `# TYPE` uses the family name without `_total`; ends with `# EOF` |
+| Where | In `telemetry-protocol` itself, which does formatting only. Serving over HTTP is the job of the app's handler (`prometheus-content-type` + `render-prometheus`). For middleware-protocol apps, `metrics-handler` in [middleware-metrics](https://github.com/egao1980/middleware-metrics) serves `/metrics` (middleware.md) |
+| Aggregation | A new `aggregating-telemetry-backend`. The noop and recording backends stay as they are |
+| Kinds | A counter becomes a `counter` (`_total`). An up-down-counter becomes a `gauge`. A gauge reports its last value. A histogram becomes cumulative `_bucket{le}` series with `+Inf`, plus `_count` and `_sum` |
+| Names | Invalid characters (`.`, `-`, …) become `_`. The unit suffix is appended unless it is already present |
+| Units | Prometheus words pass through. UCUM `s` `ms` `By` `1` become `seconds` `milliseconds` `bytes` `ratio`. `{…}` annotations are dropped. `# UNIT` appears only in OpenMetrics |
+| Labels | Attribute keys are mapped like names. Values are printed as Python's `str()` prints them: floats of any format as `0.5`, `1e+20`, `nan`; integers as `200`; ratios as `1/2`; other values are `princ`-ed. `\\` `\"` `\n` are escaped. Label names are sorted, as in `prometheus_client` |
+| Order | Families in registration order, then collectors in registration order. Series in first-record order |
+| Numbers | As `prometheus_client` `floatToGoString` prints them: `5.0`, `1.2345678e+07`, `+Inf`, `-Inf`, `NaN` |
+| HELP | The description, with `\\` and `\n` escaped. With no description there is no `# HELP` line |
+| Histogram NaN | A NaN observation adds to `_sum` only: no bucket, no `_count`. This matches `prometheus_client` 0.26.0. Go's `client_golang` counts it in `+Inf`. Since telemetry-protocol 0.3.1 |
+| Histogram buckets | The instrument's boundaries. When there are none, the OTel defaults (0 5 10 25 50 75 100 250 500 750 1000 2500 5000 7500 10000) |
+| `_created` series | Not emitted |
+| OpenMetrics | `# TYPE` uses the family name without `_total`. The output ends with `# EOF` |
 | Content types | `text/plain; version=0.0.4; charset=utf-8` · `application/openmetrics-text; version=1.0.0; charset=utf-8` |
-| GC collector | `#+sbcl`, opt-in via `register-collector`. Families: `sbcl_dynamic_space_usage_bytes` (gauge), `sbcl_dynamic_space_size_bytes` (gauge), `sbcl_consed_bytes` (counter), `sbcl_gc_run_time_seconds` (counter), `sbcl_threads` (gauge) |
+| GC collector | `#+sbcl` only, and opt-in through `register-collector`. Families: `sbcl_dynamic_space_usage_bytes` (gauge), `sbcl_dynamic_space_size_bytes` (gauge), `sbcl_consed_bytes` (counter), `sbcl_gc_run_time_seconds` (counter), `sbcl_threads` (gauge) |
 
 ### Out of scope
 
@@ -127,6 +127,6 @@ metric-sample-name / -labels / -value
 
 ### Parity plan
 
-- Gold files from `prometheus_client` for the same instruments, both formats: `tests/gold/prometheus/` in the repo, generator `tests/gold/prometheus/generate.py` (`uv run --with prometheus-client`).
-- `promtool check metrics` on the output when `promtool` is installed (optional; not in CI).
-- GC collector test checks names and types only.
+- Gold files from `prometheus_client` for the same instruments, in both formats. They are in `tests/gold/prometheus/` in the repo. The generator is `tests/gold/prometheus/generate.py` (`uv run --with prometheus-client`).
+- `promtool check metrics` runs on the output when `promtool` is installed. This is optional and is not in CI.
+- The GC collector test checks names and types only.

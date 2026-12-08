@@ -1,26 +1,26 @@
 # Cookbook: serdes (JSON / YAML / SEXP / CSV / XML / Arrow / protobuf / MIME / CBOR / MessagePack / Avro / encodings / JSONL / events)
 
-**Audience:** one call site for “encode as JSON or SEXP”, log shipping (JSONL), or SAX-like pull over large JSON/XML.
+**Audience:** you want one call site for “encode as JSON or SEXP”, you ship logs as JSONL, or you need a SAX-like pull parser over large JSON or XML.
 
 **Packages:**
 
 | Layer | Role | OCI |
 |-------|------|-----|
-| [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) (`stack-serdes`) | GCF registry, Gray streams, JSONL, event GFs, media types | **0.2.2** |
-| `sexp-protocol` (same repo) | `:sexp` implementor | **0.2.2** |
-| [`json-protocol`](https://github.com/egao1980/json-protocol) + `json-backend-jzon` | `:json` implementor (value + JSONL + events) | **0.2.1** |
-| `yaml-protocol` (same repo) | `:yaml` (JSON⊂YAML, same Lisp mapping) | **0.2.1** |
+| [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) (`stack-serdes`) | The format registry (GCF), Gray streams, JSONL, the event generic functions, media types | **0.2.2** |
+| `sexp-protocol` (same repo) | The `:sexp` implementor | **0.2.2** |
+| [`json-protocol`](https://github.com/egao1980/json-protocol) + `json-backend-jzon` | The `:json` implementor (values, JSONL and events) | **0.2.1** |
+| `yaml-protocol` (same repo) | `:yaml` (JSON⊂YAML, the same Lisp mapping) | **0.2.1** |
 | [`csv-protocol`](https://github.com/egao1980/csv-protocol) (`stack-csv`) | `:csv` / `:tsv` (dialects, row streams, events) | **0.1.0** |
-| [`xml-protocol`](https://github.com/egao1980/xml-protocol) + `xml-backend-native` | `:xml` implementor (Infoset + events + writer) | **0.1.0** |
-| [`protobuf-protocol`](https://github.com/egao1980/protobuf-protocol) | `:protobuf` (octets + proto3 JSON / WKT) | **0.2.0** |
+| [`xml-protocol`](https://github.com/egao1980/xml-protocol) + `xml-backend-native` | The `:xml` implementor (Infoset, events and a writer) | **0.1.0** |
+| [`protobuf-protocol`](https://github.com/egao1980/protobuf-protocol) | `:protobuf` (octets, and proto3 JSON / WKT) | **0.2.0** |
 | [`arrow-protocol`](https://github.com/egao1980/arrow-protocol) (`stack-arrow`) | `:arrow` / `:parquet` | **0.1.1** |
 | [`mime-protocol`](https://github.com/egao1980/mime-protocol) (`stack-mime`) | `:mime` / `:multipart` | **0.1.5** |
 | [`cbor-protocol`](https://github.com/egao1980/cbor-protocol) (`stack-cbor`) | `:cbor` | **0.1.0** |
 | [`messagepack-protocol`](https://github.com/egao1980/messagepack-protocol) | `:messagepack` / `:msgpack` | **0.1.0** |
-| [`avro-protocol`](https://github.com/egao1980/avro-protocol) (`stack-avro`) | `:avro` (writer schema required) | **0.1.2** |
-| [`encoding-protocol`](https://github.com/egao1980/encoding-protocol) (`stack-encoding`) | RFC 4648 / QP / RLE; `/serdes` registers `:base64` … | **0.2.0** |
+| [`avro-protocol`](https://github.com/egao1980/avro-protocol) (`stack-avro`) | `:avro` (a writer schema is required) | **0.1.2** |
+| [`encoding-protocol`](https://github.com/egao1980/encoding-protocol) (`stack-encoding`) | RFC 4648 / QP / RLE. Its `/serdes` system registers `:base64` … | **0.2.0** |
 
-Capability brief: [serdes.md](../capabilities/serdes.md). JSON-only API: [json cookbook](json.md). XML-only API: [xml cookbook](xml.md). Object streams (no formats): [io cookbook](io.md).
+The capability brief is [serdes.md](../capabilities/serdes.md). For the JSON-only API see the [json cookbook](json.md). For the XML-only API see the [xml cookbook](xml.md). For object streams with no formats see the [io cookbook](io.md).
 
 ```lisp
 (cl-repo:load-system "json-backend-jzon" :version "0.2.1")  ; pulls json-protocol + serdes
@@ -39,7 +39,9 @@ Capability brief: [serdes.md](../capabilities/serdes.md). JSON-only API: [json c
 (asdf:load-system "encoding-protocol/serdes")
 ```
 
-Load an implementor ASDF → registers `:json` / `:yaml` / `:sexp` / `:csv` / `:tsv` / `:xml` / `:arrow` / `:parquet` / `:protobuf` / `:mime` / `:multipart` / `:cbor` / `:messagepack` / `:avro` / `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` / `:quoted-printable` / `:rle`. Logging structured path depends on `serdes-protocol` only; the app loads the format it wants. CSV dialects: [csv cookbook](csv.md). Encodings: [encoding-protocol](../capabilities/encoding-protocol.md).
+Loading an implementor with ASDF registers its formats: `:json` / `:yaml` / `:sexp` / `:csv` / `:tsv` / `:xml` / `:arrow` / `:parquet` / `:protobuf` / `:mime` / `:multipart` / `:cbor` / `:messagepack` / `:avro` / `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` / `:quoted-printable` / `:rle`.
+
+The structured path of logging depends on `serdes-protocol` only. The application loads the format it wants. CSV dialects are in the [csv cookbook](csv.md). Encodings are in [encoding-protocol](../capabilities/encoding-protocol.md).
 
 ---
 
@@ -52,7 +54,7 @@ Load an implementor ASDF → registers `:json` / `:yaml` / `:sexp` / `:csv` / `:
 | `null` | `:null` |
 | `false` / `true` | `nil` / `t` |
 
-SEXP uses the same shape (`:object` lists under the hood); decode binds `*read-eval*` to `nil`.
+SEXP uses the same shape, with `:object` lists under the hood. Decoding binds `*read-eval*` to `nil`.
 
 ---
 
@@ -82,11 +84,11 @@ SEXP uses the same shape (`:object` lists under the hood); decode binds `*read-e
 
 | Call | Notes |
 |------|-------|
-| `encode` / `decode` | `:format` → registered backend (`*serdes-format*` default `:json`) |
-| `encode-to-octets` / `decode-octets` | UTF-8 via Babel |
-| `register-format` / `find-backend` | load-time install from implementors |
+| `encode` / `decode` | `:format` picks the registered backend (`*serdes-format*` defaults to `:json`) |
+| `encode-to-octets` / `decode-octets` | UTF-8 through Babel |
+| `register-format` / `find-backend` | Implementors install themselves at load time |
 
-JSON-only call sites can keep using `stack-json:encode` / `decode` — serdes is the generic façade.
+Call sites that only need JSON can keep using `stack-json:encode` / `decode`. Serdes is the generic façade.
 
 ---
 
@@ -108,13 +110,13 @@ JSON-only call sites can keep using `stack-json:encode` / `decode` — serdes is
   (format t "~&got ~S~%" v))
 ```
 
-Works for `:sexp` too (one readable form per line). Source may be a stream, string, octets, or pathname.
+This works for `:sexp` too, with one readable form per line. The source may be a stream, a string, octets or a pathname.
 
 ---
 
 ## 3. Event / pull parse (large single JSON)
 
-Never build a full DOM for multi‑GB arrays/objects — walk tokens:
+Never build a full DOM for multi‑GB arrays or objects. Walk the tokens:
 
 ```lisp
 (asdf:load-system "json-backend-jzon")
@@ -133,8 +135,8 @@ Never build a full DOM for multi‑GB arrays/objects — walk tokens:
  :format :json)
 ```
 
-Optional: `parse-next-element` → next complete sub-value as one Lisp object (jzon).  
-`:sexp` does not implement events — signals `serdes-error`.
+Optional: `parse-next-element` returns the next complete sub-value as one Lisp object (jzon).  
+`:sexp` does not implement events. It signals `serdes-error`.
 
 ---
 
@@ -146,7 +148,7 @@ Optional: `parse-next-element` → next complete sub-value as one Lisp object (j
   (write-char #\Space out))   ; pass-through to underlying
 ```
 
-Binary Gray classes: json/sexp use character streams; [`arrow-protocol`](../capabilities/arrow.md) uses binary (`:arrow` IPC stream / `:parquet` file).
+About binary Gray classes: json and sexp use character streams. [`arrow-protocol`](../capabilities/arrow.md) uses binary streams (an `:arrow` IPC stream or a `:parquet` file).
 
 ---
 
@@ -165,9 +167,9 @@ Binary Gray classes: json/sexp use character streams; [`arrow-protocol`](../capa
   (stack-serdes:encode table :format :parquet))
 ```
 
-`:arrow` whole-value = IPC **file**. `stream-*-value` = IPC **stream** (schema on first write, one record batch per value, EOS on close). `:parquet` is file-only — `stream-*-value` signals.
+A whole-value `:arrow` encode produces an IPC **file**. `stream-*-value` produces an IPC **stream**: the schema on the first write, one record batch per value, and EOS on close. `:parquet` is file-only, and `stream-*-value` signals for it.
 
-`defschema` → Arrow schema + table↔objects: load [`schema-protocol-arrow`](https://github.com/egao1980/schema-protocol-arrow) and call `table-from-objects` / `objects-from-table`. Do not rely on `dump obj :format :arrow` to wrap a single object as a 1-row table.
+To get an Arrow schema from a `defschema`, and to convert between tables and objects, load [`schema-protocol-arrow`](https://github.com/egao1980/schema-protocol-arrow) and call `table-from-objects` / `objects-from-table`. Do not rely on `dump obj :format :arrow` to wrap a single object as a 1-row table.
 
 ---
 

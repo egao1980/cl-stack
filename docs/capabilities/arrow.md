@@ -1,8 +1,10 @@
 # arrow-protocol
 
-**Status:** wave-1 **shipped** — native Lisp Arrow IPC + Parquet; serdes `:arrow` / `:parquet`
+**Status:** wave-1 is **shipped**: native Lisp Arrow IPC and Parquet, with the serdes formats `:arrow` and `:parquet`.
 
-CLOS Apache Arrow / Parquet. **Not** a CFFI wrap of Arrow C++.
+arrow-protocol is a CLOS library for Apache Arrow and Parquet data. It is written in Lisp. It is **not** a CFFI wrap of Arrow C++.
+
+The diagram shows where it sits: it builds on serdes-protocol and registers two formats there.
 
 ```text
 serdes-protocol
@@ -15,7 +17,7 @@ arrow-protocol   (schema/table + IPC + parquet)
 schema-protocol-arrow   defschema → arrow-schema + parse-schema + table↔objects
 ```
 
-Cookbook: [serdes.md](../cookbooks/serdes.md). Schema emit: [schema.md](schema.md).
+The cookbook is [serdes.md](../cookbooks/serdes.md). Emitting schemas is covered in [schema.md](schema.md).
 
 ---
 
@@ -28,7 +30,7 @@ Cookbook: [serdes.md](../cookbooks/serdes.md). Schema emit: [schema.md](schema.m
 
 ## Surface
 
-Types: scalars (`:int8`–`:64`, `:utf8`, `:bool`, dates/times, `(:decimal p s)`), `(:list)`, `(:struct)`, `(:map)`. Missing = `:null`.
+The types are scalars (`:int8`–`:64`, `:utf8`, `:bool`, dates and times, `(:decimal p s)`), `(:list)`, `(:struct)` and `(:map)`. A missing value is `:null`.
 
 ```lisp
 (stack-arrow:table-from-rows rows :schema schema)
@@ -37,10 +39,16 @@ Types: scalars (`:int8`–`:64`, `:utf8`, `:bool`, dates/times, `(:decimal p s)`
 (stack-arrow:decode octets :format :parquet)
 ```
 
-Parquet write: compliant 3-level LIST; read compliant **and** Spark 2-level bag. Soft compressors: `cl-stack-snappy` / zstd / brotli / gzip. Encryption: `AES_GCM_V1` via `crypto-protocol` (`:footer-key`).
+Notes on Parquet:
+
+- Writing produces the compliant 3-level LIST. Reading accepts the compliant form **and** the Spark 2-level bag.
+- Compressors are soft: `cl-stack-snappy`, zstd, brotli and gzip.
+- Encryption is `AES_GCM_V1` through `crypto-protocol` (`:footer-key`).
 
 ## Non-goals
 
+These are out of scope:
+
 - `arrow-backend-*` / nanoarrow / Arrow C++ / Flight / C Data Interface / compute
 - `AES_GCM_CTR_V1`, KMS, INTERVAL
-- Arrow schema → `defschema` compile
+- Compiling an Arrow schema into a `defschema`

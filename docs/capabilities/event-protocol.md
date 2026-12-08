@@ -2,11 +2,11 @@
 
 **Issues:** [#2](https://github.com/egao1980/cl-stack/issues/2) · [#13](https://github.com/egao1980/cl-stack/issues/13) · [#14](https://github.com/egao1980/cl-stack/issues/14)  
 **Current (2026-12-06):** `event-protocol` **0.4.0**, `event-backend-libuv` **0.2.7**.  
-**Status:** brief locked; `#15`–`#17` done (libuv/libev backends + OCI overlays + clean-container smoke); `#18` conformance lives in this repo + backend CI
+**Status:** the brief is locked. `#15`–`#17` are done: the libuv and libev backends, their OCI overlays and a clean-container smoke test. The `#18` conformance suite lives in this repo and runs in backend CI.
 
-Pluggable event loops (asyncio policies / NIO `SelectorProvider` shape). One app-level async DX; multiple native backends behind `event-protocol`.
+`event-protocol` is the event loop of the stack, and the loop is pluggable, in the way asyncio policies and the NIO `SelectorProvider` are. Applications get one async interface. Several native backends sit behind it.
 
-Conventions: [API.md](../API.md). Overlay shipping: [overlays.md](../overlays.md).
+Conventions are in [API.md](../API.md). How overlays ship is in [overlays.md](../overlays.md).
 
 ---
 
@@ -14,21 +14,21 @@ Conventions: [API.md](../API.md). Overlay shipping: [overlays.md](../overlays.md
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **App-level async DX** | **Promises** (Blackbird-shaped) | Compose HTTP/WS like httpx; `attach`/`catcher`/`finally` map to conditions; await-macros = P2 sugar later |
-| **Protocol primitive** | Callbacks + cancel tokens | Backends stay thin; promises wrap protocol ops in the facade |
-| **Default backend (A)** | **libuv** | **Windows is primary** (IOCP, same as Node); also linux/darwin; matches OpenSSL overlay story |
-| **Second backend (B)** | **libev** | Woo/Clack server stack; **Unix-only** (libev has no Windows) |
-| **ABCL backend (C)** | **NIO `Selector`** | JVM-native; no JNA/libuv. Repo: `event-backend-nio`. Pair with `http-backend-java` |
-| **Not wave-1 second** | iolib | Unix/epoll-strong, weaker Windows + less Woo reuse; revisit P2 |
-| **CFFI grovel** | Overlay build time | Grovel on CI/builder per os/arch; ship `cffi-grovel-output` → `grovel-cache/`. Consumers need no C toolchain (incl. Windows). |
-| **Loop affinity** | One loop per thread; ops on “current” loop | Cross-thread schedule via notifier/wake (backend-specific) |
-| **Selection DX** | ASDF system + pin / `*event-backend*` | Default pin loads A; apps swap with `asdf:load-system` + bind special (no plugin DSL) |
+| **App-level async DX** | **Promises** (Blackbird-shaped) | HTTP and WS calls compose as in httpx. `attach`/`catcher`/`finally` map to conditions. Await-macros can come later as P2 sugar |
+| **Protocol primitive** | Callbacks and cancel tokens | Backends stay thin. The facade wraps protocol operations in promises |
+| **Default backend (A)** | **libuv** | **Windows is primary** (IOCP, the same as Node). It also runs on linux/darwin, and it matches how the OpenSSL overlay ships |
+| **Second backend (B)** | **libev** | The Woo/Clack server stack uses it. **Unix-only** (libev has no Windows support) |
+| **ABCL backend (C)** | **NIO `Selector`** | Native to the JVM, with no JNA/libuv. The repo is `event-backend-nio`. Pair it with `http-backend-java` |
+| **Not wave-1 second** | iolib | Strong on Unix/epoll, weaker on Windows, and less to reuse from Woo. Revisit in P2 |
+| **CFFI grovel** | Overlay build time | The grovel runs on the CI builder for each os/arch, and the `cffi-grovel-output` ships into `grovel-cache/`. Consumers need no C toolchain (incl. Windows). |
+| **Loop affinity** | One loop per thread; operations go to the “current” loop | Another thread schedules work through a notifier/wake, which is backend-specific |
+| **Selection DX** | An ASDF system plus a pin, or `*event-backend*` | The default pin loads A. Apps swap the backend with `asdf:load-system` and by binding the special variable (no plugin DSL) |
 
 ---
 
 ## Backend scorecard (#14)
 
-Scores: **1** (poor) … **5** (excellent) for wave-1 cl-stack needs.
+Each backend is scored from **1** (poor) to **5** (excellent) against what cl-stack needs in wave-1.
 
 | Criterion | libuv (+ cl-async lineage) | libev (+ Woo) | iolib |
 |-----------|----------------------------|---------------|-------|
@@ -40,11 +40,11 @@ Scores: **1** (poor) … **5** (excellent) for wave-1 cl-stack needs.
 | Conformance surface (timers/IO/wake) | **5** | **4** | **3** |
 | **Wave-1 role** | **Default (A)** | **Second (B)** | Stretch / not B |
 
-**Woo coupling:** Backend B does **not** require running Woo. We use libev (and optionally patterns from Woo’s ev bindings) so a future Clack/Woo deploy shares the same native overlay. HTTP client async (#31) targets `event-protocol`, not Woo’s accept loop.
+**Woo coupling:** backend B does **not** require running Woo. We use libev (and optionally patterns from Woo’s ev bindings) so that a future Clack/Woo deploy shares the same native overlay. The async HTTP client (#31) targets `event-protocol`, not Woo’s accept loop.
 
-**Implementation note:** Prefer thin `event-backend-libuv` / `event-backend-libev` that CFFI the C APIs (or wrap the minimal subset of cl-async / lev). Do **not** force the entire cl-async driver zoo into the protocol system.
+**Implementation note:** prefer a thin `event-backend-libuv` / `event-backend-libev` that calls the C APIs through CFFI (or wraps the minimal subset of cl-async / lev). Do **not** pull the whole set of cl-async drivers into the protocol system.
 
-**Repo layout (locked):** one GitHub project per layer — not colocated under `event-protocol`.
+**Repo layout (locked):** one GitHub project per layer. The backends are not colocated under `event-protocol`.
 
 | Layer | Repo |
 |-------|------|
@@ -60,7 +60,7 @@ Scores: **1** (poor) … **5** (excellent) for wave-1 cl-stack needs.
 
 ### Chosen: promises
 
-Facade returns **promises** (resolve / reject). Rejected promises signal or carry `event-error` conditions (see below).
+The facade returns **promises** (resolve / reject). A rejected promise signals or carries an `event-error` condition (see below).
 
 ```lisp
 ;; illustrative — final names in event-protocol / cl-stack/event
@@ -72,31 +72,31 @@ Facade returns **promises** (resolve / reject). Rejected promises signal or carr
           (lambda (res) (print (http-protocol:response-status res))))))))
 ```
 
-Blackbird (or a protocol-local promise type with the same shape) is the wave-1 pin for composition macros (`alet*`, `catcher`, `finally`). Protocol code must not hard-depend on Blackbird internals — only the facade.
+Blackbird (or a protocol-local promise type with the same shape) is the wave-1 pin for the composition macros (`alet*`, `catcher`, `finally`). Protocol code must not hard-depend on Blackbird internals. Only the facade may.
 
 **Shipped (event-protocol 0.3.0, `event-protocol/promises`, nick `stack-event-promises`):**
 
 | Python asyncio | Lisp |
 |----------------|------|
-| `asyncio.run(main())` | `(run-promise thunk &key backend timeout)`: fresh loop on BACKEND (default `*event-backend*`), bound around THUNK, awaited, closed on every exit |
-| `await aw` / `run_until_complete` | `(await promise &key timeout)`: a Blackbird promise or a `(lambda (resolve reject))` starter. It returns the value(s) or re-signals the rejection, and stops the loop when PROMISE settles (pending idle work does not hold it) |
-| `asyncio.gather(*aws)` | `(gather &rest promises)`: promise of the values in argument order; the first rejection wins |
+| `asyncio.run(main())` | `(run-promise thunk &key backend timeout)` makes a fresh loop on BACKEND (default `*event-backend*`), binds it around THUNK, awaits the result and closes the loop on every exit |
+| `await aw` / `run_until_complete` | `(await promise &key timeout)` takes a Blackbird promise or a `(lambda (resolve reject))` starter. It returns the value(s) or re-signals the rejection, and stops the loop when PROMISE settles (pending idle work does not hold it) |
+| `asyncio.gather(*aws)` | `(gather &rest promises)` returns a promise of the values in argument order. The first rejection wins |
 | `wait_for` timeout | `await-timeout` (an `event-error`, `await-timeout-seconds`) |
 
-Also `defer-promise`, `sleep-promise`, `submit-promise`, `cancel-promise`.
+The system also exports `defer-promise`, `sleep-promise`, `submit-promise` and `cancel-promise`.
 
 ### Cancel tokens and task groups (event-protocol 0.5.0, #32)
 
-Structured concurrency. Models: Python `asyncio.TaskGroup` / `asyncio.timeout`, Java `StructuredTaskScope`, Node `AbortController`.
+This is structured concurrency: a group of tasks that start together, finish together and can be canceled together. The models are Python `asyncio.TaskGroup` / `asyncio.timeout`, Java `StructuredTaskScope` and Node `AbortController`.
 
 | Python / Node | Lisp |
 |---------------|------|
 | `AbortController` / `.abort(reason)` | `(make-cancel-token &key parent timeout)` / `(request-cancel tok reason)` (core `event-protocol`, no deps) |
-| `signal.addEventListener("abort", f)` / `throwIfAborted()` | `(on-cancel tok f)` → registration, `remove-on-cancel` / `(check-cancel tok)` |
-| `AbortSignal.timeout` / `asyncio.timeout` | `:timeout` or `(cancel-after tok s)`: reason `event-timeout` (an `event-canceled`) |
-| `async with TaskGroup() as tg` | `(with-task-group (g &key token timeout) …)` (sync, awaits) / `(task-group fn …)` (promise, for nesting) |
-| `tg.create_task(coro)` | `(spawn-task g (lambda (tok) …))`: child token, next tick, spawn order |
-| `ExceptionGroup` | `task-group-error` / `task-group-errors` (failure order; a nested group is one entry) |
+| `signal.addEventListener("abort", f)` / `throwIfAborted()` | `(on-cancel tok f)` returns a registration, which `remove-on-cancel` removes / `(check-cancel tok)` |
+| `AbortSignal.timeout` / `asyncio.timeout` | `:timeout` or `(cancel-after tok s)`. The reason is `event-timeout` (an `event-canceled`) |
+| `async with TaskGroup() as tg` | `(with-task-group (g &key token timeout) …)` is sync and awaits / `(task-group fn …)` returns a promise, for nesting |
+| `tg.create_task(coro)` | `(spawn-task g (lambda (tok) …))`. The task gets a child token and starts on the next tick, in spawn order |
+| `ExceptionGroup` | `task-group-error` / `task-group-errors` (in failure order; a nested group is one entry) |
 
 ```lisp
 (with-task-group (g :timeout 5)
@@ -105,40 +105,40 @@ Structured concurrency. Models: Python `asyncio.TaskGroup` / `asyncio.timeout`, 
 ;; → TASK-GROUP-ERROR (boom); the sleeping child is canceled
 ```
 
-- First failure cancels the siblings; failures in the same tick are all kept; a canceled child is no failure.
-- `:token` on `defer-promise` / `sleep-promise` / `submit-promise` / `await`; `link-cancel-token`; `cancel-promise` takes a reason.
-- Tokens are loop-confined: another thread cancels through `wake-call`.
-- Gold: `event-protocol/tests/conformance/gold/` (Python 3.13 `asyncio.TaskGroup`), replayed by the shared conformance suite on every backend.
-- Next: http-protocol#73, io-protocol#28 (requests and sockets take the token); event-protocol#38 (`defspec` model).
+- The first failure cancels the siblings. Failures in the same tick are all kept. A canceled child does not count as a failure.
+- `defer-promise`, `sleep-promise`, `submit-promise` and `await` accept `:token`. There is also `link-cancel-token`, and `cancel-promise` takes a reason.
+- Tokens are confined to their loop: another thread cancels through `wake-call`.
+- Gold files: `event-protocol/tests/conformance/gold/` (recorded from Python 3.13 `asyncio.TaskGroup`). The shared conformance suite replays them on every backend.
+- Next: http-protocol#73 and io-protocol#28 (requests and sockets take the token), then event-protocol#38 (a `defspec` model).
 
 ### Rejected alternatives
 
 | Option | Why not for wave-1 app DX |
 |--------|---------------------------|
-| Raw callbacks only | Hostile for HTTP/WS composition; still OK *inside* backends |
-| await-macro / delimited continuations | Powerful but impl-fragile; add as P2 sugar over promises |
-| Green threads only (Bordeaux + block) | Wrong concurrency model for 10k sockets; can coexist later |
+| Raw callbacks only | Hard to compose for HTTP/WS. Still fine *inside* backends |
+| await-macro / delimited continuations | Powerful, but fragile across implementations. Add as P2 sugar over promises |
+| Green threads only (Bordeaux + block) | The wrong concurrency model for 10k sockets. Can coexist later |
 
 ---
 
 ## Protocol surface
 
-Tiny ASDF system `event-protocol`: generics, conditions, value types. Almost no deps.
+`event-protocol` is a tiny ASDF system: generics, conditions and value types. It has almost no dependencies.
 
 ### Types
 
 | Type | Role |
 |------|------|
-| `event-loop` | Opaque loop handle bound to a backend |
-| `event-handle` | Cancelable registration (timer, IO, idle, signal) |
-| `event-backend` | Class; specialize methods |
+| `event-loop` | An opaque loop handle bound to a backend |
+| `event-handle` | A registration you can cancel (timer, IO, idle, signal) |
+| `event-backend` | A class. Backends specialize methods on it |
 
 ### Dynamics
 
 | Symbol | Role |
 |--------|------|
-| `*event-backend*` | Current backend object (required when running) |
-| `*event-loop*` | Current loop (bound inside `run`) |
+| `*event-backend*` | The current backend object (required when running) |
+| `*event-loop*` | The current loop (bound inside `run`) |
 
 ### Generics (minimum)
 
@@ -166,8 +166,8 @@ Tiny ASDF system `event-protocol`: generics, conditions, value types. Almost no 
 ;; Protocol has no pool type. Backends typically plug in cl-stack-executors.
 ```
 
-Facade (`cl-stack/event` later) wraps these with keywords + promises.
-**Shipped names** are on `event-protocol`: `with-event-loop-var`, `sleep*`, `defer`, `cancel`.
+A facade (`cl-stack/event`, later) will wrap these with keywords and promises.
+The names that have shipped are on `event-protocol`: `with-event-loop-var`, `sleep*`, `defer`, `cancel`.
 
 ```lisp
 (event-protocol:with-event-loop-var (el) …)
@@ -180,19 +180,19 @@ Facade (`cl-stack/event` later) wraps these with keywords + promises.
 
 | Condition | When |
 |-----------|------|
-| `event-error` | Base |
-| `event-loop-error` | Loop crashed / already running |
-| `event-canceled` | Handle canceled before fire (optional restart: `ignore`) |
-| `event-io-error` | Registration / fd failure |
-| `unsupported-operation` | Backend missing a method |
+| `event-error` | The base condition |
+| `event-loop-error` | The loop crashed or is already running |
+| `event-canceled` | A handle was canceled before it fired (optional restart: `ignore`) |
+| `event-io-error` | A registration or fd failure |
+| `unsupported-operation` | The backend is missing a method |
 
-Restarts (where useful): `retry`, `abort-loop`, `use-value` (for sleep/defer results in tests).
+Restarts, where they are useful: `retry`, `abort-loop` and `use-value` (for sleep/defer results in tests).
 
 ### Threading rules
 
 1. **Affinity:** callbacks run on the loop thread.
-2. **Foreign threads** must use `wake-call` to enter the loop (never touch libuv/libev handles off-thread). `submit` hops off + back; do not `bt:make-thread` per task.
-3. **No sibling pool protocol.** One GF (`submit`). Protocol has **no BT / no pool type**. `:executor` is a function of one thunk (or `NIL` → backend default). Shared BT pools live in [`cl-stack-executors`](https://github.com/egao1980/cl-stack-executors) — backends *may* use that library (same relationship as `concurrent.futures` next to asyncio). They can also use a JVM `ExecutorService` or another runner. Do not specialize libuv `submit` onto `uv_queue_work` for blocking I/O (ForkJoinPool.commonPool footgun). Do not share one process-global pool across loops.
+2. **Foreign threads** must use `wake-call` to enter the loop. Never touch libuv/libev handles from another thread. `submit` hops off the loop and back. Do not call `bt:make-thread` per task.
+3. **No sibling pool protocol.** There is one generic function, `submit`. The protocol has **no BT / no pool type**. `:executor` is a function of one thunk, or `NIL` for the backend default. Shared BT pools live in [`cl-stack-executors`](https://github.com/egao1980/cl-stack-executors). Backends *may* use that library (the same relationship as `concurrent.futures` next to asyncio). They can also use a JVM `ExecutorService` or another runner. Do not specialize libuv `submit` onto `uv_queue_work` for blocking I/O (the ForkJoinPool.commonPool footgun). Do not share one process-global pool across loops.
 4. Protocol tests may use a single-threaded model only for wave-1 conformance (#18).
 
 ---
@@ -217,7 +217,7 @@ Restarts (where useful): `retry`, `abort-loop`, `use-value` (for sleep/defer res
   …)
 ```
 
-No central plugin registry. Metapackage (#21) may depend on the default backend only.
+There is no central plugin registry. The metapackage (#21) may depend on the default backend only.
 
 ---
 
@@ -228,16 +228,16 @@ No central plugin registry. Metapackage (#21) may depend on the default backend 
 | A libuv | `libuv` + grovel | `ghcr.io/egao1980/cl-systems/event-backend-libuv:<ver>` | linux/amd64+arm64, darwin/arm64, **windows/amd64** |
 | B libev | `libev` + grovel | `ghcr.io/egao1980/cl-systems/event-backend-libev:<ver>` | linux/amd64+arm64, darwin/arm64 (**no Windows**) |
 
-Overlays per os/arch: `native-library` + `cffi-grovel-output` ([overlays.md](../overlays.md)). Grovel runs on the builder only; a checkout without `grovel-cache/` runs the grovel locally. Since 0.2.0 the library is an [`asdf-native`](https://github.com/egao1980/asdf-native) component, `(:native-library "uv" :versions ("1") :env "EVENT_PROTOCOL_NATIVE" :system t)` (libev: `"ev"`, `("4")`). It loads at ASDF load from `$EVENT_PROTOCOL_NATIVE`, the overlay's `native/`, `lib/<os>-<arch>/`, then the system library. Publish derives the native overlays from the component.
+Each os/arch gets two overlays: `native-library` and `cffi-grovel-output` ([overlays.md](../overlays.md)). The grovel runs on the builder only. A checkout without `grovel-cache/` runs the grovel locally. Since 0.2.0 the library is an [`asdf-native`](https://github.com/egao1980/asdf-native) component, `(:native-library "uv" :versions ("1") :env "EVENT_PROTOCOL_NATIVE" :system t)` (libev: `"ev"`, `("4")`). It loads at ASDF load from `$EVENT_PROTOCOL_NATIVE`, the overlay's `native/`, `lib/<os>-<arch>/`, then the system library. Publish derives the native overlays from the component.
 
 ---
 
 ## Implementation order
 
-1. `#15` — `event-protocol` generics + conditions (no natives) — **Done** (PR merged)
-2. `#16` — libuv backend + overlay + smoke → repo `event-backend-libuv`
-3. `#17` — libev backend + overlay + smoke → repo `event-backend-libev`
-4. `#18` — shared Rove suite in `event-protocol/conformance`; backends set `*test-backend-maker*`
+1. `#15`: the `event-protocol` generics and conditions (no natives). **Done** (PR merged)
+2. `#16`: the libuv backend, its overlay and a smoke test, in the repo `event-backend-libuv`
+3. `#17`: the libev backend, its overlay and a smoke test, in the repo `event-backend-libev`
+4. `#18`: a shared Rove suite in `event-protocol/conformance`. Backends set `*test-backend-maker*`
 
 HTTP async (#31) and WSS (#35) **depend on** `#15`+`#16` at minimum.
 
@@ -245,7 +245,7 @@ HTTP async (#31) and WSS (#35) **depend on** `#15`+`#16` at minimum.
 
 ## Out of scope (wave-1)
 
-- Full cl-async driver set (DNS/HTTP/redis/…) inside protocol
+- The full cl-async driver set (DNS/HTTP/redis/…) inside the protocol
 - await-macro / delimited continuations
 - iolib as a shipped backend
 - Multi-loop-per-process orchestration

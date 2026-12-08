@@ -1,8 +1,10 @@
 # Rove gaps (dogfood)
 
-Stack runner is [fukamachi/rove](https://github.com/fukamachi/rove). Gaps vs pytest / JUnit → fork [`egao1980/rove`](https://github.com/egao1980/rove) → upstream PR. No framework hop. The fork is a published package: `rove` **0.12.1** on GHCR (`ghcr.io/egao1980/cl-systems/rove`); every row below ships in it.
+The stack's test runner is [fukamachi/rove](https://github.com/fukamachi/rove). This page tracks what Rove lacks compared with pytest and JUnit.
 
-Design note: [ROVE-PARAMETRIZE.md](ROVE-PARAMETRIZE.md). Module backlog: [STDLIB-MODULES.md](STDLIB-MODULES.md).
+Each gap is closed in the fork [`egao1980/rove`](https://github.com/egao1980/rove) and then sent upstream as a PR. The stack stays on Rove and does not hop to another framework. The fork is a published package: `rove` **0.12.1** on GHCR (`ghcr.io/egao1980/cl-systems/rove`). Every row below ships in it.
+
+The design note is [ROVE-PARAMETRIZE.md](ROVE-PARAMETRIZE.md). The module backlog is [STDLIB-MODULES.md](STDLIB-MODULES.md).
 
 | Gap (vs Py/Java) | Status | Issue / PR |
 |------------------|--------|------------|
@@ -15,6 +17,6 @@ Design note: [ROVE-PARAMETRIZE.md](ROVE-PARAMETRIZE.md). Module backlog: [STDLIB
 | Fixtures / scoped setup | **fork**; upstream PR open (`deffixture` / `with-fixture`; `:test` / `:suite` / `:session`) | [fukamachi/rove#79](https://github.com/fukamachi/rove/pull/79) · fork 0.10.2 |
 | Property tests + shrinking (Hypothesis) | **fork** 0.12.0 (`rove/property`, opt-in; 0.12.1 lowers equal choices together) | [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589) · [fork#9](https://github.com/egao1980/rove/pull/9) · [brief](capabilities/testing.md) |
 
-Open: shared mocks ([cl-stack#590](https://github.com/egao1980/cl-stack/issues/590)), coverage in `cl-repo test` ([cl-repository#320](https://github.com/egao1980/cl-repository/issues/320)).
+Still open: shared mocks ([cl-stack#590](https://github.com/egao1980/cl-stack/issues/590)) and coverage in `cl-repo test` ([cl-repository#320](https://github.com/egao1980/cl-repository/issues/320)).
 
-Update this table when filing Rove-gap issues.
+Update this table when you file a Rove-gap issue.

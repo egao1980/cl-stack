@@ -1,6 +1,6 @@
 # Cookbook: SQL (connectivity / Core / ORM / migrate)
 
-**Audience:** people who know SQLAlchemy (Engine / Core / ORM) + Alembic, or JDBC + a query builder, and want the Lisp stack.
+**Audience:** people who know SQLAlchemy (Engine / Core / ORM) and Alembic, or JDBC and a query builder, and want the same in the Lisp stack.
 
 **Packages:**
 
@@ -8,10 +8,10 @@
 |-------|---------------|------|
 | Connectivity | Engine / DB-API / JDBC | [`sql-protocol`](https://github.com/egao1980/sql-protocol) (`stack-sql`) + `sql-backend-*` |
 | Query DSL | SQLAlchemy Core / jOOQ | [`sql-query`](https://github.com/egao1980/sql-query) (`stack-sql-query`) + dialect backends |
-| ORM | SQLAlchemy ORM | [`sql-orm`](https://github.com/egao1980/sql-orm) (`stack-sql-orm`) — **not** Mito |
-| Migrations | Alembic | [`sql-migrate`](https://github.com/egao1980/sql-migrate) (`stack-sql-migrate`) — versions sql-orm ops |
+| ORM | SQLAlchemy ORM | [`sql-orm`](https://github.com/egao1980/sql-orm) (`stack-sql-orm`). This is **not** Mito |
+| Migrations | Alembic | [`sql-migrate`](https://github.com/egao1980/sql-migrate) (`stack-sql-migrate`). It versions sql-orm ops |
 
-Capability brief: [sql.md](../capabilities/sql.md).
+The capability brief is [sql.md](../capabilities/sql.md).
 
 ```lisp
 (cl-repo:load-system "sql-backend-sqlite3" :version "0.1.0")
@@ -20,13 +20,13 @@ Capability brief: [sql.md](../capabilities/sql.md).
 (cl-repo:load-system "sql-migrate" :version "0.1.0")         ; revision runner (needs a sqlite/pg backend to apply)
 ```
 
-Postgres: load `sql-backend-postgres` + `sql-query-postgres` instead of (or as well as) the sqlite3 pair.
+For Postgres, load `sql-backend-postgres` and `sql-query-postgres`. They can replace the sqlite3 pair or sit beside it.
 
 ---
 
 ## 1. Connectivity (`sql-protocol`)
 
-Raw SQL strings + params. No DSL.
+This layer takes raw SQL strings and parameters. It has no DSL.
 
 ```lisp
 (asdf:load-system "sql-backend-sqlite3")
@@ -62,13 +62,13 @@ Postgres:
 | one-shot connect | `with-connection` / `connect` |
 | txn | `with-transaction` |
 | pool | `make-pool` + `with-pool-connection` |
-| escape hatch | `raw-connection` → underlying cl-dbi conn |
+| escape hatch | `raw-connection` returns the underlying cl-dbi connection |
 
 ---
 
 ## 2. Core DSL (`sql-query`)
 
-CLOS AST → SQL string + params. Filters/DDL are objects, not string concat.
+A CLOS AST compiles to a SQL string and parameters. Filters and DDL are objects. You do not concatenate strings.
 
 ```lisp
 (asdf:load-system "sql-query-sqlite3")
@@ -88,7 +88,7 @@ CLOS AST → SQL string + params. Filters/DDL are objects, not string concat.
   (list sql params))
 ```
 
-Execute through protocol (dialect auto via `dialect-for-connection` when backends are loaded):
+You can execute a query through the protocol. When the backends are loaded, `dialect-for-connection` picks the dialect automatically:
 
 ```lisp
 (stack-sql:with-connection (c :driver :sqlite3 :database-name ":memory:")
@@ -112,13 +112,13 @@ Execute through protocol (dialect auto via `dialect-for-connection` when backend
 | raw nestable SQL | `sql-fragment` |
 | compile only | `compile-sql` |
 | run on connection | `execute-query` / `fetch-query` / `fetch-all-query` |
-| vendor bits | dialect backends + open `sql-extension` hooks |
+| vendor bits | dialect backends and the open `sql-extension` hooks |
 
 ---
 
 ## 3. ORM (`sql-orm`)
 
-`defmodel` + persistence generics + schema snapshot/diff. Filters are **sql-query** exprs.
+This layer has `defmodel`, the persistence generic functions, and schema snapshot and diff. Filters are **sql-query** expressions.
 
 ```lisp
 (asdf:load-system "sql-backend-sqlite3")
@@ -154,7 +154,7 @@ Execute through protocol (dialect auto via `dialect-for-connection` when backend
   (downgrade-schema c mig))
 ```
 
-`sql-orm` owns the op algebra. Version and apply a chain with `sql-migrate`:
+`sql-orm` owns the algebra of schema operations. To version a chain of them and apply it, use `sql-migrate`:
 
 ```lisp
 (asdf:load-system "sql-migrate")
@@ -166,18 +166,18 @@ Execute through protocol (dialect auto via `dialect-for-connection` when backend
   (stack-sql-migrate:downgrade c dir :count 1))  ; → "0001"
 ```
 
-Linear history in 0.1.0 (`branch-not-supported` on forks). Version table: `sql_migrate_version`. File `versions/` layout later.
+History is linear in 0.1.0, and a fork signals `branch-not-supported`. The version table is `sql_migrate_version`. A `versions/` file layout comes later.
 
 | Want | Call |
 |------|------|
 | define model | `defmodel` (`:table` / `:has-many` / `:belongs-to` / `:compute`) |
 | CRUD | `persist` / `destroy` / `refresh` / `find-instance` / `select-instances` |
 | create tables from models | `ensure-schema` |
-| structural diff | `schema-snapshot` / `diff-schema` → `schema-op` list |
+| structural diff | `schema-snapshot` / `diff-schema` give a `schema-op` list |
 | apply / roll back one migration | `upgrade-schema` / `downgrade-schema` |
 | version + walk a chain | `sql-migrate` `upgrade` / `downgrade` / `stamp` |
 
-No identity map, no Mito façade. `sql-migrate` versions sql-orm ops — it does not invent a second DDL algebra.
+There is no identity map and no Mito façade. `sql-migrate` versions sql-orm ops. It does not invent a second DDL algebra.
 
 ---
 
@@ -190,4 +190,4 @@ No identity map, no Mito façade. `sql-migrate` versions sql-orm ops — it does
 | models / DAO / schema diff | + `sql-orm` |
 | Alembic-style revisions | + `sql-migrate` |
 
-Apps pick the highest layer they need. Libs that only execute SQL should depend on **`sql-protocol`**.
+Applications pick the highest layer they need. Libraries that only execute SQL should depend on **`sql-protocol`**.

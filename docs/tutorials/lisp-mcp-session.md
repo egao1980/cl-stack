@@ -1,6 +1,6 @@
 # Tutorial: a token-thrifty lisp-mcp session
 
-**You will** fix a failing test in a Common Lisp project through [`lisp-mcp`](https://github.com/egao1980/lisp-mcp) **0.5.0**, keeping the agent's context small:
+In this tutorial you fix a failing test in a Common Lisp project through [`lisp-mcp`](https://github.com/egao1980/lisp-mcp) **0.5.0**, and you keep the agent's context small while doing it:
 - terse output by default;
 - long logs stored and read back in slices;
 - edits that compile as they land;
@@ -21,13 +21,13 @@ Server flags that matter for token use:
 
 | Flag / env | Default | Effect |
 |------------|---------|--------|
-| `--tools` / `LISP_MCP_TOOLS` | `all` | tool groups offered: `code` (source, edit, output) or `image` (repl, debug, inspect, jobs, output); run one server per preset and the agent pays only for what it loads |
-| `--verbose` / `LISP_MCP_VERBOSE=1` | off | every call verbose (diffs, hints, 12 frames) |
-| `--max-output-lines` / `LISP_MCP_MAX_OUTPUT_LINES` | 120 | cut point; ×4 with `verbose` |
-| `--max-output-chars` / `LISP_MCP_MAX_OUTPUT_CHARS` | 10000 | cut point; ×4 with `verbose` |
-| `LISP_MCP_OUTPUT_STORE_SIZE` | 64 | stored long outputs |
+| `--tools` / `LISP_MCP_TOOLS` | `all` | The tool groups the server offers: `code` (source, edit, output) or `image` (repl, debug, inspect, jobs, output). Run one server per preset and the agent pays only for what it loads. |
+| `--verbose` / `LISP_MCP_VERBOSE=1` | off | Makes every call verbose (diffs, hints, 12 frames). |
+| `--max-output-lines` / `LISP_MCP_MAX_OUTPUT_LINES` | 120 | The cut point in lines. It is ×4 with `verbose`. |
+| `--max-output-chars` / `LISP_MCP_MAX_OUTPUT_CHARS` | 10000 | The cut point in characters. It is ×4 with `verbose`. |
+| `LISP_MCP_OUTPUT_STORE_SIZE` | 64 | How many long outputs are stored. |
 
-The catalog itself is small: 56 tools in about 17 KB of `tools/list` (0.4.1: 35 KB for 63). Common arguments carry no per-tool description: the server instructions explain them, and the workflow, once.
+The catalog itself is small: 56 tools in about 17 KB of `tools/list` (0.4.1: 35 KB for 63). Common arguments carry no per-tool description. The server instructions explain them and the workflow once.
 
 ---
 

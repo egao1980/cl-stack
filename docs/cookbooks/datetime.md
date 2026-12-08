@@ -1,6 +1,6 @@
 # Cookbook: date / time / TZ / calendars
 
-**Audience:** Python `datetime` + `zoneinfo` / Java `java.time` — without those names.
+**Audience:** you know Python `datetime` + `zoneinfo` or Java `java.time`. The stack covers the same ground under its own names.
 
 | Piece | Package | OCI |
 |-------|---------|-----|
@@ -9,7 +9,7 @@
 | IANA tzdb (`stack-tzdata`) | [`cl-stack-tzdata`](https://github.com/egao1980/cl-stack-tzdata) | **2026.6.0.1** |
 | Holidays / sessions (`stack-calendars`) | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars) | **0.4.1** |
 
-Brief: [datetime.md](../capabilities/datetime.md) (#105). Localized print → [unicode.md](unicode.md) (`l10n-protocol`).
+The brief is [datetime.md](../capabilities/datetime.md) (#105). For localized printing see [unicode.md](unicode.md) (`l10n-protocol`).
 
 ```lisp
 (cl-repo:load-system "datetime-protocol" :version "0.1.3")
@@ -20,7 +20,7 @@ Brief: [datetime.md](../capabilities/datetime.md) (#105). Localized print → [u
 
 ## 1. Dates and arithmetic
 
-`date-add` is `(date-add date field n &key overflow)` — `field` is `:days` / `:weeks` / `:months` / `:years`. `:overflow` is `:error` (default) / `:clamp` / `:carry`.
+`date-add` is `(date-add date field n &key overflow)`. `field` is `:days` / `:weeks` / `:months` / `:years`. `:overflow` is `:error` (default) / `:clamp` / `:carry`.
 
 ```lisp
 (use-package :stack-datetime)
@@ -31,13 +31,13 @@ Brief: [datetime.md](../capabilities/datetime.md) (#105). Localized print → [u
 (with-fields (make-date 2024 2 29) :year 2023 :overflow :clamp)  ; => #<DATE 2023-02-28>
 ```
 
-`date+` / `date-` if you don't want the shadowed package. `+` on a date + integer is days; date + `period` walks years/months/days via `date-add`.
+Use `date+` / `date-` if you don't want the shadowed package. `+` on a date and an integer adds days. A date plus a `period` walks years, months and days via `date-add`.
 
 ---
 
 ## 2. RFC 3339 / HTTP-date
 
-`parse-rfc3339` → `zoned-moment`. `parse-http-date` / `print-http-date` speak `instant` (IMF-fixdate only).
+`parse-rfc3339` returns a `zoned-moment`. `parse-http-date` / `print-http-date` work with an `instant` (IMF-fixdate only).
 
 ```lisp
 (print-rfc3339 (parse-rfc3339 "2024-10-27T08:00:00-04:00"))
@@ -69,9 +69,9 @@ Brief: [datetime.md](../capabilities/datetime.md) (#105). Localized print → [u
 (tzdata:find-zone "Europe/Kiev")   ; → canonical Europe/Kyiv
 ```
 
-`parse-moment` is zone-naive (`YYYY-MM-DDTHH:MM:SS`). Instant → wall clock is `instant-in-zone` (always defined).
+`parse-moment` is zone-naive (`YYYY-MM-DDTHH:MM:SS`). To go from an instant to a wall clock, use `instant-in-zone`, which is always defined.
 
-No `/usr/share/zoneinfo`. Windows is a first-class consumer.
+Nothing reads `/usr/share/zoneinfo`. Windows is a first-class consumer.
 
 ---
 
@@ -89,7 +89,7 @@ No `/usr/share/zoneinfo`. Windows is a first-class consumer.
 
 ## 5. Recurrence / solar events
 
-Lisp DX is `schedule`, not dateutil names. RFC 5545 RECUR is interchange (`parse-rrule` / `print-rrule`). Query windows are half-open `[from, to)`. COUNT xor UNTIL. `FREQ=YEARLY;BYDAY=2FR` is the 2nd Friday of the **year**.
+The Lisp interface is `schedule`. It does not use the dateutil names. RFC 5545 RECUR is the interchange format (`parse-rrule` / `print-rrule`). Query windows are half-open: `[from, to)`. A rule takes COUNT or UNTIL, never both. `FREQ=YEARLY;BYDAY=2FR` is the 2nd Friday of the **year**.
 
 ```lisp
 (weekly :on '(:monday :wednesday) :every 2 :from (make-date 2024 1 1))
@@ -106,7 +106,7 @@ Lisp DX is `schedule`, not dateutil names. RFC 5545 RECUR is interchange (`parse
                  (make-date 2024 5 1) :inclusive t)
 ```
 
-Solar events yield `moment`s (location standard zone); polar night is skipped. `:holiday` / `:business-day` / `:weekend` are on `cl-stack-calendars` **0.4.1**.
+Solar events yield `moment`s in the location's standard zone. Polar night is skipped. `:holiday` / `:business-day` / `:weekend` are on `cl-stack-calendars` **0.4.1**.
 
 ---
 
@@ -127,7 +127,7 @@ Solar events yield `moment`s (location standard zone); polar night is skipped. `
 
 `set-data-root` points the sexp corpus at a directory, a zip, or a `zip://` URI.
 
-Demo that also hits ICU l10n: [`cl-stack-calendar-l10n`](https://github.com/egao1980/cl-stack-calendar-l10n).
+A demo that also uses ICU l10n: [`cl-stack-calendar-l10n`](https://github.com/egao1980/cl-stack-calendar-l10n).
 
 ---
 
@@ -135,8 +135,8 @@ Demo that also hits ICU l10n: [`cl-stack-calendar-l10n`](https://github.com/egao
 
 - Don't teach `local-time` as the stack API.
 - Don't copy `java.time` names (`LocalDateTime`, `plusDays`).
-- Don't write `(date-add d :months 1)` as keyword-only — `field` and `n` are positional.
-- Don't claim DST gaps signal by default — pass `:on-gap :strict`.
+- Don't write `(date-add d :months 1)` as keyword-only. `field` and `n` are positional.
+- Don't claim DST gaps signal by default. Pass `:on-gap :strict` for that.
 - Don't depend on OS tzdata for CI / Windows.
-- Don't put holiday observance hacks in `datetime-protocol` — that's `cl-stack-calendars`.
-- Don't clone dateutil names (`between`, `byweekday`, `rrulestr`) — `schedule` / `event-schedule` / `parse-rrule`.
+- Don't put holiday observance hacks in `datetime-protocol`. They belong in `cl-stack-calendars`.
+- Don't clone dateutil names (`between`, `byweekday`, `rrulestr`). Use `schedule` / `event-schedule` / `parse-rrule`.
