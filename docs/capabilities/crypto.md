@@ -169,6 +169,17 @@ Package nick: `stack-crypto`.
 
 **Recipe rule:** `seal` always generates a fresh nonce through secrets, and callers never supply one. `unseal` fails closed on a bad magic or a bad tag (`crypto-authentication-error`).
 
+### Built-in SHA-256 and HMAC-SHA256 (0.6.0, crypto-protocol#23)
+
+`digest`, `hmac`, `make-hasher` and `make-mac-ctx` handle `:sha256` with no backend loaded. The code is pure Lisp with `(unsigned-byte 32)` arithmetic, and CI runs it on SBCL, CCL, ECL and ABCL.
+
+- **Precedence:** a backend in `*crypto-backend*` (or passed as `:backend`) always does the work. The built-in code runs only when the backend is NIL, so loading `crypto-backend-ironclad` or `-openssl` switches to it.
+- `make-hasher nil :sha256` and `make-mac-ctx nil :sha256 key` give the built-in incremental contexts.
+- Other algorithms still need a backend and signal `crypto-error` without one. SHA-256 and HMAC-SHA256 are the only built-in algorithms.
+- Tests: all NIST CAVP SHA-256 vectors (short, long, Monte Carlo) and HMAC `[L=32]`, a JDK + Bouncy Castle gold on random inputs (Python `hashlib` agrees), and a crypto-backend-ironclad test that both paths give the same octets.
+- Users: cl-stack-pathlib (content hashes), doc-extract-protocol (block ids) and object-store-backend-s3 (SigV4) use it with no crypto backend dependency.
+
+
 ---
 
 ## X.509 and key files (0.3.0, crypto-protocol#16)
