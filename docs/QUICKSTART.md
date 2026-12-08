@@ -146,14 +146,14 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `rpc-protocol-grpc` | **0.2.0** | gRPC binding. `:call-stream` / `:bidi-stream` → `grpc-stream` |
 | `rpc-backend-inprocess` | **0.1.0** | in-process unary |
 | `rpc-backend-stdio` | **0.5.0** | Newline JSON-RPC over process-protocol. One write lock per transport; `start-stdio-rpc-transport` launches a `:command` child eagerly |
-| `rpc-backend-http` | **0.1.2** | JSON-RPC POST (client + Clack) |
-| `rpc-backend-sse` | **0.1.3** | JSON-RPC as SSE `data:` |
+| `rpc-backend-http` | **0.1.3** | JSON-RPC POST (client + Clack) |
+| `rpc-backend-sse` | **0.1.4** | JSON-RPC as SSE `data:` |
 | `sse-protocol` | **0.1.5** | `text/event-stream` framing (`stack-sse`) · [cookbook](cookbooks/sse.md) |
 | `sse-backend-http` | **0.1.2** | SSE client via http-protocol |
 | `sse-backend-clack` | **0.1.1** | SSE server (Clack) |
 | `mcp-protocol` | **0.6.0** | Dual-era MCP (`2026-07-28` / `2025-11-25`). Argument repair. Server notifications, templated resources. The client side a host needs (every tool field, pagination, server messages, timeouts). Host answers: capabilities from the client's handlers, MRTR sampling / elicitation answers, `call-tool` rounds · [cookbook](cookbooks/mcp.md) |
 | `mcp-backend-stdio` | **0.3.0** | Newline JSON-RPC MCP. Notifications from any thread |
-| `mcp-backend-streamable-http` | **0.4.0** | Streamable HTTP (POST JSON/SSE; GET 405). Request notifications as SSE events |
+| `mcp-backend-streamable-http` | **0.4.1** | Streamable HTTP (POST JSON/SSE; GET 405). Request notifications as SSE events |
 | `lisp-source-protocol` | **0.2.10** | Eclector CST, recovery, lint, structural edits, table-driven indenter in the context of the enclosing forms. Skips a leading `#!` line. Every `#+`/`#-` branch is a form whatever the features. Edit code keeps its comments. Comment blocks between forms can be located, replaced and deleted (`stack-lisp-source`). Reader errors in an excluded `#+`/`#-` branch are notes; an overflowing number is a reader error on its token (0.2.10). `loop` clauses in flush-left code as SLIME's `lisp-indent-loop`, `*comment-column*` for Emacs's single-`;` comment lines (0.2.9). Lambda lists and `unwind-protect` indent as SLIME (0.2.8) · [cookbook](cookbooks/lisp-mcp.md) |
 | `repl-protocol` | **0.5.0** | A session with a live runtime: eval, debugger, stepping, inspector, trace, channels (`stack-repl`). 0.5.0: interactive restarts and image prompts fail fast (`wire-prompt-function`; Swank reads end of file in place of the image's stdin). 0.4.1: neutral condition wording, conformance fixes. 0.4.0: the core is runtime-neutral, a connection reports its capabilities (`repl-capabilities`, `repl-capability-p`), `:context` next to `:package`, `repl-trace` / `repl-untrace`, `session-connection` for backend writers, `run-capability-conformance`. The Swank/Slynk shared code is the `repl-protocol/swank-family` system · [brief](capabilities/repl.md) · [demo](https://github.com/egao1980/cl-stack-demos/tree/main/harness/repl) |
 | `repl-backend-swank` | **0.3.0** | A Lisp image over SLIME Swank. Depends on `repl-protocol/swank-family` |
@@ -225,8 +225,8 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `ws-backend-websocket-driver` | **0.8.0** | H1 Upgrade + **H2 Extended CONNECT server** (`make-ws-server :transport :http/2`). Client close stops the read thread cooperatively ([#11](https://github.com/egao1980/ws-backend-websocket-driver/issues/11)). `stop-ws-server` on H2 leaves no server threads (needs `http2` ≥ 2.1.10), and the test-op fails on threads left running ([#17](https://github.com/egao1980/ws-backend-websocket-driver/issues/17)). The WSS test run stops its SSL echo server and runs on all three CI OSes ([#19](https://github.com/egao1980/ws-backend-websocket-driver/issues/19)). `accept-response` for H1 (`ws:upgrade` in your own Clack app). Canary [`ws-parity`](https://github.com/egao1980/ws-parity) |
 | `ag-ui-protocol` | **0.4.1** | 36 typed events + `/client` reducer (`stack-ag-ui`) · [cookbook](cookbooks/ag-ui.md) |
 | `a2a-protocol` | **0.2.1** | Agent Card + tasks (`stack-a2a`) · [cookbook](cookbooks/a2a.md) |
-| `a2a-backend-jsonrpc` | **0.2.2** | JSON-RPC 2.0 + SSE |
-| `a2a-backend-httpjson` | **0.2.1** | HTTP+JSON REST |
+| `a2a-backend-jsonrpc` | **0.2.3** | JSON-RPC 2.0 + SSE |
+| `a2a-backend-httpjson` | **0.2.2** | HTTP+JSON REST |
 | `a2a-backend-grpc` | **0.2.0** | `/lf.a2a.v1.A2AService/*` via `rpc-protocol-grpc` |
 | `ag-ui-backend-sse` | **0.2.1** | POST `RunAgentInput` → SSE |
 | `ag-ui-backend-protobuf` | **0.4.0** | JSON-as-WKT (`google.protobuf.Value`, `+proto`) and official `Event` oneof (`application/vnd.ag-ui.event+oneof`) |
@@ -259,7 +259,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `engrave-protocol` | **0.1.0** | scores to SVG pages with id maps, timemaps and PDF · [engrave](capabilities/engrave.md) |
 | `transcribe-protocol` | **0.1.0** | monophonic audio-to-notes model and protocol · [transcribe](capabilities/transcribe.md) |
 | `transcribe-backend-pyin` | **0.1.0** | pYIN pitch tracking + HMM note segmentation |
-| `http-server-protocol` | **0.6.0** | CLOS server. Clack env. Named routes: `{id:int}` templates, `url-for`, 405 + `Allow`, mounts (http-server-protocol#15; `%2F` kept under a prefix, #30). `:log` / `:backlog` on `serve` (http-server-protocol#25, #26). Hunchentoot / Woo / **`http-server-backend-http2` 0.5.1** (`http2-server-log`, http2 lines to the log, needs `http2` ≥ 2.1.15). `query-params` → alist, bad escape → `bad-query-string` (router 400) (http-server-protocol#34) |
+| `http-server-protocol` | **0.8.0** | CLOS server. Clack env. 0.8.0: `request-body-octets` / `request-body-text` read the body once with a `:max-bytes` limit and the Content-Type charset; 413 / 400 / 415 conditions (http-server-protocol#12). Named routes: `{id:int}` templates, `url-for`, 405 + `Allow`, mounts (http-server-protocol#15; `%2F` kept under a prefix, #30). `:log` / `:backlog` on `serve` (http-server-protocol#25, #26). Hunchentoot / Woo / **`http-server-backend-http2` 0.5.1** (`http2-server-log`, http2 lines to the log, needs `http2` ≥ 2.1.15). `query-params` → alist, bad escape → `bad-query-string` (router 400) (http-server-protocol#34) |
 | `http-server-backend-hunchentoot` | **0.5.0** | Default server backend (Windows + Unix). Bad `%` escapes reach the app (#29). `:backlog` → listen backlog, worker cap via `make-hunchentoot-backend :max-thread-count :max-accept-count` (#26). An unread request body is dropped (≤ 64 KiB) or the connection closes, the app's `Connection: close` closes (#35). Mutual TLS: `:ssl-client-ca` asks for and checks a client certificate (0.5.0, #39) |
 | `http-server-backend-woo` | **0.5.1** | Unix / libev second backend. TLS files honoured or refused (#23). Bind errors from `start`, `running-p` follows the loop (#24). Text 500 body (#25). The app's `Connection: close` closes (#35) |
 | `http-server-backend-http2` | **0.5.1** | HTTP/2 Clack backend (RFC 8441 Extended CONNECT). HTTP/1.1 connection headers from the app are dropped (#35) |

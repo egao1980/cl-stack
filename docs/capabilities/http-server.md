@@ -212,6 +212,16 @@ A router maps URL templates to handlers, and it is itself a Clack app. This is p
 | Per route | Pass `:client-cert :required` to `add-route` / `mount`. A missing or unverified certificate gets a 403 `application/problem+json` (RFC 9457). It is one flag per route, so no policy-protocol. Richer rules (by subject, issuer) go through policy-protocol middleware |
 | Known gaps | Woo: a body whose first write is exactly 1 MiB gets no reply (#43). A request pipelined after a chunked body is dropped (fast-http, #36) |
 
+## Reading the request body (0.8.0, http-server-protocol#12)
+
+| Decision | Choice |
+|----------|--------|
+| API | `request-body-octets` (simple octet vector) and `request-body-text` (string) read `:raw-body` once: `:content-length` octets when known, else to the end (chunked). Transports call these; no copied readers |
+| Limit | `:max-bytes`, default `*max-request-body-bytes*` (8 MiB), NIL = none. A known length past it fails before reading; a chunked body stops at limit + 1 |
+| Charset | `:encoding`, else the Content-Type charset (`request-charset`, mime-protocol), else UTF-8; decoded by encoding-protocol |
+| Errors | `request-body-error` (an `http-server-error`) with a status slot: `request-body-too-large` 413, `request-body-incomplete` 400, `request-body-decode-error` 400 (`use-value`), `request-body-unknown-charset` 415. `request-body-error-response` builds the plain-text reply |
+| Users | rpc-backend-http, rpc-backend-sse, a2a-backend-jsonrpc, a2a-backend-httpjson, mcp-backend-streamable-http |
+
 ---
 
 ## Non-goals (this wave)
