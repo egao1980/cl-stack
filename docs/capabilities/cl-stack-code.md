@@ -1207,7 +1207,10 @@ code-session-supervisor code-session-unit-tools
 (client-units s &key kind state owner resources) (client-subscribe-units s &key since) → (values id seq complete)
 (client-unsubscribe-units s id) (client-read-unit s &key unit ref start-line limit tail streams)
 (client-search-units s query &key units kinds streams since until k context)
-(client-control-unit s unit action &key input confirmed)
+(client-control-unit s unit action &key input confirmed callback)
+;; 0.20.0 (#17): with CALLBACK (lambda (result error)) the action runs on a worker
+;; and CALLBACK gets the answer on the loop thread; → T. On the loop thread
+;; (inside a callback) CALLBACK is required, else CODE-USAGE-ERROR.
 ;; constants
 +unit-panel-key+ +unit-log-scrollback+ +unit-tick-interval+ +unit-stats-interval+ +unit-rpc-actions+
 +unit-action-choices+ +unit-panel-columns+ +unit-list-help+ +unit-log-help+

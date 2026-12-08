@@ -278,7 +278,7 @@
   ("repl-backend-powershell" "0.1.0")
   ("lisp-mcp" "0.8.1")
   ("agent-tools" "0.4.1")
-  ("cl-stack-code" "0.19.0")
+  ("cl-stack-code" "0.20.0")
   ;; Messaging / cache / directory / object store / config
   ("mq-protocol" "0.1.0")
   ("mq-backend-amqp" "0.4.1")
