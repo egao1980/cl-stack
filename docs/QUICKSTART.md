@@ -134,9 +134,9 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `mt19937` | **1.1** | fset |
 | `spec-protocol` | **0.1.2** | `defspec` = CLOS protocol + Quint/TLA+ spec (`stack-spec`). ITF + MBT |
 | `spec-backend-quint` | **0.1.1** | Quint emit + typecheck/run/test/verify/compile |
-| `logic-protocol` | **0.5.0** | facts, rules, queries, incremental update, proofs (Track L) · [logic](capabilities/logic.md) |
-| `logic-backend-datalog` | **0.5.0** | pure-Lisp Datalog: semi-naive, incremental (DRed, Quint-checked), stratified negation |
-| `policy-protocol` | **0.4.1** | permit / forbid / ask, layers, obligations, explained decisions on logic-protocol |
+| `logic-protocol` | **0.6.0** | facts, rules, queries, incremental update, proofs (Track L). 0.6.0: rational constants and comparisons, floats read exactly · [logic](capabilities/logic.md) |
+| `logic-backend-datalog` | **0.6.0** | pure-Lisp Datalog: semi-naive, incremental (DRed, Quint-checked), stratified negation |
+| `policy-protocol` | **0.5.0** | permit / forbid / ask, layers, obligations, explained decisions on logic-protocol. 0.5.0: real-number thresholds |
 | `sat-protocol` | **0.6.1** | formulas, CNF, cardinality and pseudo-Boolean constraints, solve / minimize, unsat cores, sessions, DIMACS, DRAT proofs, certificates for optima and cores |
 | `sat-backend-dpll` | **0.2.0** | DPLL SAT backend, DRAT proofs |
 | `sat-backend-cdcl` | **0.5.0** | CDCL SAT backend: watched literals, clause learning, VSIDS, restarts, incremental sessions, DRAT proofs |
@@ -166,7 +166,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `blackboard-protocol` | **0.3.1** | KSAR board + COW workspaces (`stack-blackboard`). 0.3.1 replaces the GHCR 0.3.0 tag, which held a capability-protocol image (cl-repository#287). COW `write-section` merges onto the inherited value, and absent → bound (NIL too) counts as a change (0.2.5, blackboard-protocol#20, #21) · [cookbook](cookbooks/blackboard.md) |
 | `blackboard-journal` | **0.1.0** | task-protocol journal adapter for blackboard-protocol |
 | `blackboard-wire` | **0.1.0** | MCP / A2A / AG-UI adapters over blackboard-protocol |
-| `capability-protocol` | **0.3.0** | `defcapability` + registry (`stack-capability`). `:llm-compaction` |
+| `capability-protocol` | **0.4.0** | `defcapability` + registry (`stack-capability`). `:llm-compaction`. 0.4.0: `decision-interceptor` p-cuts on policy-protocol, `decision-evidence` |
 | `schema-protocol-json` | **0.5.0** | `:json` schema-document backend (LLM `:output`, AG-UI, MCP tools). Node cross-check vs hyperjump / ajv (0.5.0). CLOS compile runs unmapped keywords through the validator (0.4.0). `/formats` assertions on stack libraries, `/http` opt-in remote refs (0.3.0). JSON Schema validator for drafts 2020-12 … 04, 100% of the required JSON-Schema-Test-Suite (0.2.0) |
 | `schema-protocol-xsd` | **0.1.4** | `:xsd` backend. `decode-validating` (`stack-schema-xsd`) |
 | `schema-protocol-arrow` | **0.1.2** | `:arrow` emit + parse (IPC / Parquet) + table↔objects (`stack-schema-arrow`) |

@@ -84,7 +84,7 @@ Separately, cl-repository embeds a SAT solver (`src/client/solver.lisp`: formula
 | **Shape** | Usual cl-stack shape: protocol repos with no backend inside, backend repos, `*logic-backend*` / `*sat-backend*` specials plus a `:backend` argument | One model, several engines |
 | **Independence** | sat-protocol and logic-protocol do not depend on each other; the bridge `logic-protocol/sat` depends on both; logic-backend-asp depends on sat-protocol | Package resolution needs no rules; evaluating a policy needs no solver |
 | **Dependencies** | sat-protocol, sat-backend-dpll, logic-protocol, logic-backend-datalog: **no dependencies** (pure Lisp). policy-protocol: logic-protocol + serdes for settings data (`json-protocol`, `toml-protocol`) in a separate `policy-protocol/settings` system | Small, loadable anywhere, including a package manager's bootstrap if cl-repository migrates later |
-| **Terms** | Atoms are lists `(relation arg…)`; constants are strings, integers, keywords and symbols; logic variables are symbols starting with `?`. No function symbols in the Datalog backend | Plain data compared with `EQUAL`; no function symbols keeps evaluation finite |
+| **Terms** | Atoms are lists `(relation arg…)`; constants are strings, rationals (since 0.6.0; floats read exactly), keywords and symbols; logic variables are symbols starting with `?`. No function symbols in the Datalog backend | Plain data compared with `EQUAL`; no function symbols keeps evaluation finite |
 | **Rules** | `(rule HEAD :- BODY…)`; body literals are atoms, `(not ATOM)` and built-ins (`(= ?x ?y)`, `(< …)`, `(glob PATTERN ?s)`, `(prefix …)`). **Range restriction** is checked when a rule is added (`logic-unsafe-rule`) | Safe rules give finite answers |
 | **Negation** | Stratified. A cycle through `not` signals **`logic-unstratifiable`** with restarts **`drop-rule`** (add the program without the offending rule) and **`use-backend`** (retry on a backend that accepts it, e.g. ASP) | Unstratified negation needs stable models, which is ASP's job |
 | **Incremental update** | `update` takes asserted and retracted base facts and returns a **delta** (`added`, `removed` derived facts). Semi-naive for additions, delete-and-rederive (DRed) for retractions | Canvas forms and long-lived policies re-evaluate on every input; the delta is what to re-render |
@@ -472,6 +472,25 @@ An independent checker in `logic-protocol/conformance` ([logic-protocol#13](http
 - Every `explain` proof is checked: rule instance, premises in the model, negations false, built-ins true, finite, no fact below itself. Why-not reasons are checked on a sample of absent facts.
 - Every conformance test that builds a program ends with `check-model`. Incremental, delta and time-step writes go through `checked`. Planted errors (extra fact, missing fact, cyclic proof) are refused.
 - Planned for later ([logic-protocol#16](https://github.com/egao1980/logic-protocol/issues/16)): the ASP stable-model check and the `logic-protocol/sat` grounding check.
+
+## Real numbers (logic-protocol 0.6.0, policy-protocol 0.5.0)
+
+Probability thresholds and other non-integer cut-offs ([logic-protocol#18](https://github.com/egao1980/logic-protocol/issues/18)).
+
+- **Constants:** rationals are constants: integers and ratios (`9/10`). `<`, `<=`, `>`, `>=` compare any two rationals; `=` / `/=` stay `EQUAL`, which is numeric equality on rationals.
+- **Floats are read exactly:** every front function (facts, rules, patterns, `:assume`, `explain`) reads a float as `(rational x)`, through the exported `exact-form`. That is the value CL itself uses when it compares a float with a rational (CLHS 12.1.4.1). So `0.5d0` and `1/2` are one constant, and a comparison gives the answer the float comparison gives, also at the edges (`0.9d0` is a little above `9/10`). Answers hold the rational; `(float r 1d0)` gives back the same double.
+- **Refused:** NaN and infinities (`logic-syntax-error` with a reason). A float is never a constant on its own.
+- **Order:** rationals by value < strings < symbols.
+- **Datalog** (0.6.0) compares rationals. There is no ASP or Prolog backend yet; they share the protocol's terms when they land.
+- **policy-protocol 0.5.0:** in `(OP (REL ARG...) N)` both N and the context value may be any finite real, from the DSL, JSON or TOML. Explanations print a ratio a double holds exactly as that double (`0.9`). `policy-to-json` refuses a ratio no double holds (`1/3`), so a round trip never moves a threshold.
+- **First user:** capability-protocol 0.4.0's `decision-interceptor` (blackboard-protocol#18): deny / ask / allow p-cuts are a policy; `decision-evidence` explains the decision.
+
+```lisp
+(make-policy :rules '((forbid :id "deny" :when (>= (risk tool) 0.9d0))
+                      (ask :id "ask" :when (>= (risk tool) 1/3))
+                      (permit :id "allow")))
+(evaluate-policy p (make-policy-request :action "x" :context '((risk tool 0.95d0))))  ; forbid
+```
 
 ## DRed model (logic-backend-datalog 0.4.3)
 
