@@ -1,6 +1,6 @@
 # browser-protocol: headless browser over CDP
 
-**Repo:** [`egao1980/browser-protocol`](https://github.com/egao1980/browser-protocol), version **0.3.0**. 0.3.0 is egao1980/browser-protocol#10 (BR1: page recording with sound), and 0.2.0 is #4.
+**Repo:** [`egao1980/browser-protocol`](https://github.com/egao1980/browser-protocol), version **0.4.0**. 0.4.0 is egao1980/browser-protocol#20 (page options, plist params, promises, exit hook, recording pause; [below](#040-page-options-event-pump-recording-pause)), 0.3.0 is egao1980/browser-protocol#10 (BR1: page recording with sound), and 0.2.0 is #4.
 **Python counterparts:** Playwright (`chromium.launch()`, `page.goto(wait_until=)`, `connect_over_cdp`), Selenium WebDriver.
 
 browser-protocol drives a headless browser from Lisp over CDP, the Chrome DevTools Protocol. A program can open a page, wait for it to load, run JavaScript in it, take a screenshot, and record the page with its sound.
@@ -21,7 +21,7 @@ browser-protocol drives a headless browser from Lisp over CDP, the Chrome DevToo
 | Transport | `ws-protocol` (websocket-driver backend). There is one browser socket, and page commands go on a flattened `Target.attachToTarget` session |
 | Process | `process-protocol` (`process-backend-uiop`). The browser gets its own process group, so close stops the helpers. It runs with a temporary `--user-data-dir` and `--remote-debugging-port=0`, and the port comes from `DevToolsActivePort` (no HTTP `/json` polling) |
 | Replies | Replies are matched by id. Whoever reads the transport files what it reads. A reply goes to the command waiting for its id, and replies to abandoned commands are dropped. An event goes to a bounded buffer (`*cdp-event-buffer-limit*`) and then to its `on-cdp-event` handlers. `wait-for-cdp-event` takes from the buffer and looks again after every message |
-| Re-entry and threads | Handlers run on the reading thread with no lock held, so a handler may send commands (`page.route` + `continue_()` as a `Fetch.requestPaused` handler). One thread reads at a time (bt2 lock + condition variable). Other threads sharing the backend wait for what it files, each until its own deadline |
+| Re-entry and threads | Handlers run on the reading thread with no lock held, so a handler may send commands (`page.route` + `continue_()` as a `Fetch.requestPaused` handler). One thread reads at a time (bt2 lock + condition variable). Other threads sharing the backend wait for what it files, each until its own deadline. A handler runs with the reading thread's dynamic bindings: on a reader thread of its own (`pump-cdp-events` in a loop, a recording) that is the global values, not the caller's `let`. Two reading threads may run handlers at once, so shared state needs a lock |
 | JavaScript values | `eval-js` maps the RemoteObject: `false` / `undefined` → `NIL`, `null` → `:null`, BigInt → integer, `NaN` / `±Infinity` / `-0` → `:nan` / `:infinity` / `:-infinity` / `-0.0d0`. No value → the RemoteObject. A JS exception is a `browser-error` with its text (`click` / `type-text` on a missing selector too) |
 | Waiting | `navigate` takes `:wait-until` (`:load`, the default, `:domcontentloaded` or `:commit`) and `:timeout`. `Page.enable` once per backend. `navigate` waits for the document its own navigation committed (main-frame `Page.frameNavigated` and its `loaderId`, or a document that replaced it), so the previous page's unread load event never ends it. `errorText` → `browser-error` with the URL. Every command has a deadline (`cdp-timeout`; `*cdp-receive-timeout*` for custom transports) |
 | Errors | `browser-error` (`browser-error-cause` holds the JSON / ws / process condition), `browser-timeout` and `browser-disconnected`. Operations establish `retry` and `use-value` |
@@ -35,6 +35,25 @@ browser-protocol drives a headless browser from Lisp over CDP, the Chrome DevToo
 ```
 
 The sandbox story is unchanged: Chromium can run inside a `compute-protocol` sandbox, and the backend accepts a compute backend slot. `launch-browser` is the local-process path.
+
+## 0.4.0: page options, event pump, recording pause
+
+| Area | API |
+|---|---|
+| Promises (#8) | `eval-js` sends `awaitPromise`: a Promise's value is the result, a rejection is a `browser-error`. The Promise RemoteObject itself: `cdp-call` `Runtime.evaluate` |
+| Plist params (#6) | `:request-id` → `requestId`, `:|requestId|` kept, strings kept. Plists inside lists and vectors become objects |
+| Exit (#7) | Browsers `launch-browser` started and nobody closed are stopped (process group) and their temporary files deleted by an exit hook (SBCL `*exit-hooks*`, CCL cleanup functions) and an image-dump hook. SIGKILL: browser-protocol#21 |
+| PDF (#5) | `print-pdf &key landscape display-header-footer print-background scale paper-width paper-height page-size margins prefer-css-page-size page-ranges header-template footer-template`. Only the given ones are sent |
+| Screenshot (#9) | `screenshot &key full-page clip selector format quality` (Playwright's `page.screenshot`) |
+| File inputs (#9) | `(set-input-files b selector paths)`; `'()` clears |
+| Events (#11) | `(on-cdp-event b method handler :consume t)` (or a predicate on the params) keeps those events out of the buffer. `(pump-cdp-events b :timeout s)` reads and dispatches while idle |
+| Windows (#14) | The run-directory delete retries for up to 10 s while the profile's files stay locked |
+
+```lisp
+(stack-browser:print-pdf b :prefer-css-page-size t :print-background t) ; @page { size: A4 } wins
+(stack-browser:screenshot b :full-page t :format :jpeg :quality 80)
+(stack-browser:set-input-files b "input[type=file]" '(#p"/tmp/a.csv"))
+```
 
 ---
 
@@ -96,15 +115,20 @@ A failure on the recording's reader thread (a frame that cannot be written) is k
 ### API (`browser-protocol/record`)
 
 ```lisp
-(start-recording backend &key directory (audio t) max-width max-height (quality 80)) ; → recording
+(start-recording backend &key directory (audio t) max-width max-height (quality 80)
+                         initial-bindings)       ; → recording (0.4.0: reader thread's bindings)
 (stop-recording recording)                       ; → recording
-(add-audio-file recording pathname &key at epoch) ; → audio-clip (seconds on the clock, or browser epoch)
+(pause-recording recording) (resume-recording recording) ; 0.4.0: screencast off / on, last frame holds
+(with-recording-paused (recording) &body body)   ; 0.4.0
+(add-audio-file recording pathname &key at epoch end duration loop)
+                                                 ; → audio-clip (seconds on the clock, or browser epoch;
+                                                 ;   0.4.0: END / DURATION cut it, LOOP repeats to the end)
 (write-video recording output &key (fps 30) tail (sample-rate 48000)) ; → output pathname
 (discard-recording recording)                    ; stop, delete a temporary directory
 (with-recording (var backend &rest options) &body body)
 ;; accessors
 recording-frames recording-audio-tracks recording-audio-clips recording-start-time
-recording-stop-time recording-active-p recording-directory recording-warnings
+recording-stop-time recording-active-p recording-paused-p recording-directory recording-warnings
 ;; pure parts, exported for tests and re-encoding saved frames
 (make-recording &key directory frames)  (video-schedule frames &key fps tail)
 (ffconcat-text frames &key fps tail)    (decode-pcm16 octets)  (parse-audio-chunk payload)
@@ -155,4 +179,5 @@ Contract counts: 139 tests and 457 assertions. The throwaway reference passes al
 | Slice | Content |
 |---|---|
 | **BR1** (0.3.0) | This section: `browser-protocol/record` |
-| later | `<audio>` / `<video>` elements (`captureStream`), out-of-process iframes, ffmpeg in CI (#12), a public event pump and buffer opt-out in the core (#11, BR1 uses internals for both), #6 / #8 / #9 |
+| 0.4.0 | Pause / resume (#18), clip ends (#19), reader-thread bindings (#17). The record system uses the core's public `:consume` and `pump-cdp-events` (#11) |
+| later | `<audio>` / `<video>` elements (`captureStream`), out-of-process iframes, ffmpeg in CI (#12) |
