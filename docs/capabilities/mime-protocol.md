@@ -1,6 +1,6 @@
 # mime-protocol (P2)
 
-**Current (2026-12-06):** OCI **0.3.7**.  
+**Current (2026-12-08):** OCI **0.4.0**.  
 **Status:** **shipped** — [`egao1980/mime-protocol`](https://github.com/egao1980/mime-protocol) OCI **0.3.3** (`stack-mime`)
 
 CLOS media-type / Content-Disposition / CTE / multipart. **Implements** [`serdes-protocol`](serdes.md) `:mime` and `:multipart`. Soft-hooks `http-protocol` `*data-serializers*` when that package is loaded.
@@ -31,16 +31,14 @@ Conventions: [API.md](../API.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md).
 | **Continuations** | A long `filename*` goes out as RFC 2231 continuations outside form-data; `parse-content-disposition` joins them, as Python and Thunderbird write them (0.3.3) |
 | **Relay** | A parsed field that was not UTF-8 is printed back as its octets (0.3.3) |
 | **Serdes** | `:mime` / `:multipart` are binary formats: `encode` returns `print-mime-octets` (0.3.3) |
+| **Default type** | A part with no Content-Type keeps `mime-content-type` NIL (print adds no field); `effective-content-type` gives `text/plain; charset=us-ascii`, or `message/rfc822` in `multipart/digest`, as Python's `get_content_type()` (0.4.0) |
+| **Body entry point** | `(parse-mime-body media-type body &key decode transfer-encoding)`: a caller with the Content-Type already (HTTP server) parses the body without building a header block (0.4.0) |
+| **filename\*** | form-data: decoded at parse time, restarts `continue` (drop it) / `use-value`. Mail: kept as it came so relays parse; `disposition-filename` signals with `continue` (plain `filename`) / `use-value` (0.4.0) |
 
 ## Non-goals
 
 - Wrapping `cl-mime`
 - HTTP Content-Encoding
 - email MUA / IMAP
-
-## Open
-
-- [mime-protocol#13](https://github.com/egao1980/mime-protocol/issues/13): a part with no `Content-Type` parses with `mime-content-type` `NIL`, not the RFC 2045 default `text/plain`
-- [mime-protocol#11](https://github.com/egao1980/mime-protocol/issues/11): `disposition-filename` decodes `filename*` lazily, so an unsupported charset signals `mime-parse-error` when it is read, not when the header is parsed
 
 Demo: [cl-stack-demos `harness/mime-multipart`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/mime-multipart) (0.3.0, with a cross-read by Python's `email` package).
