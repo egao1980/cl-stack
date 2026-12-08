@@ -271,6 +271,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `middleware-timing` | **0.1.0** | times each request, immediate and deferred |
 | `middleware-metrics` | **0.1.1** | `/metrics` from telemetry-protocol, request duration per route and status, `/healthz` and `/readyz` |
 | `middleware-rate-limit` | **0.1.1** | token-bucket rate limits on cache-protocol, decided on policy-protocol, 429 with Retry-After |
+| `middleware-token-gate` | **0.1.0** | one-time bootstrap token exchanged for an HttpOnly session cookie, decided on policy-protocol · [middleware](capabilities/middleware.md) |
 | `session-protocol` | **0.2.2** | server-side sessions for Clack apps: store over cache-protocol, cookie policy · [session](capabilities/session.md) |
 | `cli-protocol` | **0.2.1** | CLI parse/run + Windows dialects ([cookbook](cookbooks/cli.md)) |
 | `cli-backend-clingon` | **0.2.1** | default CLI backend |
