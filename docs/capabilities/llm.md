@@ -79,7 +79,7 @@ The product or agent loop, tool *execution* and UI transcripts stay out. Those b
 | Anthropic Messages | [`egao1980/llm-protocol-anthropic`](https://github.com/egao1980/llm-protocol-anthropic) | **0.1.0** |
 | llama.cpp native | [`egao1980/llm-backend-llama-cpp`](https://github.com/egao1980/llm-backend-llama-cpp) | **0.1.4** |
 | CFFI + overlays | [`egao1980/llama-cpp`](https://github.com/egao1980/llama-cpp) | **0.1.5** |
-| Capability / schema | `llm-protocol/capability`, `llm-protocol/schema` | (same as protocol) |
+| Capability / schema / HTTP transport errors | `llm-protocol/capability`, `llm-protocol/schema`, `llm-protocol/http` | (same as protocol) |
 
 Environment variables:
 
@@ -93,6 +93,8 @@ Environment variables:
 - `LLAMA_MODEL_PATH`
 
 Tests inject a `request-fn` and use an async×libuv fixture. Live OpenAI tests run only with `LLM_OPENAI_LIVE=1`. The embed smoke test is `scripts/smoke-embed.lisp` in `cl-stack-llm-demo`, a local product that is **not** on GHCR.
+
+HTTP backends type their transport failures through `llm-protocol/http` (llm-protocol 0.11.0): `with-transport-errors (:provider :url :redact)` turns a connect / reset / TLS / timeout failure into an `llm-transport-error` that is also the cause's http-protocol type (`llm-transport-timeout-error` is an `http-timeout-error` too). `without-transport-errors` wraps the caller's `on-part`, so its errors pass through. OpenAI-compat (0.9.0) and Anthropic (0.7.0) both use it.
 
 Anthropic on vLLM or llama-server uses the same `anthropic-backend`. The constructors are `make-vllm-anthropic-backend` (`http://127.0.0.1:8000/v1`) and `make-llama-server-anthropic-backend` (`http://127.0.0.1:8080/v1`), both with **`:dialect :compat`**.
 
