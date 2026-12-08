@@ -175,7 +175,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `llm-protocol` | **0.11.0** | `llm-protocol/http`: dual-typed transport errors shared by HTTP backends (0.11.0, llm-protocol#15). Turns + parts (audio parts from MCP / `input_audio`, 0.8.0) + catalog + `embed` / `respond` / stream. Exported `retry` restart. `context-window` from the catalog first, then a cached `backend-model-info`. `make-retry-policy :overloaded-factor`. Retry policy by failure class, cache-aware usage, `server-compact` + `portable-turns`, lossless `part-state`, `llm-incomplete-response` for cut streams, typed provider errors (`llm-rate-limited`, `llm-overloaded`, `llm-auth-error`, `llm-not-found`, `llm-transport-error`), `Retry-After`, retry jitter (`stack-llm`) · [cookbook](cookbooks/llm.md) |
 | `conversation-protocol` | **0.5.0** | Session store + buffer / window / summary. `compact-turns` (per-call `:instructions`, 0.5.0). `provider-compaction-memory` (`stack-conversation`) · [cookbook](cookbooks/conversation.md) |
 | `conversation-backend-sql` | **0.1.0** | sql-protocol session store for conversation-protocol · [conversation](capabilities/conversation.md) |
-| `steer-protocol` | **0.4.0** | rules / `SKILL.md` (`stack-steer`; not A2A `agent-skill`) + path-scoped `AGENTS.md` discovery, base prompt builder · [cookbook](cookbooks/steer.md) |
+| `steer-protocol` | **0.4.1** | rules / `SKILL.md` (`stack-steer`; not A2A `agent-skill`) + path-scoped `AGENTS.md` discovery, base prompt builder · [cookbook](cookbooks/steer.md) |
 | `rag-protocol` | **0.1.4** | Chunk / store / rerank / `analyze` / `fuse` / `ingest` / `retrieve` (`stack-rag`). Linear fusion weights stay right after empty hit lists (0.1.4, rag-protocol#8) · [cookbook](cookbooks/rag.md) |
 | `rag-backend-memory` | **0.1.0** | in-process cosine vector store |
 | `rag-backend-sql` | **0.1.0** | Persist via `sql-protocol`. Lisp cosine (not ANN) |
@@ -195,7 +195,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `agent-tools` | **0.4.1** | coding-agent tools: files, search, edit, shell (pty on Unix, process tree kill) · [shell brief](capabilities/agent-tools-shell.md) |
 | `agent-runtime-protocol` | **0.1.0** | agent runtime: task lifecycle, workspaces, network policy |
 | `agent-runtime-backend-ax` | **0.1.0** | AX gRPC backend for agent-runtime-protocol |
-| `agent-runtime-backend-podman` | **0.1.0** | Podman backend for agent-runtime-protocol (long-lived fenced tasks) |
+| `agent-runtime-backend-podman` | **0.1.1** | Podman backend for agent-runtime-protocol (long-lived fenced tasks) |
 | `compute-protocol` | **0.5.0** | sandboxed compute: `run-sandboxed`, native trusted backend (process-group kill, `:env-mode`) · [confinement](capabilities/confinement.md) |
 | `compute-backend-podman` | **0.3.0** | rootless Podman backend for compute-protocol (warm sessions, cp, build) |
 | `eval-protocol` | **0.3.0** | datasets, scorers, gates · [evals](capabilities/evals.md) |
