@@ -1,69 +1,97 @@
 # cl-stack
 
-MIT-licensed, Anaconda-style curated Common Lisp stack: coherent libraries for modern personal and small-business apps across SBCL / ECL / ABCL.
+A curated set of Common Lisp libraries, in the spirit of Anaconda: the everyday things Python, Java and Node.js programmers take for granted, packaged so they install the same way on Linux, macOS and Windows.
 
-**This repo is the backlog, docs hub, pin files, and metapackage.** Implementation lives in sibling libraries under `egao1980`. Distribution: [`egao1980/cl-repository`](https://github.com/egao1980/cl-repository) (OCI + platform overlays). TLS natives: [`egao1980/cl-stack-ssl`](https://github.com/egao1980/cl-stack-ssl).
+I want to build fun things in Common Lisp without rebuilding the infrastructure every time. For years each project of mine stopped at the same kind of wall: an HTTP client that fails behind a corporate proxy, a native library that needs a full C toolchain on Windows, no standard way to ship binaries. cl-stack is my attempt to close those gaps.
 
-## Metapackage (`cl-stack/meta`)
+**Status: alpha, beta in places.** Most of the code is written by LLM agents. I set the architecture, write the contracts and check the results. Expect bugs, and please report them.
 
-ASDF umbrella over the stable channel roots (HTTP facade + backends, event, WS, encodings, pathlib, OAuth2/JWT). Versions come from [`pins/stable.pins`](pins/stable.pins).
+## How it is put together
 
-```bash
-# see docs/QUICKSTART.md — cl-repo sync / test. No CL_SOURCE_REGISTRY.
-cl-repo sync
+- **Protocols and backends.** Each capability is a thin CLOS protocol (classes and generic functions). Implementations live in separate backend libraries. One interface can run on an existing Lisp library, on native code or on the JVM: `http-protocol` has backends on Dexador, libuv / libev, WinHTTP and Java.
+- **Facades.** `cl-stack-*` libraries add a friendly API on top, close to what you know from `requests` or `pathlib`.
+- **Packages over OCI.** [cl-repository](https://github.com/egao1980/cl-repository) (`cl-repo`) installs everything from any OCI registry, GHCR by default. Native libraries ship prebuilt per OS and architecture, so users need no C compiler. Versions and digests go into a lock file. It builds on plain ASDF and stays out of your project.
+- **Small libraries.** Every protocol and backend is its own repository under [`egao1980`](https://github.com/egao1980), usable without the rest of the stack.
+
+This repository is the hub: docs, the backlog, version pins and the `cl-stack/meta` metapackage. It holds no library code.
+
+## Try it
+
+You need [Roswell](https://roswell.github.io/) with SBCL, [`oras`](https://oras.land/docs/installation) and python3.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/egao1980/cl-repository/main/install.sh | bash
 ```
 
-E2E CI: workflow **Metapackage E2E** (issues `#21` / `#22`) — clean runner, oras client, apply pins, load meta (no grovel). The full run on Linux, macOS and Windows is nightly (02:30 UTC) and on demand (`gh workflow run meta-e2e.yml -R egao1980/cl-stack`); every push and pull request runs only `pins-unit`, which checks `pins/stable.pins` against QUICKSTART and asks GHCR that every stable and edge pin's tag exists.
+Then, in a directory with an `.asd` or a `qlfile`:
 
-## Tracking
-
-- GitHub Project: **CL Stack** (user `egao1980`)
-- Issues here = capabilities, epics, corpus/license, Rove gaps
-- Lib PRs link back with `Refs` / `Closes egao1980/cl-stack#N`
-
-## Docs
-
-| Doc | Role |
-|-----|------|
-| **[docs/QUICKSTART.md](docs/QUICKSTART.md)** | **Start here** — cl-repository bootstrap + current pins + minimal HTTP/event |
-| [docs/STDLIB-GAP.md](docs/STDLIB-GAP.md) | ANSI/CDR/CL21 vs Python/Java structural matrix |
-| [docs/STDLIB-MODULES.md](docs/STDLIB-MODULES.md) | Python stdlib and popular modules: backlog and what shipped |
-| [docs/GAP-CHECK-2026-12-05.md](docs/GAP-CHECK-2026-12-05.md) ([ru](docs/GAP-CHECK-2026-12-05.ru.md)) | Module-level gap check vs Python, Java and Node.js + lane plan |
-| [docs/AI-GAP.md](docs/AI-GAP.md) | LLM / agent / wire gaps vs 2026 Python / Node / Java |
-| [docs/DEMIURGE-EPICS.md](docs/DEMIURGE-EPICS.md) | Paste-ready issue bodies for eval / router / task / enterprise / [#197](https://github.com/egao1980/cl-stack/issues/197) |
-| [docs/API.md](docs/API.md) | Protocol / facade / backend conventions |
-| [docs/capabilities/event-protocol.md](docs/capabilities/event-protocol.md) | Event loop protocol brief + backend picks (libuv/libev) |
-| [docs/capabilities/http-protocol.md](docs/capabilities/http-protocol.md) | HTTP client facade brief |
-| [docs/cookbooks/http-client.md](docs/cookbooks/http-client.md) | requests/httpx → `cl-stack-http` cookbook (+ OAuth2/JWT packages) |
-| [docs/cookbooks/llm.md](docs/cookbooks/llm.md) · [ai-agent.md](docs/cookbooks/ai-agent.md) · [mcp.md](docs/cookbooks/mcp.md) · [a2a.md](docs/cookbooks/a2a.md) · [ag-ui.md](docs/cookbooks/ag-ui.md) | AI: LLM turns · agent loop · MCP · A2A · AG-UI |
-| [docs/tutorials/](docs/tutorials/README.md) · [examples/](examples/agents/) | Tutorials: long-running agent (retries, compaction, permissions, subagents, `AGENTS.md`) · token-thrifty lisp-mcp session; runnable examples (`cl-repo test --system cl-stack/examples`) |
-| [docs/capabilities/ws-protocol.md](docs/capabilities/ws-protocol.md) | WebSocket client brief (`ws-backend-websocket-driver`) |
-| [docs/capabilities/json-protocol.md](docs/capabilities/json-protocol.md) | JSON encode/decode — jzon default, yason alternate |
-| [docs/capabilities/repl.md](docs/capabilities/repl.md) | Live sessions behind one API (`repl-protocol`): Lisp images, Python, Node.js and browser pages, shells, PowerShell; measured capability matrix |
-| [docs/capabilities/foreign-runtimes.md](docs/capabilities/foreign-runtimes.md) | Java (ABCL backends, OpenLDK on SBCL) and Python (no bridge; subprocess, py4cl2, data exchange) |
-| [docs/cookbooks/terminal.md](docs/cookbooks/terminal.md) | Headless terminals + PTYs (`terminal-protocol`, `pty-protocol`); TUI / image briefs: [tui](docs/capabilities/tui.md) · [image](docs/capabilities/image.md) |
-| [docs/pins.md](docs/pins.md) | Pin file format + stable/edge channels |
-| [docs/overlays.md](docs/overlays.md) | Wave-1 platform matrix, GHCR overlay naming, `asdf-native` `(:native-library …)` natives |
-| [docs/multi-impl.md](docs/multi-impl.md) | SBCL / ECL / ABCL CI matrix + local smoke notes (#42) |
-| [docs/overlay-ci.md](docs/overlay-ci.md) | Multi-arch publish CI prior art + Windows runners |
-| [docs/LICENSE-POLICY.md](docs/LICENSE-POLICY.md) | MIT + inbound allowlist |
-| [docs/ROVE-GAPS.md](docs/ROVE-GAPS.md) | Test-runner dogfood vs pytest/JUnit |
-| [docs/ROVE-PARAMETRIZE.md](docs/ROVE-PARAMETRIZE.md) | Rove `deftest-parametrize` design |
-| [tests/corpus/README.md](tests/corpus/README.md) | Corpus layout + PROVENANCE rules |
-
-## Corpus smoke
-
-```bash
-cl-repo test --system cl-stack/corpus-smoke
+```sh
+cl-repo sync    # resolve and install dependencies
+cl-repo test    # run the tests in a clean image
 ```
 
-License allowlist: `uv run scripts/check-corpus-license.py` (CI: `python3`, stdlib only).
+Or from a REPL:
 
-## OCI corpus consumer
+```lisp
+(cl-repo:load-system "cl-stack-http")
+(stack-http:response-json (stack-http:get "https://httpbingo.org/get"))
+```
 
-GHA workflow `OCI corpus consumer` installs a cleartext HTTP slice from GHCR and runs
-`cl-stack/oci-corpus`. Full-stack install = **Metapackage E2E**.
+The full five-minute path and the current versions are in **[docs/QUICKSTART.md](docs/QUICKSTART.md)**.
+
+## What is inside
+
+| Area | Briefs |
+|------|--------|
+| Network | [HTTP client](docs/capabilities/http-protocol.md) (HTTP/2, proxies, streaming) · [HTTP server](docs/capabilities/http-server.md) · [WebSocket](docs/capabilities/ws-protocol.md) · [SSE](docs/capabilities/sse.md) · [gRPC](docs/capabilities/grpc.md) · [DNS](docs/capabilities/dns.md) · [event loop](docs/capabilities/event-protocol.md) |
+| Data | [JSON](docs/capabilities/json-protocol.md) · [XML](docs/capabilities/xml-protocol.md) · [CSV](docs/capabilities/csv-protocol.md) · [schemas](docs/capabilities/schema.md) · [SQL](docs/capabilities/sql.md) · [serdes](docs/capabilities/serdes.md) |
+| System | [paths and files](docs/capabilities/pathlib.md) · [processes](docs/capabilities/process.md) · [terminals](docs/capabilities/terminal.md) · [crypto](docs/capabilities/crypto.md) · [logging](docs/capabilities/logging.md) · [config](docs/capabilities/config.md) |
+| Text and time | [Unicode](docs/capabilities/unicode-protocol.md) · [i18n](docs/capabilities/i18n.md) · [date and time](docs/capabilities/datetime.md) |
+| Logic | [Datalog, ASP, Prolog](docs/capabilities/logic.md) · SAT ([sat-protocol](https://github.com/egao1980/sat-protocol)) |
+| AI | [LLM](docs/capabilities/llm.md) (cloud providers, local llama.cpp) · [agent loop](docs/capabilities/ai-agent.md) · [MCP](docs/capabilities/mcp.md) · [A2A](docs/capabilities/a2a.md) · [ACP](docs/capabilities/acp.md) · [RAG](docs/capabilities/rag.md) · [cl-stack-code](docs/capabilities/cl-stack-code.md) (a coding agent) |
+| Live Lisp | [REPL sessions](docs/capabilities/repl.md) · [lisp-mcp](https://github.com/egao1980/lisp-mcp) (structural edits and a live image for agents) |
+| UI and media | [canvas](docs/capabilities/canvas.md) · [TUI](docs/capabilities/tui.md) · [images](docs/capabilities/image.md) · [music scores](docs/capabilities/score.md) |
+
+All briefs: [docs/capabilities/](docs/capabilities/). Task recipes: [docs/cookbooks/](docs/cookbooks/README.md). Walkthroughs: [docs/tutorials/](docs/tutorials/README.md).
+
+Runnable demos with real output are in [cl-stack-demos](https://github.com/egao1980/cl-stack-demos): an agent in [Zed over ACP](https://github.com/egao1980/cl-stack-demos/tree/main/harness/zed-sample), a [terminal agent](https://github.com/egao1980/cl-stack-demos/tree/main/harness/terminal-sample), [streaming LLM replies](https://github.com/egao1980/cl-stack-demos/tree/main/harness/llm-live-stream), and [canvas](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas) forms and charts driven from a live image.
+
+## What is missing
+
+I track the gaps against Python, Java and Node.js in the open:
+
+- [Python to Common Lisp](https://egao1980.github.io/python-to-cl/): library-by-library parity, updated with each release.
+- [Gap check, December 2026](docs/GAP-CHECK-2026-12-05.md) ([ru](docs/GAP-CHECK-2026-12-05.ru.md)): what is missing at module level, and the plan.
+- [STDLIB-GAP](docs/STDLIB-GAP.md) · [STDLIB-MODULES](docs/STDLIB-MODULES.md) · [AI-GAP](docs/AI-GAP.md): the longer matrices.
+
+Next on my list: portable UI and easy deployment of finished apps.
+
+## How the work is done
+
+1. Find a gap and write a capability brief. The brief is the contract.
+2. An agent writes the implementation and the tests.
+3. Every feature gets a runnable demo with its real output committed.
+4. When an agent gets something wrong, the mistake goes into an issue or into the agents' rules.
+5. Another model reviews the result from time to time.
+6. Fixes to third-party libraries go back upstream as pull requests.
+
+The agent setup I use (rules, skills, lessons learned) is public in [lisp-workspace](https://github.com/egao1980/lisp-workspace).
+
+## For contributors
+
+| Doc | What it covers |
+|-----|----------------|
+| [API.md](docs/API.md) | Conventions for protocols, backends and facades |
+| [pins.md](docs/pins.md) | Pin files, stable and edge channels ([`pins/stable.pins`](pins/stable.pins)) |
+| [overlays.md](docs/overlays.md) · [overlay-ci.md](docs/overlay-ci.md) | Native library packages per platform and their CI |
+| [multi-impl.md](docs/multi-impl.md) | SBCL, ECL and ABCL test matrix |
+| [foreign-runtimes.md](docs/capabilities/foreign-runtimes.md) | Using Java and Python from Lisp |
+| [LICENSE-POLICY.md](docs/LICENSE-POLICY.md) | MIT, and which licenses dependencies may have |
+| [ROVE-GAPS.md](docs/ROVE-GAPS.md) · [ROVE-PARAMETRIZE.md](docs/ROVE-PARAMETRIZE.md) | Testing with Rove |
+| [tests/corpus/](tests/corpus/README.md) | Test corpus layout and provenance (`cl-repo test --system cl-stack/corpus-smoke`) |
+
+Issues in this repository are capabilities and epics. Library pull requests link back with `Refs egao1980/cl-stack#N`. The **Metapackage E2E** workflow installs the whole stable channel on clean Linux, macOS and Windows runners every night.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
