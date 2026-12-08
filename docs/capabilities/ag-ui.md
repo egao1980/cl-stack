@@ -2,11 +2,11 @@
 
 **Issues:** [#187](https://github.com/egao1980/cl-stack/issues/187)
 **Current (2026-12-06):** `ag-ui-protocol` **0.4.1**, protobuf backend **0.4.0**.  
-**Status:** shipped at `ag-ui-protocol` **0.3.0** + SSE **0.2.1** + protobuf **0.3.0** + TUI **0.1.0**; current `ag-ui-protocol` **0.4.1** + protobuf **0.4.0** add the official `@ag-ui/proto` `Event` oneof (`ag-ui-protocol/proto`) — typed events, **not** JSON-RPC
+**Status:** shipped at `ag-ui-protocol` **0.3.0** with SSE **0.2.1**, protobuf **0.3.0** and TUI **0.1.0**. The current `ag-ui-protocol` **0.4.1** and protobuf **0.4.0** add the official `@ag-ui/proto` `Event` oneof (`ag-ui-protocol/proto`). The events are typed. This is **not** JSON-RPC.
 
-[AG-UI](https://docs.ag-ui.com/concepts/events). Agent ↔ UI. Client POSTs `RunAgentInput`; server streams events. All **36** upstream event types decode (`every-upstream-event-type-is-modelled`).
+[AG-UI](https://docs.ag-ui.com/concepts/events) is a protocol between an agent and a UI. The client POSTs a `RunAgentInput` and the server streams events back. All **36** upstream event types decode (`every-upstream-event-type-is-modelled`).
 
-The **agent loop** is [ai-agent.md](ai-agent.md) (`run-ai-agent`). This package owns the **wire GF** `run-agent`.
+The **agent loop** is described in [ai-agent.md](ai-agent.md) (`run-ai-agent`). This package owns the **wire generic function** `run-agent`.
 
 ---
 
@@ -14,20 +14,20 @@ The **agent loop** is [ai-agent.md](ai-agent.md) (`run-ai-agent`). This package 
 
 | Decision | Choice |
 |----------|--------|
-| **Shape** | `schema-protocol` `defschema` events + `run-agent` GF; transports are backends |
-| **JSON Schema** | `schema-protocol-json` — draft-07 emit (`ag-ui-json-schema`), validate incoming JSON (`validate-ag-ui-json`), tool `parameters` (`validate-tool-arguments`) |
-| **Default backend (A)** | `ag-ui-backend-sse` **0.2.1** — sse-protocol over http-server-protocol |
-| **Second backend (B)** | `ag-ui-backend-protobuf` **0.4.0** — JSON-as-WKT (`google.protobuf.Value` via serdes `:wkt`), length-prefixed `application/vnd.ag-ui.event+proto`; official `Event` oneof on its own media type `application/vnd.ag-ui.event+oneof` (`encode-ag-ui-event-oneof` / `decode-ag-ui-event-oneof` in `ag-ui-protocol/proto`). **Not** JSON octets in SSE. |
-| **TUI sink** | `ag-ui-backend-tui` **0.1.0** — fold events into a transcript. Not a wire client. Paint is optional (`/tuition`). |
-| **Client reducer** | `ag-ui-protocol/client` — `verify-events` + `apply-event` / `reduce-events`. `STATE_DELTA` via [`json-patch`](https://github.com/egao1980/json-patch) **0.1.0**. |
-| **Chunks** | `*_CHUNK` is a producer convenience. `expand-ag-ui-chunks` (or a `chunk-expander`) rewrites to START/CONTENT/END. |
-| **Unknown events** | `decode-ag-ui-event` → `unknown-ag-ui-event` (keeps the table, re-encodes verbatim). `:strict t` signals. `validate-ag-ui-json` stays strict. |
-| **Interrupts** | `RUN_FINISHED` with `outcome: "interrupt"` + `interrupts[]`. Resume via `RunAgentInput.resume`. `validate-resume`. |
-| **Accept** | `make-ag-ui-app` negotiates: proto media type → binary; otherwise SSE. GET on the agent path → `AgentCapabilities`. |
-| **Not JSON-RPC** | Do not route through `rpc-protocol-json`. Official HTTP is `POST RunAgentInput` → SSE events. |
+| **Shape** | Events are `schema-protocol` `defschema` classes, plus the `run-agent` generic function. Transports are backends. |
+| **JSON Schema** | `schema-protocol-json`. It emits draft-07 (`ag-ui-json-schema`), validates incoming JSON (`validate-ag-ui-json`) and validates tool `parameters` (`validate-tool-arguments`). |
+| **Default backend (A)** | `ag-ui-backend-sse` **0.2.1**: sse-protocol over http-server-protocol. |
+| **Second backend (B)** | `ag-ui-backend-protobuf` **0.4.0**. It sends JSON as well-known types (`google.protobuf.Value` via serdes `:wkt`), length-prefixed, as `application/vnd.ag-ui.event+proto`. The official `Event` oneof has its own media type, `application/vnd.ag-ui.event+oneof` (`encode-ag-ui-event-oneof` / `decode-ag-ui-event-oneof` in `ag-ui-protocol/proto`). This backend does **not** put JSON octets in SSE. |
+| **TUI sink** | `ag-ui-backend-tui` **0.1.0** folds events into a transcript. It is not a wire client. Painting is optional (`/tuition`). |
+| **Client reducer** | `ag-ui-protocol/client` provides `verify-events` and `apply-event` / `reduce-events`. `STATE_DELTA` is applied with [`json-patch`](https://github.com/egao1980/json-patch) **0.1.0**. |
+| **Chunks** | `*_CHUNK` is a convenience for producers. `expand-ag-ui-chunks` (or a `chunk-expander`) rewrites chunks to START/CONTENT/END. |
+| **Unknown events** | `decode-ag-ui-event` returns an `unknown-ag-ui-event`, which keeps the table and re-encodes it verbatim. With `:strict t` it signals. `validate-ag-ui-json` stays strict. |
+| **Interrupts** | `RUN_FINISHED` with `outcome: "interrupt"` and `interrupts[]`. Resume goes through `RunAgentInput.resume`, checked by `validate-resume`. |
+| **Accept** | `make-ag-ui-app` negotiates: a proto media type gets binary, anything else gets SSE. A GET on the agent path returns `AgentCapabilities`. |
+| **Not JSON-RPC** | Do not route through `rpc-protocol-json`. The official HTTP shape is `POST RunAgentInput`, answered with SSE events. |
 | **`:key-style`** | Does **not** inherit. Every event subclass must repeat `(:key-style :camel)`. |
 
-Reasoning / activity / subagent families are **shipped**, not wave-2 non-goals.
+The reasoning, activity and subagent families are **shipped**. They are no longer wave-2 non-goals.
 
 ---
 
@@ -40,7 +40,7 @@ Reasoning / activity / subagent families are **shipped**, not wave-2 non-goals.
 | SSE (A) | [`egao1980/ag-ui-backend-sse`](https://github.com/egao1980/ag-ui-backend-sse) | **0.2.1** |
 | Protobuf (B) | [`egao1980/ag-ui-backend-protobuf`](https://github.com/egao1980/ag-ui-backend-protobuf) | **0.3.0** |
 | TUI sink | [`egao1980/ag-ui-backend-tui`](https://github.com/egao1980/ag-ui-backend-tui) | **0.1.0** |
-| Canary | [`egao1980/ag-ui-parity`](https://github.com/egao1980/ag-ui-parity) | SSE JSON full; WKT Lisp-only |
+| Canary | [`egao1980/ag-ui-parity`](https://github.com/egao1980/ag-ui-parity) | SSE JSON is covered in full. WKT is Lisp-only. |
 
 ---
 
@@ -65,7 +65,7 @@ Reasoning / activity / subagent families are **shipped**, not wave-2 non-goals.
 (defun expand-ag-ui-chunks (events))
 ```
 
-`STATE_DELTA` = RFC 6902 JSON Patch (`json-patch` on the client reducer).
+`STATE_DELTA` is an RFC 6902 JSON Patch. The client reducer applies it with `json-patch`.
 
 ---
 
@@ -84,7 +84,7 @@ Reasoning / activity / subagent families are **shipped**, not wave-2 non-goals.
 | Thinking (deprecated upstream) | `THINKING_START` `THINKING_END` `THINKING_TEXT_MESSAGE_START` `THINKING_TEXT_MESSAGE_CONTENT` `THINKING_TEXT_MESSAGE_END` |
 | Ext | `RAW` `CUSTOM` |
 
-Pinned by `every-upstream-event-type-is-modelled`.
+The test `every-upstream-event-type-is-modelled` pins this list.
 
 ---
 

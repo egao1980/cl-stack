@@ -1,6 +1,6 @@
 # Cookbook: RAG ingest / retrieve
 
-**Audience:** chunk text, embed via `llm-protocol`, store vectors, retrieve top-k. **Not** conversation memory — [conversation.md](conversation.md).
+**Audience:** you want to chunk text, embed it via `llm-protocol`, store the vectors and retrieve the top-k matches. This is **not** conversation memory. For that see [conversation.md](conversation.md).
 
 | Piece | Package | OCI |
 |-------|---------|-----|
@@ -15,7 +15,7 @@
 | Recursive character splitter | [`rag-backend-text`](https://github.com/egao1980/rag-backend-text) | **0.2.0** |
 | Embeddings | [`llm-protocol`](https://github.com/egao1980/llm-protocol) | **0.4.0** |
 
-Brief: [rag.md](../capabilities/rag.md). Embeddings stay on an `llm-backend` — [llm cookbook](llm.md).
+The brief is [rag.md](../capabilities/rag.md). Embeddings stay on an `llm-backend`: see the [llm cookbook](llm.md).
 
 ```lisp
 (cl-repo:load-system "rag-protocol" :version "0.1.3")
@@ -34,7 +34,7 @@ Brief: [rag.md](../capabilities/rag.md). Embeddings stay on an `llm-backend` —
   (stack-rag:retrieve pipe "alpha" :top-k 5))
 ```
 
-Swap the mock embedder for OpenAI / llama.cpp — same `embed` / `embed-query` GFs. Store-only path (precomputed vectors):
+Swap the mock embedder for OpenAI or llama.cpp. They use the same `embed` / `embed-query` generic functions. If you already have the vectors, you can use the store on its own:
 
 ```lisp
 (rag-backend-memory:use-memory-vector-store)
@@ -44,7 +44,7 @@ Swap the mock embedder for OpenAI / llama.cpp — same `embed` / `embed-query` G
 (stack-rag:query-store stack-rag:*rag-store* #(1.0 0.0) :top-k 5)
 ```
 
-SQL (SQLite here; same GFs on a `sql-protocol` connection):
+A SQL store. This example uses SQLite, and the same generic functions work on any `sql-protocol` connection:
 
 ```lisp
 (cl-repo:load-system "sql-backend-sqlite3" :version "0.1.0")
@@ -58,7 +58,7 @@ SQL (SQLite here; same GFs on a `sql-protocol` connection):
   (rag-backend-sql:close-sql-vector-store store))
 ```
 
-Postgres + pgvector (`<=>` ANN; score is `1 - distance`):
+Postgres with pgvector. It uses `<=>` ANN search, and the score is `1 - distance`:
 
 ```lisp
 (cl-repo:load-system "sql-backend-postgres" :version "0.1.0")
@@ -74,7 +74,7 @@ Postgres + pgvector (`<=>` ANN; score is `1 - distance`):
   (rag-backend-pgvector:close-pgvector-store store))
 ```
 
-Hybrid (dense + Okapi BM25, RRF or linear). `retrieve` on protocol **0.1.1+** forwards query text. In-process BM25 needs a re-ingest after restart unless `:lexical-store` is persisted (`rag-backend-tsvector`).
+A hybrid store combines dense vectors with Okapi BM25, fused by RRF or a linear mix. `retrieve` on protocol **0.1.1+** forwards the query text. The in-process BM25 index needs a re-ingest after a restart unless `:lexical-store` is persisted (`rag-backend-tsvector`).
 
 ```lisp
 (cl-repo:load-system "rag-backend-hybrid" :version "0.1.1")
@@ -89,10 +89,14 @@ Hybrid (dense + Okapi BM25, RRF or linear). `retrieve` on protocol **0.1.1+** fo
                          :top-k 5))
 ```
 
-Default `rerank` is identity (score desc). Missing store / embedder: `rag-missing-backend` + `use-value`. Dim mismatch: `continue` skips the chunk; `use-value` supplies a vector. Unknown ids on `delete-ids`: `rag-not-found` + `continue`.
+The default `rerank` is identity: it sorts by score, descending. Errors and their restarts:
+
+- A missing store or embedder signals `rag-missing-backend`, with the restart `use-value`.
+- On a dimension mismatch, `continue` skips the chunk and `use-value` supplies a vector.
+- Unknown ids passed to `delete-ids` signal `rag-not-found`, with the restart `continue`.
 
 ## What not to do
 
 - Don’t put RAG GFs on `llm-protocol`.
-- Don’t treat conversation memory as this protocol — [conversation.md](conversation.md).
-- Cross-encoder default is token overlap — pass `:score-fn` / `:batch-fn` for a real model. Neural SPLADE is `:encode-fn` on the sparse encoder.
+- Don’t treat conversation memory as this protocol. See [conversation.md](conversation.md).
+- The cross-encoder default is token overlap. Pass `:score-fn` / `:batch-fn` for a real model. Neural SPLADE is `:encode-fn` on the sparse encoder.

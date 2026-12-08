@@ -1,10 +1,10 @@
 # Cookbook: conditions + restarts
 
-**Audience:** map HTTP / FS / subprocess failures onto CLHS 9 — not status codes, not Java exceptions.
+**Audience:** you want to map HTTP, filesystem and subprocess failures onto CLHS 9 conditions. Status codes and Java-style exceptions are not the model here.
 
 Brief: [conditions.md](../capabilities/conditions.md) (#107).
 
-Signal a condition. Detection signals; the lowest frame that can recover establishes **restarts**; callers install **policy** with `handler-bind`.
+The pattern has three parts. The code that detects a problem signals a condition. The lowest frame that can recover establishes **restarts**. Callers install **policy** with `handler-bind`.
 
 ```lisp
 ;; Policy — stack still live
@@ -22,7 +22,7 @@ Signal a condition. Detection signals; the lowest frame that can recover establi
 
 ## 1. Filesystem (`cl-stack-pathlib`, nick `stack-pathlib`)
 
-Gold standard. Domain restarts at the **signal** site; `retry` at the **op** site (`with-path-restarts` / `call-with-path-restarts`).
+This is the gold standard. Domain restarts are offered at the **signal** site, and `retry` at the **op** site (`with-path-restarts` / `call-with-path-restarts`).
 
 | Condition | Typical recoveries |
 |-----------|-------------------|
@@ -46,24 +46,24 @@ Gold standard. Domain restarts at the **signal** site; `retry` at the **op** sit
     (stack-pathlib:mkdir "/x/y" :parents nil)))
 ```
 
-`invoke-create-parents` / `with-auto-*` are sugar over `find-restart`. Call CLHS `use-value` by name.
+`invoke-create-parents` and `with-auto-*` are sugar over `find-restart`. Call the CLHS `use-value` by name.
 
 ---
 
 ## 2. HTTP (`http-protocol` + `cl-stack-http`)
 
-Taxonomy is the API. Bind on **type**. Status lives in slots. Facade nick is **`stack-http`** (or a local `http` nickname) — not a package named `http`.
+The condition taxonomy is the API. Bind on the **type**. The status lives in slots. The facade nickname is **`stack-http`** (or a local `http` nickname). There is no package named `http`.
 
 | Condition | When |
 |-----------|------|
 | `http-status-error` → `http-client-error` / `http-server-error` | 4xx / 5xx (`http-status-error-status`, `http-status-error-response`) |
-| `http-timeout-error` / `http-connection-error` / `http-tls-error` | transport |
-| `http-version-not-available` | `:http/2` required, peer/backend cannot |
-| `http-redirect-error` / `http-canceled` | policy / cancel token |
+| `http-timeout-error` / `http-connection-error` / `http-tls-error` | Transport failures |
+| `http-version-not-available` | `:http/2` is required and the peer or backend cannot do it |
+| `http-redirect-error` / `http-canceled` | Redirect policy / cancel token |
 
-`raise-for-status` (http-protocol) turns a 4xx/5xx **response** into `http-client-error` / `http-server-error`. Facade: `:raise-for-status t` on `stack-http:get`.
+`raise-for-status` (http-protocol) turns a 4xx/5xx **response** into `http-client-error` / `http-server-error`. On the facade, pass `:raise-for-status t` to `stack-http:get`.
 
-Retry is an **`http-retry` policy object** on the client/request (urllib3 shape) — **not** an ASDF `retry` restart. Don't write `handler-case` + recursive resend.
+Retry is an **`http-retry` policy object** on the client or request, in the urllib3 shape. It is **not** an ASDF `retry` restart. Don't write `handler-case` plus a recursive resend.
 
 ```lisp
 (asdf:load-system "cl-stack-http")
@@ -72,7 +72,7 @@ Retry is an **`http-retry` policy object** on the client/request (urllib3 shape)
     (format t "status ~A~%" (http-protocol:http-status-error-status c))))
 ```
 
-usocket / dexador types: bind **those**. `http-error` has a `:message` slot — it does **not** have `:cause`.
+For usocket and dexador condition types, bind **those** types. `http-error` has a `:message` slot. It does **not** have `:cause`.
 
 ---
 
@@ -80,7 +80,7 @@ usocket / dexador types: bind **those**. `http-error` has a `:message` slot — 
 
 | Condition | When |
 |-----------|------|
-| `process-error` | no backend / bad command shape |
+| `process-error` | No backend, or a bad command shape |
 | `process-timeout-error` | `:timeout` on `run` / `wait` |
 
 ```lisp
@@ -91,15 +91,15 @@ usocket / dexador types: bind **those**. `http-error` has a `:message` slot — 
     :timed-out))
 ```
 
-No inventing a `retry` restart that re-spawns — put that in the caller if you need it.
+Do not invent a `retry` restart that re-spawns the process. Put that in the caller if you need it.
 
 ---
 
 ## 4. Schema / datetime
 
-`schema-protocol`: `use-value` / `skip-field` / `use-default` are live **while that field is parsed**. `schema-fail` signals immediately (restart still active). Collected `schema-issue` raises after the field `restart-case` — too late for `use-value`. See [schema.md](schema.md).
+`schema-protocol`: the restarts `use-value` / `skip-field` / `use-default` are live **while that field is parsed**. `schema-fail` signals immediately, while the restart is still active. A collected `schema-issue` raises after the field's `restart-case`, which is too late for `use-value`. See [schema.md](schema.md).
 
-`datetime-protocol`: `moment-in-zone` defaults `:on-gap :later` / `:on-overlap :earlier`. Pass `:strict` to get `nonexistent-local-time` / `ambiguous-local-time`. See [datetime.md](datetime.md).
+`datetime-protocol`: `moment-in-zone` defaults to `:on-gap :later` / `:on-overlap :earlier`. Pass `:strict` to get `nonexistent-local-time` / `ambiguous-local-time`. See [datetime.md](datetime.md).
 
 ---
 
@@ -110,4 +110,4 @@ No inventing a `retry` restart that re-spawns — put that in the caller if you 
 - Shadowing `use-value` / `continue` with a different meaning
 - Catch-all `error` in a backend
 - Putting retry/skip policy inside the protocol GF default method
-- Assuming `http:get` is `http-protocol` — that's `stack-http:get`
+- Assuming `http:get` is `http-protocol`. It is `stack-http:get`

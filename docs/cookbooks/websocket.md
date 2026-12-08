@@ -1,6 +1,6 @@
 # Cookbook: WebSocket client (browser / websockets → ws-protocol)
 
-**Audience:** people who know browser `WebSocket` or Python [`websockets`](https://websockets.readthedocs.io/) / [`websocket-client`](https://websocket-client.readthedocs.io/) and want the same recipes on the Lisp stack.
+**Audience:** people who know the browser `WebSocket`, or Python [`websockets`](https://websockets.readthedocs.io/) / [`websocket-client`](https://websocket-client.readthedocs.io/), and want the same recipes on the Lisp stack.
 
 **Packages:**
 
@@ -9,9 +9,9 @@
 | Protocol / facade | browser `WebSocket` | [`ws-protocol`](https://github.com/egao1980/ws-protocol) (`ws` nick) |
 | H1 Upgrade backend | websocket-client | [`ws-backend-websocket-driver`](https://github.com/egao1980/ws-backend-websocket-driver) · [`http-backend-winhttp`](https://github.com/egao1980/http-backend-winhttp) |
 | H2 Extended CONNECT | (rare in Python) | [`http-backend-async`](https://github.com/egao1980/http-backend-async) **0.2.3+** |
-| Canary | websockets / `ws` echo | [`ws-parity`](https://github.com/egao1980/ws-parity) (H1 echo + close 1000) |
+| Canary | websockets / `ws` echo | [`ws-parity`](https://github.com/egao1980/ws-parity) (H1 echo and close 1000) |
 
-Capability brief (RFCs, CLOS transport split): [ws-protocol.md](../capabilities/ws-protocol.md). Pins: [QUICKSTART](../QUICKSTART.md).
+The capability brief, with the RFCs and the CLOS transport split, is [ws-protocol.md](../capabilities/ws-protocol.md). Pins are in [QUICKSTART](../QUICKSTART.md).
 
 ```lisp
 (cl-repo:load-system "ws-protocol" :version "0.4.2")
@@ -29,30 +29,30 @@ Capability brief (RFCs, CLOS transport split): [ws-protocol.md](../capabilities/
 
 | Browser / Python | ws-protocol | Notes |
 |------------------|-------------|--------|
-| `new WebSocket(url)` | `(ws:connect url)` / `ws:with-connection` | blocking; bind `*ws-backend*` or pass `:backend` |
-| `ws.send(text)` | `(ws:send conn text)` | `:type :binary` for octets |
-| `ws.onmessage` | `(ws:on conn :message fn)` | also `:open` `:close` `:error` `:pong` |
+| `new WebSocket(url)` | `(ws:connect url)` / `ws:with-connection` | Blocking. Bind `*ws-backend*` or pass `:backend` |
+| `ws.send(text)` | `(ws:send conn text)` | Use `:type :binary` for octets |
+| `ws.onmessage` | `(ws:on conn :message fn)` | Also `:open` `:close` `:error` `:pong` |
 | `ws.close()` | `(ws:close conn)` | |
 | `ws.readyState` | `(ws:ready-state conn)` | `:connecting` `:open` `:closing` `:closed` |
 | subprotocols | `:protocols '("chat")` on connect / client | |
-| headers / auth | `:headers` / `:auth` | Basic/Bearer via `inject-auth-headers` |
-| async connect | `(ws:connect-async url)` | Blackbird promise; **async backend** = event-loop native |
+| headers / auth | `:headers` / `:auth` | Basic and Bearer go through `inject-auth-headers` |
+| async connect | `(ws:connect-async url)` | Returns a Blackbird promise. The **async backend** is native to the event loop |
 | HTTP/1.1 Upgrade | `:transport :http/1.1` | driver · WinHTTP |
-| HTTP/2 Extended CONNECT | `:transport :http/2` | async only; needs peer `ENABLE_CONNECT_PROTOCOL` |
-| auto | `:transport :auto` | prefer `:http/2` when backend lists it |
+| HTTP/2 Extended CONNECT | `:transport :http/2` | Async only. The peer must send `ENABLE_CONNECT_PROTOCOL` |
+| auto | `:transport :auto` | Prefers `:http/2` when the backend lists it |
 
 ---
 
 ## 1. Local echo (H1 Upgrade)
 
-Runnable demo (starts Clack echo + client):
+A runnable demo that starts a Clack echo server and a client:
 
 ```bash
 # from a ws-backend-websocket-driver checkout with deps installed
 ros -l scripts/demo.lisp
 ```
 
-Minimal API shape:
+The minimal shape of the API:
 
 ```lisp
 (asdf:load-system "ws-backend-websocket-driver")
@@ -65,13 +65,13 @@ Minimal API shape:
     (sleep 0.2)))
 ```
 
-`wss://` uses cl+ssl; production TLS = `cl-stack-ssl` overlay (see QUICKSTART / `#35` smoke).
+`wss://` uses cl+ssl. For production TLS, use the `cl-stack-ssl` overlay (see QUICKSTART and the `#35` smoke test).
 
 ---
 
 ## 2. Transport preference
 
-CLOS split (mirrors HTTP version on `http-protocol`):
+The work is split between CLOS layers, the same way `http-protocol` splits the HTTP version:
 
 | Preference | Wire |
 |------------|------|
@@ -85,13 +85,13 @@ CLOS split (mirrors HTTP version on `http-protocol`):
 (make-http2-websocket-connect-headers "wss://ex/chat" nil :protocols '("chat"))
 ```
 
-Wrong transport → `ws-transport-not-available` (e.g. WinHTTP + `:http/2`, async + `:http/1.1`).
+Asking a backend for a transport it does not have signals `ws-transport-not-available`. Examples: WinHTTP with `:http/2`, or async with `:http/1.1`.
 
 ---
 
 ## 3. Extended CONNECT (async, event-loop)
 
-`http-backend-async` **0.2.3+** runs handshake + DATA on `register-io` (same TLS WANT_* / H2 pump as HTTP). No BT frame reader.
+`http-backend-async` **0.2.3+** runs the handshake and the DATA frames on `register-io`, with the same TLS WANT_* handling and H2 pump as HTTP. There is no BT frame reader.
 
 ```lisp
 (cl-repo:load-system "http-backend-async" :version "0.2.19")
@@ -109,17 +109,17 @@ Wrong transport → `ws-transport-not-available` (e.g. WinHTTP + `:http/2`, asyn
   (ws-protocol:close-connection conn))
 ```
 
-Prefer **`connect-async`** when you already own an event loop (do **not** call blocking `connect` on the loop thread).
+Prefer **`connect-async`** when you already own an event loop. Do **not** call the blocking `connect` on the loop thread.
 
-Demo script:
+The demo script:
 
 ```bash
 HTTP_ASYNC_WS_H2_URL=wss://… ros -l scripts/demo-ws.lisp   # in http-backend-async
 ```
 
-Peer must advertise `SETTINGS_ENABLE_CONNECT_PROTOCOL=1` or you get `ws-transport-not-available` (acceptable for smoke).
+The peer must advertise `SETTINGS_ENABLE_CONNECT_PROTOCOL=1`. If it does not, you get `ws-transport-not-available`, which is acceptable for a smoke test.
 
-Live gates: `HTTP_ASYNC_WS_H2_LIVE=1` / `:http-async-ws-h2-live` via `feature-or-env-enabled-p`.
+The live tests are gated by `HTTP_ASYNC_WS_H2_LIVE=1` or `:http-async-ws-h2-live`, checked through `feature-or-env-enabled-p`.
 
 ---
 
@@ -132,7 +132,7 @@ Live gates: `HTTP_ASYNC_WS_H2_LIVE=1` / `:http-async-ws-h2-live` via `feature-or
   (ws-protocol:connect b c "wss://echo.websocket.events/"))
 ```
 
-Live: `WINHTTP_WS_LIVE=1`. Upgrade-only — not RFC 8441.
+The live test is gated by `WINHTTP_WS_LIVE=1`. WinHTTP does the Upgrade only. It does not do RFC 8441.
 
 ---
 
@@ -157,7 +157,7 @@ Live: `WINHTTP_WS_LIVE=1`. Upgrade-only — not RFC 8441.
 
 ## 6. H2 Extended CONNECT server (0.4.0)
 
-`:transport :http/2` requires TLS. `:auto` stays H1 (WSS tests stay on Upgrade).
+`:transport :http/2` requires TLS. `:auto` stays H1, so WSS tests stay on Upgrade.
 
 ```lisp
 (asdf:load-system "ws-backend-websocket-driver")
@@ -171,15 +171,15 @@ Live: `WINHTTP_WS_LIVE=1`. Upgrade-only — not RFC 8441.
   (ws-protocol:start-ws-server server))
 ```
 
-Client (do **not** bind `*event-loop*` — deadlock): `http-backend-async` **0.2.19** + `:transport :http/2` `:verify nil` against a self-signed cert.
+For the client, use `http-backend-async` **0.2.19** with `:transport :http/2` and `:verify nil` against a self-signed certificate. Do **not** bind `*event-loop*`: it deadlocks.
 
-`http2/server/threaded` may fail to load on Windows — tests skip.
+`http2/server/threaded` may fail to load on Windows. The tests skip in that case.
 
 ## 7. Out of scope (for now)
 
 - permessage-deflate (P2)
 - Proxy for Extended CONNECT (P2)
-- Multiplexed app protocols (JSON-RPC, STOMP, …) — sit above `ws-protocol`
+- Multiplexed app protocols (JSON-RPC, STOMP, …). They sit above `ws-protocol`
 
 ---
 

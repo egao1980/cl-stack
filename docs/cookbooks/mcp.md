@@ -1,6 +1,6 @@
 # Cookbook: MCP (tools / resources / prompts)
 
-**Audience:** speak [MCP](https://modelcontextprotocol.io/specification/2026-07-28/) as a host or a server. For the Common Lisp tools server built on it, see [lisp-mcp.md](lisp-mcp.md).
+**Audience:** you want to speak [MCP](https://modelcontextprotocol.io/specification/2026-07-28/) as a host or as a server. For the Common Lisp tools server built on it, see [lisp-mcp.md](lisp-mcp.md).
 
 | Piece | Package | OCI |
 |-------|---------|-----|
@@ -8,7 +8,7 @@
 | stdio | [`mcp-backend-stdio`](https://github.com/egao1980/mcp-backend-stdio) | **0.2.0** |
 | Streamable HTTP | [`mcp-backend-streamable-http`](https://github.com/egao1980/mcp-backend-streamable-http) | **0.3.0** |
 
-Brief: [mcp.md](../capabilities/mcp.md) (#185). JSON-RPC via [`rpc-protocol`](rpc.md) — do not invent a second codec. Dual-era: modern **`2026-07-28`** (default) and legacy **`2025-11-25`**. Do **not** treat `2025-06-18` as supported.
+The brief is [mcp.md](../capabilities/mcp.md) (#185). JSON-RPC comes from [`rpc-protocol`](rpc.md), so do not invent a second codec. The library speaks two eras: modern **`2026-07-28`** (the default) and legacy **`2025-11-25`**. Do **not** treat `2025-06-18` as supported.
 
 ```lisp
 (cl-repo:load-system "mcp-protocol" :version "0.3.1")
@@ -39,9 +39,9 @@ Brief: [mcp.md](../capabilities/mcp.md) (#185). JSON-RPC via [`rpc-protocol`](rp
   (mcp-protocol:call-tool client "ping" (mcp-protocol:json-object)))
 ```
 
-`call-tool` on the **server** object skips the wire (catalog / handler). A string handler return becomes `tool-result` + `text` content.
+Calling `call-tool` on the **server** object skips the wire and goes straight to the catalog and the handler. When a handler returns a string, it becomes a `tool-result` with `text` content.
 
-Resources / prompts:
+Resources and prompts work the same way:
 
 ```lisp
 (mcp-protocol:register-resource
@@ -51,13 +51,13 @@ Resources / prompts:
 (mcp-protocol:read-resource client "memo://hi")
 ```
 
-Tool `input-schema` is a JSON object; `validate-tool-arguments` goes through `schema-protocol-json` **≥0.1.1**.
+A tool's `input-schema` is a JSON object. `validate-tool-arguments` goes through `schema-protocol-json` **≥0.1.1**.
 
 ---
 
 ## 2. Stdio (Inspector-compatible)
 
-Newline JSON-RPC on stdin/stdout, or spawn via `process-protocol`.
+The stdio backend speaks newline-delimited JSON-RPC on stdin/stdout. A client can also spawn the server through `process-protocol`.
 
 ```lisp
 (asdf:load-system "mcp-backend-stdio")
@@ -83,7 +83,12 @@ Newline JSON-RPC on stdin/stdout, or spawn via `process-protocol`.
 
 ## 3. Streamable HTTP
 
-Single MCP endpoint. POST JSON-RPC; `Accept: text/event-stream` wraps the JSON body as an SSE `message` event. GET is **405** (spec-ok). Client sends `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` (tool/prompt name or resource URI). Legacy `Mcp-Session-Id` is echoed.
+There is a single MCP endpoint.
+
+- The client POSTs JSON-RPC. With `Accept: text/event-stream`, the JSON body comes back wrapped as an SSE `message` event.
+- GET answers **405**, which the spec allows.
+- The client sends `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` (the tool or prompt name, or the resource URI).
+- A legacy `Mcp-Session-Id` is echoed.
 
 ```lisp
 (asdf:load-system "mcp-backend-streamable-http")
@@ -105,7 +110,11 @@ Single MCP endpoint. POST JSON-RPC; `Accept: text/event-stream` wraps the JSON b
   (mcp-protocol:call-tool client "ping" (mcp-protocol:json-object)))
 ```
 
-MUST-gaps: present `Origin` not allowed → **403** (`:allowed-origins` on `make-mcp-app`; default matches `Host`). Header/body mismatch → JSON-RPC **`-32020`**, HTTP **400**. Notification POST (no `id`) → **202** empty body.
+The MUST rules of the spec that are covered:
+
+- An `Origin` header that is present and not allowed gets **403**. Set `:allowed-origins` on `make-mcp-app`. The default matches `Host`.
+- A mismatch between the headers and the body gets JSON-RPC **`-32020`** with HTTP **400**.
+- A notification POST (one with no `id`) gets **202** with an empty body.
 
 ---
 
@@ -122,7 +131,7 @@ A server sends notifications through whatever path its backend gives it. On stdi
 (mcp-protocol:notify-resources-updated server "memo://7/body")
 ```
 
-A resource template with a `:handler` serves `resources/read` for every URI that matches it (`{var}` matches no `/`; `{+var}` matches anything; values are percent-decoded):
+A resource template with a `:handler` serves `resources/read` for every URI that matches it. `{var}` matches no `/`, `{+var}` matches anything, and values are percent-decoded:
 
 ```lisp
 (mcp-protocol:register-resource-template
@@ -136,7 +145,7 @@ A resource template with a `:handler` serves `resources/read` for every URI that
 | Backend | Out-of-request notifications | In-request notifications |
 |---------|------------------------------|--------------------------|
 | `mcp-backend-stdio` ≥ 0.2.0 | yes (`mcp-server-notifier`; lines are written under one lock) | yes |
-| `mcp-backend-streamable-http` ≥ 0.3.0 | no (no GET stream) | SSE `message` events before the result; dropped for a JSON response |
+| `mcp-backend-streamable-http` ≥ 0.3.0 | no (no GET stream) | SSE `message` events before the result. They are dropped for a JSON response |
 
 Your own backend sets `mcp-server-notifier` while it serves, or binds `*mcp-notifier*` around one request.
 
@@ -146,23 +155,27 @@ Your own backend sets `mcp-server-notifier` while it serves, or binds `*mcp-noti
 
 | Era | Revision | Handshake |
 |-----|----------|-----------|
-| **Modern** (default) | `2026-07-28` | stateless `_meta` + `server/discover`; `resultType` |
-| **Legacy** | `2025-11-25` | `initialize` + `notifications/initialized` |
+| **Modern** (default) | `2026-07-28` | stateless `_meta` and `server/discover`, with `resultType` |
+| **Legacy** | `2025-11-25` | `initialize` and `notifications/initialized` |
 
-Client prefers discover. Retryable `-32022` `UnsupportedProtocolVersion` → listed version. **Any** other discover error (FastMCP 3 uses `-32602`) → `initialize`. Cache era for the process/origin lifetime.
+The client prefers discover. On a retryable `-32022` `UnsupportedProtocolVersion` it retries with a listed version. On **any** other discover error (FastMCP 3 uses `-32602`) it sends `initialize`. It caches the era for the lifetime of the process or origin.
 
 ---
 
 ## Spec GFs (protocol, even if I/O is thin)
 
-tools / resources / prompts / templates · completions · subscriptions · sampling · elicitation · roots · logging · progress · MRTR `input_required`. OAuth stays transport-level. Sampling host: `ai-agent-protocol/mcp:make-mcp-sampling-handler` — [ai-agent cookbook](ai-agent.md). Canary: [`mcp-parity`](https://github.com/egao1980/mcp-parity) (Lisp ↔ FastMCP 3 / official Node SDK v2, stdio + Streamable HTTP).
+The protocol has generic functions for all of these: tools / resources / prompts / templates · completions · subscriptions · sampling · elicitation · roots · logging · progress · MRTR `input_required`.
+
+- OAuth stays at the transport level.
+- The sampling host is `ai-agent-protocol/mcp:make-mcp-sampling-handler`. See the [ai-agent cookbook](ai-agent.md).
+- The canary is [`mcp-parity`](https://github.com/egao1980/mcp-parity): Lisp ↔ FastMCP 3 and the official Node SDK v2, over stdio and Streamable HTTP.
 
 ---
 
 ## What not to do
 
-- Don’t wrap `cl-mcp` — this protocol is the reusable wire. The Lisp tools server is [`lisp-mcp`](lisp-mcp.md), built on it.
-- Don’t invent a second JSON-RPC — `rpc-protocol` + `rpc-backend-*`.
+- Don’t wrap `cl-mcp`. This protocol is the reusable wire. The Lisp tools server is [`lisp-mcp`](lisp-mcp.md), built on it.
+- Don’t invent a second JSON-RPC. Use `rpc-protocol` and `rpc-backend-*`.
 - Don’t treat `2025-06-18` as a supported era.
-- Don’t put blackboard / KSAR / workspaces here — [blackboard.md](../capabilities/blackboard.md).
-- Don’t load `llm-protocol/mcp` — sampling lives in `ai-agent-protocol/mcp`.
+- Don’t put blackboard, KSAR or workspaces here. See [blackboard.md](../capabilities/blackboard.md).
+- Don’t load `llm-protocol/mcp`. Sampling lives in `ai-agent-protocol/mcp`.

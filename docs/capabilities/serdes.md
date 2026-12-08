@@ -2,14 +2,26 @@
 
 **Issues:** [#132](https://github.com/egao1980/cl-stack/issues/132) · impl [#133](https://github.com/egao1980/cl-stack/issues/133)  
 **Current (2026-12-06):** `serdes-protocol` **0.4.0**, `sexp-protocol` **0.3.0**, `json-protocol` **0.3.0**, `yaml-protocol` **0.3.0**.  
-**Status:** wave-1 **shipped** — `serdes-protocol` OCI **0.2.2** (media-type registry) / `sexp-protocol` **0.2.2**; `json-protocol` OCI **0.2.1** implements `:json` (JSONL + event pull). [`yaml-protocol`](https://github.com/egao1980/yaml-protocol) **0.2.1** (own repo) implements `:yaml` (JSON⊂YAML). [`csv-protocol`](csv-protocol.md) OCI **0.1.0** implements `:csv` / `:tsv`. [`xml-protocol`](xml-protocol.md) OCI **0.1.0** implements `:xml`. [`arrow-protocol`](arrow.md) OCI **0.1.1** implements `:arrow` / `:parquet`. [`protobuf-protocol`](protobuf.md) OCI **0.2.0** implements `:protobuf`. [`mime-protocol`](mime-protocol.md) **0.1.5** implements `:mime` / `:multipart`. [`cbor-protocol`](cbor-protocol.md) **0.1.0** implements `:cbor`. [`messagepack-protocol`](messagepack-protocol.md) **0.1.0** implements `:messagepack` / `:msgpack`. [`avro-protocol`](avro-protocol.md) **0.1.2** implements `:avro`. [`encoding-protocol`](encoding-protocol.md) **0.2.0** (`/serdes`) implements `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` / `:quoted-printable` / `:rle`.
+**Status:** wave-1 has **shipped**. It was `serdes-protocol` OCI **0.2.2** (media-type registry) and `sexp-protocol` **0.2.2**. The implementors at that point:
+
+- `json-protocol` OCI **0.2.1** implements `:json` (JSONL + event pull).
+- [`yaml-protocol`](https://github.com/egao1980/yaml-protocol) **0.2.1** (own repo) implements `:yaml` (JSON⊂YAML).
+- [`csv-protocol`](csv-protocol.md) OCI **0.1.0** implements `:csv` / `:tsv`.
+- [`xml-protocol`](xml-protocol.md) OCI **0.1.0** implements `:xml`.
+- [`arrow-protocol`](arrow.md) OCI **0.1.1** implements `:arrow` / `:parquet`.
+- [`protobuf-protocol`](protobuf.md) OCI **0.2.0** implements `:protobuf`.
+- [`mime-protocol`](mime-protocol.md) **0.1.5** implements `:mime` / `:multipart`.
+- [`cbor-protocol`](cbor-protocol.md) **0.1.0** implements `:cbor`.
+- [`messagepack-protocol`](messagepack-protocol.md) **0.1.0** implements `:messagepack` / `:msgpack`.
+- [`avro-protocol`](avro-protocol.md) **0.1.2** implements `:avro`.
+- [`encoding-protocol`](encoding-protocol.md) **0.2.0** (`/serdes`) implements `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` / `:quoted-printable` / `:rle`.
 
 
-Generic **ser**ialize / **des**erialize of Lisp values ↔ string, octets, or **streams**.
+`serdes-protocol` is a generic way to **ser**ialize and **des**erialize Lisp values. A value goes to or comes from a string, octets, or a **stream**, and the format is picked with a keyword.
 
-**Layering (locked):** `serdes-protocol` is the **format** interface (whole-value + Gray/JSONL/events). Format stacks **implement** it — not wrapped *by* a `serdes-backend-*` shim.
+**Layering (locked):** `serdes-protocol` is the **format** interface (whole values, plus Gray streams, JSONL and events). Format stacks **implement** it. They are not wrapped *by* a `serdes-backend-*` shim.
 
-**Not ObjectInput/Output:** Java-like object streams live in [`io-protocol`](io.md) — a **CLOS shell with no serdes reference**. Adapters that bridge the two are optional and out of both cores.
+**Not ObjectInput/Output:** Java-like object streams live in [`io-protocol`](io.md), which is a **CLOS shell with no serdes reference**. Adapters that bridge the two are optional and stay out of both cores.
 
 ```text
 serdes-protocol              ← GFs + Gray stream classes + format registry
@@ -40,14 +52,14 @@ Conventions: [API.md](../API.md). JSON details: [json-protocol.md](json-protocol
 | Need | Approach |
 |------|----------|
 | One call site for “encode as JSON or SEXP” | `(serdes:encode v :format :json|:sexp)` |
-| JSON value rules stay coherent | Owned by **`json-protocol`** (still); it **implements** serdes |
-| SEXP without bloating json-* | Separate implementor of serdes |
-| Logging structured layouts | Depend on **serdes-protocol** only; load json/sexp implementors |
-| MIME / CBOR / MessagePack / Avro | **Shipped** as implementors; reuse wave-1 Gray GFs |
-| Streaming / pipes | **Gray streams from day one** + **JSONL** + **event/pull JSON** (large files) |
+| JSON value rules stay coherent | Still owned by **`json-protocol`**, which **implements** serdes |
+| SEXP without bloating json-* | A separate implementor of serdes |
+| Logging structured layouts | Depend on **serdes-protocol** only, and load the json/sexp implementors |
+| MIME / CBOR / MessagePack / Avro | **Shipped** as implementors. They reuse the wave-1 Gray GFs |
+| Streaming / pipes | **Gray streams from day one**, **JSONL**, and **event/pull JSON** for large files |
 
-**Reject:** `serdes-backend-json` shim; deferring streams “until Arrow.”  
-**Accept:** json-protocol **implements** serdes (value + character Gray + JSONL).
+**Rejected:** a `serdes-backend-json` shim, and deferring streams “until Arrow.”  
+**Accepted:** json-protocol **implements** serdes (values, character Gray streams and JSONL).
 
 ---
 
@@ -55,10 +67,10 @@ Conventions: [API.md](../API.md). JSON details: [json-protocol.md](json-protocol
 
 | Ecosystem | Analogue |
 |-----------|----------|
-| **Rust** | `serde` traits; `serde_json` / other crates **implement** them |
+| **Rust** | The `serde` traits. `serde_json` and other crates **implement** them |
 | **Java** | Jackson `JsonSerializer` modules implement a shared API |
 | **Python** | codecs / format plugins behind one encode/decode surface |
-| **CL stack** | Same as `http-protocol` ← backends; here format protocols **are** the backends |
+| **CL stack** | The same as `http-protocol` and its backends. Here the format protocols **are** the backends |
 
 ---
 
@@ -66,20 +78,20 @@ Conventions: [API.md](../API.md). JSON details: [json-protocol.md](json-protocol
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Shape** | Tiny **serdes-protocol** + **implementors** | Interface ≠ wrapper layer |
-| **JSON implementor** | **[`json-protocol`](json-protocol.md)** (+ existing jzon/yason backends) | Already shipped; owns `:null` / string keys; adds `defmethod`s on serdes GFs |
-| **SEXP implementor** | **`sexp-protocol`** (new, small) or colocated `serdes` sexp system that still **implements** the GFs | Lisp-native wire; not a child of json |
-| **No** | Separate `serdes-backend-json` package that depends on json-protocol and re-exports | Wrong direction of dependency |
-| **DX** | `(serdes:encode value :format :json)` / `:sexp` | Format keyword resolves to implementor backend object |
-| **Registration** | Load implementor ASDF → installs into format table / sets methods on backend class | Same “load backend” DX as http/json |
-| **json-protocol public API** | **Keep** `stack-json:encode` / `decode` | Serdes is the generic façade; json API remains for JSON-only call sites |
-| **Dependency direction** | `json-protocol` **depends on** `serdes-protocol` (implements it) | Not the reverse |
-| **SEXP policies** | `*read-eval* nil` on decode; package policy on encode; circularity → error | Safe-ish logs/IPC |
+| **Shape** | A tiny **serdes-protocol** plus **implementors** | An interface is not a wrapper layer |
+| **JSON implementor** | **[`json-protocol`](json-protocol.md)** (+ existing jzon/yason backends) | Already shipped. It owns `:null` / string keys and adds `defmethod`s on the serdes GFs |
+| **SEXP implementor** | **`sexp-protocol`** (new, small), or a colocated `serdes` sexp system that still **implements** the GFs | A Lisp-native wire. It is not a child of json |
+| **No** | No separate `serdes-backend-json` package that depends on json-protocol and re-exports it | That is the wrong direction of dependency |
+| **DX** | `(serdes:encode value :format :json)` / `:sexp` | The format keyword resolves to the implementor's backend object |
+| **Registration** | Loading the implementor's ASDF system installs it into the format table and sets methods on the backend class | The same “load backend” DX as http/json |
+| **json-protocol public API** | **Keep** `stack-json:encode` / `decode` | Serdes is the generic façade. The json API remains for JSON-only call sites |
+| **Dependency direction** | `json-protocol` **depends on** `serdes-protocol` and implements it | Never the reverse |
+| **SEXP policies** | `*read-eval* nil` on decode. A package policy on encode. Circularity is an error | Safe-ish logs/IPC |
 | **SEXP value subset** | Prefer json-shaped data (hash-tables, vectors, … `:null`) | Round-trip parity with JSON logs |
-| **Octets** | UTF-8 via Babel for text formats | |
-| **Gray streams** | **In protocol wave-1** — binary + character base classes; `backend-make-*-stream`; `stream-encode-value` / `stream-decode-value` | http-protocol precedent; Arrow/protobuf specialize later |
-| **Wave-1 formats** | `:json`, `:sexp` | Character streams + `stream-*-value` required |
-| **Future implementors** | EDN / Cap’n Proto only if demand | § Future implementors |
+| **Octets** | UTF-8 through Babel for text formats | |
+| **Gray streams** | **In protocol wave-1**: binary and character base classes, `backend-make-*-stream`, and `stream-encode-value` / `stream-decode-value` | The http-protocol precedent. Arrow/protobuf specialize later |
+| **Wave-1 formats** | `:json`, `:sexp` | Character streams and `stream-*-value` are required |
+| **Future implementors** | EDN / Cap’n Proto only if there is demand | § Future implementors |
 | **Selection** | `:format` / `*serdes-backend*` | Load json-protocol / sexp-protocol |
 
 ---
@@ -89,16 +101,16 @@ Conventions: [API.md](../API.md). JSON details: [json-protocol.md](json-protocol
 | Layer | Repo / system | Role |
 |-------|----------------|------|
 | Interface | `egao1980/serdes-protocol` (`stack-serdes`) | GFs, Gray stream classes, format registry, conditions |
-| JSON implementor | existing `egao1980/json-protocol` | `depends-on` serdes-protocol; whole-value + stream methods |
-| SEXP implementor | `egao1980/sexp-protocol` (or colocated implementor system) | same pattern |
+| JSON implementor | existing `egao1980/json-protocol` | `depends-on` serdes-protocol. Whole-value and stream methods |
+| SEXP implementor | `egao1980/sexp-protocol` (or colocated implementor system) | The same pattern |
 
-Bump `json-protocol` minor when it grows the serdes dependency + methods.
+Bump the `json-protocol` minor version when it gains the serdes dependency and methods.
 
 ---
 
 ## Protocol surface (`serdes-protocol`)
 
-Dep: **`trivial-gray-streams`** (pin via cl-stack-systems — already in tree).
+The one dependency is **`trivial-gray-streams`**, pinned through cl-stack-systems (already in the tree).
 
 ### Whole-value
 
@@ -123,7 +135,7 @@ Dep: **`trivial-gray-streams`** (pin via cl-stack-systems — already in tree).
 
 ### Gray streams (wave-1 — required)
 
-Protocol owns base classes + factory / value-stream GFs. Implementors specialize Gray methods (`stream-read-byte`, `stream-write-byte`, `stream-read-sequence`, `stream-write-sequence`, `stream-read-char`, … as applicable) and the value GFs.
+The protocol owns the base classes and the factory and value-stream GFs. Implementors specialize the Gray methods that apply (`stream-read-byte`, `stream-write-byte`, `stream-read-sequence`, `stream-write-sequence`, `stream-read-char`, …) and the value GFs.
 
 ```lisp
 ;;; Binary (protobuf / Arrow / msgpack later; also UTF-8 octet pipes)
@@ -161,7 +173,7 @@ Protocol owns base classes + factory / value-stream GFs. Implementors specialize
 
 ### Event / pull parse (large single documents) — protocol GFs, json implements
 
-For multi‑GB **one** JSON value (array/object), whole-value `decode` is wrong. Protocol owns a SAX-like pull API; **json-protocol** implements via jzon `parse-next` (already streaming).
+Whole-value `decode` is the wrong tool when **one** JSON value (an array or object) is several GB. For that case the protocol owns a SAX-like pull API. **json-protocol** implements it through jzon `parse-next`, which already streams.
 
 ```lisp
 (defclass serdes-event-parser () ())
@@ -186,11 +198,11 @@ Events (JSON, jzon-aligned): :begin-array :end-array :begin-object :end-object
 |------------|---------------|--------------------------------------|
 | Whole-value encode/decode | required | — |
 | Gray character streams | required | — |
-| **JSONL** `stream-*-value` + `map-jsonl` / `do-jsonl` | **required** (json) | harden pathnames, backpressure notes |
-| **Event/pull** `parse-next-event` | GFs **in protocol** (stubs OK) | **json implementor required** — jzon parser |
+| **JSONL** `stream-*-value` + `map-jsonl` / `do-jsonl` | **required** (json) | Harden pathnames, add backpressure notes |
+| **Event/pull** `parse-next-event` | GFs **in protocol** (stubs OK) | **json implementor required**, on the jzon parser |
 | Event writer (streaming encode) | optional | jzon writer / symmetric API |
 
-Binary Gray classes ship in protocol even if json/sexp only use character streams — protobuf/Arrow plug in without relocating base classes.
+The binary Gray classes ship in the protocol even though json and sexp only use character streams. That way protobuf and Arrow plug in without moving the base classes.
 
 ### JSON implementor (in `json-protocol`)
 
@@ -222,7 +234,7 @@ serdes-error
 └── serdes-unsupported-format
 ```
 
-JSON implementor may wrap/resignal `json-error` as `serdes-*-error` or allow both to be visible — prefer **wrap with cause** for log/http callers that only handle serdes.
+The JSON implementor may wrap and resignal `json-error` as `serdes-*-error`, or let both be visible. Prefer **wrap with cause**, for log and http callers that only handle serdes.
 
 ---
 
@@ -238,29 +250,29 @@ cl-stack-http    → migrate :json / :sexp onto serdes (optional follow-on)
 
 ## Future implementors (explicitly in scope later)
 
-Same contract as json/sexp — **implement** serdes, don’t wrap it:
+These follow the same contract as json and sexp: **implement** serdes, don’t wrap it.
 
 | Format | Notes |
 |--------|-------|
-| **YAML** | **Shipped** — [`yaml-protocol`](https://github.com/egao1980/yaml-protocol) **0.2.1** (own repo; same Lisp mapping as [`json-protocol`](json-protocol.md)); serdes `:yaml` |
-| **CSV** | **Shipped** — [`csv-protocol`](csv-protocol.md) OCI **0.1.0**; dialects; row streams; events |
-| **XML** | **Shipped** — [`xml-protocol`](xml-protocol.md) **0.1.0** + `xml-backend-native` (Infoset + events + writer) |
-| **Protobuf** | **Shipped** — [`protobuf-protocol`](protobuf.md) **0.2.0** + `protobuf-backend-cl-protobufs` **0.2.0**; octets + proto3 JSON / WKT |
-| **Apache Arrow** | **Shipped** — [`arrow-protocol`](arrow.md) (`stack-arrow`) native IPC + Parquet subset; serdes `:arrow` / `:parquet`. Flight / C Data Interface later. |
-| **MIME** | **Shipped** — [`mime-protocol`](mime-protocol.md) **0.1.5**; serdes `:mime` / `:multipart` |
-| **CBOR** | **Shipped** — [`cbor-protocol`](cbor-protocol.md) **0.1.0**; serdes `:cbor` |
-| **MessagePack** | **Shipped** — [`messagepack-protocol`](messagepack-protocol.md) **0.1.0**; serdes `:messagepack` / `:msgpack` |
-| **Avro** | **Shipped** — [`avro-protocol`](avro-protocol.md) **0.1.2** + `schema-protocol-avro`; serdes `:avro` |
-| **Encodings** | **Shipped** — [`encoding-protocol`](encoding-protocol.md) **0.2.0**; `/serdes` registers RFC 4648 / QP / RLE |
-| EDN / Cap’n Proto | Only if demand; same registration pattern |
+| **YAML** | **Shipped**: [`yaml-protocol`](https://github.com/egao1980/yaml-protocol) **0.2.1** (own repo; same Lisp mapping as [`json-protocol`](json-protocol.md)); serdes `:yaml` |
+| **CSV** | **Shipped**: [`csv-protocol`](csv-protocol.md) OCI **0.1.0**; dialects; row streams; events |
+| **XML** | **Shipped**: [`xml-protocol`](xml-protocol.md) **0.1.0** + `xml-backend-native` (Infoset + events + writer) |
+| **Protobuf** | **Shipped**: [`protobuf-protocol`](protobuf.md) **0.2.0** + `protobuf-backend-cl-protobufs` **0.2.0**; octets + proto3 JSON / WKT |
+| **Apache Arrow** | **Shipped**: [`arrow-protocol`](arrow.md) (`stack-arrow`) native IPC + Parquet subset; serdes `:arrow` / `:parquet`. Flight / C Data Interface later. |
+| **MIME** | **Shipped**: [`mime-protocol`](mime-protocol.md) **0.1.5**; serdes `:mime` / `:multipart` |
+| **CBOR** | **Shipped**: [`cbor-protocol`](cbor-protocol.md) **0.1.0**; serdes `:cbor` |
+| **MessagePack** | **Shipped**: [`messagepack-protocol`](messagepack-protocol.md) **0.1.0**; serdes `:messagepack` / `:msgpack` |
+| **Avro** | **Shipped**: [`avro-protocol`](avro-protocol.md) **0.1.2** + `schema-protocol-avro`; serdes `:avro` |
+| **Encodings** | **Shipped**: [`encoding-protocol`](encoding-protocol.md) **0.2.0**; `/serdes` registers RFC 4648 / QP / RLE |
+| EDN / Cap’n Proto | Only if there is demand. Same registration pattern |
 
-No second streaming façade — Arrow/protobuf **specialize** the wave-1 Gray GFs.
+There is no second streaming façade. Arrow and protobuf **specialize** the wave-1 Gray GFs.
 
 ## Non-goals (wave-1)
 
 - Replacing json-protocol’s public API  
 - Shipping EDN / Cap’n Proto implementors (CSV / XML / Arrow / protobuf / MIME / CBOR / MessagePack / Avro have their own briefs)  
-- Building a full in-memory DOM for huge files (use events / JSONL instead)  
+- Building a full in-memory DOM for huge files (use events / JSONL for those)  
 - cl-store object graphs  
 - Config TOML as a serdes format (stays [`cl-stack-config`](config.md))  
 
@@ -268,17 +280,17 @@ No second streaming façade — Arrow/protobuf **specialize** the wave-1 Gray GF
 
 ## Implementation tasks
 
-- [x] Brief lock — [#132](https://github.com/egao1980/cl-stack/issues/132)
-- [x] `serdes-protocol` whole-value + format registry + Gray streams — [#133](https://github.com/egao1980/cl-stack/issues/133) ([repo](https://github.com/egao1980/serdes-protocol) **0.2.2**)
+- [x] Brief lock: [#132](https://github.com/egao1980/cl-stack/issues/132)
+- [x] `serdes-protocol` whole-value + format registry + Gray streams: [#133](https://github.com/egao1980/cl-stack/issues/133) ([repo](https://github.com/egao1980/serdes-protocol) **0.2.2**)
 - [x] media-type / binary registry (`format-media-type` / `find-format-for-media-type`)
-- [x] **MIME / CBOR / MessagePack / Avro implementors** — **0.1.0**
-- [x] **encoding-protocol** — **0.1.2** (`/serdes` RFC 4648 / QP / RLE)
-- [x] **JSONL helpers** + **event-parser GFs** — `map-jsonl` / `do-jsonl` / `stream-*-value`
-- [x] **`json-protocol` hard-depends / implements serdes** (value + JSONL) — **0.2.0**
-- [x] **YAML implementor** — `yaml-protocol` **0.1.0** (serdes `:yaml`)
-- [x] **json event/pull parser** (jzon `parse-next`) — [#138](https://github.com/egao1980/cl-stack/issues/138)
-- [x] SEXP implementor (whole-value + line streams) — `sexp-protocol` **0.2.0**
-- [x] **CSV implementor** — `csv-protocol` **0.1.0** (`:csv` / `:tsv`)
-- [x] **XML implementor** — `xml-protocol` **0.1.0** + `xml-backend-native` (Infoset + events + writer)
-- [x] **Protobuf implementor** — `protobuf-protocol` **0.2.0** + `protobuf-backend-cl-protobufs` **0.2.0**
-- [x] Wire `log-protocol` structured layouts — [#124](https://github.com/egao1980/cl-stack/issues/124)
+- [x] **MIME / CBOR / MessagePack / Avro implementors**: **0.1.0**
+- [x] **encoding-protocol**: **0.1.2** (`/serdes` RFC 4648 / QP / RLE)
+- [x] **JSONL helpers** + **event-parser GFs**: `map-jsonl` / `do-jsonl` / `stream-*-value`
+- [x] **`json-protocol` hard-depends / implements serdes** (value + JSONL): **0.2.0**
+- [x] **YAML implementor**: `yaml-protocol` **0.1.0** (serdes `:yaml`)
+- [x] **json event/pull parser** (jzon `parse-next`): [#138](https://github.com/egao1980/cl-stack/issues/138)
+- [x] SEXP implementor (whole-value + line streams): `sexp-protocol` **0.2.0**
+- [x] **CSV implementor**: `csv-protocol` **0.1.0** (`:csv` / `:tsv`)
+- [x] **XML implementor**: `xml-protocol` **0.1.0** + `xml-backend-native` (Infoset + events + writer)
+- [x] **Protobuf implementor**: `protobuf-protocol` **0.2.0** + `protobuf-backend-cl-protobufs` **0.2.0**
+- [x] Wire `log-protocol` structured layouts: [#124](https://github.com/egao1980/cl-stack/issues/124)

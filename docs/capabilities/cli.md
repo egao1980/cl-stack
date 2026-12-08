@@ -1,9 +1,9 @@
 # cli-protocol (P2)
 
 **Issues:** [#103](https://github.com/egao1980/cl-stack/issues/103)  
-**Status:** brief **locked** — CLOS protocol + backends; **Windows / PowerShell option styles required**
+**Status:** the brief is **locked**. It is a CLOS protocol with backends, and **Windows / PowerShell option styles are required**.
 
-One app DX for command-line tools: define commands/options, parse `argv`, run handlers, emit help/version. Multiple parser backends; cookbooks teach the protocol. **Windows is a primary target** — not “POSIX argv only, works if you pass `--flags`.”
+`cli-protocol` gives command-line tools one API: define commands and options, parse `argv`, run handlers, print help and version. There are several parser backends, and the cookbooks teach the protocol. **Windows is a primary target.** It is not enough to be “POSIX argv only, works if you pass `--flags`.”
 
 Conventions: [API.md](../API.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md) (CLI → protocol + pin). Platform: [overlays.md](../overlays.md) (Windows primary).
 
@@ -13,13 +13,13 @@ Conventions: [API.md](../API.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md) (CL
 
 | Ecosystem | Library | What we steal |
 |-----------|---------|---------------|
-| **Python** | [`argparse`](https://docs.python.org/3/library/argparse.html) / Click | Option/arg typing, help, exit codes; Click subcommands |
-| **Java** | [picocli](https://picocli.info/) | Subcommands + types; picocli’s case-insensitive / Windows-ish modes |
-| **PowerShell** | [Command-line syntax](https://learn.microsoft.com/en-us/powershell/scripting/developer/cmdlet/strongly-encouraged-development-guidelines) | **Single-dash long names** (`-Verbose`, `-Count 3`), switches, case-insensitive |
-| **Windows CMD** | Classic utilities (`ipconfig /all`) | **Slash** options `/Help`, `/Out:file` — still what many Windows users type |
-| **Go** | Cobra | Subcommand trees (clingon mental model) |
+| **Python** | [`argparse`](https://docs.python.org/3/library/argparse.html) / Click | Typed options and arguments, help, exit codes. From Click: subcommands |
+| **Java** | [picocli](https://picocli.info/) | Subcommands and types. Also picocli’s case-insensitive, Windows-like modes |
+| **PowerShell** | [Command-line syntax](https://learn.microsoft.com/en-us/powershell/scripting/developer/cmdlet/strongly-encouraged-development-guidelines) | **Single-dash long names** (`-Verbose`, `-Count 3`), switches, case-insensitive matching |
+| **Windows CMD** | Classic utilities (`ipconfig /all`) | **Slash** options such as `/Help` and `/Out:file`. Many Windows users still type these |
+| **Go** | Cobra | Subcommand trees (the same mental model as clingon) |
 
-Upstream **clingon / adopt are POSIX-prefixed** (`-s`, `--long`). Stack rule: **protocol owns dialect normalization** so backends stay stock — do **not** wait for clingon to grow `/flags`.
+Upstream **clingon and adopt use POSIX prefixes** (`-s`, `--long`). The stack rule is that the **protocol owns dialect normalization**, so the backends stay stock. Do **not** wait for clingon to grow `/flags`.
 
 ---
 
@@ -27,28 +27,28 @@ Upstream **clingon / adopt are POSIX-prefixed** (`-s`, `--long`). Stack rule: **
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Shape** | **CLOS protocol + backends** | #103 upgraded from pin-only |
-| **DX target** | click/picocli **subcommand tree** + argparse-grade option kinds | Tools grow `serve` / `migrate` / `version` |
-| **Default backend (A)** | **[clingon](https://github.com/dnaeon/clingon)** | Subcommands, option kinds, env init, man/completions (Unix); REPL `parse-command-line` |
-| **Alternate (B)** | **[adopt](https://github.com/sjl/adopt)** | Small argparse escape hatch |
-| **Windows primary** | **Required** | Same bar as http-server / event: `windows-latest` CI + idiomatic Windows argv |
-| **Option dialects** | Protocol accepts **POSIX ∪ PowerShell ∪ CMD** (see below) | Backends stay POSIX; protocol normalizes argv **before** `backend-parse` |
-| **Default dialect policy** | `:auto` — on Windows enable all three; on Unix enable POSIX (+ PowerShell single-dash long for consistency) | CMD `/` stays Windows-on by default (path ambiguity on Unix) |
-| **Case folding** | **Case-insensitive** option name match on Windows; sensitive on Unix (POSIX) | PowerShell habit; Unix scripts rely on case |
-| **Help text** | Usage lists **platform-relevant** spellings | Windows help shows `-Name` / `/Name` / `--name`; Unix shows `-n` / `--name` |
-| **Completions** | Wave-1: clingon bash/zsh on Unix; **PowerShell completer = follow-on** | Don’t block MVP; document as #121+ |
-| **Selection DX** | ASDF + `*cli-backend*` | `cli-backend-clingon` default |
-| **Argv source** | Explicit list **or** `uiop:command-line-arguments` | Fixture tests for all dialects; binaries use UIOP (SBCL Windows OK) |
-| **Exit** | Conditions → exit codes | Parse → 2; handler → 1; success → 0 |
-| **Config / logging** | Compose with `cl-stack-config` + `log-protocol` | Out of CLI protocol |
+| **Shape** | **CLOS protocol + backends** | #103 was upgraded from pin-only |
+| **DX target** | A click/picocli **subcommand tree** with argparse-grade option kinds | Tools grow `serve` / `migrate` / `version` |
+| **Default backend (A)** | **[clingon](https://github.com/dnaeon/clingon)** | Subcommands, option kinds, env init, man pages and completions (Unix), and `parse-command-line` for the REPL |
+| **Alternate (B)** | **[adopt](https://github.com/sjl/adopt)** | A small argparse escape hatch |
+| **Windows primary** | **Required** | The same bar as http-server and event: `windows-latest` CI and idiomatic Windows argv |
+| **Option dialects** | The protocol accepts **POSIX ∪ PowerShell ∪ CMD** (see below) | Backends stay POSIX. The protocol normalizes argv **before** `backend-parse` |
+| **Default dialect policy** | `:auto`. On Windows it enables all three. On Unix it enables POSIX, plus PowerShell single-dash long names for consistency | CMD `/` stays on by default on Windows only, because on Unix it is ambiguous with paths |
+| **Case folding** | Option names match **case-insensitively** on Windows and case-sensitively on Unix (POSIX) | It is a PowerShell habit, and Unix scripts rely on case |
+| **Help text** | Usage lists the spellings that are **relevant to the platform** | Windows help shows `-Name` / `/Name` / `--name`. Unix help shows `-n` / `--name` |
+| **Completions** | Wave-1: clingon bash/zsh on Unix. A **PowerShell completer is a follow-on** | Don’t block the MVP. Document it as #121+ |
+| **Selection DX** | ASDF + `*cli-backend*` | `cli-backend-clingon` is the default |
+| **Argv source** | An explicit list **or** `uiop:command-line-arguments` | Fixture tests cover all dialects. Binaries use UIOP (fine on SBCL Windows) |
+| **Exit** | Conditions map to exit codes | Parse error → 2; handler error → 1; success → 0 |
+| **Config / logging** | Compose with `cl-stack-config` and `log-protocol` | Out of the CLI protocol |
 
-**Supersedes** “Windows = pure Lisp only.” Pure Lisp is necessary but **not sufficient** — dialect support is part of Done-when.
+This **supersedes** “Windows = pure Lisp only.” Pure Lisp is necessary but **not sufficient**. Dialect support is part of Done-when.
 
 ---
 
 ## Option dialects (normative)
 
-Canonical option identity in the protocol = **long name** (string, kebab or as defined) + optional **short** char. Wire spellings accepted:
+In the protocol, the canonical identity of an option is its **long name** (a string, kebab-case or as defined) plus an optional **short** character. These wire spellings are accepted:
 
 ### POSIX (always)
 
@@ -63,10 +63,10 @@ Canonical option identity in the protocol = **long name** (string, kebab or as d
 
 | Wire | Maps to |
 |------|---------|
-| `-Verbose` / `-verbose` | long `verbose` (case-fold on Windows) |
+| `-Verbose` / `-verbose` | long `verbose` (case-folded on Windows) |
 | `-Count 3` / `-Count:3` | long `count` + value |
 | `-Flag` / `-Flag:$true` / `-Flag:$false` | flag/boolean |
-| Single-dash **multi-char** token | treated as long name, **not** clustered shorts |
+| Single-dash **multi-char** token | treated as a long name, **not** as clustered shorts |
 
 Clustered shorts (`-xyz` = `-x -y -z`) remain POSIX-only. A token matching `-[A-Za-z][A-Za-z0-9_-]+` is **long**, never a cluster.
 
@@ -85,13 +85,13 @@ Clustered shorts (`-xyz` = `-x -y -z`) remain POSIX-only. A token matching `-[A-
   "→ argv in POSIX form for the backend. STYLES = :auto | list of :posix :powershell :cmd")
 ```
 
-`parse` / `run` / `main` call `normalize-argv` first. Escape hatch: `:styles '(:posix)` for strict GNU-only tools.
+`parse`, `run` and `main` call `normalize-argv` first. There is an escape hatch for strict GNU-only tools: `:styles '(:posix)`.
 
 ---
 
 ## Bakeoff scorecard (#103)
 
-Scores: **1** … **5** for cl-stack needs. **Windows dialect** column = stock library without protocol normalizer.
+Scores run from **1** to **5** against cl-stack needs. The **Windows dialect** column scores the stock library without the protocol normalizer.
 
 | Criterion | clingon | adopt | unix-opts |
 |-----------|---------|-------|-----------|
@@ -104,9 +104,9 @@ Scores: **1** … **5** for cl-stack needs. **Windows dialect** column = stock l
 | Docs / liveliness | **5** | **4** | **3** |
 | **Wave role** | **Default (A)** | **Alternate (B)** | reject |
 
-† Raised to **5** for the **stack** by protocol `normalize-argv` + dual help — not by forking clingon.
+† Raised to **5** for the **stack** by the protocol's `normalize-argv` and dual help. Clingon is not forked for this.
 
-**Verdict:** clingon default + adopt second; **protocol owns Windows/PowerShell/CMD wire formats**.
+**Verdict:** clingon is the default and adopt is second. The **protocol owns the Windows, PowerShell and CMD wire formats**.
 
 ---
 
@@ -118,13 +118,13 @@ Scores: **1** … **5** for cl-stack needs. **Windows dialect** column = stock l
 | Default backend A | `cli-backend-clingon` |
 | Alternate backend B | `cli-backend-adopt` |
 
-**Third-party imports:** `clingon`, `adopt` (+ deps) via `cl-stack-systems`.
+**Third-party imports:** `clingon` and `adopt` (with their dependencies) come through `cl-stack-systems`.
 
 ---
 
 ## Protocol surface
 
-Package nick: `stack-cli` (system `cli-protocol`).
+The package nickname is `stack-cli` (system `cli-protocol`).
 
 ### Value types
 
@@ -173,7 +173,7 @@ cli-error
 
 ## Cookbook (with impl)
 
-Same command, three wires (all succeed on Windows):
+The same command over three wire styles. All three succeed on Windows:
 
 ```lisp
 (asdf:load-system "cli-backend-clingon")
@@ -189,20 +189,20 @@ Same command, three wires (all succeed on Windows):
 ## Non-goals (this wave)
 
 - GUI / TUI  
-- Full **PowerShell tab-completion** module (follow-on; document stub)  
+- A full **PowerShell tab-completion** module (a follow-on; document a stub)  
 - Forking clingon/adopt for dialect support  
 - i18n of help strings  
-- Treating `/` options as default on Unix (path collision)  
+- Treating `/` options as default on Unix (they collide with paths)  
 
 ---
 
 ## Implementation tasks
 
-- [x] Brief lock — [#118](https://github.com/egao1980/cl-stack/issues/118)
-- [x] Import clingon + adopt — [#119](https://github.com/egao1980/cl-stack/issues/119) (PR [cl-stack-systems#15](https://github.com/egao1980/cl-stack-systems/pull/15))
-- [x] `cli-protocol` + **`normalize-argv`** + clingon backend + dialect Rove fixtures — [#120](https://github.com/egao1980/cl-stack/issues/120) ([egao1980/cli-protocol](https://github.com/egao1980/cli-protocol) `0.1.0`)
-- [x] adopt backend + cookbook — [#121](https://github.com/egao1980/cl-stack/issues/121) · [cookbooks/cli.md](../cookbooks/cli.md)
+- [x] Brief lock: [#118](https://github.com/egao1980/cl-stack/issues/118)
+- [x] Import clingon and adopt: [#119](https://github.com/egao1980/cl-stack/issues/119) (PR [cl-stack-systems#15](https://github.com/egao1980/cl-stack-systems/pull/15))
+- [x] `cli-protocol` with **`normalize-argv`**, the clingon backend and dialect Rove fixtures: [#120](https://github.com/egao1980/cl-stack/issues/120) ([egao1980/cli-protocol](https://github.com/egao1980/cli-protocol) `0.1.0`)
+- [x] adopt backend and cookbook: [#121](https://github.com/egao1980/cl-stack/issues/121) · [cookbooks/cli.md](../cookbooks/cli.md)
 
 **#120 Done-when addendum:** green on `windows-latest` with PowerShell-style and CMD-style argv fixtures (not only `--posix`).
 
-Child issues under #103. Impl order: **CLI → logging → SQL**.
+These are child issues under #103. The implementation order is **CLI → logging → SQL**.

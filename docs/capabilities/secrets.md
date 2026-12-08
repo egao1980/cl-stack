@@ -1,9 +1,9 @@
 # secrets-protocol (P2)
 
 **Issues:** [#104](https://github.com/egao1980/cl-stack/issues/104)  
-**Status:** brief **locked** — CLOS protocol + backends; **CSPRNG / tokens / compare / UUID / password hashes**
+**Status:** brief **locked**. A CLOS protocol plus backends, covering **CSPRNG / tokens / compare / UUID / password hashes**
 
-Python `secrets` + Java `SecureRandom` + password KDFs — **not** digests/AEAD (those live in [`crypto-protocol`](crypto.md)).
+This covers what Python `secrets`, Java `SecureRandom` and the password KDFs do: secure random bytes, tokens, constant-time comparison, UUIDs and password hashing. Digests and AEAD are **not** here. They live in [`crypto-protocol`](crypto.md).
 
 Conventions: [API.md](../API.md). Crypto: [crypto.md](crypto.md).
 
@@ -13,10 +13,10 @@ Conventions: [API.md](../API.md). Crypto: [crypto.md](crypto.md).
 
 | Ecosystem | Surface | Steal |
 |-----------|---------|-------|
-| **Python** | `secrets` (`token_*`, `compare_digest`) | App-facing CSPRNG helpers; constant-time compare |
-| **Python** | `uuid` | v4 required; v7 if cheap |
-| **Java** | `SecureRandom`, `MessageDigest.isEqual` | Strong RNG; constant-time equality |
-| **CL** | Ironclad OS PRNG + `uuid` | Default via `crypto-backend-ironclad` |
+| **Python** | `secrets` (`token_*`, `compare_digest`) | App-facing CSPRNG helpers and constant-time compare |
+| **Python** | `uuid` | v4 is required, v7 if cheap |
+| **Java** | `SecureRandom`, `MessageDigest.isEqual` | A strong RNG and constant-time equality |
+| **CL** | Ironclad OS PRNG + `uuid` | The default, via `crypto-backend-ironclad` |
 
 ---
 
@@ -24,20 +24,20 @@ Conventions: [API.md](../API.md). Crypto: [crypto.md](crypto.md).
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Shape** | CLOS protocol + backends | Swappable RNG (OS vs test deterministic) |
-| **Default backend (A)** | OS CSPRNG via **Ironclad** `:os` PRNG | Same entropy story as crypto |
+| **Shape** | CLOS protocol plus backends | The RNG is swappable (OS for real use, deterministic for tests) |
+| **Default backend (A)** | OS CSPRNG via the **Ironclad** `:os` PRNG | Same entropy source as crypto |
 | **Tokens** | `token-bytes` / `token-hex` / `token-urlsafe` | Python `secrets` DX |
-| **Compare** | `constant-time-equal` on octet vectors | Timing-safe MAC/password checks |
-| **UUID** | v4 required; v7 when backend supports | uuid lib = v4; `make-uuid-v7` (RFC 9562) in secrets-protocol; ironclad 0.2.1 |
-| **Password hashing** | **Argon2id** preferred; bcrypt / PBKDF2 allowed | Ironclad has argon2i/d, bcrypt, pbkdf2 — default **argon2i** until argon2id lands |
-| **Not here** | AEAD / digests / HMAC | → crypto-protocol |
+| **Compare** | `constant-time-equal` on octet vectors | Timing-safe MAC and password checks |
+| **UUID** | v4 is required. v7 when the backend supports it. | The uuid library gives v4. `make-uuid-v7` (RFC 9562) is in secrets-protocol. ironclad 0.2.1. |
+| **Password hashing** | **Argon2id** preferred. bcrypt and PBKDF2 are allowed. | Ironclad has argon2i/d, bcrypt and pbkdf2. The default is **argon2i** until argon2id lands. |
+| **Not here** | AEAD / digests / HMAC | These belong to crypto-protocol |
 | **Windows** | Required | Pure Lisp path |
 
 ---
 
 ## Protocol surface
 
-Package nick: `stack-secrets`.
+Package nickname: `stack-secrets`.
 
 ```lisp
 (defclass secrets-backend () ())
@@ -61,7 +61,7 @@ Package nick: `stack-secrets`.
 (defun verify-password (password hash &key (backend *secrets-backend*)))
 ```
 
-`password` accepts string (UTF-8 octets) or octets. Never log passwords/hashes at info.
+`password` accepts a string (taken as UTF-8 octets) or octets. Never log passwords or hashes at info level.
 
 ---
 
@@ -75,7 +75,7 @@ Package nick: `stack-secrets`.
 
 ## Implementation tasks
 
-- [x] Brief lock — this doc
+- [x] Brief lock: this doc
 - [x] `secrets-protocol` + `secrets-backend-os` (+ uuid) + Rove
 - [x] Cookbook section in [crypto.md](../cookbooks/crypto.md)
 - [x] OCI publish `secrets-protocol` **0.1.0**

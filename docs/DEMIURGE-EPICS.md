@@ -1,15 +1,19 @@
 # Draft cl-stack epics (paste-ready)
 
-**Status (2026-09-14):** Tracks A, B, and C1–C4 shipped 2026-09-13/14 (`demiurge` **0.3.5**, `demiurge-parity` **0.1.3** S1–S8). **C5 is HOLD** (GraphQL, SCIM, ssh/sftp, WebDAV/CalDAV, OpenSearch, webhooks — do not spec further). Wrap-up left: B7c S9-corporate, B8 v2 demos. **Current (2026-11-18):** `demiurge` **0.4.2** (decision KS + memory chronicle adapter; 0.4.0 released 2026-09-18), `demiurge-parity` **0.1.9** (H7 serve-boundary / chaos gates, mock-tier deep research vs 0.4.1). Bodies below are historical paste-ready drafts — leftover checkboxes are not current status.
+This file holds issue bodies for the Demiurge epics, written so they can be pasted into GitHub as they are.
 
-Plan of record: the Demiurge plan (not public) (2026-09-13). Rows: [AI-GAP.md](AI-GAP.md).
+**Status (2026-09-14):** Tracks A, B, and C1–C4 shipped on 2026-09-13/14 (`demiurge` **0.3.5**, `demiurge-parity` **0.1.3** with S1–S8). **C5 is on HOLD**: GraphQL, SCIM, ssh/sftp, WebDAV/CalDAV, OpenSearch and webhooks get no further spec work. Two wrap-up items are left: B7c S9-corporate and the B8 v2 demos.
 
-Existing issues — do **not** duplicate:
+**Current (2026-11-18):** `demiurge` is at **0.4.2** (decision KS and the memory chronicle adapter; 0.4.0 was released 2026-09-18). `demiurge-parity` is at **0.1.9** (H7 serve-boundary and chaos gates, mock-tier deep research against 0.4.1). The bodies below are historical paste-ready drafts. Their leftover checkboxes do not show the current status.
 
-- [#196](https://github.com/egao1980/cl-stack/issues/196) wire↔board — **shipped** as [`blackboard-wire`](https://github.com/egao1980/blackboard-wire) **0.1.0**. Close or retitle when the paste lands.
-- [#197](https://github.com/egao1980/cl-stack/issues/197) demiurge rewrite — **still open**. Paste §5 as a comment / body refresh, not a new issue.
+Plan of record: the Demiurge plan (not public), dated 2026-09-13. The matching rows are in [AI-GAP.md](AI-GAP.md).
 
-`gh` is read-only here. File by pasting. Wave-1 protocols already exist; bodies record shipped vs leftover so the issues track the remaining work, not a greenfield start.
+These issues already exist. Do **not** duplicate them:
+
+- [#196](https://github.com/egao1980/cl-stack/issues/196), wire↔board, has **shipped** as [`blackboard-wire`](https://github.com/egao1980/blackboard-wire) **0.1.0**. Close or retitle it when the paste lands.
+- [#197](https://github.com/egao1980/cl-stack/issues/197), the demiurge rewrite, is **still open**. Paste §5 into it as a comment or a body refresh. Do not open a new issue for it.
+
+`gh` is read-only here, so file the issues by pasting. The wave-1 protocols already exist. Each body records what shipped and what is left, so the issues track the remaining work and do not read as a greenfield start.
 
 ---
 
@@ -174,7 +178,7 @@ SOAP. Hosted vector stores. Official AWS SDK clone. SCIM in wave 1.
 
 ## 5. Refresh [#197](https://github.com/egao1980/cl-stack/issues/197) — do not open a second issue
 
-Paste as a **comment** (or replace the body). Original #197 predates the stack protocols and still says “bootstrap on pre-stack SDKs”.
+Paste this as a **comment**, or replace the body with it. The original #197 predates the stack protocols and still says “bootstrap on pre-stack SDKs”.
 
 ```markdown
 ## Status (2026-09-13)

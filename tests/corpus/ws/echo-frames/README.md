@@ -1,6 +1,6 @@
 # ws/echo-frames
 
-MIT synthetic WebSocket echo / framing vectors for wave-1 `ws-protocol`.
+Synthetic WebSocket echo and framing vectors for wave-1 `ws-protocol`, under MIT.
 
-- `vectors.lisp` — plists (`:id`, `:opcode`, `:payload`, …)
-- Not copied from upstream suites; regenerate freely under MIT.
+- `vectors.lisp` holds the vectors as plists (`:id`, `:opcode`, `:payload`, …).
+- They are not copied from upstream suites. Regenerate them freely under MIT.

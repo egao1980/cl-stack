@@ -1,10 +1,10 @@
 # tui-protocol (P2) — terminal user interfaces
 
-**Issues:** [#274](https://github.com/egao1980/cl-stack/issues/274) · terminal [#264](https://github.com/egao1980/cl-stack/issues/264)
+**Issues:** [#274](https://github.com/egao1980/cl-stack/issues/274) for this brief, and [#264](https://github.com/egao1980/cl-stack/issues/264) for the terminal layer.
 **Current (2026-12-06):** `tui-protocol` **0.2.0**, `tui-backend-terminal` **0.1.0**, `tui-backend-tty` **0.1.1**.  
-**Status:** brief **draft**. Wave 1 shipped: [`tui-protocol`](https://github.com/egao1980/tui-protocol) 0.1.0 (`stack-tui`: init / update / view over a cell canvas) + [`tui-backend-terminal`](https://github.com/egao1980/tui-backend-terminal) 0.1.0 (headless, on any `terminal-protocol` emulator: `make-headless-tui`, `tui-type`, `tui-press`, `tui-wait-for`). No cookbook yet; see the repo READMEs. H1b widgets: contract locked (section below). H1c markdown and diff rendering: [tui-markdown.md](tui-markdown.md), contract locked in [`tui-markdown`](https://github.com/egao1980/tui-markdown).
+**Status:** the brief is a **draft**. Wave 1 shipped: [`tui-protocol`](https://github.com/egao1980/tui-protocol) 0.1.0 (`stack-tui`: init / update / view over a cell canvas) and [`tui-backend-terminal`](https://github.com/egao1980/tui-backend-terminal) 0.1.0 (headless, on any `terminal-protocol` emulator: `make-headless-tui`, `tui-type`, `tui-press`, `tui-wait-for`). There is no cookbook yet, so see the repo READMEs. The H1b widgets contract is locked (section below). The H1c markdown and diff rendering brief is [tui-markdown.md](tui-markdown.md), and its contract is locked in [`tui-markdown`](https://github.com/egao1980/tui-markdown).
 
-A CLOS protocol for full-screen terminal programs. The program is a model with `update` and `view` (the Elm architecture, as in bubbletea and [cl-tuition](https://github.com/atgreen/cl-tuition)). `view` returns a **canvas**: a grid of [`terminal-protocol`](terminal.md) cells and styles. A renderer diffs successive canvases into minimal VT output. An input decoder turns the terminal's bytes into key, mouse, paste, focus and resize messages.
+tui-protocol is a CLOS protocol for full-screen terminal programs. The program is a model with `update` and `view` (the Elm architecture, as in bubbletea and [cl-tuition](https://github.com/atgreen/cl-tuition)). `view` returns a **canvas**: a grid of [`terminal-protocol`](terminal.md) cells and styles. A renderer diffs successive canvases into minimal VT output. An input decoder turns the terminal's bytes into key, mouse, paste, focus and resize messages.
 
 Backends are the terminals the program runs on:
 
@@ -34,14 +34,14 @@ This supersedes `ag-ui-backend-tui`'s "no `tui-protocol`" note. That repo's tuit
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Program shape** | Generic functions `tui-init`, `tui-update (program model message) → (values model command)` and `tui-view (program model) → canvas` | Pure functions; easy to test |
+| **Program shape** | Generic functions `tui-init`, `tui-update (program model message) → (values model command)` and `tui-view (program model) → canvas` | Pure functions, easy to test |
 | **Drawing** | A `canvas` of `terminal-protocol:cell`s. `draw-text` / `fill-rect` / `draw-box` / sub-canvas regions work with styles, wide characters and graphemes. | One cell model across the stack |
 | **Rendering** | Diff the previous canvas against the next, emit the minimal CUP/SGR/text, and wrap the frame in synchronized output (DEC 2026) when the terminal supports it | Flicker-free over slow links |
 | **Input** | A pure-Lisp decoder for the bytes a terminal sends: legacy and xterm-modified keys, SS3, CSI-u (Kitty keyboard), SGR / X10 mouse, bracketed paste, focus in/out | The inverse of `encode-key`; round-trips are the test |
 | **Messages** | `key-message` (key name, text, modifiers, action), `mouse-message`, `paste-message`, `focus-message`, `resize-message`, `tick-message`, plus user messages sent with `tui-send` | Key names are `terminal-protocol`'s W3C names |
-| **Commands** | `:quit`, `(tick seconds)`, `(batch …)`, `(task function)`, where the function runs off the UI thread and its result comes back as a message | As in bubbletea; no callbacks into the view |
+| **Commands** | `:quit`, `(tick seconds)`, `(batch …)`, `(task function)`, where the function runs off the UI thread and its result comes back as a message | As in bubbletea. No callbacks into the view |
 | **Loop** | `run-tui (program &key backend)` owns its thread. The backend supplies bytes in, bytes out, size, and modes on start and stop (alt screen, cursor, mouse, bracketed paste). | The backend is only the transport |
-| **Errors** | `tui-error` → `tui-backend-error`; a condition in `tui-update` restores the terminal before it propagates | A crash must not leave the tty in raw mode |
+| **Errors** | `tui-error` → `tui-backend-error`. A condition in `tui-update` restores the terminal before it propagates | A crash must not leave the tty in raw mode |
 
 ---
 
@@ -59,7 +59,7 @@ This supersedes `ag-ui-backend-tui`'s "no `tui-protocol`" note. That repo's tuit
 
 ## `tui-backend-tty` (locked)
 
-Contract: [`egao1980/tui-backend-tty`](https://github.com/egao1980/tui-backend-tty) — skeleton plus the tests that define it (harness plan H1).
+Contract: [`egao1980/tui-backend-tty`](https://github.com/egao1980/tui-backend-tty). It is a skeleton plus the tests that define it (harness plan H1).
 
 ### Natives: CFFI into the system libraries (no C shim)
 
@@ -131,24 +131,24 @@ Each test starts a child SBCL (same runtime and core, the source registry of the
 
 ## H1b — widgets, locked
 
-Contract: system `tui-protocol/widgets` (package `tui-protocol/widgets`, nickname `stack-tui-widgets`) in [`egao1980/tui-protocol`](https://github.com/egao1980/tui-protocol) 0.2.0, branch `agent/tui-widgets-h1b-2da5`: stubs plus the Rove tests that define it (`tui-protocol/widgets/tests`, run by `tui-protocol`'s test-op). Harness plan track H, row H1. The docstrings and file headers in `widgets/` carry the key tables and the exact layout rules; this section is the summary.
+Contract: the system `tui-protocol/widgets` (package `tui-protocol/widgets`, nickname `stack-tui-widgets`) in [`egao1980/tui-protocol`](https://github.com/egao1980/tui-protocol) 0.2.0, branch `agent/tui-widgets-h1b-2da5`. It is stubs plus the Rove tests that define it (`tui-protocol/widgets/tests`, run by `tui-protocol`'s test-op). This is harness plan track H, row H1. The docstrings and file headers in `widgets/` carry the key tables and the exact layout rules. This section is the summary.
 
 ### Shape
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Protocol** | A `widget` class with three GFs: `widget-init (w) → command`, `widget-update (w message) → (values w command event)`, `widget-view (w canvas)`. Not the program GFs. | A program has a separate model; a widget is its own model, so a parent keeps a widget in its model and forwards messages to it. |
-| **State** | `widget-update` changes the widget in place and returns it; callers use the returned value | Idiomatic CLOS; immutable copies of a text buffer per key buy nothing |
+| **Protocol** | A `widget` class with three GFs: `widget-init (w) → command`, `widget-update (w message) → (values w command event)`, `widget-view (w canvas)`. Not the program GFs. | A program has a separate model. A widget is its own model, so a parent keeps a widget in its model and forwards messages to it. |
+| **State** | `widget-update` changes the widget in place and returns it. Callers use the returned value | Idiomatic CLOS. Immutable copies of a text buffer per key buy nothing |
 | **Results** | The third value is a `widget-event` struct or NIL: `submit-event` (text), `cancel-event`, `edit-event` (text, for the external editor), `select-event` (index, item), `confirm-event` (choice, feedback). `widget-event-widget` names the source. | The parent reacts synchronously, with no user messages through the loop |
-| **Size** | `widget-view` records the canvas size as `widget-width` / `widget-height` (initargs before the first draw). Paging and follow-tail use the last size. | `run-tui` sends no resize at start; the canvas is the layout |
-| **Focus** | `widget-focused-p`; an unfocused widget ignores key and paste messages and draws no cursor. Key `:release` is ignored everywhere. | One focus rule for every widget |
-| **Cursor** | The cursor cell gets the inverse attribute added (both cells of a wide character). There is no hardware cursor in H1b. | No renderer change; snapshots can see it |
+| **Size** | `widget-view` records the canvas size as `widget-width` / `widget-height` (initargs before the first draw). Paging and follow-tail use the last size. | `run-tui` sends no resize at start. The canvas is the layout |
+| **Focus** | `widget-focused-p`. An unfocused widget ignores key and paste messages and draws no cursor. Key `:release` is ignored everywhere. | One focus rule for every widget |
+| **Cursor** | The cursor cell gets the inverse attribute added (both cells of a wide character). There is no hardware cursor in H1b. | No renderer change, and snapshots can see it |
 | **One-widget program** | `make-widget-program widget &key quit-on` is a tui-protocol program whose model is the widget. `widget-program-events` returns the events (oldest first, thread-safe). The program quits on an event of a `quit-on` type. | Tests and one-widget tools run on `run-tui` / the headless driver as they are |
 | **Errors** | No new conditions. Bad arguments signal `type-error` (`check-type`). A completion function's errors propagate. | Nothing to recover from inside a widget |
 
 ### Styled text runs
 
-`text-run text &key style bold dim italic underline inverse foreground background` → a run (`text-run-text`, `text-run-style`, a `tp:style`). A line is a list of runs; a string stands for one default run (`as-runs`). `runs-string`, `runs-width` (TP widths), `draw-runs canvas x y runs`, `truncate-runs runs width &key (ellipsis "…")`, and `wrap-runs runs width`:
+`text-run text &key style bold dim italic underline inverse foreground background` makes a run (`text-run-text`, `text-run-style`, a `tp:style`). A line is a list of runs, and a string stands for one default run (`as-runs`). The helpers are `runs-string`, `runs-width` (TP widths), `draw-runs canvas x y runs`, `truncate-runs runs width &key (ellipsis "…")` and `wrap-runs runs width`. `wrap-runs` follows these rules:
 
 1. Newlines split hard lines.
 2. A line breaks at the last space whose non-empty prefix fits, and that one space is dropped.
@@ -161,13 +161,13 @@ This is the interface a later markdown / diff renderer emits. There is no markdo
 
 | Widget | Keys and behaviour (summary) | View |
 |--------|------------------------------|------|
-| `text-input` | Multi-line buffer; cursor (row, char col) on cluster boundaries (base + combining marks); `text-input-cursor-column` is the display column. Enter submits (empty: nothing; after `\` it becomes a newline); Alt/Shift/Ctrl+Enter and Ctrl+J insert a newline (legacy terminals send Shift+Enter as plain Enter). Left/Right, Ctrl/Alt+Left/Right and Alt+B/F by word, Home/End and Ctrl+A/E, Backspace/Delete joining lines, Ctrl+K/U/W. Up/Down move a line (same display column, snapped left) and on the first/last row browse history (draft saved and restored; any edit ends browsing; submit appends unless it equals the newest). Paste is one insert: CRLF/CR → LF, Tab → 4 spaces, other controls dropped. Ctrl+G → `edit-event`. Escape closes the menu, else `cancel-event`. | Prompt on the first row and the other rows indented by its width; each line wraps by cells. With a completion menu, `> ` / `  ` rows follow the text (at most `completion-max-items`, H − 1). When the text is taller than the canvas, the window is `clamp(cursor-row − R + 1, 0, rows − R)`. The placeholder is faint. |
+| `text-input` | A multi-line buffer. The cursor (row, char col) sits on cluster boundaries (base + combining marks), and `text-input-cursor-column` is the display column. **Submit and newline:** Enter submits. Empty text submits nothing, and after `\` Enter becomes a newline. Alt/Shift/Ctrl+Enter and Ctrl+J insert a newline (legacy terminals send Shift+Enter as plain Enter). **Moving and editing:** Left/Right, Ctrl/Alt+Left/Right and Alt+B/F by word, Home/End and Ctrl+A/E, Backspace/Delete joining lines, Ctrl+K/U/W. Up/Down move a line (same display column, snapped left). **History:** on the first/last row Up/Down browse history. The draft is saved and restored, any edit ends browsing, and submit appends unless it equals the newest. **Paste** is one insert: CRLF/CR becomes LF, Tab becomes 4 spaces, and other controls are dropped. **Other keys:** Ctrl+G gives an `edit-event`. Escape closes the menu, else it gives a `cancel-event`. | The prompt is on the first row and the other rows are indented by its width. Each line wraps by cells. With a completion menu, `> ` / `  ` rows follow the text (at most `completion-max-items`, H − 1). When the text is taller than the canvas, the window is `clamp(cursor-row − R + 1, 0, rows − R)`. The placeholder is faint. |
 | completion hook | `:completion-function` (token → candidate strings). The token is the text after the last space/tab before the cursor. Typed text whose token starts with a trigger (`:completion-triggers`, default `("@")`) opens the menu. While it is open, each edit re-queries once, and NIL closes it. Up/Down wrap, Tab/Enter accept (replacing the token), and Escape or cursor motion closes it. Tab when closed completes one candidate at once or opens the menu for several. | — |
-| `viewport` | `:lines`, `:wrap` (default T), `:follow`. Up/Down 1 row, PgUp/PgDn one height, Home/End, mouse wheel 3 rows; after a scroll `follow-p` = at bottom. `viewport-append` (strings split at newlines), `viewport-append-text` (streams onto the last line), `viewport-offset` (setf clamps), `viewport-row-count`, `viewport-max-offset`, `viewport-at-bottom-p`. While following, appends, replacements and new sizes keep the tail. | Visual rows `[offset, offset + H)`, no scrollbar |
-| `select-list` | `:items`, `:label-function`, `:selected`. Up/Down clamp, Home/End, PgUp/PgDn; Enter → `select-event` (not when empty); Escape → `cancel-event`. | `> ` (bold) / `  ` + label cut to W − 2; window `clamp(sel − H + 1, 0, n − H)` |
-| `confirm-dialog` | Permission prompt. `:choices` (default allow once / always allow / deny), `:feedback-choice` (default `:deny`, NIL for none), `:title`, `:message`. Up/Down, digits 1–9, Enter; the feedback choice opens a `text-input` where Enter → `confirm-event :deny "text"` (empty allowed) and Escape goes back. Other choices → `confirm-event` with feedback NIL; Escape → `cancel-event`. | `draw-box` with title; message wrapped at W − 4 from row 1; blank row; `> N. label` rows; in feedback mode the prompt line, then the input |
-| `spinner` | `:frames` (default 10 braille), `:interval` 0.1, `:label`, `:active`. `widget-init` → `(tick interval)`; each tick advances and re-arms; inactive ignores ticks (chain ends). `spinner-start` → the tick command, `spinner-stop`. | `frame label`; inactive draws nothing |
-| `status-line` | `:left`, `:right` (strings or runs), `:style`. Ignores messages. | Row 0 filled with the style; right-aligned right; left cut with `…` to W − RW − 1, right dropped when RW + 2 > W |
+| `viewport` | Takes `:lines`, `:wrap` (default T) and `:follow`. Scrolling: Up/Down 1 row, PgUp/PgDn one height, Home/End, mouse wheel 3 rows. After a scroll, `follow-p` = at bottom. Functions: `viewport-append` (strings split at newlines), `viewport-append-text` (streams onto the last line), `viewport-offset` (setf clamps), `viewport-row-count`, `viewport-max-offset`, `viewport-at-bottom-p`. While following, appends, replacements and new sizes keep the tail. | Visual rows `[offset, offset + H)`, no scrollbar |
+| `select-list` | Takes `:items`, `:label-function` and `:selected`. Up/Down clamp, and there are Home/End and PgUp/PgDn. Enter gives a `select-event` (not when the list is empty). Escape gives a `cancel-event`. | `> ` (bold) / `  ` and the label cut to W − 2. The window is `clamp(sel − H + 1, 0, n − H)` |
+| `confirm-dialog` | A permission prompt. Takes `:choices` (default allow once / always allow / deny), `:feedback-choice` (default `:deny`, NIL for none), `:title` and `:message`. Keys: Up/Down, digits 1–9, Enter. The feedback choice opens a `text-input`, where Enter gives `confirm-event :deny "text"` (empty allowed) and Escape goes back. Other choices give a `confirm-event` with feedback NIL. Escape gives a `cancel-event`. | `draw-box` with the title. The message is wrapped at W − 4 from row 1. Then come a blank row and the `> N. label` rows. In feedback mode the prompt line follows, then the input |
+| `spinner` | Takes `:frames` (default 10 braille), `:interval` 0.1, `:label` and `:active`. `widget-init` returns `(tick interval)`. Each tick advances and re-arms. An inactive spinner ignores ticks, so the chain ends. `spinner-start` returns the tick command. The other function is `spinner-stop`. | `frame label`. An inactive spinner draws nothing |
+| `status-line` | Takes `:left`, `:right` (strings or runs) and `:style`. It ignores messages. | Row 0 is filled with the style. The right part is right-aligned. The left part is cut with `…` to W − RW − 1, and the right part is dropped when RW + 2 > W |
 
 ### Tests (the contract)
 
@@ -226,7 +226,7 @@ This is the interface a later markdown / diff renderer emits. There is no markdo
 
 ## Implementation tasks
 
-- [ ] Brief lock — this doc
+- [ ] Brief lock (this doc)
 - [ ] `tui-protocol`: canvas, renderer, input decoder, loop, messages, commands + Rove
 - [ ] `tui-backend-terminal`: headless driver on `terminal-protocol`; canvas ⇄ emulator snapshot and `encode-*` ⇄ decoder round-trips on both terminal backends
 - [x] `tui-backend-tty` contract locked (below): repo, stubs, pty tests

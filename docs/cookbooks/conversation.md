@@ -1,6 +1,6 @@
 # Cookbook: conversation memory
 
-**Audience:** persist chat turns across `generate` / `run-ai-agent` calls. **Not** RAG — [rag.md](rag.md).
+**Audience:** you want to keep chat turns across `generate` / `run-ai-agent` calls. This is **not** RAG. For that see [rag.md](rag.md).
 
 | Piece | Package | OCI |
 |-------|---------|-----|
@@ -8,7 +8,7 @@
 | Agent hook | [`ai-agent-protocol`](https://github.com/egao1980/ai-agent-protocol) | **0.7.0** |
 | Turns | [`llm-protocol`](https://github.com/egao1980/llm-protocol) | **0.4.0** |
 
-Brief: [conversation.md](../capabilities/conversation.md).
+The brief is [conversation.md](../capabilities/conversation.md).
 
 ```lisp
 (cl-repo:load-system "conversation-protocol" :version "0.3.0")
@@ -28,9 +28,9 @@ Brief: [conversation.md](../capabilities/conversation.md).
   (stack-conversation:recall mem "again" :session "chat-1"))
 ```
 
-`recall` = stored + incoming (incoming is not persisted). `remember` appends; `:replace t` snapshots. Window = last N **non-system** turns + all `:system`.
+`recall` returns the stored turns plus the incoming ones. The incoming turns are not persisted. `remember` appends, and with `:replace t` it stores a snapshot. A window is the last N **non-system** turns plus all `:system` turns.
 
-Share a store across policies:
+You can share one store across policies:
 
 ```lisp
 (let ((store (stack-conversation:make-in-memory-conversation-store)))
@@ -50,9 +50,9 @@ Share a store across policies:
                :session "chat-1")
 ```
 
-`prepare-agent-turns` recalls. Terminal finish remembers the full run (`:replace t`). `:session` on `run-ai-agent` overrides. Approval / deferred pauses do not persist.
+`prepare-agent-turns` does the recall. When the run finishes for good, the agent remembers the full run (`:replace t`). A `:session` passed to `run-ai-agent` overrides the agent's. Approval and deferred pauses do not persist.
 
-Hand-wire without the slot:
+To wire it by hand without the slot:
 
 ```lisp
 (run-ai-agent agent (stack-conversation:recall mem incoming :session "s1"))
@@ -71,10 +71,10 @@ Hand-wire without the slot:
 ;; → (values new-turns compacted-p): system turns, one summary turn, the newest ~15k tokens verbatim
 ```
 
-- **Prompt.** `+compaction-prompt+` asks for fixed headings: Objective, Requirements, Decisions, Work State, Next Move, Relevant Files, Important Context. An earlier summary is merged in, not started over.
+- **Prompt.** `+compaction-prompt+` asks for fixed headings: Objective, Requirements, Decisions, Work State, Next Move, Relevant Files, Important Context. An earlier summary is merged into the new one.
 - **Transcript.** The history goes as one plain-text transcript (`render-transcript`). Tool results are clipped to `*summary-part-chars*` and thinking is dropped.
 - **Tool pairs.** The cut never leaves a tool result without its call.
-- **In the agent loop.** Settings `:extra (list :compaction mem)` compacts before a step over the threshold and once on context overflow ([ai-agent.md](ai-agent.md) §6). API-side compaction is a backend option instead ([llm.md](llm.md) §3).
+- **In the agent loop.** Settings `:extra (list :compaction mem)` compacts before a step over the threshold and once on context overflow ([ai-agent.md](ai-agent.md) §6). API-side compaction is a separate backend option ([llm.md](llm.md) §3).
 
 ---
 
@@ -83,4 +83,4 @@ Hand-wire without the slot:
 - Don’t put this on `rag-protocol` or `llm-protocol`.
 - Don’t window by tokens with `window-memory`: windows count turns. Use `summary-memory` `:tail-tokens`, which uses the backend's `count-tokens`.
 - Don’t treat `remember` of a full `agent-run-turns` as append (use `:replace t`).
-- Don’t put rules / `SKILL.md` here — [steer.md](steer.md).
+- Don’t put rules or `SKILL.md` here. They belong in [steer.md](steer.md).

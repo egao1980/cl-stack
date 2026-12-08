@@ -2,7 +2,7 @@
 
 **Issues:** [#105](https://github.com/egao1980/cl-stack/issues/105)  
 **Current (2026-12-06):** OCI **0.5.1**.  
-**Status:** wave-1 **shipped** — first-party CLOS protocol + IANA data package + holiday/trading calendars. **Not** a `local-time` pin. Cookbook: [datetime.md](../cookbooks/datetime.md)
+**Status:** wave-1 **shipped**. It is a first-party CLOS protocol, an IANA data package, and holiday and trading calendars. It is **not** a `local-time` pin. Cookbook: [datetime.md](../cookbooks/datetime.md)
 
 ```text
 cl-stack-calendars          ← holidays / business days / exchange sessions
@@ -13,9 +13,9 @@ datetime-protocol/calendars ← Easter, Hebrew, Islamic, Chinese, ritual times
 cl-stack-tzdata             ← IANA tzdb (TZif) — soft dep, auto-detected
 ```
 
-Apps that only need “now + RFC 3339 + UTC” load `datetime-protocol`. Named zones need `cl-stack-tzdata`. Holiday / trading calendars are a **separate** facade.
+Apps that only need “now + RFC 3339 + UTC” load `datetime-protocol`. Named zones need `cl-stack-tzdata`. Holiday and trading calendars are a **separate** facade.
 
-Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). l10n date format: [l10n.md](l10n.md). Sample app: [`cl-stack-calendar-l10n`](https://github.com/egao1980/cl-stack-calendar-l10n).
+Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). Localized date formats: [l10n.md](l10n.md). Sample app: [`cl-stack-calendar-l10n`](https://github.com/egao1980/cl-stack-calendar-l10n).
 
 ---
 
@@ -23,10 +23,10 @@ Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). l10n d
 
 | Source | Took | Left |
 |--------|------|------|
-| `local-time` / tzdata | IANA zone idea | Pin as the public API |
-| `java.time` | instant / duration / period split | `LocalDateTime`, `plusDays`, `atZone` |
+| `local-time` / tzdata | The IANA zone idea | Pinning it as the public API |
+| `java.time` | The instant / duration / period split | `LocalDateTime`, `plusDays`, `atZone` |
 | Python `datetime` / zoneinfo | RFC 3339, IANA ids | Naive-as-default, `tzinfo` soup |
-| CPython / dateutil / pyluach / IANA | gold vectors | Copying test source |
+| CPython / dateutil / pyluach / IANA | Gold vectors | Copying test source |
 
 ---
 
@@ -36,14 +36,14 @@ Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). l10n d
 |----------|--------|
 | **Shape** | First-party CLOS protocol. No `local-time` in the public DX. |
 | **Vocab** | `instant` / `duration` / `period` / `date` / `time-of-day` / `moment` / `zoned-moment`. Not Java names. |
-| **Date** | Rata Die (`date-rd`). RD 1 = proleptic Gregorian 0001-01-01. |
-| **Arithmetic** | Shadowed `+ - < …`. `date-add` is `(date-add date field n &key overflow)` — `field` ∈ `:days :weeks :months :years`; `:overflow` ∈ `:error` (default) `:clamp` `:carry`. `with-fields` is the wither. |
-| **Zones** | `+utc+` + fixed offsets always. Named IANA via `cl-stack-tzdata` (ASDF soft dep). `moment-in-zone` defaults `:on-gap :later` / `:on-overlap :earlier`; `:strict` signals. |
-| **tzdata ship** | Lisp-loadable TZif + aliases — **no** OS zoneinfo package. OCI version tracks tzdb (`2026c` → `2026.3.0`). |
-| **Calendars (computus)** | `datetime-protocol/calendars` — Easter / Hebrew / Islamic / Chinese. Enough to drive holiday rules. |
-| **Recurrence** | `schedule` / `event-schedule` in `datetime-protocol` (date-level). RFC 5545 RECUR is interchange. Sunrise/sunset need an `astro-location`. Holiday/business-day methods live on `cl-stack-calendars`. |
-| **Holiday / trading** | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars) — rule/data/composite, `:authority` citations, exchange MIC hours. |
-| **Windows** | Required. tzdata + calendars data ship in-tree / zip; no `/usr/share/zoneinfo`. |
+| **Date** | Rata Die (`date-rd`). RD 1 is proleptic Gregorian 0001-01-01. |
+| **Arithmetic** | Shadowed `+ - < …`. `date-add` is `(date-add date field n &key overflow)`. `field` is one of `:days :weeks :months :years`. `:overflow` is one of `:error` (default) `:clamp` `:carry`. `with-fields` is the wither. |
+| **Zones** | `+utc+` and fixed offsets are always available. Named IANA zones come from `cl-stack-tzdata` (an ASDF soft dependency). `moment-in-zone` defaults to `:on-gap :later` / `:on-overlap :earlier`. `:strict` signals. |
+| **tzdata ship** | Lisp-loadable TZif plus aliases, with **no** OS zoneinfo package. The OCI version tracks tzdb (`2026c` becomes `2026.3.0`). |
+| **Calendars (computus)** | `datetime-protocol/calendars` covers Easter, Hebrew, Islamic and Chinese. That is enough to drive holiday rules. |
+| **Recurrence** | `schedule` / `event-schedule` live in `datetime-protocol` and work at date level. RFC 5545 RECUR is the interchange format. Sunrise and sunset need an `astro-location`. Holiday and business-day methods live on `cl-stack-calendars`. |
+| **Holiday / trading** | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars): rule, data and composite calendars, `:authority` citations, exchange MIC hours. |
+| **Windows** | Required. The tzdata and calendars data ship in-tree or as a zip. Nothing reads `/usr/share/zoneinfo`. |
 
 ---
 
@@ -74,9 +74,13 @@ Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). l10n d
 (defun today (&optional (zone +utc+) (clock *clock*)))
 ```
 
-Parse/print: `parse-rfc3339` → `zoned-moment`; `parse-moment` is zone-naive; `parse-http-date` / `print-http-date` speak `instant` (IMF-fixdate).
+Parsing and printing:
 
-Conditions: `datetime-error` → `datetime-parse-error`, `datetime-arithmetic-error`, `zone-not-found`, `nonexistent-local-time` (`:on-gap :strict`), `ambiguous-local-time` (`:on-overlap :strict`).
+- `parse-rfc3339` returns a `zoned-moment`.
+- `parse-moment` is zone-naive.
+- `parse-http-date` / `print-http-date` work with an `instant` (IMF-fixdate).
+
+Conditions: `datetime-error` is the parent of `datetime-parse-error`, `datetime-arithmetic-error`, `zone-not-found`, `nonexistent-local-time` (signalled with `:on-gap :strict`) and `ambiguous-local-time` (signalled with `:on-overlap :strict`).
 
 ---
 

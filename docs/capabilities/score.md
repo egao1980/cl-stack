@@ -163,7 +163,16 @@ The corpus, the shape matrix across formats (`print-matrix`), and the MuseScore 
 
 [score-backend-midi#7](https://github.com/egao1980/score-backend-midi/issues/7). `notes-to-score` turns one melodic line of timed note events, as a monophonic transcriber of a recorded melody gives them (onset and offset in seconds, a MIDI pitch with cents, a confidence), into a score with one part and one voice. Its quantisation, spelling, events, confidence and ids are SC4's import code, so a sung take and an SMF performance come back by the same rules, and `uncertain-elements` is again the uncertainty report. Tempo, key and tuning, meter and the downbeat come from hints or are estimated and flagged. The first consumer is the transcription of sung or hummed melodies.
 
-**Given:** SC4's import path, moved without a change of behaviour into functions both entries share (start snapping, the end rules, the note confidence, per-element provenance, the build with its ids and guesses), pinned by SC4's 377 tests; the `notes-fit` struct; the data (`+tempo-range+`, `+tempo-kernel+`, `+tempo-prior-center+`, `+tempo-scales+`, `+alignment-rounds+`, `+legato-gap+`, `+notes-losses+`, `+note-guesses+`). **Stubbed:** `notes-to-score` and `estimate-tempo`. **Fixtures:** none new: the takes are rendered in the test files from the notation of SC4's ten public-domain melodies (`sc4-performances.sexp`), with pinned generators for timing jitter (±30 ms) and detuning. **Tests:** exact takes with every hint come back as notated, spelled as written; a take 23 cents sharp is the in-tune score; without `:tempo` the estimate is the notated tempo and the one more guess; sung takes (+23 cents, ±15 cents per note, ±30 ms) keep every pitch, flag every misplaced onset, and, with no tempo hint, land 760 of 762 onsets with every tempo within 0.2 %; the detected key is MT4's; a take a semitone below its key hint moves the hint distance down by one; meter and downbeat guesses; rests and the legato rule; overlaps, order and vectors; monophony; input and pitch confidence; provenance time ranges; the estimator's click tracks, hand-computed scores, prior and octave behaviour; conditions and restarts.
+**Given:** SC4's import path, moved without a change of behaviour into functions both entries share (start snapping, the end rules, the note confidence, per-element provenance, the build with its ids and guesses), pinned by SC4's 377 tests; the `notes-fit` struct; the data (`+tempo-range+`, `+tempo-kernel+`, `+tempo-prior-center+`, `+tempo-scales+`, `+alignment-rounds+`, `+legato-gap+`, `+notes-losses+`, `+note-guesses+`). **Stubbed:** `notes-to-score` and `estimate-tempo`. **Fixtures:** none new: the takes are rendered in the test files from the notation of SC4's ten public-domain melodies (`sc4-performances.sexp`), with pinned generators for timing jitter (±30 ms) and detuning. **Tests:**
+- Exact takes with every hint come back as notated, spelled as written.
+- A take 23 cents sharp is the in-tune score.
+- Without `:tempo` the estimate is the notated tempo and the one more guess.
+- Sung takes (+23 cents, ±15 cents per note, ±30 ms) keep every pitch, flag every misplaced onset, and, with no tempo hint, land 760 of 762 onsets with every tempo within 0.2 %.
+- The detected key is MT4's.
+- A take a semitone below its key hint moves the hint distance down by one.
+- Meter and downbeat guesses; rests and the legato rule; overlaps, order and vectors; monophony; input and pitch confidence; provenance time ranges.
+- The estimator's click tracks, hand-computed scores, prior and octave behaviour.
+- Conditions and restarts.
 
 #### Locked decisions (SC6)
 
@@ -196,7 +205,15 @@ From the epic [cl-stack#616](https://github.com/egao1980/cl-stack/issues/616) (s
 ### SC7: form and analysis annotations
 
 **OMT:** III *Foundational Concepts for Phrase-Level Forms*, *The Phrase, Archetypes, and Unique Forms*, *Hybrid Phrase-Level Forms*, *Expansion and Contraction at the Phrase Level*, *Formal Sections in General*, *Binary Form*, *Ternary Form*, *Sonata Form*, *Rondo*; IV *Introduction to Harmony, Cadences, and Phrase Endings*; VII *Introduction to Form in Popular Music*, *AABA Form and Strophic Form*, *Verse-Chorus Form*.
-**Scope:** typed span annotations over a bar range, nested: section (core and auxiliary: intro, verse, prechorus, chorus, bridge, outro; A / B / A′; exposition, development, recapitulation, coda; refrain, episode), phrase (sentence, period, hybrid, repeated, compound), phrase role (basic idea, contrasting idea, presentation, continuation, antecedent, consequent, cadential); cadence labels on an event (PAC, IAC, HC, DC, PC; MC, EEC, ESC); a Roman-numeral annotation beside `chord-symbol-anchor`, holding a music-theory `roman-numeral` and a key. Edits and views as for other elements. MusicXML: `<harmony>` with `<numeral>` / `<function>`; sections and phrases have no MusicXML element, so they travel as rehearsal text one way and are reported as a lossy conversion.
+**Scope:**
+- typed span annotations over a bar range, nested:
+  - section (core and auxiliary: intro, verse, prechorus, chorus, bridge, outro; A / B / A′; exposition, development, recapitulation, coda; refrain, episode),
+  - phrase (sentence, period, hybrid, repeated, compound),
+  - phrase role (basic idea, contrasting idea, presentation, continuation, antecedent, consequent, cadential);
+- cadence labels on an event (PAC, IAC, HC, DC, PC; MC, EEC, ESC);
+- a Roman-numeral annotation beside `chord-symbol-anchor`, holding a music-theory `roman-numeral` and a key.
+
+Edits and views as for other elements. MusicXML: `<harmony>` with `<numeral>` / `<function>`. Sections and phrases have no MusicXML element, so they travel as rehearsal text one way and are reported as a lossy conversion.
 **Holds labels only.** Finding phrases and cadences is consumer analysis.
 **Tests:** nesting check (a phrase inside one section); spans survive measure edits; round trip through the s-expression form.
 **References:** Caplin, *Classical Form* (1998), for phrase functions; Hepokoski & Darcy, *Elements of Sonata Theory* (2006), for MC / EEC / ESC; de Clercq, "Sections and Successions in Successful Songs" (PhD diss., Eastman, 2012), for pop section names; MusicXML 4.0 `<harmony>`.

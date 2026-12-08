@@ -2,11 +2,11 @@
 
 **Issues:** [#106](https://github.com/egao1980/cl-stack/issues/106)  
 **Current (2026-12-06):** `process-protocol` **0.4.2**, `process-backend-uiop` **0.3.5**.  
-**Status:** brief **locked** — CLOS protocol + UIOP backend **shipped** (OCI protocol **0.3.0** / uiop **0.2.0**; **0.4.0** / **0.3.0** add process groups + tree kill — [process-protocol#9](https://github.com/egao1980/process-protocol/issues/9)) · cookbook [process.md](../cookbooks/process.md)
+**Status:** brief **locked**. The CLOS protocol and the UIOP backend are **shipped** (OCI protocol **0.3.0** / uiop **0.2.0**). Versions **0.4.0** / **0.3.0** add process groups and tree kill ([process-protocol#9](https://github.com/egao1980/process-protocol/issues/9)). Cookbook: [process.md](../cookbooks/process.md)
 
-Portable process spawn / pipes / wait / kill. Python `subprocess`, Java `ProcessBuilder`, UIOP `run-program` — one app DX; backends wrap UIOP (default) or impl-private escapes.
+A portable way to spawn a process, talk to it through pipes, wait for it and kill it. Python has `subprocess`, Java has `ProcessBuilder`, and UIOP has `run-program`. This protocol gives apps one interface. Backends wrap UIOP (the default) or implementation-private escapes.
 
-**RPC** is a **separate** capability — see [rpc.md](rpc.md). A process may be an RPC *transport*, but process-protocol does not define request/response framing.
+**RPC** is a **separate** capability: see [rpc.md](rpc.md). A process may be an RPC *transport*, but process-protocol does not define request/response framing.
 
 Conventions: [API.md](../API.md).
 
@@ -16,15 +16,15 @@ Conventions: [API.md](../API.md).
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Shape** | CLOS protocol + backends | Match stack; allow async backend later |
-| **Default (A)** | **UIOP** `launch-program` / `run-program` | Portable; already everywhere |
+| **Shape** | CLOS protocol plus backends | Matches the stack and allows an async backend later |
+| **Default (A)** | **UIOP** `launch-program` / `run-program` | Portable and already everywhere |
 | **Watchlist (B)** | SBCL `sb-ext:run-program` / Windows CreateProcess details | Only if UIOP gaps hurt |
-| **DX** | `run` (sync capture) + `launch` (async handle) | Python `run` vs `Popen` |
-| **I/O** | octet streams + optional UTF-8 string helpers | No silent external-format footguns |
-| **Windows** | Required | UIOP path; argv quoting documented |
-| **Process tree** (0.4.0) | Opt-in `:process-group t` + `kill :tree t`; Unix process group (`killpg`), Windows `taskkill /T /F` | Default behaviour unchanged; a shell's grandchildren die with it |
-| **Windows tree** | `taskkill /T`, not a job object | UIOP / SBCL cannot create the child suspended (a job assigned later races the first grandchildren); no CFFI native. A backend may switch later without an API change |
-| **Not here** | JSON-RPC / sexp-RPC / gRPC | → rpc-protocol |
+| **DX** | `run` (sync capture) and `launch` (async handle) | Python `run` vs `Popen` |
+| **I/O** | Octet streams plus optional UTF-8 string helpers | No silent external-format footguns |
+| **Windows** | Required | UIOP path. The argv quoting is documented. |
+| **Process tree** (0.4.0) | Opt-in `:process-group t` and `kill :tree t`. On Unix this is a process group (`killpg`). On Windows it is `taskkill /T /F`. | The default behaviour is unchanged. A shell's grandchildren die with it. |
+| **Windows tree** | `taskkill /T`, not a job object | UIOP / SBCL cannot create the child suspended, and a job assigned later races the first grandchildren. There is no CFFI native. A backend may switch later without an API change. |
+| **Not here** | JSON-RPC / sexp-RPC / gRPC | These belong to rpc-protocol |
 
 ```lisp
 (defclass process-backend () ())
@@ -50,16 +50,22 @@ Conventions: [API.md](../API.md).
   (apply #'backend-launch *process-backend* command keys))
 ```
 
-`command` = list of strings (preferred) or a string (shell — opt-in `:shell t`, discouraged).
+`command` is a list of strings (preferred) or a single string. A string runs through the shell, which needs the opt-in `:shell t` and is discouraged.
 
 ### Process trees (0.4.0)
 
-- `launch` / `run` `:process-group t` — start the child so a tree kill reaches its descendants. Unix: the child leads a new process group (SBCL already does this when stdin is not inherited; `:input :interactive` is refused). Default `nil` = 0.3 behaviour. A backend / platform that cannot honour it signals **`process-group-error`** (a `process-error`) instead of launching a lone child.
-- `kill h :tree t` — Unix `killpg` (SIGTERM, SIGKILL with `:force`), also after the shell exited; descendants that left the group (`setsid`, pty) are not reached. Windows `taskkill /T /F /PID` (parent pids walked at kill time; orphans missed). Handle without a group → `process-group-error` with a **`continue`** restart (direct child only).
-- `run … :process-group t :timeout n` — leaving `run` early (timeout, unwind) kills the whole tree.
-- `pid` / `process-pid` — OS pid of the direct child (Unix: also the group id with `:process-group t`), `nil` if unknown.
-- `supports-p cap` / `backend-supports-p` — `:process-group`, `:pid`; unknown → `nil`. UIOP backend: `:pid` always, `:process-group` on SBCL and Windows.
-- Consumers: agent-tools `:process` executor (timeouts, `job_kill`) — [agent-tools-shell.md](agent-tools-shell.md).
+- `launch` / `run` with `:process-group t` start the child so that a tree kill reaches its descendants.
+  - On Unix the child leads a new process group. SBCL already does this when stdin is not inherited. `:input :interactive` is refused.
+  - The default `nil` keeps the 0.3 behaviour.
+  - A backend or platform that cannot honour the option signals **`process-group-error`** (a `process-error`). It does not launch a lone child.
+- `kill h :tree t` kills the whole tree.
+  - On Unix it calls `killpg` (SIGTERM, or SIGKILL with `:force`). This also works after the shell has exited. Descendants that left the group (`setsid`, pty) are not reached.
+  - On Windows it runs `taskkill /T /F /PID`. Parent pids are walked at kill time, so orphans are missed.
+  - A handle without a group signals `process-group-error` with a **`continue`** restart, which kills the direct child only.
+- `run … :process-group t :timeout n`: leaving `run` early (timeout, unwind) kills the whole tree.
+- `pid` / `process-pid` return the OS pid of the direct child, or `nil` if it is unknown. On Unix with `:process-group t` this is also the group id.
+- `supports-p cap` / `backend-supports-p` answer for `:process-group` and `:pid`. An unknown capability gives `nil`. The UIOP backend supports `:pid` always, and `:process-group` on SBCL and Windows.
+- Consumers: the agent-tools `:process` executor (timeouts, `job_kill`). See [agent-tools-shell.md](agent-tools-shell.md).
 
 ---
 
@@ -73,9 +79,9 @@ Conventions: [API.md](../API.md).
 
 ## Implementation tasks
 
-- [x] Brief lock — this doc (#106)
+- [x] Brief lock: this doc (#106)
 - [x] `process-protocol` + `process-backend-uiop` + Rove
-- [x] Cookbook — [cookbooks/process.md](../cookbooks/process.md)
-- [x] OCI publish — `process-protocol` **0.2.0** / `process-backend-uiop` **0.1.0**
-- [x] P1 `signal` — `set-signal` / `get-signal` / `raise-signal` / `valid-signals`. Unix: OS signals. Windows: in-process (no `enable-interrupt`).
-- [ ] Process trees — `:process-group` / `kill :tree` / `process-pid` / `supports-p` ([process-protocol#9](https://github.com/egao1980/process-protocol/issues/9)): protocol **0.4.0** ([#10](https://github.com/egao1980/process-protocol/pull/10)), uiop **0.3.0** ([#12](https://github.com/egao1980/process-backend-uiop/pull/12)) — protocol first
+- [x] Cookbook: [cookbooks/process.md](../cookbooks/process.md)
+- [x] OCI publish: `process-protocol` **0.2.0** / `process-backend-uiop` **0.1.0**
+- [x] P1 `signal`: `set-signal` / `get-signal` / `raise-signal` / `valid-signals`. On Unix these are OS signals. On Windows they are in-process (no `enable-interrupt`).
+- [ ] Process trees: `:process-group` / `kill :tree` / `process-pid` / `supports-p` ([process-protocol#9](https://github.com/egao1980/process-protocol/issues/9)). Protocol **0.4.0** ([#10](https://github.com/egao1980/process-protocol/pull/10)) comes first, then uiop **0.3.0** ([#12](https://github.com/egao1980/process-backend-uiop/pull/12)).

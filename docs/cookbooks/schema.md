@@ -1,6 +1,6 @@
 # Cookbook: CLOS schemas
 
-**Audience:** Pydantic / dataclass people who want interchange models, not an ORM.
+**Audience:** you know Pydantic or dataclasses and want interchange models, not an ORM.
 
 | Piece | Package | OCI |
 |-------|---------|-----|
@@ -10,7 +10,7 @@
 | Arrow (`stack-schema-arrow`) | [`schema-protocol-arrow`](https://github.com/egao1980/schema-protocol-arrow) | **0.1.2** |
 | Avro (`stack-schema-avro`) | [`schema-protocol-avro`](https://github.com/egao1980/avro-protocol) | **0.1.2** |
 
-Brief: [schema.md](../capabilities/schema.md). Persistence → [sql.md](sql.md). Settings → [config.md](config.md). Field recoveries → [conditions.md](conditions.md).
+The brief is [schema.md](../capabilities/schema.md). For persistence see [sql.md](sql.md), for settings see [config.md](config.md), and for field recoveries see [conditions.md](conditions.md).
 
 ```lisp
 (cl-repo:load-system "schema-protocol" :version "0.2.2")
@@ -24,7 +24,7 @@ Brief: [schema.md](../capabilities/schema.md). Persistence → [sql.md](sql.md).
 
 ## 1. `defschema` / parse / dump
 
-Default slot accessor is the slot name. `:default` implies `:optional t`. JSON null is `:null`; Lisp `nil` is JSON **false**. Coercion is opt-in (`:coerce t`).
+The default slot accessor is the slot name. `:default` implies `:optional t`. JSON null is `:null`, and Lisp `nil` is JSON **false**. Coercion is opt-in (`:coerce t`).
 
 ```lisp
 (stack-schema:defschema address ()
@@ -48,7 +48,7 @@ Default slot accessor is the slot name. `:default` implies `:optional t`. JSON n
   (stack-schema:dump u))
 ```
 
-`:extra` is inherited (`nil` on the subclass → parent, else `:forbid`). `:key-style` is **not** inherited — omitted means `:downcase`.
+`:extra` is inherited: `nil` on the subclass takes the parent's value, and with no parent value it is `:forbid`. `:key-style` is **not** inherited. When omitted it means `:downcase`.
 
 ---
 
@@ -73,13 +73,13 @@ Default slot accessor is the slot name. `:default` implies `:optional t`. JSON n
 (stack-schema:parse 'shape '(:kind "COLOR_RED" :r 1.5))  ; => circ
 ```
 
-Wire accepts keyword, symbol-name (any case), proto `COLOR_RED`, and the integer.
+On the wire an enum value may be the keyword, the symbol name (in any case), the proto name `COLOR_RED` or the integer.
 
 ---
 
 ## 3. Schema documents (`emit-schema` / `parse-schema`)
 
-Same dispatch as serdes. Load a format implementor, then:
+Dispatch works the same way as in serdes. Load a format implementor, then:
 
 ```lisp
 (stack-schema:emit-schema 'user :format :json)
@@ -92,7 +92,7 @@ Same dispatch as serdes. Load a format implementor, then:
 (stack-schema:parse-schema avro-json :format :avro)
 ```
 
-`json-schema` / `xsd-schema` / `arrow-schema` / `avro-schema` wrap `emit-schema`. `parse` / `dump` `:format` is still **instance** serdes, not schema documents.
+`json-schema` / `xsd-schema` / `arrow-schema` / `avro-schema` wrap `emit-schema`. The `:format` argument of `parse` / `dump` is still **instance** serdes. It does not handle schema documents.
 
 ```lisp
 (asdf:load-system "schema-protocol-json")
@@ -103,13 +103,19 @@ Same dispatch as serdes. Load a format implementor, then:
    :properties (:name (:type "string"))))
 ```
 
-Wave-1: local `$ref` (`#/$defs/…`) only. JSON Schema `pattern` strings are ignored on compile (protocol `:pattern` is a function designator).
+In wave 1 only local `$ref` (`#/$defs/…`) is supported. JSON Schema `pattern` strings are ignored on compile, because the protocol's `:pattern` is a function designator.
 
 ---
 
 ## 4. XSD
 
-`xsd-schema` GF lives on the protocol; methods are in `schema-protocol-xsd`. Trees are `xml-protocol` `xml-element` (`xml-elem` is gone). Default emit is XSD 1.0; `:version :1.1` writes `xs:alternative` / `xs:openContent` / `vc:minVersion`. Parse and `validate-instance` accept 1.1 (`xs:assert`, closed XPath subset). `decode-validating` = well-formed decode then `validate-instance`. No cxml / libxml2. Streaming content-model validator is later.
+- The `xsd-schema` generic function lives on the protocol. Its methods are in `schema-protocol-xsd`.
+- Trees are `xml-protocol` `xml-element` objects (`xml-elem` is gone).
+- The default emit is XSD 1.0. `:version :1.1` writes `xs:alternative` / `xs:openContent` / `vc:minVersion`.
+- Parse and `validate-instance` accept 1.1 (`xs:assert`, a closed XPath subset).
+- `decode-validating` does a well-formed decode and then `validate-instance`.
+- It uses no cxml and no libxml2.
+- A streaming content-model validator comes later.
 
 ```lisp
 (asdf:load-system "schema-protocol-xsd")   ; pulls xml-protocol + xml-backend-native
@@ -124,7 +130,7 @@ Wave-1: local `$ref` (`#/$defs/…`) only. JSON Schema `pattern` strings are ign
 
 ## 5. Field restarts
 
-Restarts are established **around each field** inside `parse`. They are live when something **signals** during that field (`schema-fail` in `:validate-field`). Collected `schema-issue` / type failures raise `schema-validation-error` **after** the field `restart-case` exits — `use-value` is gone by then.
+Restarts are established **around each field** inside `parse`. They are live when something **signals** during that field (`schema-fail` in `:validate-field`). Collected `schema-issue` and type failures raise `schema-validation-error` **after** the field's `restart-case` exits. By then `use-value` is gone.
 
 ```lisp
 (stack-schema:defschema person ()
@@ -141,14 +147,14 @@ Restarts are established **around each field** inside `parse`. They are live whe
   (stack-schema:parse 'person '(:name "bad")))
 ```
 
-Also: `skip-field`, `use-default`.
+The other field restarts are `skip-field` and `use-default`.
 
 ---
 
 ## What not to do
 
 - Don't clone Pydantic `BaseModel` / `model_validate`.
-- Don't use `defschema` for tables — that's `sql-orm:defmodel`.
+- Don't use `defschema` for tables. Use `sql-orm:defmodel` for those.
 - Don't treat Lisp `nil` as JSON null.
 - Don't expect `:key-style` to inherit onto subclasses.
-- Don't `handler-bind` `use-value` on a collected `schema-validation-error` from `schema-issue` — that restart is already gone.
+- Don't `handler-bind` `use-value` on a collected `schema-validation-error` from `schema-issue`. That restart is already gone.

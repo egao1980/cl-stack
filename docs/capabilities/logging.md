@@ -1,14 +1,14 @@
 # log-protocol (P2)
 
 **Issues:** [#102](https://github.com/egao1980/cl-stack/issues/102)  
-**Status:** brief **locked** — CLOS protocol + backends; **text (log4j) + structured (JSON/SEXP via serdes)**
+**Status:** the brief is **locked**. It is a CLOS protocol with backends, and it has **text (log4j) and structured (JSON/SEXP via serdes)** output.
 
-One app DX for leveled logging with **two first-class layouts**:
+`log-protocol` gives applications one API for leveled logging, with **two first-class layouts**:
 
-1. **Text** — Log4j/Logback-style pattern lines (human / REPL / classic ops)  
-2. **Structured** — one event record encoded as **JSON** or **SEXP** (machines / aggregators)
+1. **Text**: pattern lines in the style of Log4j and Logback, for people, the REPL and classic ops.  
+2. **Structured**: one event record encoded as **JSON** or **SEXP**, for machines and aggregators.
 
-Libs depend on the protocol only; apps pick logger backend + layout/format. Mirrors **SLF4J** + Logback layouts and **structlog** processors.
+Libraries depend on the protocol only. Applications pick the logger backend and the layout or format. The design mirrors **SLF4J** with Logback layouts, and **structlog** processors.
 
 Conventions: [API.md](../API.md). Serdes: [serdes.md](serdes.md). JSON values: [json-protocol.md](json-protocol.md).
 
@@ -18,11 +18,11 @@ Conventions: [API.md](../API.md). Serdes: [serdes.md](serdes.md). JSON values: [
 
 | Ecosystem | Library | What we steal |
 |-----------|---------|---------------|
-| **Java** | Log4j2 / Logback | **PatternLayout** (text); JSON layout / encoder for structured |
-| **Java** | SLF4J | Stable API; MDC → our `with-context` |
-| **Python** | `logging` + formatters | Handlers / formatters split |
-| **Python** | structlog | KV fields + renderers (JSON) |
-| **Go** | zap | Structured fields (aspirational perf — not wave-1 bar) |
+| **Java** | Log4j2 / Logback | **PatternLayout** for text. The JSON layout / encoder for structured output |
+| **Java** | SLF4J | A stable API. MDC becomes our `with-context` |
+| **Python** | `logging` + formatters | The split between handlers and formatters |
+| **Python** | structlog | Key-value fields and renderers (JSON) |
+| **Go** | zap | Structured fields. Its performance is an aspiration and is not the bar for wave-1 |
 
 ---
 
@@ -30,49 +30,49 @@ Conventions: [API.md](../API.md). Serdes: [serdes.md](serdes.md). JSON values: [
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Shape** | CLOS protocol + logger backends + **layout** axis | Backend = how/where (sinks); layout = text vs structured |
-| **Appenders / sinks / writers** | **Backend configuration only** | Not protocol surface; stream/file helpers are convenience only |
-| **Level** | Protocol gate (`*log-level*`, `level-enabled-p`, `set-level`) | Before filters / async / backend |
-| **Filters** | Protocol chain (`add-filter` / `remove-filter` / `*log-filters*`) | All must accept; runs after level |
-| **Async** | Protocol mailbox (`:async t` / `:mailbox`, `flush`, `shutdown-async`) | Decouple call site from sink I/O; BT worker |
-| **Text layout** | Log4j-style **pattern** (default for REPL/dev) | `%d %p %c — %m` + optional kv; familiar ops |
-| **Structured layout** | Event record → **[`serdes-protocol`](serdes.md)** | One encoder path for JSON **and** SEXP; no private log JSON |
-| **Structured formats** | `:json` (default for structured) and `:sexp` | JSON for ELK/fluentd; SEXP for Lisp-native pipes / `cl-stack-http` kinship |
-| **Serdes dependency** | Depend on **`serdes-protocol`**; load **`json-protocol`** / sexp **implementors** | json-protocol *implements* serdes (not wrapped by a serdes-backend-json shim) |
-| **Default logger backend (A)** | **[log4cl](https://github.com/sharplispers/log4cl)** | Hierarchy, appenders, Slime; text patterns native; structured via protocol layout wrapper |
-| **Alternate logger (B)** | **[vom](https://github.com/orthecreedence/vom)** | Tiny; already imported |
-| **Watchlist** | **cl-llog** | Structured-native; young |
-| **App call shape** | `(log:info "msg" :k v …)` same for both layouts | Layout chosen at configure time, not per call |
-| **Levels** | `:trace :debug :info :warn :error :fatal` | Map to backend |
-| **Fields / context** | plist after message; `with-context` | Merged into event record / MDC |
-| **Event record (structured)** | Normative keys below | Stable for aggregators |
+| **Shape** | A CLOS protocol, logger backends and a **layout** axis | The backend decides how and where (sinks). The layout decides text or structured |
+| **Appenders / sinks / writers** | **Backend configuration only** | They are not protocol surface. The stream and file helpers are a convenience only |
+| **Level** | A gate in the protocol (`*log-level*`, `level-enabled-p`, `set-level`) | It runs before filters, async and the backend |
+| **Filters** | A chain in the protocol (`add-filter` / `remove-filter` / `*log-filters*`) | All filters must accept. The chain runs after the level check |
+| **Async** | A mailbox in the protocol (`:async t` / `:mailbox`, `flush`, `shutdown-async`) | Decouples the call site from sink I/O. Uses a BT worker |
+| **Text layout** | A Log4j-style **pattern** (the default for REPL and dev) | `%d %p %c — %m` plus optional key-values. Familiar to ops |
+| **Structured layout** | Event record → **[`serdes-protocol`](serdes.md)** | One encoder path for JSON **and** SEXP. No private log JSON |
+| **Structured formats** | `:json` (the default for structured) and `:sexp` | JSON for ELK and fluentd. SEXP for Lisp-native pipes and kinship with `cl-stack-http` |
+| **Serdes dependency** | Depend on **`serdes-protocol`**. Load the **`json-protocol`** or sexp **implementors** | json-protocol *implements* serdes. It is not wrapped by a serdes-backend-json shim |
+| **Default logger backend (A)** | **[log4cl](https://github.com/sharplispers/log4cl)** | Hierarchy, appenders, Slime. Text patterns are native. Structured output goes through the protocol's layout wrapper |
+| **Alternate logger (B)** | **[vom](https://github.com/orthecreedence/vom)** | Tiny, and already imported |
+| **Watchlist** | **cl-llog** | Structured-native, but young |
+| **App call shape** | `(log:info "msg" :k v …)`, the same for both layouts | The layout is chosen at configure time, not per call |
+| **Levels** | `:trace :debug :info :warn :error :fatal` | Mapped to the backend's levels |
+| **Fields / context** | A plist after the message, and `with-context` | Merged into the event record / MDC |
+| **Event record (structured)** | The normative keys below | Stable for aggregators |
 | **Selection DX** | ASDF + `*log-backend*` + `log:configure :layout …` | |
-| **Libs vs apps** | Libs → protocol only | |
-| **Windows** | Pure Lisp; text + JSON/SEXP all required on `windows-latest` | |
+| **Libs vs apps** | Libraries use the protocol only | |
+| **Windows** | Pure Lisp. Text, JSON and SEXP are all required on `windows-latest` | |
 
 ### Event record (structured, normative)
 
-Encoded via serdes as object/hash (JSON) or property list / alist (SEXP policy in serdes brief):
+The record is encoded through serdes: as an object or hash for JSON, and as a property list or alist for SEXP (the SEXP policy is in the serdes brief).
 
 | Key | Type | Notes |
 |-----|------|-------|
 | `ts` | string (ISO-8601) or unix ms | UTC |
-| `level` | string or keyword | `info` / `:info` — JSON uses string |
+| `level` | string or keyword | `info` / `:info`. JSON uses a string |
 | `logger` | string | category / package |
 | `msg` | string | |
-| `fields` | object | merged context + call-site kv (no reserved-key clashes) |
+| `fields` | object | the merged context and call-site key-values (no clashes with reserved keys) |
 
-Optional later: `thread`, `file`, `condition` — not wave-1 required.
+Optional later: `thread`, `file`, `condition`. Wave-1 does not require them.
 
 ### Text pattern (wave-1 minimum)
 
-Default pattern (log4j-ish):
+The default pattern (log4j-ish):
 
 ```text
 %d{yyyy-MM-dd'T'HH:mm:ss.SSSX} %p %c - %m%n
 ```
 
-When fields non-empty, append ` %k` style or ` {k=v, …}` — exact pattern token TBD in impl; must be readable on consoles. Full Log4j pattern language = **not** required; subset is fine.
+When the fields are non-empty, append ` %k` style or ` {k=v, …}`. The exact pattern token is TBD in the implementation. It must be readable on consoles. The full Log4j pattern language is **not** required: a subset is fine.
 
 ---
 
@@ -87,9 +87,9 @@ When fields non-empty, append ` %k` style or ` {k=v, …}` — exact pattern tok
 | Already in stack | **1** | **5** | **1** | **1** |
 | **Wave role** | **Default (A)** | **Alternate (B)** | reject | watchlist |
 
-† Layout implemented in `log-protocol`; backend supplies appenders/streams.
+† The layout is implemented in `log-protocol`. The backend supplies the appenders and streams.
 
-**Verdict:** log4cl default for text heritage; **structured always goes through serdes** (`:json` / `:sexp`).
+**Verdict:** log4cl is the default, for its text heritage. **Structured output always goes through serdes** (`:json` / `:sexp`).
 
 ---
 
@@ -97,20 +97,20 @@ When fields non-empty, append ` %k` style or ` {k=v, …}` — exact pattern tok
 
 | Layer | System |
 |-------|--------|
-| Serdes interface | `serdes-protocol` — [serdes.md](serdes.md) |
+| Serdes interface | `serdes-protocol`, see [serdes.md](serdes.md) |
 | JSON implementor | `json-protocol` (implements serdes `:json`) |
 | SEXP implementor | `sexp-protocol` (implements serdes `:sexp`) |
-| Log protocol | [`egao1980/log-protocol`](https://github.com/egao1980/log-protocol) (`stack-log`) + in-tree `stream-log-backend` |
-| Logger A | [`egao1980/log-backend-log4cl`](https://github.com/egao1980/log-backend-log4cl) — **separate repo** |
-| Logger B | [`egao1980/log-backend-vom`](https://github.com/egao1980/log-backend-vom) — **separate repo** |
+| Log protocol | [`egao1980/log-protocol`](https://github.com/egao1980/log-protocol) (`stack-log`), with the in-tree `stream-log-backend` |
+| Logger A | [`egao1980/log-backend-log4cl`](https://github.com/egao1980/log-backend-log4cl), a **separate repo** |
+| Logger B | [`egao1980/log-backend-vom`](https://github.com/egao1980/log-backend-vom), a **separate repo** |
 
-**Imports:** `log4cl`; `vom` pin. App loads `json-protocol` / sexp to register serdes formats.
+**Imports:** `log4cl`, and a `vom` pin. The application loads `json-protocol` or sexp to register the serdes formats.
 
 ---
 
 ## Protocol surface
 
-Package nick: `stack-log`.
+The package nickname is `stack-log`.
 
 ```lisp
 (defclass log-backend () ())
@@ -141,12 +141,12 @@ Package nick: `stack-log`.
    STREAM/FILE = convenience sinks only; appenders live on the backend.")
 ```
 
-Emit path (locked): **`level-enabled-p` → `*log-filters*` → sync or async queue → `backend-log`**.  
-Structured: `(serdes:encode record :format *log-serdes-format*)` then write line.
+The emit path is locked: **`level-enabled-p` → `*log-filters*` → sync or async queue → `backend-log`**.  
+For structured output, the record goes through `(serdes:encode record :format *log-serdes-format*)` and is then written as a line.
 
 ### Conditions
 
-No signal on hot path. `log-error` only for misconfiguration (missing backend/serdes format).
+Nothing is signalled on the hot path. `log-error` is only for misconfiguration: a missing backend or serdes format.
 
 ---
 
@@ -192,10 +192,10 @@ No signal on hot path. `log-error` only for misconfiguration (missing backend/se
 
 ## Implementation tasks
 
-- [x] Brief lock (logging) — [#122](https://github.com/egao1980/cl-stack/issues/122)
-- [x] **`serdes-protocol` + sexp** (minimal whole-value; Gray stubs) — [#133](https://github.com/egao1980/cl-stack/issues/133) ([egao1980/serdes-protocol](https://github.com/egao1980/serdes-protocol) `0.1.0`; json hard-wire follow-on)
-- [x] Import log4cl (+ pin vom) — [#123](https://github.com/egao1980/cl-stack/issues/123) (PR [cl-stack-systems#15](https://github.com/egao1980/cl-stack-systems/pull/15))
-- [x] `log-protocol` + log4cl: **text + structured** — [#124](https://github.com/egao1980/cl-stack/issues/124) ([egao1980/log-protocol](https://github.com/egao1980/log-protocol) `0.1.0`)
-- [x] vom backend + cookbook — [#125](https://github.com/egao1980/cl-stack/issues/125) · [cookbooks/logging.md](../cookbooks/logging.md)
+- [x] Brief lock (logging): [#122](https://github.com/egao1980/cl-stack/issues/122)
+- [x] **`serdes-protocol` + sexp** (minimal whole-value; Gray stubs): [#133](https://github.com/egao1980/cl-stack/issues/133) ([egao1980/serdes-protocol](https://github.com/egao1980/serdes-protocol) `0.1.0`; the json hard-wire is a follow-on)
+- [x] Import log4cl (and pin vom): [#123](https://github.com/egao1980/cl-stack/issues/123) (PR [cl-stack-systems#15](https://github.com/egao1980/cl-stack-systems/pull/15))
+- [x] `log-protocol` + log4cl with **text and structured** layouts: [#124](https://github.com/egao1980/cl-stack/issues/124) ([egao1980/log-protocol](https://github.com/egao1980/log-protocol) `0.1.0`)
+- [x] vom backend and cookbook: [#125](https://github.com/egao1980/cl-stack/issues/125) · [cookbooks/logging.md](../cookbooks/logging.md)
 
-**Order:** serdes → log imports → log-protocol. Still after CLI (#119–#121) unless serdes is pulled earlier for http sexp — prefer **serdes just before logging**.
+**Order:** serdes → log imports → log-protocol. This still comes after CLI (#119–#121), unless serdes is pulled earlier for http sexp. The preference is **serdes just before logging**.

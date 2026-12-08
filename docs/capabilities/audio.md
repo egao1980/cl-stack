@@ -55,7 +55,7 @@ Checked 2026-11-27 for a permissive (MIT, BSD, zlib), SBCL-clean CL FFT to impor
 | **Buffer** | `pcm-buffer`: sample rate (an integer), channel count, frame count and an **interleaved `(simple-array single-float (*))`**, nominally −1…1. Read-only slots. No function modifies a buffer it is given. Buffers compare with `equalp`. | A 16-bit or 24-bit code c gives c / 2^(bits−1), and float32 is itself, so every supported encoding is exact in a single-float. A file read and written back in its own encoding is lossless, while gains, pans, sums and resampling get floating point without an intermediate integer clip. Interleaved is how WAV stores it and how a synth writes it. Doubles would double the memory for no gain at these word lengths. |
 | **Finite samples** | Buffers hold finite samples. `read-wav` signals on a NaN or infinite float32 sample (restart `use-value`), and `write-wav` refuses one (`audio-encode-error`). | A NaN in audio is always a bug upstream. SBCL traps comparisons with it. |
 | **Time** | Seconds are exact rationals where they can be. `(seconds-to-frame s rate)` = floor(s·rate + ½), rounded once. MIDI times come from midi-protocol's exact `ticks-to-seconds`. | Onsets don't drift, and the same tick lands on the same frame in every stem |
-| **WAV in Lisp** | `read-wav` reads chunks up to `data` and **nothing after it**. LIST/INFO, `fact`, `PEAK`, `JUNK`, `bext`, `cue` and the rest are skipped, odd sizes padded. Six fmt checks run in order, WAVE_FORMAT_EXTENSIBLE (standard GUIDs) included. The RIFF size is not checked. Errors carry byte offsets, and every proper prefix of a file fails at its own length or at its data chunk. Restarts: `use-partial-data` for a truncated data chunk, `use-value` for a non-finite sample. `write-wav` writes plain tags only: the 44-byte PCM header that Python's `wave` and libsndfile write, or an 18-byte fmt chunk plus `fact` for float32. | Lenient with streaming writers; byte for byte with the two most common writers; the decoders of AU2 emit extensible files for more than 2 channels |
+| **WAV in Lisp** | `read-wav` reads chunks up to `data` and **nothing after it**. LIST/INFO, `fact`, `PEAK`, `JUNK`, `bext`, `cue` and the rest are skipped, odd sizes padded. Six fmt checks run in order, WAVE_FORMAT_EXTENSIBLE (standard GUIDs) included. The RIFF size is not checked. Errors carry byte offsets, and every proper prefix of a file fails at its own length or at its data chunk. Restarts: `use-partial-data` for a truncated data chunk, `use-value` for a non-finite sample. `write-wav` writes plain tags only: the 44-byte PCM header that Python's `wave` and libsndfile write, or an 18-byte fmt chunk plus `fact` for float32. | Lenient with streaming writers. Byte for byte with the two most common writers. The decoders of AU2 emit extensible files for more than 2 channels. |
 | **Byte I/O** | Through binary-protocol **0.1.1** (fixed-width fields, 16-bit codes and float32; 0.1.1 decodes IEEE specials without trapping). 24-bit codes are its gap #3, and `unpack-from`'s per-call scan is #4. | The stack's one byte layer. Its gaps are fixed there, not copied here. |
 | **Encoding** | PCM code = round(x·2^(bits−1)), halves to even, clamped. 1.0 writes the top code and is not "clipped". One `samples-clipped` warning (count, peak) per write when \|x\| > 1. | Read-then-write keeps every code. Warnings are for real overs only. |
 | **Pan law** | `pan-gains pan channels`. **Mono source**: the sine law, left = sin((1−p)·π/4), right = sin((1+p)·π/4). That is constant power, −3.01 dB per side at the centre, and exactly (1, 0) and (0, 1) at the ends. **Stereo source**: balance, left = min(1, 1−p), right = min(1, 1+p), unity at the centre. | The convention of most mixers. A centred mono stem sits at the level a stereo stem has at its balance centre. |
@@ -198,7 +198,7 @@ AU2 signals `audio-format-error` for undecodable input, and lets compute-protoco
 - `render-frames` lengths.
 - Onsets and pitches of the scale SMF, which must agree with the reference engine within an envelope tolerance.
 - One-pass stems equal the default filtered-SMF stems within float tolerance.
-- A missing SoundFont or library → `audio-backend-unavailable`.
+- A missing SoundFont or library signals `audio-backend-unavailable`.
 - No float trap on any target, and no thread left behind.
 - An opt-in FluidR3_GM listening render (nightly, cached by SHA-256).
 
@@ -206,7 +206,7 @@ AU2 signals `audio-format-error` for undecodable input, and lets compute-protoco
 
 **Stubbed:** `codec-decode` / `codec-encode` running ffmpeg in a container or confined on the host, with `-nostdin`, network off, and input and output files in a private work directory. ffmpeg writes a seekable WAV that `read-wav` reads. Also format probing, and limits on duration, size and channels. **Tests:**
 - Decoding of short MP3, M4A/AAC, Opus and WebM files that ffmpeg made from our own WAVs, within a tolerance.
-- Hostile inputs (truncated, a wrong extension, huge declared durations) → `audio-format-error` or `audio-limit-exceeded`, never a hang.
+- Hostile inputs (truncated, a wrong extension, huge declared durations) signal `audio-format-error` or `audio-limit-exceeded`, and never hang.
 - No network: the sandbox's own denial case.
 - Skipped where no container runtime or confinement backend is available.
 

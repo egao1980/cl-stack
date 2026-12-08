@@ -32,9 +32,9 @@ Anything marked **(unverified)** comes from secondary sources or memory and was 
    - `lispnik/iup` (MIT, v0.7.0, 2026-08) is an existing CL binding worth importing or forking.
    - IUP is the only MIT-licensed, maintained, native-widget C API we found that covers all three desktops. It is the closest thing to CAPI that we can own.
 4. **Avoid making these the cross-platform default:**
-   - **GTK4:** LGPL, about 40–60 MB on Windows (est.), not native on macOS, and the maintained CL bindings are LGPL-3 (cl-gtk4) or Linux-centred.
-   - **Qt 6:** no maintained CL binding; LGPL-3 with relinking duties; 25–80 MB (est.). `libqt6c`, an MIT C ABI, makes a binding possible later.
-   - **McCLIM:** X11 only in practice; its SDL2 backend is alpha; LGPL source.
+   - **GTK4:** LGPL, about 40–60 MB on Windows (est.), and not native on macOS. The maintained CL bindings are LGPL-3 (cl-gtk4) or Linux-centred.
+   - **Qt 6:** there is no maintained CL binding. It is LGPL-3 with relinking duties and 25–80 MB (est.). `libqt6c`, an MIT C ABI, makes a binding possible later.
+   - **McCLIM:** X11 only in practice. Its SDL2 backend is alpha. LGPL source.
    - **libui-ng:** stalled since 2025-03 and "mid-alpha".
    - **Dear ImGui / Nuklear:** no accessibility and weak IME, so tools only.
    - **Lesson for policy:** the LICENSE-POLICY allowlist rules out LGPL/LLGPL *Lisp* libraries as runtime dependencies. That excludes McCLIM, nodgui, cl-gtk4 and LTK, whatever their merits.
@@ -187,7 +187,7 @@ Columns: **Native** = real OS widgets. **Win / mac / Linux** = state on that OS.
   - These are already CLOS classes ([canvas-protocol/src](https://github.com/egao1980/canvas-protocol)) with `render` → HTML.
   - ui-protocol adds window-level nodes (window, menu, dialog, file dialog, status bar) and gives every node an `on-*` slot holding a **message** (data, not a closure), which is what an Elm loop needs.
   - Native backends map each class to a control. The webview backend renders through canvas-protocol unchanged.
-  - **One vocabulary, two event models:** canvas pages stay hypermedia (htmx GETs to canvas functions); ui-protocol apps are message-driven.
+  - **One vocabulary, two event models:** canvas pages stay hypermedia (htmx GETs to canvas functions). ui-protocol apps are message-driven.
 - **Reconciler in the protocol, not in backends (Flet, React).** Keyed diff of the previous and next trees → an ordered op list. Backends implement only the ops GFs (`backend-create`, `backend-set`, `backend-insert`, `backend-remove`, `backend-destroy`) and deliver native events as messages. That gives the dummy backend for free, and makes parity tests between backends a comparison of op logs.
 - **Rules and enabling logic** (enabled/visible/required, mode-dependent menus) go through the logic family (`policy-protocol` / `logic-protocol`), per workspace rule. They are not `cond` chains in views.
 
@@ -210,7 +210,7 @@ Columns: **Native** = real OS widgets. **Win / mac / Linux** = state on that OS.
   - Flet's diff-and-ship model and MessagePack wire format (we have `messagepack-protocol`);
   - Compose/SwiftUI's a11y-on-the-tree;
   - Tauri's capability ACL for what a webview page may call, expressed in `policy-protocol`;
-  - McCLIM's *presentations* idea for live-image tooling: an object rendered with its type, so clicking it offers that type's commands. In ui-protocol this is a `presentation` node carrying a Lisp object id plus the commands applicable to it, which a webview or IUP context menu can offer. It is idea-level only; do not import McCLIM.
+  - McCLIM's *presentations* idea for live-image tooling: an object rendered with its type, so clicking it offers that type's commands. In ui-protocol this is a `presentation` node carrying a Lisp object id plus the commands applicable to it, which a webview or IUP context menu can offer. It is idea-level only. Do not import McCLIM.
 - **Avoid:**
   - LGPL/LLGPL Lisp libraries as runtime deps: McCLIM, nodgui, cl-gtk4 and LTK (policy);
   - CLOG's eval bridge (CSP);
@@ -250,7 +250,7 @@ All spikes live in the session scratch directory (`ui-spike/lisp/*.lisp`). Each 
 - At I/O 2026 (Flutter 3.44), **Canonical became lead maintainer and "Strategic Steward" for Flutter desktop**, owning the roadmap and the Windows, macOS and Linux embedders ([3.44](https://flutter.dev/blog/whats-new-in-flutter-3-44), [OMG! Ubuntu](https://www.omgubuntu.co.uk/2026/05/flutter-desktop-canonical-maintained)).
 - Multi-window is still **experimental, main channel only** ([2026 roadmap](https://flutter.dev/blog/flutter-darts-2026-roadmap)).
 - "Impeller beta on macOS desktop" comes only from a third-party blog **(unverified)**. Officially, desktop Windows and Linux still render with Skia.
-- **Reading:** the framework is healthy; desktop is now a partner-maintained second tier.
+- **Reading:** the framework is healthy. Desktop is now a partner-maintained second tier.
 
 | Route | What it takes | Verdict |
 |---|---|---|
@@ -392,12 +392,12 @@ canvas-protocol has no generic backend GF: components `render` to html-protocol 
 
 ## 8. Risks
 
-1. **macOS main-thread ownership vs the live-image workflow.** The UI loop takes thread 0; SLIME/Sly, the event loop and agents must live elsewhere. Getting this wrong crashes the image (spike 5.3).
+1. **macOS main-thread ownership vs the live-image workflow.** The UI loop takes thread 0. SLIME/Sly, the event loop and agents must live elsewhere. Getting this wrong crashes the image (spike 5.3).
 2. **IUP depends on one maintainer** (gen2brain) for the modern drivers. Tecgraf upstream is slow (3.32, 2025-01). Mitigations: we build the C library from tagged source in our overlay CI (MIT, so forkable); the WinUI and GTK4 drivers are new.
 3. **IUP's accessibility and look on macOS are unverified.** The spike showed its button is a custom `IupCocoaFlatButton`, not `NSButton`.
 4. **webview/webview's release cadence** (last tag 2024-09) and its missing custom scheme. Saucer is the fallback.
 5. **Impeller's unstable API** forces a rebuild and re-pin on each engine roll, and each SDK zip is tied to one engine SHA.
-6. **Flutter desktop's future** now rests on Canonical; Linux a11y is weak; rfw compatibility is "best effort".
+6. **Flutter desktop's future** now rests on Canonical. Linux a11y is weak. rfw compatibility is "best effort".
 7. **Delivery** (codesign, notarization with SBCL's executable memory, installers) is unbuilt and may need entitlements we have not tested.
 8. **Linux system dependencies** (WebKitGTK, GTK) are outside cl-repo overlays, so "no C toolchain" holds but "no system packages" does not.
 9. **Evidence is thin** for payload estimates marked est., Tk 9.1's release, GTK on macOS quality, and CI GUI sessions on GitHub macOS runners.

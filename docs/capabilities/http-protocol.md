@@ -2,13 +2,20 @@
 
 **Issues:** [#3](https://github.com/egao1980/cl-stack/issues/3) · [#29](https://github.com/egao1980/cl-stack/issues/29) · [#30](https://github.com/egao1980/cl-stack/issues/30) · [#31](https://github.com/egao1980/cl-stack/issues/31) · [#32](https://github.com/egao1980/cl-stack/issues/32) · encoding [#45](https://github.com/egao1980/cl-stack/issues/45)/[#46](https://github.com/egao1980/cl-stack/issues/46)/[#47](https://github.com/egao1980/cl-stack/issues/47)  
 **Current (2026-12-06):** `http-protocol` **0.5.2**, `http-backend-async` **0.3.2** ([shared I/O loop](#shared-io-loop-http-backend-async-03x)), `http-backend-dexador` **0.2.7**.  
-**Status:** brief locked (#29 closed); overlays + CE backends done; `#30` sync [`http-backend-dexador`](https://github.com/egao1980/http-backend-dexador) + `http` facade **done**; `#31` async [`http-backend-async`](https://github.com/egao1980/http-backend-async) on `event-protocol` **done** (HTTP/1.1 + HTTPS + redirects/cookies; live CE via `HTTP_ASYNC_LIVE`); `#32` hub corpus + OCI consumer **done**; `#54` `:auth` / `:range` / `http:trace`+`connect` **shipped**; `#71` buffered body Gray streams; `#73` `http-file` CLOS + multipart `:data`/`:files` (FS-free wire; pathlib facade → [`cl-stack-http`](https://github.com/egao1980/cl-stack-http))
+**Status:** the brief is locked (#29 closed). The overlays and the CE backends are done.
 
-**Layering (Python analogy):** `http-protocol` + backends ≈ **urllib3 / httpx** (wire client). **requests-like** DX → [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) (pathlib upload/download, Session, JSON/sexp, MIME, backend select, Digest/netrc, CLOS auth protocol). OAuth2 → [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2); JWT crypto → [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) (crypto-protocol sign).
+- `#30`: the sync backend [`http-backend-dexador`](https://github.com/egao1980/http-backend-dexador) and the `http` facade are **done**.
+- `#31`: the async backend [`http-backend-async`](https://github.com/egao1980/http-backend-async) on `event-protocol` is **done** (HTTP/1.1, HTTPS, redirects and cookies; live CE via `HTTP_ASYNC_LIVE`).
+- `#32`: the hub corpus and the OCI consumer are **done**.
+- `#54`: `:auth`, `:range` and `http:trace`+`connect` have **shipped**.
+- `#71`: buffered body Gray streams.
+- `#73`: `http-file` CLOS and multipart `:data`/`:files`. The wire stays FS-free. The pathlib facade is in [`cl-stack-http`](https://github.com/egao1980/cl-stack-http).
+
+**Layering (Python analogy):** `http-protocol` and its backends are roughly **urllib3 / httpx**: the wire client. The **requests-like** DX is in [`cl-stack-http`](https://github.com/egao1980/cl-stack-http): pathlib upload and download, Session, JSON/sexp, MIME, backend select, Digest/netrc and a CLOS auth protocol. OAuth2 is in [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2). JWT crypto is in [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) (crypto-protocol sign).
 
 **Cookbook (quickstart recipes):** [cookbooks/http-client.md](../cookbooks/http-client.md).
 
-httpx-shaped HTTP **client** facade: sync + async over `event-protocol`, TLS via `cl-stack-ssl`. Protocol is method-complete (RFC 9110 + PATCH); backends may stub rare verbs with `unsupported-operation`.
+This is an httpx-shaped HTTP **client** facade: sync and async over `event-protocol`, with TLS via `cl-stack-ssl`. The protocol is method-complete (RFC 9110 + PATCH). Backends may stub rare verbs with `unsupported-operation`.
 
 Conventions: [API.md](../API.md). TLS overlays: [overlays.md](../overlays.md). Event DX: [event-protocol.md](event-protocol.md).
 
@@ -18,47 +25,47 @@ Conventions: [API.md](../API.md). TLS overlays: [overlays.md](../overlays.md). E
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **DX target** | **httpx** (requests-compatible) | Issue #3; sync+async one API shape |
-| **requests-like layer** | [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) | Path/`download`/`upload`, Session, JSON/sexp, MIME, Digest/netrc, CLOS auth — wraps protocol (no core FS) |
-| **OAuth2 / JWT** | [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2) / [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) | Token flows + JWT via crypto-protocol (jose escape hatch) |
-| **Parity refs** | **Java `java.net.http`** + **Boost.Beast verbs/messages** + RFCs below | Java = high-level client bar; Beast = wire vocabulary (not a full client) |
-| **Sync backend** | **dexador** | De-facto CL client; pooling, multipart, cookies, proxy |
-| **Async** | On **event-protocol** (≥2 backends) | Not hard-wired to libuv/libev; promises at facade |
-| **TLS** | **cl+ssl** + `cl-stack-ssl` overlay | #12 done; HTTPS/WSS consumers share OpenSSL. `cl-stack-ssl` points cl+ssl at the overlay OpenSSL before cl+ssl loads, so depend on `cl-stack-ssl`, not bare cl+ssl (`http-backend-async` ≥ 0.2.16) |
-| **WebSocket** | **Out of this protocol** → `ws-protocol` (#4) | Java puts WS on `HttpClient`; we keep separate per API.md |
-| **HTTP versions** | **HTTP/1.1** + prefer/negotiate **HTTP/2** (wave-2); **HTTP/3** = P2 | Protocol = preference + ALPN/header policy (RFC 7301 / 9113 §8); backends = wire (see [HTTP version split](#http-version-clos-split)) |
-| **Method surface** | All RFC 9110 methods + **PATCH** (RFC 5789); extension methods via string/keyword escape | Match Beast `http::verb` core + Java `method(...)` |
-| **Bodies** | Streams / octets / strings + `http-file` CLOS; httpx `:content` / `:data` / `:files` | Stream large payloads; **no pathnames in protocol** (pathlib+MIME higher layer) |
-| **Errors** | Conditions (+ restarts), not status-only | API.md; map 4xx/5xx optionally via policy |
-| **IDNA** | [`egao1980/cl-idna`](https://github.com/egao1980/cl-idna) | IDNA2008 + [UTS #46](https://unicode.org/reports/tr46/); supersedes `antifuchs/idna` for stack pin |
-| **URI** | **quri** (`egao1980/quri`) | Host/query/IPv6; IDNA via `cl-idna` |
-| **Content-Encoding** | **gzip / deflate / br / zstd / snappy** (raw) | httpx parity + Snappy; see [Content encoding](#content-encoding-wave-1) |
-| **MIME / multipart** | **[`mime-protocol`](mime-protocol.md)** (`stack-mime`) for parse/print + CTE + serdes `:mime`/`:multipart`. HTTP `:form-data`/`:files` stay in this package. `cl-mime` is the old LGPL email fork — do not wrap it. | Soft-hooks `*data-serializers*` when mime-protocol is loaded; `:auto` uses them when registered |
+| **DX target** | **httpx** (requests-compatible) | Issue #3. Sync and async share one API shape |
+| **requests-like layer** | [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) | Path/`download`/`upload`, Session, JSON/sexp, MIME, Digest/netrc and CLOS auth. It wraps the protocol (no core FS) |
+| **OAuth2 / JWT** | [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2) / [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) | Token flows and JWT via crypto-protocol (jose escape hatch) |
+| **Parity refs** | **Java `java.net.http`**, **Boost.Beast verbs/messages** and the RFCs below | Java is the bar for a high-level client. Beast is the wire vocabulary (not a full client) |
+| **Sync backend** | **dexador** | The de-facto CL client: pooling, multipart, cookies, proxy |
+| **Async** | On **event-protocol** (≥2 backends) | Not hard-wired to libuv/libev. Promises at the facade |
+| **TLS** | **cl+ssl** + `cl-stack-ssl` overlay | #12 is done. HTTPS and WSS consumers share OpenSSL. `cl-stack-ssl` points cl+ssl at the overlay OpenSSL before cl+ssl loads, so depend on `cl-stack-ssl`, not bare cl+ssl (`http-backend-async` ≥ 0.2.16) |
+| **WebSocket** | **Out of this protocol**: it goes to `ws-protocol` (#4) | Java puts WS on `HttpClient`. We keep it separate, per API.md |
+| **HTTP versions** | **HTTP/1.1**, plus prefer/negotiate **HTTP/2** (wave-2). **HTTP/3** is P2 | The protocol holds the preference and the ALPN/header policy (RFC 7301 / 9113 §8). Backends do the wire (see [HTTP version split](#http-version-clos-split)) |
+| **Method surface** | All RFC 9110 methods plus **PATCH** (RFC 5789). Extension methods go through a string/keyword escape | Matches the Beast `http::verb` core and Java `method(...)` |
+| **Bodies** | Streams / octets / strings plus `http-file` CLOS. httpx `:content` / `:data` / `:files` | Large payloads are streamed. **No pathnames in the protocol** (pathlib+MIME is a higher layer) |
+| **Errors** | Conditions (+ restarts), not status-only | API.md. Mapping 4xx/5xx is optional, via policy |
+| **IDNA** | [`egao1980/cl-idna`](https://github.com/egao1980/cl-idna) | IDNA2008 + [UTS #46](https://unicode.org/reports/tr46/). It supersedes `antifuchs/idna` for the stack pin |
+| **URI** | **quri** (`egao1980/quri`) | Host/query/IPv6. IDNA via `cl-idna` |
+| **Content-Encoding** | **gzip / deflate / br / zstd / snappy** (raw) | httpx parity plus Snappy. See [Content encoding](#content-encoding-wave-1) |
+| **MIME / multipart** | **[`mime-protocol`](mime-protocol.md)** (`stack-mime`) for parse/print, CTE and serdes `:mime`/`:multipart`. HTTP `:form-data`/`:files` stay in this package. `cl-mime` is the old LGPL email fork: do not wrap it. | It soft-hooks `*data-serializers*` when mime-protocol is loaded. `:auto` uses them when registered |
 
 ---
 
 ## Support libraries (pins)
 
-Wave-1: pin what dexador already uses, **except IDNA** — use stack `cl-idna`.
+Wave-1 pins what dexador already uses. The one exception is IDNA, where the stack's `cl-idna` is used.
 
 | Concern | Pin | Status |
 |---------|-----|--------|
-| IDNA / punycode | **[`cl-idna`](https://github.com/egao1980/cl-idna)** | Stack-owned; `to-ascii` / `to-unicode` (UTR#46). OCI `ghcr.io/egao1980/cl-systems/cl-idna:0.1.0`. Not on Quicklisp (Ultralisp/GitHub). |
+| IDNA / punycode | **[`cl-idna`](https://github.com/egao1980/cl-idna)** | Stack-owned. `to-ascii` / `to-unicode` (UTR#46). OCI `ghcr.io/egao1980/cl-systems/cl-idna:0.1.0`. Not on Quicklisp (Ultralisp/GitHub). |
 | URI parse/build | **[`egao1980/quri`](https://github.com/egao1980/quri)** fork `0.7.1` | Patched to `cl-idna` (not QL `idna`). OCI `ghcr.io/egao1980/cl-systems/quri:0.7.1`. **No upstream PR** until `cl-idna` is on Quicklisp. qlot: `github egao1980/quri`. |
 | Content decode gzip/deflate | [`compression-protocol`](https://github.com/egao1980/compression-protocol) via [`http-encoding-chipz`](https://github.com/egao1980/http-encoding-chipz) | `compression-backend-chipz` (chipz inflate) |
-| Content encode gzip/deflate | same | `compression-backend-chipz` (salza2); HTTP `:deflate` encode = zlib |
+| Content encode gzip/deflate | same | `compression-backend-chipz` (salza2). HTTP `:deflate` encode = zlib |
 | Content decode/encode **br** | [`http-encoding-brotli`](https://github.com/egao1980/http-encoding-brotli) → [`compression-protocol`](https://github.com/egao1980/compression-protocol) `:br` | [`cl-stack-brotli`](https://github.com/egao1980/cl-stack-brotli) overlay |
 | Content decode/encode **zstd** | [`http-encoding-zstd`](https://github.com/egao1980/http-encoding-zstd) → `:zstd` | [`cl-stack-zstd`](https://github.com/egao1980/cl-stack-zstd) overlay |
-| Content decode/encode **snappy** | [`http-encoding-snappy`](https://github.com/egao1980/http-encoding-snappy) → [`cl-stack-snappy`](https://github.com/egao1980/cl-stack-snappy) **1.3.1.2** | CFFI + `libsnappy`; **raw** block (not framed) |
+| Content decode/encode **snappy** | [`http-encoding-snappy`](https://github.com/egao1980/http-encoding-snappy) → [`cl-stack-snappy`](https://github.com/egao1980/cl-stack-snappy) **1.3.1.2** | CFFI + `libsnappy`. **Raw** block (not framed) |
 | MIME type guess | **`mime-protocol`** `lookup-mime` (or trivial-mimes via dexador) | Filename → type |
-| MIME parse/print + CTE | **[`mime-protocol`](https://github.com/egao1980/mime-protocol)** **0.1.5** | First-party; `decode-content` / `encode-content` = **Content-Transfer-Encoding** — **not** HTTP Content-Encoding |
-| Multipart / chunked | `http-protocol` streaming multipart + `mime-protocol` `:multipart` + **chunga** | Form uploads stay here; structured MIME entities → mime-protocol |
+| MIME parse/print + CTE | **[`mime-protocol`](https://github.com/egao1980/mime-protocol)** **0.1.5** | First-party. `decode-content` / `encode-content` are **Content-Transfer-Encoding**, **not** HTTP Content-Encoding |
+| Multipart / chunked | `http-protocol` streaming multipart + `mime-protocol` `:multipart` + **chunga** | Form uploads stay here. Structured MIME entities go to mime-protocol |
 | Charset | **babel** | Via dexador |
 | Cookies | **cl-cookie** | Via dexador |
 | HTTP parse | **fast-http** | Via dexador |
 | TLS | **cl+ssl** + `cl-stack-ssl` | #12 |
 
-Do **not** add a parallel IDNA dep on `antifuchs/idna` in stack systems.
+Do **not** add a parallel IDNA dependency on `antifuchs/idna` in stack systems.
 
 ---
 
@@ -67,13 +74,13 @@ Do **not** add a parallel IDNA dep on `antifuchs/idna` in stack systems.
 | RFC | Role |
 |-----|------|
 | **[RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html)** | HTTP **semantics**: methods (§9), status (§15), content negotiation (§12), conditionals (§13), ranges (§14), auth framework hooks |
-| **[RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html)** | HTTP **caching** (Cache-Control, validators) — client cache = optional P2; still honor/emit cache headers |
+| **[RFC 9111](https://www.rfc-editor.org/rfc/rfc9111.html)** | HTTP **caching** (Cache-Control, validators). A client cache is optional P2. Cache headers are still honored and emitted |
 | **[RFC 9112](https://www.rfc-editor.org/rfc/rfc9112.html)** | HTTP/1.1 **messaging** (wire) |
 | **[RFC 9113](https://www.rfc-editor.org/rfc/rfc9113.html)** | HTTP/2 |
 | **[RFC 9114](https://www.rfc-editor.org/rfc/rfc9114.html)** | HTTP/3 (P2) |
 | **[RFC 5789](https://www.rfc-editor.org/rfc/rfc5789.html)** | **PATCH** |
 | **[RFC 3986](https://www.rfc-editor.org/rfc/rfc3986.html)** | URI |
-| **[RFC 5890](https://www.rfc-editor.org/rfc/rfc5890.html)**–**[5894](https://www.rfc-editor.org/rfc/rfc5894.html)** / [UTS #46](https://unicode.org/reports/tr46/) | IDNA2008 — implemented by `cl-idna` |
+| **[RFC 5890](https://www.rfc-editor.org/rfc/rfc5890.html)**–**[5894](https://www.rfc-editor.org/rfc/rfc5894.html)** / [UTS #46](https://unicode.org/reports/tr46/) | IDNA2008, implemented by `cl-idna` |
 | **[RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html)** / 6265bis | Cookies |
 | **[RFC 6266](https://www.rfc-editor.org/rfc/rfc6266.html)** | `Content-Disposition` (`filename` / `filename*`) |
 | **[RFC 8187](https://www.rfc-editor.org/rfc/rfc8187.html)** | Header parameter charset encoding (`ext-value`; obsoletes RFC 5987) |
@@ -84,8 +91,8 @@ Do **not** add a parallel IDNA dep on `antifuchs/idna` in stack systems.
 | **[RFC 1950](https://www.rfc-editor.org/rfc/rfc1950.html)** / **[1951](https://www.rfc-editor.org/rfc/rfc1951.html)** / **[1952](https://www.rfc-editor.org/rfc/rfc1952.html)** | zlib / deflate / gzip |
 | **[RFC 7932](https://www.rfc-editor.org/rfc/rfc7932.html)** | **Brotli** (`br`) |
 | **[RFC 8878](https://www.rfc-editor.org/rfc/rfc8878.html)** | **Zstandard** (`zstd`) content coding |
-| **[RFC 7692](https://www.rfc-editor.org/rfc/rfc7692.html)** | (WS) permessage-deflate — owned by `ws-protocol` |
-| **[RFC 6455](https://www.rfc-editor.org/rfc/rfc6455.html)** | WebSocket — owned by `ws-protocol` |
+| **[RFC 7692](https://www.rfc-editor.org/rfc/rfc7692.html)** | (WS) permessage-deflate, owned by `ws-protocol` |
+| **[RFC 6455](https://www.rfc-editor.org/rfc/rfc6455.html)** | WebSocket, owned by `ws-protocol` |
 
 Obsolete for new text: RFC 2616 / 7230–7235 (superseded by 911x). Cite 911x only.
 
@@ -104,18 +111,18 @@ Obsolete for new text: RFC 2616 / 7230–7235 (superseded by 911x). Cite 911x on
 | `OPTIONS` | ✓ | ✓ | optional | `http:options` | **ship** |
 | `TRACE` | ✓ | ✓ | no | `http:trace` | **ship** (may be disabled by default / policy) |
 | `PATCH` | | | yes | `http:patch` | **ship** |
-| extension / WebDAV / … | per IANA | | | `http:request` / `http:request-async` with `:method` | escape hatch (Beast lists many; not first-class helpers) |
+| extension / WebDAV / … | per IANA | | | `http:request` / `http:request-async` with `:method` | escape hatch (Beast lists many; they are not first-class helpers) |
 
-**Java:** first-class `GET`/`POST`/`PUT`/`DELETE`/`HEAD` + generic `method(name, bodyPublisher)`.  
-**Boost.Beast:** `http::verb` enum covers all RFC methods + PATCH + WebDAV/CalDAV/etc.; message model is HTTP/1-oriented; **not** a turnkey client (no redirect/cookie/cache stack — Beast FAQ).  
-**dexador today:** helpers for get/post/…; `request` takes `:method` (`:GET` `:HEAD` `:OPTIONS` `:PUT` `:POST` `:DELETE` documented — protocol facade must still expose PATCH/CONNECT/TRACE/OPTIONS uniformly).  
-**httpx:** `request(method, …)` + helpers for get/options/head/post/put/patch/delete.
+**Java:** first-class `GET`/`POST`/`PUT`/`DELETE`/`HEAD`, plus a generic `method(name, bodyPublisher)`.
+**Boost.Beast:** the `http::verb` enum covers all RFC methods, PATCH, WebDAV/CalDAV and so on. The message model is HTTP/1-oriented. It is **not** a turnkey client: it has no redirect/cookie/cache stack (Beast FAQ).
+**dexador today:** helpers for get/post/…. `request` takes `:method`, and `:GET` `:HEAD` `:OPTIONS` `:PUT` `:POST` `:DELETE` are documented. The protocol facade must still expose PATCH/CONNECT/TRACE/OPTIONS uniformly.
+**httpx:** `request(method, …)` plus helpers for get/options/head/post/put/patch/delete.
 
 ---
 
 ## Feature parity matrix
 
-Legend: **Y** = first-class · **P** = partial / via headers · **N** = absent · **sep** = separate protocol in cl-stack
+Legend: **Y** = first-class, **P** = partial or via headers, **N** = absent, **sep** = a separate protocol in cl-stack.
 
 | Feature | RFC / note | Java HttpClient | Boost.Beast | httpx | dexador | cl-stack `http-protocol` |
 |---------|------------|-----------------|-------------|-------|---------|--------------------------|
@@ -123,23 +130,23 @@ Legend: **Y** = first-class · **P** = partial / via headers · **N** = absent �
 | Async send | — | Y (`CompletableFuture`) | Y (Asio) | Y | N | **Y** (promises on event-protocol) |
 | All RFC methods + PATCH | 9110, 5789 | Y (+ generic) | Y (enum) | Y | P | **Y** |
 | Request/response values | 9110 msg model | Y | Y (message) | Y | P (multi-value return) | **Y** (`http-request` / `http-response`) |
-| Streaming request body | 9110 content | Y (`BodyPublisher`) | Y (serializer) | Y | P | **Y** — buffered Gray / chunked (`#71`) + `http-body-pipe` → H2 request DATA (`http-protocol` **0.3.6** / async **0.2.8**) |
-| Streaming response body | 9110 | Y (`BodyHandler`/`Subscriber`) | Y (parser) | Y | Y (`want-stream`) | **Y** sync + async H1 **and H2** (`:want-stream` / `http:stream` / `http:stream-async` + CE Gray wrap); async H2 DATA → Gray stream + `response-trailers` (`http-protocol` **0.3.6** / `http-backend-async` **0.2.8**) |
-| Multipart upload | 2046 / form | P (manual) | N (app) | Y | Y (pathname alist) | **Y** — `:data`+`:files` as `http-file`/streams; pull Gray multipart (`#73`); **no pathnames in protocol** |
-| File upload/download value | — | P | N | Y | P | **Y** — CLOS `http-file` (filename, content-type, length, content stream/octets); `response-as-http-file`; FS open/save → higher lib (pathlib+MIME) |
+| Streaming request body | 9110 content | Y (`BodyPublisher`) | Y (serializer) | Y | P | **Y**: buffered Gray / chunked (`#71`), plus `http-body-pipe` → H2 request DATA (`http-protocol` **0.3.6** / async **0.2.8**) |
+| Streaming response body | 9110 | Y (`BodyHandler`/`Subscriber`) | Y (parser) | Y | Y (`want-stream`) | **Y**, sync and async, H1 **and H2** (`:want-stream` / `http:stream` / `http:stream-async` + CE Gray wrap). Async H2 DATA → Gray stream + `response-trailers` (`http-protocol` **0.3.6** / `http-backend-async` **0.2.8**) |
+| Multipart upload | 2046 / form | P (manual) | N (app) | Y | Y (pathname alist) | **Y**: `:data`+`:files` as `http-file`/streams. Pull Gray multipart (`#73`). **No pathnames in the protocol** |
+| File upload/download value | — | P | N | Y | P | **Y**: CLOS `http-file` (filename, content-type, length, content stream/octets) and `response-as-http-file`. FS open/save goes to a higher library (pathlib+MIME) |
 | JSON convenience | — | N | N | Y | N | **Y** (`:json` → content-type + encode pin) |
 | Form urlencoded | — | P | N | Y | Y | **Y** |
 | Cookies | 6265 | Y (`CookieHandler`) | N | Y | Y (cl-cookie) | **Y** |
-| Basic / Digest / Bearer | 7617/7616/6750 | Y (Authenticator / headers) | N | Y | Y (basic/bearer) | **Y** basic/bearer (`:auth`); Digest in [`cl-stack-http`](https://github.com/egao1980/cl-stack-http); OAuth2/JWT sep packages |
+| Basic / Digest / Bearer | 7617/7616/6750 | Y (Authenticator / headers) | N | Y | Y (basic/bearer) | **Y** basic/bearer (`:auth`). Digest is in [`cl-stack-http`](https://github.com/egao1980/cl-stack-http). OAuth2/JWT are separate packages |
 | Redirects | 9110 §15.4 | Y (policy) | N | Y | Y (`max-redirects`) | **Y** (NEVER/ALWAYS/NORMAL policy like Java) |
 | Timeouts | — | Y (connect + request) | examples | Y (strict) | Y (connect/read) | **Y** (connect / read / total; cancel token async) |
-| Proxy HTTP(S) | — | Y | N | Y | Y (env; Win gaps) | **Y**; SOCKS **P2** unless dexador already covers |
+| Proxy HTTP(S) | — | Y | N | Y | Y (env; Win gaps) | **Y**. SOCKS is **P2** unless dexador already covers it |
 | TLS verify / client cert | 2818 | Y | via Asio SSL | Y | Y | **Y** via cl-stack-ssl |
-| HTTP/2 | 9113 | Y | N (msg model ready) | Y (opt) | N | **Y** prefer/negotiate — see [HTTP version split](#http-version-clos-split) |
+| HTTP/2 | 9113 | Y | N (msg model ready) | Y (opt) | N | **Y** prefer/negotiate, see [HTTP version split](#http-version-clos-split) |
 | HTTP/3 | 9114 | Y (SE 26) | N | N | N | **P2** |
 | Expect: 100-continue | 9110 | Y | app | P | N | **P2** |
 | Range requests | 9110 §14 | P (headers) | app | P | P | **Y** helpers (`:range`) |
-| Conditional reqs | 9110 §13 | P (headers) | app | P | P | **P** via raw headers wave-1; named helpers **P2** |
+| Conditional reqs | 9110 §13 | P (headers) | app | P | P | **P** via raw headers in wave-1. Named helpers are **P2** |
 | Content negotiation | 9110 §12 | P (headers) | app | P | P | **Y** helpers (`:accept` / `:accept-encoding` / `:accept-language`) |
 | Auto decompress | Content-Encoding | Y | N | Y | Y (gzip/deflate) | **Y** (gzip/deflate/**br**/**zstd**/**snappy**) |
 | Request compress | Content-Encoding | P | N | P | N | **Y** (opt-in `:content-encoding`) |
@@ -154,7 +161,7 @@ Legend: **Y** = first-class · **P** = partial / via headers · **N** = absent �
 
 ## HTTP version (CLOS split)
 
-**RFCs:** [9112](https://www.rfc-editor.org/rfc/rfc9112.html) (HTTP/1.1 messaging) · [9113](https://www.rfc-editor.org/rfc/rfc9113.html) (HTTP/2) · [7301](https://www.rfc-editor.org/rfc/rfc7301.html) (ALPN) · [7541](https://www.rfc-editor.org/rfc/rfc7541.html) (HPACK — backend).
+**RFCs:** [9112](https://www.rfc-editor.org/rfc/rfc9112.html) (HTTP/1.1 messaging), [9113](https://www.rfc-editor.org/rfc/rfc9113.html) (HTTP/2), [7301](https://www.rfc-editor.org/rfc/rfc7301.html) (ALPN), [7541](https://www.rfc-editor.org/rfc/rfc7541.html) (HPACK, in the backend).
 
 | Concern | Owns it | Symbols / notes |
 |---------|---------|-----------------|
@@ -185,7 +192,7 @@ Legend: **Y** = first-class · **P** = partial / via headers · **N** = absent �
 
 ## Content encoding (wave-1)
 
-Modern clients advertise and decode **br** and **zstd**, not only gzip. Locked for wave-1 (was P2). **`snappy`** (raw block, not framed) is a later first-party coding via `http-encoding-snappy` + `cl-stack-snappy` **1.3.1.2**.
+Modern clients advertise and decode **br** and **zstd** as well as gzip. This is locked for wave-1 (it was P2). **`snappy`** (raw block, not framed) is a later first-party coding via `http-encoding-snappy` + `cl-stack-snappy` **1.3.1.2**.
 
 ### Codings
 
@@ -198,18 +205,18 @@ Modern clients advertise and decode **br** and **zstd**, not only gzip. Locked f
 | `zstd` | RFC 8878 | [`http-encoding-zstd`](https://github.com/egao1980/http-encoding-zstd) → `:zstd` | [`cl-stack-zstd`](https://github.com/egao1980/cl-stack-zstd) |
 | `snappy` | raw Snappy (not framed; no HTTP RFC) | [`http-encoding-snappy`](https://github.com/egao1980/http-encoding-snappy) | [`cl-stack-snappy`](https://github.com/egao1980/cl-stack-snappy) **1.3.1.2** |
 
-Skip obsolete `compress` (LZW). Dictionary transport (`dcb` / `dcz`, RFC 9842) = **P2**.
+Skip the obsolete `compress` (LZW). Dictionary transport (`dcb` / `dcz`, RFC 9842) is **P2**.
 
-**Layout (same as event-protocol):** `http-protocol` holds generics + parse + soft-load probe (`*content-coding-systems*`) + shared `http-protocol/conformance`. Encoding backends are **separate repos** that specialize `decode-content-coding` / `encode-content-coding` (octets **and** Gray streams). No plugin registry — load the ASDF system; methods appear. Natives stay in `cl-stack-brotli` / `cl-stack-zstd` / `cl-stack-snappy` (overlays do not depend on `http-protocol`).
+**Layout (same as event-protocol):** `http-protocol` holds the generics, the parsing, the soft-load probe (`*content-coding-systems*`) and the shared `http-protocol/conformance`. Encoding backends are **separate repos** that specialize `decode-content-coding` / `encode-content-coding` for octets **and** Gray streams. There is no plugin registry: load the ASDF system and the methods appear. Natives stay in `cl-stack-brotli` / `cl-stack-zstd` / `cl-stack-snappy` (the overlays do not depend on `http-protocol`).
 
 ### Client policy
 
-1. Default `Accept-Encoding: gzip, deflate, br, zstd` (order = preference; q-values optional). `snappy` is advertised only when `http-encoding-snappy` is loaded.
-2. **Auto-decode** response body when `Content-Encoding` is present (httpx/dexador shape). Opt out: `:decompress nil`.
-3. Request body compression is **opt-in**: `:content-encoding :gzip` / `:br` / `:zstd` / `:deflate` / `:snappy` (sets header + encodes publisher).
-4. Multiple codings in one header (applied left-to-right on wire) — decode in **reverse** order.
-5. Unknown coding → `http-protocol-error` (or `unsupported-operation`) unless `:decompress nil`.
-6. Missing encoding backend / native overlay for `br`/`zstd`/`snappy`: omit that token from default `Accept-Encoding` **or** signal at client construction (prefer omit + warn once; never advertise what we cannot decode).
+1. The default is `Accept-Encoding: gzip, deflate, br, zstd`. The order is the preference, and q-values are optional. `snappy` is advertised only when `http-encoding-snappy` is loaded.
+2. The response body is **auto-decoded** when `Content-Encoding` is present (the httpx/dexador shape). Opt out with `:decompress nil`.
+3. Request body compression is **opt-in**: `:content-encoding :gzip` / `:br` / `:zstd` / `:deflate` / `:snappy`. It sets the header and encodes the publisher.
+4. Several codings in one header are applied left-to-right on the wire, so decode them in **reverse** order.
+5. An unknown coding signals `http-protocol-error` (or `unsupported-operation`) unless `:decompress nil` is set.
+6. When the encoding backend or native overlay for `br`/`zstd`/`snappy` is missing, omit that token from the default `Accept-Encoding` **or** signal at client construction. Prefer to omit and warn once. Never advertise what we cannot decode.
 
 ### Protocol / facade bits
 
@@ -234,7 +241,7 @@ Facade:
 
 ### Overlay plan
 
-Ship `native-library` per os/arch ([overlays.md](../overlays.md)); Windows primary. Each library is an [`asdf-native`](https://github.com/egao1980/asdf-native) `(:native-library …)` component, loaded at ASDF load from `$CL_STACK_<LIB>_NATIVE`, the overlay's `native/`, `lib/<os>-<arch>/`, then the system library (`:system t`). Publish derives the overlays from `lib/<os>-<arch>/`. Brotli and zstd are `:optional t`: a missing library warns at load instead of failing it. Versions are upstream + packaging revision (`1.5.7.2` ships zstd 1.5.7).
+Ship a `native-library` per os/arch ([overlays.md](../overlays.md)). Windows is primary. Each library is an [`asdf-native`](https://github.com/egao1980/asdf-native) `(:native-library …)` component, loaded at ASDF load from `$CL_STACK_<LIB>_NATIVE`, the overlay's `native/`, `lib/<os>-<arch>/`, then the system library (`:system t`). Publish derives the overlays from `lib/<os>-<arch>/`. Brotli and zstd are `:optional t`: a missing library gives a warning at load, and the load goes on. Versions are upstream + packaging revision (`1.5.7.2` ships zstd 1.5.7).
 
 | Package | Native | Matrix |
 |---------|--------|--------|
@@ -242,26 +249,26 @@ Ship `native-library` per os/arch ([overlays.md](../overlays.md)); Windows prima
 | `cl-stack-zstd` | `libzstd` | same |
 | `cl-stack-snappy` | `libsnappy` (raw) | linux/amd64+arm64, darwin/arm64, windows/amd64 |
 
-Thin CFFI in overlay repos; `http-encoding-*` only specializes HTTP generics. Consumers must not need a C toolchain.
+The CFFI in the overlay repos is thin. `http-encoding-*` only specializes the HTTP generics. Consumers must not need a C toolchain.
 
 ### Dexador gap
 
-Stock dexador auto-decodes gzip/deflate via `http-encoding-chipz` (`compression-protocol`). Wave-1 facade wraps the body pipeline so `br`/`zstd`/`snappy` work for **both** sync (dexador) and async backends — either post-process the octet body or inject a decompressing gray stream before charset decode.
+Stock dexador auto-decodes gzip/deflate via `http-encoding-chipz` (`compression-protocol`). The wave-1 facade wraps the body pipeline so that `br`/`zstd`/`snappy` work for **both** the sync (dexador) and the async backends. It either post-processes the octet body or injects a decompressing gray stream before charset decode.
 
 ---
 
 ## Protocol surface
 
-Tiny ASDF system `http-protocol`: generics, conditions, value types. Sync backend `http-backend-dexador` (name TBD). Async backend(s) implement the same generics on an event loop.
+`http-protocol` is a tiny ASDF system: generics, conditions and value types. The sync backend is `http-backend-dexador` (name TBD). Async backends implement the same generics on an event loop.
 
 ### Types
 
 | Type | Role |
 |------|------|
-| `http-client` | Pooling client; holds defaults (base-url, headers, auth, cookie-jar, timeout, version, redirect policy, TLS) |
+| `http-client` | Pooling client. Holds the defaults (base-url, headers, auth, cookie-jar, timeout, version, redirect policy, TLS) |
 | `http-request` | Method, URI, headers, body publisher, per-request overrides |
 | `http-response` | Status, headers, body (or stream), HTTP version, URL after redirects, trailers (optional) |
-| `http-backend` | Class; specialize `send` / `send-async` |
+| `http-backend` | Class. Specialize `send` / `send-async` |
 | `body-publisher` | Produces request octets (bytes / string / stream / file / multipart) |
 | `body-handler` | Consumes response (string / octets / stream / file / sink fn) |
 
@@ -349,7 +356,7 @@ Package `http` (later `cl-stack/http`):
 (http:with-client (client &key …) …)
 ```
 
-Async variants: either `*-async` siblings (httpx) **or** same names under an async client — pick **`*-async` + promises** to match event brief.
+Async variants could be `*-async` siblings (httpx) **or** the same names under an async client. The pick is **`*-async` + promises**, to match the event brief.
 
 ```lisp
 (bb:attach (http:get-async "https://example.com" :accept "application/json")
@@ -359,7 +366,7 @@ Async variants: either `*-async` siblings (httpx) **or** same names under an asy
 
 ### Response accessors
 
-`response-status`, `response-headers`, `response-header`, `response-url`, `response-http-version`, `response-body` / `body-stream`, `response-cookies`, `response-history`. Facade (`stack-http`) adds `response-text` / `response-json`.
+`response-status`, `response-headers`, `response-header`, `response-url`, `response-http-version`, `response-body` / `body-stream`, `response-cookies`, `response-history`. The facade (`stack-http`) adds `response-text` / `response-json`.
 
 ### Conditions
 
@@ -376,9 +383,9 @@ Async variants: either `*-async` siblings (httpx) **or** same names under an asy
 | `http-canceled` | async cancel |
 | `unsupported-operation` | backend missing verb/feature (e.g. HTTP/3) |
 
-Restarts: `retry`, `use-value` (synthetic response), `continue-without-verify` (TLS — **debug only**), `redirect-manually`.
+Restarts: `retry`, `use-value` (synthetic response), `continue-without-verify` (TLS, **debug only**), `redirect-manually`.
 
-Default: **do not** signal on 4xx/5xx (httpx/requests style — inspect `status`); opt-in `:raise-for-status t` or `(http:raise-for-status res)`.
+By default 4xx/5xx do **not** signal (httpx/requests style: inspect `status`). Opt in with `:raise-for-status t` or `(http:raise-for-status res)`.
 
 ---
 
@@ -388,11 +395,11 @@ Default: **do not** signal on 4xx/5xx (httpx/requests style — inspect `status`
 |-------|----------------|-------|
 | Protocol | `egao1980/http-protocol` | generics + shared conformance |
 | Sync | [`http-backend-dexador`](https://github.com/egao1980/http-backend-dexador) | wave-1 `#30` |
-| Async | [`http-backend-async`](https://github.com/egao1980/http-backend-async) on `event-protocol` × libuv + libev | `#31` **done** (NB connect + async TLS WANT_*; cookies/redirects; shared I/O loop per client since 0.3.0, see below) |
+| Async | [`http-backend-async`](https://github.com/egao1980/http-backend-async) on `event-protocol` × libuv + libev | `#31` **done** (NB connect + async TLS WANT_*; cookies/redirects; a shared I/O loop per client since 0.3.0, see below) |
 | ABCL / JVM | [`http-backend-java`](https://github.com/egao1980/http-backend-java) (`java.net.http` + WebSocket) + [`event-backend-nio`](https://github.com/egao1980/event-backend-nio) | wave-1 scaffold; HTTP/2 via HttpClient |
 | TLS natives | `egao1980/cl-stack-ssl` | async: socket-BIO + WANT_READ/WANT_WRITE on `register-io` (not run-to-completion) |
 
-Selection DX: ASDF + `*http-backend*` (same as event — no plugin registry).
+Selection DX: ASDF + `*http-backend*`, the same as event. There is no plugin registry.
 
 ### Shared I/O loop (http-backend-async 0.3.x)
 
@@ -411,42 +418,42 @@ Since 0.3.0 ([http-backend-async#105](https://github.com/egao1980/http-backend-a
 
 ## Conformance / corpus (#32)
 
-Shared Rove suite ideas (license-clean):
+Ideas for the shared Rove suite (license-clean):
 
-- Method matrix smoke against httpbin-like fixture (synthetic MIT)
+- Method matrix smoke against an httpbin-like fixture (synthetic MIT)
 - Redirect policies, timeouts, cancel
 - Multipart + JSON round-trip
 - Range 206 / conditional 304
 - TLS verify fail / success with overlay
 - Async × both event backends
 
-Provenance file required (same pattern as `event-protocol` conformance).
+A provenance file is required (same pattern as the `event-protocol` conformance).
 
 ---
 
 ## Implementation order
 
-1. `#29` — this brief + condition taxonomy — **Done when merged**
-2. `#45` / `#46` — `cl-stack-brotli` + `cl-stack-zstd` overlays (can parallel `#30`)
-3. `#47` + `#30` — encoding pipeline in facade + sync dexador backend + all method helpers
-4. `#31` — async `send-async` on event-protocol; green on libuv **and** libev — **done** (cleartext + HTTPS; requests-shaped CE live tests; PR [#6](https://github.com/egao1980/http-backend-async/pull/6) merged)
-5. Cookie jar / sessions (`cl-cookie`) on `http-client` + both backends — **done** (protocol + sync/async wire-up)
-6. `#23`/`#26` — hub `tests/corpus/` layout + first MIT HTTP slice + `cl-stack/corpus-smoke` — **done**
-7. `#32` — OCI consumer (`cl-stack/oci-corpus`) — **done**
-8. `#54` — facade `:auth` / `:range` / `trace`+`connect` — **done** (stream/expect/Digest → P2)
+1. `#29`: this brief and the condition taxonomy. **Done when merged.**
+2. `#45` / `#46`: the `cl-stack-brotli` + `cl-stack-zstd` overlays (can parallel `#30`).
+3. `#47` + `#30`: the encoding pipeline in the facade, the sync dexador backend and all method helpers.
+4. `#31`: async `send-async` on event-protocol, green on libuv **and** libev. **Done** (cleartext + HTTPS; requests-shaped CE live tests; PR [#6](https://github.com/egao1980/http-backend-async/pull/6) merged).
+5. Cookie jar / sessions (`cl-cookie`) on `http-client` + both backends. **Done** (protocol + sync/async wire-up).
+6. `#23`/`#26`: the hub `tests/corpus/` layout, the first MIT HTTP slice and `cl-stack/corpus-smoke`. **Done.**
+7. `#32`: the OCI consumer (`cl-stack/oci-corpus`). **Done.**
+8. `#54`: facade `:auth` / `:range` / `trace`+`connect`. **Done** (stream/expect/Digest → P2).
 
 ---
 
 ## Out of scope (wave-1)
 
-- HTTP **server** (Clack/Woo — separate)
+- HTTP **server** (Clack/Woo, separate)
 - WebSocket (`ws-protocol`)
 - Full RFC 9111 client cache
 - HTTP/3 / QUIC
 - H2 server push consumption
 - WebDAV first-class helpers (use `http:request`)
 - Browser cookie jar edge cases (ITP etc.)
-- ASGI/WSGI in-process transport (httpx novelty — skip)
+- ASGI/WSGI in-process transport (an httpx novelty, skipped)
 - Compression dictionary transport (`dcb`/`dcz`, RFC 9842)
 - Obsolete `Content-Encoding: compress` (LZW)
 

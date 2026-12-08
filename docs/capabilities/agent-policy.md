@@ -1,9 +1,19 @@
 # Agent policy: decision points as middleware, agent-written policies as checked Datalog
 
-**Status:** **draft**, design decided 2026-12-03. Nothing built.
-**Repos:** [`ai-agent-protocol`](https://github.com/egao1980/ai-agent-protocol) (requests, defaults, `policy-middleware`, spend cap) · [`middleware-protocol`](https://github.com/egao1980/middleware-protocol) (`handle`, mixins) · [`logic-protocol`](https://github.com/egao1980/logic-protocol) + [`logic-backend-datalog`](https://github.com/egao1980/logic-backend-datalog) (policy evaluation) · [`sat-protocol`](https://github.com/egao1980/sat-protocol) and the planned `logic-protocol/sat` bridge (the check before load) · [`llm-protocol`](https://github.com/egao1980/llm-protocol) (prices, budgets).
-**Builds on:** [ai-agent.md](ai-agent.md) · [middleware.md](middleware.md) · [logic.md](logic.md) · [conversation.md](conversation.md) · [confinement.md](confinement.md). The restricted-IR / validator / profile pattern comes from [template.md](template.md).
-**Consumers:** cl-stack-code, demiurge spaces ([demiurge#27](https://github.com/egao1980/demiurge/issues/27)).
+**Status:** **draft**. The design was decided on 2026-12-03. Nothing is built.
+
+**Repos:**
+
+- [`ai-agent-protocol`](https://github.com/egao1980/ai-agent-protocol): requests, defaults, `policy-middleware`, the spend cap.
+- [`middleware-protocol`](https://github.com/egao1980/middleware-protocol): `handle` and mixins.
+- [`logic-protocol`](https://github.com/egao1980/logic-protocol) and [`logic-backend-datalog`](https://github.com/egao1980/logic-backend-datalog): policy evaluation.
+- [`sat-protocol`](https://github.com/egao1980/sat-protocol) and the planned `logic-protocol/sat` bridge: the check before load.
+- [`llm-protocol`](https://github.com/egao1980/llm-protocol): prices and budgets.
+
+**Builds on:** [ai-agent.md](ai-agent.md), [middleware.md](middleware.md), [logic.md](logic.md), [conversation.md](conversation.md) and [confinement.md](confinement.md). The restricted-IR / validator / profile pattern comes from [template.md](template.md).
+
+**Consumers:** cl-stack-code and demiurge spaces ([demiurge#27](https://github.com/egao1980/demiurge/issues/27)).
+
 **Responds to:** Ron Yifeng Wang and Aditya Akella, "Agent Harnesses Need Their eBPF", UT Austin InfraAI, 2026-12-01, <https://ut-infraai.github.io/2026/12/01/agent-harnesses-need-their-ebpf/>.
 
 An agent run makes many small decisions: when to compact and what to keep, how to treat a large tool output, whether to stop, how much effort to spend, whether a call fits the budget. Today ai-agent-protocol makes them with fixed knobs. This brief turns each point in a run into a request that the agent handles with middleware-protocol's `handle`. Two mechanisms share the work. Concerns that wrap a step (spend cap, telemetry, timing, sessions, permission plumbing) are CLOS mixins. Decisions are conditions: the default method signals a decision condition inside a `restart-case`, and whoever handles it in the dynamic context chooses through the `use-decision` restart. That restart checks the operator's rules before it accepts anything. **The restart site is the mechanism; handlers are policies.** Agents write policies as Datalog data, which a trusted handler evaluates. A policy loads only after a check shows that no state in its declared domain breaks an operator rule.
@@ -69,7 +79,7 @@ The stack already has the pieces for the same split: middleware-protocol for the
 - **CLOS alone does not fit decisions.** Method combination ties composition to classes: who decides is fixed when the agent's class is built. Code outside the agent (the space the run belongs to, a REPL session, a test, a person at a UI) cannot take part. Handlers are bound by the caller, so the dynamic context decides who chooses, and the same run can be steered by a policy in one place and a person in another.
 - **The restart keeps it safe.** Handlers are open to anyone in the dynamic context, so the operator rules cannot be one handler among many. They sit inside `use-decision`, the only way to make a choice.
 
-Why Datalog for agent-written policies: the template brief settled the pattern of a restricted IR checked by a validator against a trust profile, compiled by trusted code. Here the IR is Datalog. It has no loops, no function symbols and no side effects, so evaluation is finite. Range restriction and stratification are checked when a rule is added (`logic-unsafe-rule`, `logic-unstratifiable`). Every query runs under a budget. The same rules ground into propositional clauses for the check. A loop-free Python subset gives the same safety but needs its own parser, interpreter and SMT encoding; Datalog reuses Track L as it stands.
+Why Datalog for agent-written policies? The template brief settled the pattern of a restricted IR checked by a validator against a trust profile, compiled by trusted code. Here the IR is Datalog. It has no loops, no function symbols and no side effects, so evaluation is finite. Range restriction and stratification are checked when a rule is added (`logic-unsafe-rule`, `logic-unstratifiable`). Every query runs under a budget. The same rules ground into propositional clauses for the check. A loop-free Python subset gives the same safety but needs its own parser, interpreter and SMT encoding. Datalog reuses Track L as it stands.
 
 ---
 
@@ -146,7 +156,7 @@ Version 1 of the policy had no `(not (turn-failed ?t))` in its first rule. The c
                (turn-failed t1))))
 ```
 
-The author model reads it, adds the guard, and submits version 2. Version 1 also derives both `:drop` and `:keep` for that turn (the third rule), so the `:two-decisions` rule would have caught it as well; the check reports the first violation it finds and can be asked for all of them.
+The author model reads it, adds the guard, and submits version 2. Version 1 also derives both `:drop` and `:keep` for that turn (the third rule), so the `:two-decisions` rule would have caught it as well. The check reports the first violation it finds and can be asked for all of them.
 
 The format follows the template brief's pattern. The policy is a restricted IR. A validator checks it against a profile before anything else: only known relations for the declared hooks, only the decision predicates those hooks read, no `violation` heads, no reserved names, rules safe and stratified. Then the check below. Then the policy is compiled into the program that `policy-middleware` holds.
 
@@ -154,7 +164,7 @@ The format follows the template brief's pattern. The policy is a restricted IR. 
 
 ## Example: permission modes
 
-Permission modes such as plan, accept-edits and auto are policies over a mode fact, not separate code paths.
+Permission modes such as plan, accept-edits and auto are policies over a mode fact. They are not separate code paths.
 
 - **The mode is a fact.** `tool-call-request` publishes `(mode ?m)`. Switching modes changes the fact; every later decision sees it. No handler is rebound mid-run.
 - **Auto mode is a handler that may decline.** It runs a trusted judge or detector on the proposed call, publishes what it found as facts, and its policy answers `(permit)` only for calls it is confident about. For the rest it declines, and the `permission-point` condition goes on outward to the next handler, usually the approval UI. That is ordinary CLHS handler order.
@@ -180,7 +190,7 @@ Permission modes such as plan, accept-edits and auto are policies over a mode fa
 
 **The domain.** Each hook declares its state relations, the constants each argument takes, and integer ranges. A policy may narrow them, never widen them. Integers are expanded into their range, so comparisons fold to true or false when grounded. Per-turn hooks check a small fixed number of symbolic turns (the `turns` entry): enough for rules that join two turns, small enough to ground quickly. Rules that join more turns than declared are refused by the validator.
 
-**How.** The `logic-protocol/sat` bridge grounds O ∪ P over D: every state atom becomes a free variable, every derived atom gets Clark completion (true exactly when one of its rule bodies holds), and `(or violation...)` becomes the goal. sat-protocol's `solve` returns a model or NIL. A model is read back as the state facts that are true; the Datalog backend then derives the violation from those facts and `explain` gives the proof, so the counterexample the author sees is checked by the same evaluator that runs at run time. Stratified negation grounds soundly because the program is stratified and has no recursion through negation; recursive positive rules need loop formulas, and policies are expected to be non-recursive, so the validator can simply refuse recursion in P at first.
+**How.** The `logic-protocol/sat` bridge grounds O ∪ P over D: every state atom becomes a free variable, every derived atom gets Clark completion (true exactly when one of its rule bodies holds), and `(or violation...)` becomes the goal. sat-protocol's `solve` returns a model or NIL. A model is read back as the state facts that are true. The Datalog backend then derives the violation from those facts and `explain` gives the proof, so the counterexample the author sees is checked by the same evaluator that runs at run time. Stratified negation grounds soundly because the program is stratified and has no recursion through negation. Recursive positive rules need loop formulas. Policies are expected to be non-recursive, so the validator can refuse recursion in P at first.
 
 **What exists today, and what must be added.**
 
@@ -194,7 +204,7 @@ Permission modes such as plan, accept-edits and auto are policies over a mode fa
 
 **Until the bridge exists.** For very small domains the check can enumerate states with the Datalog backend alone (`query` with `:assume` per state). This is too slow for real domains, but it is the oracle the bridge must agree with, and it lets P1 ship with checked policies on toy domains.
 
-**Later.** Unbounded arithmetic (sums of costs, token arithmetic) needs SMT. The finite domain covers the cases in this brief; an SMT backend behind the same check is a later option.
+**Later.** Unbounded arithmetic (sums of costs, token arithmetic) needs SMT. The finite domain covers the cases in this brief. An SMT backend behind the same check is a later option.
 
 **At run time.** A loaded policy can still fail: a budget overrun in a query, a fact outside the declared domain (the state view clamps numbers into range and reports it), two decisions where the check missed a case because the domain was too small. In each case the handler declines (D8), so the default decision applies unless an outer handler chooses, and the loop emits a `:policy-fallback` event, so an author can see and fix it.
 
@@ -211,7 +221,7 @@ The spend cap is a mixin on `llm-call-request` in ai-agent-protocol (D12). Its `
 
 Reservations are kept per run and per scope under a lock, since background subagents call models in parallel. The state view publishes `spend-room` to every request, so a policy can lower effort or truncate tool output as the budget runs down (the paper does the same with `spend_room` on its tool-output hook).
 
-What exists, at the lower level: llm-protocol/router's `budget-policy` and `llm-budget` (`max-tokens`, `max-cost`) count usage after each call and refuse once a scope is over; `llm-budget-exceeded` carries the scope and the used and max values. What is missing: the reservation before the call, the settlement after it, and restarts.
+What exists, at the lower level: llm-protocol/router's `budget-policy` and `llm-budget` (`max-tokens`, `max-cost`) count usage after each call and refuse once a scope is over. `llm-budget-exceeded` carries the scope and the used and max values. What is missing: the reservation before the call, the settlement after it, and restarts.
 
 ---
 
@@ -236,7 +246,7 @@ All CLHS 9 conditions ([conditions.md](conditions.md)). Two families: decision c
     (apply-decision agent request decision)))                ; the trusted mechanism acts
 ```
 
-`accept-decision` runs the operator's `violation` rules on the state facts plus the decision. A violation signals `decision-refused` and returns the default decision. A handler that wants a choice invokes `use-decision`; one that has none returns (declines), and outer handlers get their turn. With no handler, `signal` returns and the default applies. A UI or REPL that wants to ask a person binds a handler that shows the restarts as a menu; that is how `:ask` works.
+`accept-decision` runs the operator's `violation` rules on the state facts plus the decision. A violation signals `decision-refused` and returns the default decision. A handler that wants a choice invokes `use-decision`. One that has none returns (declines), and outer handlers get their turn. With no handler, `signal` returns and the default applies. A UI or REPL that wants to ask a person binds a handler that shows the restarts as a menu. That is how `:ask` works.
 
 | Condition | Signalled by | Restarts |
 |-----------|--------------|----------|
@@ -247,7 +257,7 @@ All CLHS 9 conditions ([conditions.md](conditions.md)). Two families: decision c
 | `policy-invalid` | The validator refused the IR (unknown relation, `violation` head, unsafe rule, recursion) | `skip-policy` |
 | `agent-spend-cap-exceeded` | The spend cap mixin, before the call | `lower-max-tokens` (retry with `max-tokens` cut to fit), `raise-cap` (a new cap, operator only), `finish-run` (finish with reason `:budget`) |
 
-Unhandled, the warnings leave the default in place and the run goes on; `policy-rejected` keeps the previous version; `agent-spend-cap-exceeded` finishes the run with `:budget`.
+When nothing handles them, the warnings leave the default in place and the run goes on, `policy-rejected` keeps the previous version, and `agent-spend-cap-exceeded` finishes the run with `:budget`.
 
 ---
 
@@ -262,7 +272,7 @@ A demiurge space ([demiurge#27](https://github.com/egao1980/demiurge/issues/27))
 - **Per-space rules.** Each space carries its operator rules and its accepted policies. They stack as a `layered-policy`: harness defaults outermost, then the space's operator rules, then accepted agent policies. Inner layers only tighten. The restart site checks the combined operator rules, so a space can add rules and never remove the harness's.
 - **A space is a chooser.** A run inside a space has the space's handlers in its dynamic context: its accepted policies first, then its members (a person asked through the space's UI). A run moved to another space picks up that space's choosers with no change to the agent.
 - **History.** The blackboard keeps every proposed policy with its outcome: accepted versions, rejected ones with their counterexamples. Agents in the space learn from rejected attempts, and a reviewer can replay why a version was refused.
-- **Sharing.** A policy that works in one space can be proposed to another; it is checked again against that space's rules.
+- **Sharing.** A policy that works in one space can be proposed to another. It is checked again against that space's rules.
 - **New hooks are a review flow.** An agent that needs a decision point with no request class proposes one (class, state facts, decision predicates, default). A person or a trusted expert reviews it, since adding a hook means adding trusted code.
 
 ---
@@ -277,7 +287,7 @@ A demiurge space ([demiurge#27](https://github.com/egao1980/demiurge/issues/27))
 | **P3** | ai-agent-protocol minor | Spend cap mixin: reserve, refuse, settle, `spend-room` | Over many mock runs with random usage the billed total never passes the cap; parallel subagents share one cap |
 | **P4** | demiurge | Spaces carry operator rules and accepted policies as layers; the blackboard keeps proposals, outcomes and counterexamples; the hook proposal review flow | A space rejects a policy another space accepts, and the counterexample is on the board |
 
-Order: P0 → P1 → P2. P3 needs only P0. P4 after P2 and the demiurge architecture review.
+The order is P0, then P1, then P2. P3 needs only P0. P4 comes after P2 and the demiurge architecture review.
 
 ---
 

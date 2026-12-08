@@ -1,8 +1,8 @@
 # Cookbooks
 
-Task-oriented recipes (Python/Java analogues → stack packages).
+Recipes organised by task. Each one shows which stack packages do the job you would use a Python or Java library for.
 
-**New here?** Install path + pins → [QUICKSTART.md](../QUICKSTART.md). End-to-end walkthroughs → [tutorials](../tutorials/README.md).
+**New here?** The install path and the pins are in [QUICKSTART.md](../QUICKSTART.md). End-to-end walkthroughs are in the [tutorials](../tutorials/README.md).
 
 | Cookbook | Package(s) |
 |----------|------------|

@@ -7,10 +7,10 @@
 | Layer | Role |
 |-------|------|
 | [`cli-protocol`](https://github.com/egao1980/cli-protocol) (`stack-cli`) | `make-command` / `parse` / `run` / `normalize-argv` |
-| `cli-backend-clingon` | **default** — subcommands |
-| `cli-backend-adopt` | alternate — flat interface (`use-adopt-backend`) |
+| `cli-backend-clingon` | The **default**. Supports subcommands. |
+| `cli-backend-adopt` | The alternate. A flat interface (`use-adopt-backend`). |
 
-Brief: [cli.md](../capabilities/cli.md). Dialects: POSIX ∪ PowerShell ∪ CMD (protocol normalizes before the backend).
+The brief is [cli.md](../capabilities/cli.md). The protocol accepts the POSIX, PowerShell and CMD argument styles together, and normalizes them before the backend sees them.
 
 ```lisp
 (cl-repo:load-system "cli-backend-clingon" :version "0.1.0")
@@ -48,7 +48,7 @@ Brief: [cli.md](../capabilities/cli.md). Dialects: POSIX ∪ PowerShell ∪ CMD 
 (stack-cli:run *app* :argv '("greet" "/Count:2" "ada"))      ; CMD
 ```
 
-Binary entry (maps parse → exit 2, handler → 1, ok → 0):
+The entry point for a binary maps the outcome to an exit code: a parse error exits with 2, a handler error with 1, and success with 0.
 
 ```lisp
 (stack-cli:main *app*)  ; uses uiop:command-line-arguments
@@ -75,7 +75,7 @@ Binary entry (maps parse → exit 2, handler → 1, ok → 0):
 (stack-cli:run *app* :argv '("-Count" "3" "bob"))
 ```
 
-Adopt does **not** support nested subcommands — use clingon for trees.
+Adopt does **not** support nested subcommands. Use clingon for command trees.
 
 ---
 
@@ -85,4 +85,4 @@ Adopt does **not** support nested subcommands — use clingon for trees.
 (stack-cli:run *app* :argv … :styles '(:posix))
 ```
 
-Default `:auto` → Windows gets POSIX+PowerShell+CMD; Unix gets POSIX+PowerShell.
+The default is `:auto`. On Windows it accepts the POSIX, PowerShell and CMD styles. On Unix it accepts POSIX and PowerShell.

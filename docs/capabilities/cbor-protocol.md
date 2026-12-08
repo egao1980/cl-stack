@@ -1,10 +1,10 @@
 # cbor-protocol (P2)
 
-**Status:** **shipped** — [`egao1980/cbor-protocol`](https://github.com/egao1980/cbor-protocol) OCI **0.1.0** (`stack-cbor`)
+**Status:** shipped. [`egao1980/cbor-protocol`](https://github.com/egao1980/cbor-protocol) OCI **0.1.0** (`stack-cbor`)
 
-RFC 8949 CBOR. Same Lisp mapping as [`json-protocol`](json-protocol.md), plus byte strings and tags. **Implements** [`serdes-protocol`](serdes.md) `:cbor` (binary, `application/cbor`). Soft-hooks `http-protocol` `:cbor`.
+cbor-protocol reads and writes CBOR, the binary data format of RFC 8949. It maps values to Lisp the same way [`json-protocol`](json-protocol.md) does, and adds byte strings and tags. It implements [`serdes-protocol`](serdes.md) as the `:cbor` format (binary, `application/cbor`). It also soft-hooks `http-protocol` `:cbor`.
 
-Conventions: [API.md](../API.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md).
+Conventions are in [API.md](../API.md). The gap row is in [STDLIB-GAP.md](../STDLIB-GAP.md).
 
 ---
 
@@ -13,13 +13,13 @@ Conventions: [API.md](../API.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md).
 | Decision | Choice |
 |----------|--------|
 | **Shape** | Format stack implements serdes |
-| **Mapping** | object → equal hash-table (string keys); array → vector; null → `:null`; false → `nil`; true → `t` |
+| **Mapping** | An object becomes an equal hash-table with string keys. An array becomes a vector. null → `:null`; false → `nil`; true → `t` |
 | **Bytes** | `(vector (unsigned-byte 8))` |
-| **Tags** | `cbor-tag`; tags 2/3 decode to bignums |
-| **Lengths** | definite encode; indefinite decode |
+| **Tags** | `cbor-tag`. Tags 2/3 decode to bignums |
+| **Lengths** | Definite lengths on encode. Indefinite lengths on decode |
 | **Floats** | SBCL in 0.1.0 |
 
 ## Non-goals
 
 - CDDL
-- wrapping a QL CBOR library
+- Wrapping a QL CBOR library
