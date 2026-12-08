@@ -1,6 +1,6 @@
 # encoding-protocol (P2)
 
-**Current (2026-12-06):** OCI **0.6.2**.  
+**Current (2026-12-08):** OCI **0.7.0**.  
 **Status:** **shipped**. [`egao1980/encoding-protocol`](https://github.com/egao1980/encoding-protocol) is on OCI at **0.3.0** (`stack-encoding`)
 
 Binary-to-text and related encodings in one library:
@@ -10,6 +10,8 @@ Binary-to-text and related encodings in one library:
 - classic byte RLE
 - RFC 3986 percent-encoding (0.3.0)
 - strict UTF-8 decoding (0.3.0)
+- RFC 7541 Huffman code (`:hpack-huffman`) and prefixed integers (0.7.0)
+- HTTP header compression in secondary systems (0.7.0): `encoding-protocol/hpack` (RFC 7541, HTTP/2) and `encoding-protocol/qpack` (RFC 9204, HTTP/3)
 
 The core depends only on Babel. Load `encoding-protocol/serdes` to register these [`serdes-protocol`](serdes.md) formats: `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` (`:hex`) / `:quoted-printable` / `:rle`.
 
@@ -31,7 +33,8 @@ The conventions are in [API.md](../API.md). The gap row is in [STDLIB-GAP.md](..
 | **RLE** | count,value pairs (count 1–255). Parquet hybrid RLE stays in [`arrow-protocol`](arrow.md). |
 | **Percent-encoding** | `percent-encode` / `percent-decode` / `percent-decode-octets` (0.3.0). They follow RFC 3986 §2.1 over UTF-8 octets, with the ASCII unreserved set and upper-case hex. `:safe` adds extra characters, and `+` for space is optional. A malformed escape or non-ASCII input is an `encoding-decode-error`. |
 | **Strict UTF-8** | `decode-utf-8-strict`, and `decode … :strict t` for `:utf-8` (0.3.0). Overlong forms, surrogates, code points above U+10FFFF, stray continuation bytes and truncated sequences are an `encoding-decode-error` (RFC 3629). |
-| **Errors** | `encoding-decode-error`, with the restarts `continue` (skip) / `use-value`. |
+| **HPACK / QPACK** | Backend objects with a dynamic table: `hpack-backend`, `qpack-encoder` / `qpack-decoder`, one per connection and direction, never shared (0.7.0). A field line is `(name value &key index huffman)`; `:index :never` round-trips. QPACK stream octets go in and out through the caller. The `egao1980/http2` fork uses `hpack-backend` (2.2.0). |
+| **Errors** | `encoding-decode-error`, with the restarts `continue` (skip) / `use-value`. Header compression signals `field-compression-error` subtypes carrying the wire code (0x9, 0x200–0x202); the connection has to close. |
 
 ## Non-goals
 

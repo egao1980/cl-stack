@@ -449,7 +449,7 @@ A provenance file is required (same pattern as the `event-protocol` conformance)
 - HTTP **server** (Clack/Woo, separate)
 - WebSocket (`ws-protocol`)
 - Full RFC 9111 client cache
-- HTTP/3 / QUIC
+- HTTP/3 / QUIC (the QPACK codec exists: `encoding-protocol/qpack`, 0.7.0; there is no QUIC)
 - H2 server push consumption
 - WebDAV first-class helpers (use `http:request`)
 - Browser cookie jar edge cases (ITP etc.)
