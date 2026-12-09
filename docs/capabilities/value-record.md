@@ -1,8 +1,8 @@
 # value-record — immutable value records with flat storage
 
 **Issue:** none yet  
-**Repos (proposed names):** `value-protocol` (portable) · `value-backend-sbcl` (optional)  
-**Status (2026-12-09):** proposal. Nothing is built. The numbers below come from two throwaway SBCL scripts.
+**Repos (proposed names):** `value-protocol` (portable) · `value-backend-sbcl` · `value-backend-abcl`  
+**Status (2026-12-09):** proposal. Nothing is built. The numbers below come from throwaway scripts run on SBCL, CCL, ECL, ABCL and CLISP.
 
 A value record is a small immutable struct that has no identity, like a number. Two records with the same fields are the same value. That rule lets a library store them flat in arrays, and lets a compiler keep them in registers, without the program being able to tell.
 
@@ -121,10 +121,86 @@ So SBCL does not use `:read-only` for optimisation in these two cases.
 
 ## Backends
 
-- **SBCL:** `freeze-type`, hash table test registration, accessors marked foldable and flushable. Real `eql` and array specialisation mean patching SBCL, and are out of scope for the first version.
-- **CCL:** struct slots are always boxed, so flat vectors are where the gain is.
-- **ECL, ABCL, LispWorks, Allegro:** the portable layer only, at first. ABCL could map records to JVM value classes when they leave preview.
-- **Clasp:** unboxed struct slots are an open issue there.
+### Probe (2026-12-09, darwin/arm64)
+
+One script, run on each installed implementation. 1,000,000 records of three doubles.
+
+| | SBCL 2.6.11 | CCL 1.14 | ECL 26.5.5 | ABCL 1.9.2 | CLISP 2.49.92 |
+|---|---|---|---|---|---|
+| Specialised array for `double-float`, `single-float` | yes | yes | yes | **no** | **no** |
+| For `(unsigned-byte 8/16/32)`, `character` | yes | yes | yes | yes | yes |
+| For `(unsigned-byte 64)`, `(signed-byte 32/64)`, `fixnum` | yes | yes | yes | **no** | **no** |
+| `make-hash-table` with a test function and `:hash-function` | yes | yes | yes | no | no |
+| Weak table keyword | `:weakness` | `:weak` | `:weakness` | `:weakness` | `:weak` |
+| Sum of all fields, 10 passes: records / flat | 10 / 7 ms | 34 / 37 ms | 665 / 607 ms | 60 / 99 ms | 3853 / 4160 ms |
+| Full GC with the data live: records / flat | 20 / 6 ms | 31 / 8 ms | 8 / 1 ms | 719 / 701 ms | 46 / 19 ms |
+
+- ABCL's GC figure is mostly the fixed cost of `System.gc()`.
+- LispWorks, Allegro and Clasp are not installed here and were not probed.
+
+What the probe changes in the design:
+
+- Flat storage is a clear win on SBCL, CCL and ECL.
+- On ABCL and CLISP a "flat" array of doubles is a plain boxed array, and it was slower than a vector of records. The portable layer must not assume that flat is faster.
+- Hash tables with a user test work on SBCL, CCL and ECL only, so the library needs its own fallback.
+
+### What a backend supplies
+
+The portable layer asks four questions. Each has a default that works everywhere.
+
+| Hook | Question | Portable default |
+|------|----------|------------------|
+| **Leaf storage** | Which array holds values of this leaf type? | `upgraded-array-element-type` at macro-expansion time. If it answers `T`, the field is not flat on this implementation. |
+| **Value tables** | How to make a hash table keyed by `value=`? | An `eql` table keyed by `value-hash`, with a short list per key. |
+| **Weak tables** | How to make the intern table weak? | Feature-conditional keyword (see the probe). A strong table with an explicit `clear` where none exists. |
+| **Hints** | Extra declarations for accessors and constructors | None. |
+
+Rules:
+
+- The API is the same on every implementation. `value-vector` falls back to a `simple-vector` of records when a record is not flat there. `flat-p` reports which one you got.
+- Simple feature-conditional code lives in `value-protocol`. A backend gets its own repo only when it needs compiler internals or foreign code.
+- Every backend runs the same Rove suite, plus a per-implementation allocation budget.
+
+### Per implementation
+
+**SBCL** (required gate) — repo `value-backend-sbcl`
+- `freeze-type` on every record type.
+- Value tables through `:test` + `:hash-function`.
+- Accessors marked foldable and flushable, so a read-only slot is read once and literal records fold.
+- Find out why `dynamic-extent` skips records with raw double slots, and report it upstream if it is a bug.
+- Later, if wanted: interleaved mixed-type layout in one byte vector, read through `sb-sys:sap-ref-*`.
+- Out of scope: `eql` by value and `make-array :element-type`. Those are patches to SBCL.
+
+**CCL** (recommended) — in `value-protocol`
+- Leaf storage and value tables work as they are (`:test` + `:hash-function`, `:weak`).
+- Struct slots are boxed, so a record with float fields costs one object per field. Flat vectors remove that; the full GC went from 31 to 8 ms.
+- Field sums were no faster flat than boxed. Check the generated code before promising a speed-up there. The gain on CCL is memory and GC.
+
+**ECL** (required smoke) — in `value-protocol`, native part optional
+- Leaf storage, value tables and `:weakness` all work.
+- The collector does not scan pointer-free arrays, so flat storage helps the GC (8 to 1 ms).
+- Field loops were about 60 times slower than SBCL in both layouts. First step: find the declarations that make ECL keep doubles unboxed in the C it generates. If that is not enough, accessors through `ffi:c-inline`.
+
+**ABCL** (required smoke) — repo `value-backend-abcl`
+- No specialised arrays for floats or 64-bit integers. Leaf storage needs Java primitive arrays (`double[]`, `long[]`) through the `java` package.
+- That has to be measured first. If access through the Java interface is slower than a boxed vector, ABCL keeps the `simple-vector` fallback and only gets V1.
+- No user hash tests: it uses the portable value-table default.
+- Later: map records to JVM value classes when JEP 401 leaves preview.
+
+**CLISP** (stretch, no CI) — portable defaults only
+- Same array gaps as ABCL, and byte-compiled code. Records and `value=` work; flat storage falls back.
+- No dedicated work planned.
+
+**LispWorks, Allegro, Clasp** — portable defaults only, not probed
+- No backend until someone can run the suite there.
+- Clasp: unboxed struct slots are an open issue upstream (#1448).
+
+### Order
+
+1. SBCL, with V1 and V2.
+2. CCL and ECL: run the suite and the benchmark in CI, fix what the numbers show.
+3. ABCL: measure Java arrays, then decide.
+4. Others on request.
 
 ## Prior art
 
@@ -155,7 +231,7 @@ Searched on 2026-12-09. No Common Lisp library was found that combines an immuta
 1. **V1, records:** `define-value-record`, `value=`, `value-hash`, `with`, `with-value`, printing, load forms, interning.
 2. **V2, flat storage:** `value-vector`, `vref`, the compiler macros, nested flat records.
 3. **V3, proof:** move one stack type to it (candidates: a `datetime` timestamp, an `ip-protocol` address, a `music-theory` pitch) and record the numbers.
-4. **V4, SBCL backend:** foldable accessors, hash table tests. Decide then whether to raise `eql` and array work upstream.
+4. **V4, backends:** SBCL, then CCL and ECL, then ABCL (see Backends). Decide then whether to raise `eql` and array work upstream.
 
 ## Tests
 
