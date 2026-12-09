@@ -1,7 +1,7 @@
 (defsystem "cl-stack"
   :version "0.1.0"
   :description "cl-stack hub — docs, pin parse, corpus (metapackage = cl-stack/meta)"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :pathname "."
   :depends-on ("uiop")
@@ -26,7 +26,7 @@
 
 (defsystem "cl-stack/meta"
   :description "Curated cl-stack metapackage — stable channel defaults (ASDF roots)"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :version "0.1.0"
   :depends-on ("cl-stack-pathlib"
