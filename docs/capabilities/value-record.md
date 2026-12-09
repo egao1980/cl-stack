@@ -1,9 +1,10 @@
 # value-record — immutable value records with flat storage
 
 **Issue:** [#732](https://github.com/egao1980/cl-stack/issues/732)  
-**Repos:** [`value-protocol`](https://github.com/egao1980/value-protocol) · planned: `value-backend-sbcl`, `value-backend-abcl`  
-**Current (2026-12-09):** value-protocol **0.1.0**.  
-**Status (2026-12-09):** records and flat vectors shipped, alpha. CI on SBCL (Linux, macOS, Windows), ECL and CCL. Per-implementation backends are not started. The measurements below were taken before the library existed, with throwaway scripts on SBCL, CCL, ECL, ABCL and CLISP.
+**Repos:** [`value-protocol`](https://github.com/egao1980/value-protocol)  
+**Current (2026-12-10):** value-protocol **0.2.2**.  
+**Demo:** [cl-stack-demos `harness/value-records`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/value-records).  
+**Status (2026-12-10):** shipped, alpha. CI on SBCL (Linux, macOS, Windows), ECL, CCL and ABCL. No separate backend repos: the SBCL and ABCL work came out as findings (see Backends). The measurements in the first sections were taken before the library existed, with throwaway scripts.
 
 A value record is a small immutable struct that has no identity, like a number. Two records with the same fields are the same value. That rule lets a library store them flat in arrays, and lets a compiler keep them in registers, without the program being able to tell.
 
@@ -117,7 +118,11 @@ So SBCL does not use `:read-only` for optimisation in these two cases.
   (setf (point-vref v 0) (point 1d0 2d0))
   (point-x (point-vref v 0))            ; one aref, no allocation
   (incf (point-y (point-vref v 0)) 1d0) ; one read, one write
-  (with-value (point x y) (point-vref v 0) (+ x y)))
+  (with-value (point x y) (point-vref v 0) (+ x y))
+  (point-vset v 1 3d0 4d0)              ; store by fields, no record is built
+  (do-value-vector ((point x y) v :index i)
+    (setf x (float i 1d0))              ; X and Y are places in the vector
+    (incf y x)))
 
 (define-value-record (token :intern t) (kind :word :type symbol))
 (eq (token :word) (token :word))        ; → T
@@ -129,16 +134,26 @@ What shipped differs from the first sketch in three places:
 - `setf` of a field works on any place and stores an updated copy there.
 - Value tables are the library's own (`make-value-table`, `value-table-get`), the same on every implementation.
 
+Added after 0.1.0:
+
+- `point-vset` stores an element by its field values. A nested constructor call in its arguments is opened, so nothing is built (0.2.0, 0.2.2).
+- `do-value-vector` binds fields as places (0.2.0).
+- Fusion looks through macros and symbol macros. A local function named like an accessor is respected on SBCL and CCL (0.2.0).
+- A field read from a literal record or a `defconstant` is done at compile time (0.2.1).
+- Fused writes check the declared field type before anything is stored (0.2.2).
+
 Library benchmark (SBCL 2.6.11, 2M records of three doubles; `bench/RESULTS.md` in the repo):
 
 | | Vector of records | `p3-vector` |
 |---|---|---|
-| Fill | 28 ms | 47 ms |
-| Sum all fields, 20 passes | 34 ms | 34 ms |
-| Update one field of each | 36 ms | 2 ms |
-| Full GC with the data live | 48 ms | 8 ms |
+| Fill | 23 ms | 3 ms |
+| Sum all fields, 20 passes | 35 ms | 33 ms |
+| Update one field of each | 24 ms | 1 ms |
+| Full GC with the data live | 44 ms | 8 ms |
 
-Fill is slower because a whole-record store still builds the record ([value-protocol#1](https://github.com/egao1980/value-protocol/issues/1)).
+Demo, a million notes with a nested pitch (records / flat): fill 40 ms and 92 MB / 2 ms and 0 MB; every note an octave up 29 ms and 92 MB / 1 ms and 0 MB; full GC 40 / 5 ms; reads level.
+
+What still builds a record: an element passed through a variable or a function call. Removing that needs scalar replacement in the compiler.
 
 ## Backends
 
@@ -216,7 +231,13 @@ Rules:
 - No backend until someone can run the suite there.
 - Clasp: unboxed struct slots are an open issue upstream (#1448).
 
-### Order
+### Outcome (2026-12-10)
+
+- **SBCL:** no backend repo. Done in the library: compile-time folding of literal fields. Findings: an unused record is deleted; a record that is built, read and dropped is still allocated; `dynamic-extent` does not stack-allocate a struct with raw slots on arm64 (x86-64 not checked); SBCL has no common-subexpression pass, so reader flags would not make a slot read happen once ([value-protocol#2](https://github.com/egao1980/value-protocol/issues/2)).
+- **ABCL:** in CI. Java `double[]` through the `java` package was 30 times slower than a vector of records (1075 ms against 35 ms for 10 sums of 1M records), so ABCL keeps the fallback and there is no backend repo ([value-protocol#3](https://github.com/egao1980/value-protocol/issues/3)).
+- **CCL, ECL:** in CI, no changes needed. The ECL float-unboxing work is not started.
+
+### Order (as planned on 2026-12-09)
 
 1. SBCL, with V1 and V2.
 2. CCL and ECL: run the suite and the benchmark in CI, fix what the numbers show.
@@ -251,8 +272,8 @@ Searched on 2026-12-09. No Common Lisp library was found that combines an immuta
 
 1. **V1, records:** done in 0.1.0. `define-value-record`, `value=`, `value-hash`, `with`, `with-value`, printing, load forms, interning.
 2. **V2, flat storage:** done in 0.1.0. Typed value vectors, fused field reads and writes, nested flat records.
-3. **V3, proof** ([value-protocol#5](https://github.com/egao1980/value-protocol/issues/5)): move one stack type to it (candidates: a `datetime` timestamp, an `ip-protocol` address, a `music-theory` pitch) and record the numbers.
-4. **V4, backends:** SBCL ([#2](https://github.com/egao1980/value-protocol/issues/2)), then CCL and ECL, then ABCL ([#3](https://github.com/egao1980/value-protocol/issues/3)) (see Backends). Decide then whether to raise `eql` and array work upstream.
+3. **V3, proof** ([value-protocol#5](https://github.com/egao1980/value-protocol/issues/5)): demo done (`harness/value-records`). Still open: move one stack type to it (candidates: a `datetime` timestamp, an `ip-protocol` address, a `music-theory` pitch) and record the numbers.
+4. **V4, backends:** closed as findings for SBCL ([#2](https://github.com/egao1980/value-protocol/issues/2)) and ABCL ([#3](https://github.com/egao1980/value-protocol/issues/3)) (see Backends, Outcome). Decide then whether to raise `eql` and array work upstream.
 
 ## Tests
 
