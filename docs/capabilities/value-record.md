@@ -1,6 +1,6 @@
 # value-record — immutable value records with flat storage
 
-**Issue:** none yet  
+**Issue:** [#732](https://github.com/egao1980/cl-stack/issues/732)  
 **Repos (proposed names):** `value-protocol` (portable) · `value-backend-sbcl` · `value-backend-abcl`  
 **Status (2026-12-09):** proposal. Nothing is built. The numbers below come from throwaway scripts run on SBCL, CCL, ECL, ABCL and CLISP.
 
