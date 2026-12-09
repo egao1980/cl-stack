@@ -212,7 +212,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `doc-extract-protocol` | **0.5.2** | Document extraction (0.5.2: no crypto backend dependency): HTML, markdown, DOCX and XLSX here (number formats and dates, lists, headers / footers, core properties). PDF / docling / unstructured backends. Restart `retry` exported (doc-extract-protocol#9) |
 | `doc-extract-render` | **0.1.2** | render extracted documents |
 | `doc-extract-render-pdf` | **0.1.0** | PDF render / parse for extracted documents via browser-protocol print-pdf |
-| `doc-extract-render-ooxml` | **0.3.0** | XLSX / DOCX writer for extracted documents (deflated, byte-stable; openpyxl 40/40, python-docx 61/61) |
+| `doc-extract-render-ooxml` | **0.3.1** | XLSX / DOCX writer with DOCX header/footer hyperlinks (deflated, byte-stable; openpyxl 40/40, python-docx 61/61) |
 | `doc-extract-backend-pdf` | **0.3.0** | pdfium CFFI backend: text, metadata, page rasterization. Paths open as native namestrings (`q[1].pdf`, relative to `*default-pathname-defaults*`), `pdf-password-error` + `use-password` restart, float traps masked around PDFium (Linux) |
 | `doc-extract-backend-docling` | **0.1.1** | docling-serve HTTP backend |
 | `doc-extract-backend-libreoffice` | **0.1.0** | LibreOffice convert-then-delegate backend |

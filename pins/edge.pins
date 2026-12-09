@@ -266,7 +266,7 @@
   ("doc-extract-backend-unstructured" "0.1.2")
   ("doc-extract-render" "0.1.2")
   ("doc-extract-render-pdf" "0.1.0")
-  ("doc-extract-render-ooxml" "0.3.0")
+  ("doc-extract-render-ooxml" "0.3.1")
   ;; Coding agent / dev tools
   ("markdown-protocol" "0.4.0")
   ("tui-protocol" "0.3.0")
