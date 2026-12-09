@@ -1,8 +1,9 @@
 # value-record — immutable value records with flat storage
 
 **Issue:** [#732](https://github.com/egao1980/cl-stack/issues/732)  
-**Repos (proposed names):** `value-protocol` (portable) · `value-backend-sbcl` · `value-backend-abcl`  
-**Status (2026-12-09):** proposal. Nothing is built. The numbers below come from throwaway scripts run on SBCL, CCL, ECL, ABCL and CLISP.
+**Repos:** [`value-protocol`](https://github.com/egao1980/value-protocol) · planned: `value-backend-sbcl`, `value-backend-abcl`  
+**Current (2026-12-09):** value-protocol **0.1.0**.  
+**Status (2026-12-09):** records and flat vectors shipped, alpha. CI on SBCL (Linux, macOS, Windows), ECL and CCL. Per-implementation backends are not started. The measurements below were taken before the library existed, with throwaway scripts on SBCL, CCL, ECL, ABCL and CLISP.
 
 A value record is a small immutable struct that has no identity, like a number. Two records with the same fields are the same value. That rule lets a library store them flat in arrays, and lets a compiler keep them in registers, without the program being able to tell.
 
@@ -81,7 +82,7 @@ So SBCL does not use `:read-only` for optimisation in these two cases.
 | Reuse and folding of read-only slot reads | No | Yes (small in SBCL: mark the accessors foldable and flushable) |
 | No write barrier, read-only pages, deduplication in the GC | No | Yes |
 
-## Decisions (proposed)
+## Decisions
 
 | Decision | Choice |
 |----------|--------|
@@ -99,25 +100,45 @@ So SBCL does not use `:read-only` for optimisation in these two cases.
 | **Printing and literals** | Generated `print-object` and `make-load-form`, so records print readably and can appear in compiled files. |
 | **Errors** | Conditions and restarts, as elsewhere in the stack. |
 
-## Surface (sketch)
+## Surface
 
 ```lisp
 (define-value-record point
   (x 0d0 :type double-float)
   (y 0d0 :type double-float))
 
-(point 1d0 2d0)                         ; constructor
-(point-x p)                             ; reader, no writer
-(with p :x 3d0)                         ; updated copy
-(value= p q)   (value-hash p)
+(point 1d0 2d0)   (make-point :y 2d0)   ; constructors
+(point-x p)                             ; reader, no writer function
+(point-with p :x 3d0)   (with p :x 3d0) ; updated copy
+(point= p q)   (value= p q)   (value-hash p)
+(setf (point-x p) 3d0)                  ; stores an updated copy in the place P
 
-(let ((v (make-value-vector 'point 1000000)))
-  (setf (vref v 0) (point 1d0 2d0))
-  (point-x (vref v 0))                  ; one aref, no allocation
-  (setf (point-x (vref v 0)) 5d0))      ; one array write
+(let ((v (make-point-vector 1000000)))
+  (setf (point-vref v 0) (point 1d0 2d0))
+  (point-x (point-vref v 0))            ; one aref, no allocation
+  (incf (point-y (point-vref v 0)) 1d0) ; one read, one write
+  (with-value (point x y) (point-vref v 0) (+ x y)))
 
-(with-value (point x y) p …)            ; fields as local variables
+(define-value-record (token :intern t) (kind :word :type symbol))
+(eq (token :word) (token :word))        ; → T
 ```
+
+What shipped differs from the first sketch in three places:
+
+- Vectors are typed per record (`point-vector`, `point-vref`). The generic `vref` and `make-value-vector` work but build records.
+- `setf` of a field works on any place and stores an updated copy there.
+- Value tables are the library's own (`make-value-table`, `value-table-get`), the same on every implementation.
+
+Library benchmark (SBCL 2.6.11, 2M records of three doubles; `bench/RESULTS.md` in the repo):
+
+| | Vector of records | `p3-vector` |
+|---|---|---|
+| Fill | 28 ms | 47 ms |
+| Sum all fields, 20 passes | 34 ms | 34 ms |
+| Update one field of each | 36 ms | 2 ms |
+| Full GC with the data live | 48 ms | 8 ms |
+
+Fill is slower because a whole-record store still builds the record ([value-protocol#1](https://github.com/egao1980/value-protocol/issues/1)).
 
 ## Backends
 
@@ -228,10 +249,10 @@ Searched on 2026-12-09. No Common Lisp library was found that combines an immuta
 
 ## Phases
 
-1. **V1, records:** `define-value-record`, `value=`, `value-hash`, `with`, `with-value`, printing, load forms, interning.
-2. **V2, flat storage:** `value-vector`, `vref`, the compiler macros, nested flat records.
-3. **V3, proof:** move one stack type to it (candidates: a `datetime` timestamp, an `ip-protocol` address, a `music-theory` pitch) and record the numbers.
-4. **V4, backends:** SBCL, then CCL and ECL, then ABCL (see Backends). Decide then whether to raise `eql` and array work upstream.
+1. **V1, records:** done in 0.1.0. `define-value-record`, `value=`, `value-hash`, `with`, `with-value`, printing, load forms, interning.
+2. **V2, flat storage:** done in 0.1.0. Typed value vectors, fused field reads and writes, nested flat records.
+3. **V3, proof** ([value-protocol#5](https://github.com/egao1980/value-protocol/issues/5)): move one stack type to it (candidates: a `datetime` timestamp, an `ip-protocol` address, a `music-theory` pitch) and record the numbers.
+4. **V4, backends:** SBCL ([#2](https://github.com/egao1980/value-protocol/issues/2)), then CCL and ECL, then ABCL ([#3](https://github.com/egao1980/value-protocol/issues/3)) (see Backends). Decide then whether to raise `eql` and array work upstream.
 
 ## Tests
 
