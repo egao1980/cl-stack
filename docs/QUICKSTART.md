@@ -80,7 +80,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `unicode-backend-icu4j` | **0.1.2** | ICU4J / ABCL (auto-bind `#+abcl`) |
 | `cl-stack-icu` | **79.1.2** | ICU4C 79.1 overlays + CFFI (linux/darwin/windows). Loads through `asdf-native`, keg-only Homebrew `icu4c` fallback |
 | `cl-stack-icu4j` | **79.1.1** | ICU4J 79.1 jar + ABCL bridge |
-| `java-backend-openldk` | **0.1.1** | Java jars on SBCL without a JVM (OpenLDK 1.0.2; Maven jar + SHA-256; JDK 25 class library; not Windows) · [foreign-runtimes](capabilities/foreign-runtimes.md) |
+| `java-backend-openldk` | **0.2.0** | Java jars on SBCL without a JVM (OpenLDK 1.0.2; jars from asdf-java `:maven-dependencies` + `:ldk-classpath`, or one Maven jar + SHA-256; JDK 25 class library; not Windows) · [foreign-runtimes](capabilities/foreign-runtimes.md) |
 | `i18n-protocol` | **0.1.0** | locale / MF2 / plural / catalogs (`stack-i18n`) |
 | `i18n-backend-icu` | **0.1.1** | ICU4C i18n |
 | `i18n-backend-icu4j` | **0.1.1** | ICU4J i18n (auto-bind `#+abcl`) |
