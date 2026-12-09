@@ -103,9 +103,10 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `cl-stack-calendar-l10n` | **0.1.3** | localized calendar names (ICU) |
 | `schema-protocol` | **0.2.4** | CLOS `defschema` (`stack-schema`). `emit-schema` / `parse-schema`. Bound messages `must be >= 1` / `<= N` / `in [a, b]` (schema-protocol#16) · [cookbook](cookbooks/schema.md) |
 | `sql-protocol` | **0.4.0** | connectivity + pool (`stack-sql`). `(with-transaction (c :mode :immediate) …)`, `sql-busy-error` (sql-protocol#12) · [cookbook](cookbooks/sql.md) |
-| `sql-query` | **0.2.4** | CLOS SQL DSL |
+| `sql-query` | **0.3.0** | CLOS SQL DSL. 0.3.0: `emit-string-literal` dialect hook (backslash-safe hex literals) |
 | `sql-query-sqlite3` | **0.2.1** | sqlite3 dialect. JSON columns through json-protocol (0.2.1) |
 | `sql-query-postgres` | **0.2.1** | postgres dialect. JSON / JSONB through json-protocol (0.2.1) |
+| `sql-query-mysql` | **0.1.0** | MySQL dialect: backticks, ON DUPLICATE KEY UPDATE, INSERT IGNORE, REPLACE; `mariadb-dialect` with RETURNING |
 | `sql-orm` | **0.4.0** | CLOS ORM (`defmodel`). Schema algebra: `apply-ops-to-snapshot`, `alter-column-op`, `diff-schema :complete`, `reflect-schema` (SQLite, PostgreSQL) |
 | `sql-migrate` | **0.2.1** | Alembic-style revision runner (`stack-sql-migrate`; each step's DDL + stamp in one transaction) · [cookbook](cookbooks/sql.md) |
 | `diff-protocol` | **0.4.0** | Diffs as values (`stack-diff`): footprints, lazy content, apply / invert / compose / rebase / three-way. Sexp, text (Myers / histogram, diff3) and tree engines. `:unified` render + git-diff parse. Engine extension API (`register-diff-engine`, hooks, `make-conflict`) · [brief](capabilities/diff.md) |
@@ -116,6 +117,8 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `sql-query-csv` | **0.1.1** | CSV catalog dialect. Files read through csv-protocol: quoted fields may span lines (sql-query-csv#3) |
 | `sql-backend-sqlite3` | **0.2.1** | sqlite3 connectivity. Errors while a statement runs (UNIQUE, BUSY, COMMIT with no transaction) signal sql-protocol conditions (sql-protocol#13) |
 | `sql-backend-postgres` | **0.2.0** | postgres connectivity |
+| `sql-backend-mysql` | **0.1.0** | MySQL / MariaDB connectivity (`:driver :mysql` / `:mariadb`): pool, transactions, SQLSTATE → conditions. PyMySQL 2.2.8 226/226 on MySQL and on MariaDB. No sql-orm / sql-migrate support yet (sql-orm#17, sql-migrate#8) |
+| `mysql-protocol` | **0.1.0** | Pure-Lisp MySQL / MariaDB wire client (no libmysqlclient): caching_sha2 + native auth, TLS (`:tls :preferred`, unverified by default: mysql-protocol#4), prepared statements, multiple result sets |
 | `cl-stack-oauth2` | **0.2.0** | OAuth2 scopes/grants/PKCE/401 refresh (`stack-oauth2`) |
 | `crypto-protocol` | **0.8.0** | SHA-1 (0.8.0, interop only; JCA/BC/PyCA 80/80) / SHA-256 / SHA-512 + HMAC built in (no backend needed; a loaded backend takes over; faster than ironclad on SBCL, NIST CAVP + JCA/BC tested) + seal/unseal + hazmat + **sign/verify** + X.509 / CSR / PEM / PKCS#8 / PKCS#12 parsed and built in Lisp on asn1-protocol (`stack-crypto`). 2026-12 key defaults (P-384, RSA 3072, `crypto-weak-key`). PQ KEM (`generate-kem-key-pair`, `kem-encapsulate`) and ML-DSA / SLH-DSA names |
 | `crypto-backend-ironclad` | **0.4.0** | digest/HMAC/AEAD/sign + secrets (Ironclad; UUID v7). Certificates, key files, PKCS#12 on every OS (not constant-time: servers use openssl). `generate-key-pair :bits` / `:curve`. ECDSA P-384 / P-521. PQ calls signal `crypto-unsupported` |
