@@ -32,20 +32,26 @@ ABCL needs a JDK, and CFFI on ABCL needs the JNA jars on `CLASSPATH`. CI setup a
 
 ### OpenLDK on SBCL
 
-[`java-backend-openldk`](https://github.com/egao1980/java-backend-openldk) **0.1.1** (nickname `ldk-java`) loads Java libraries on SBCL through [OpenLDK](https://github.com/atgreen/openldk) 1.0.2, which translates JVM bytecode to Lisp. OpenLDK is an unmodified `cl-stack-systems` import. The loader calls only `openldk.interop`. It downloads jars with `cl-stack-http`, checks their SHA-256 with `crypto-protocol`, and builds paths with `cl-stack-pathlib`.
+[`java-backend-openldk`](https://github.com/egao1980/java-backend-openldk) **0.2.0** (nickname `ldk-java`) loads Java libraries on SBCL through [OpenLDK](https://github.com/atgreen/openldk) 1.0.2, which translates JVM bytecode to Lisp. OpenLDK is an unmodified `cl-stack-systems` import. The loader calls only `openldk.interop`.
+
+Jars come from [`asdf-java`](https://github.com/egao1980/asdf-java): list the artifacts with `:maven-dependencies` (transitive dependencies, coursier or Maven) and add an `:ldk-classpath` component. Loading the system puts the jars on the OpenLDK classpath, no init code:
 
 ```lisp
-(asdf:load-system "crypto-backend-ironclad")
-(asdf:load-system "http-backend-async")      ; or another cl-stack-http backend
-(asdf:load-system "java-backend-openldk")
+(defsystem "my-app"
+  :defsystem-depends-on ("java-backend-openldk") ; brings asdf-java
+  :components ((:maven-dependencies "java" :artifacts ("org.apache.commons:commons-lang3:3.17.0"))
+               (:ldk-classpath "openldk")   ; :from "java" picks a component; default the first
+               (:file "app")))
 
-(ldk-java:add-maven-jar "org.apache.commons:commons-lang3:3.17.0" :sha256 "…")
 (ldk-java:jstatic "java.lang.Math" "max(II)" 3 4)   ; => 4
 ```
 
+From code: `(ldk-java:add-system-classpath "my-app")`. Single jars without a resolver: `(ldk-java:add-maven-jar "g:a:v" :sha256 "…")`, which downloads with `cl-stack-http` and checks SHA-256 with `crypto-protocol` (load a `crypto-backend-*` and a `cl-stack-http` backend first). The `:ldk-maven-jar` component is deprecated in 0.2.x: it signals `ldk-java:deprecated-component` (a `style-warning`).
+
 Limits:
 - `JAVA_HOME` must point to a JDK 25, which supplies the class library. OpenLDK can fetch Temurin itself, but only on Linux.
-- No Windows: OpenLDK uses `sb-posix:mmap`, which Windows SBCL doesn't export. The download and checksum code still loads there.
+- No Windows: OpenLDK uses `sb-posix:mmap`, which Windows SBCL doesn't export. The download, checksum and `system-jars-to-add` code still loads there.
+- The `:maven-dependencies` route needs `coursier`/`cs` or `mvn` on `PATH`, and has no per-jar SHA-256 pin.
 - Not every JDK class is implemented. For example, `java.security.MessageDigest` is missing, so Commons Codec `DigestUtils` fails.
 - Licence: OpenLDK is GPL-3.0-or-later with the Classpath exception. `java-backend-openldk` itself is MIT.
 
