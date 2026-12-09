@@ -11,6 +11,10 @@ There are two routes, and they don't mix:
 | **ABCL** (real JVM) | ABCL 1.9.x on a JDK | Anything on the classpath: `java:jstatic`, `java:jnew`, `java:jcall`, `java:add-to-classpath`. The JVM backends below. |
 | **OpenLDK** (no JVM) | SBCL, outside Windows | Pure-Java jars translated to Lisp: small utility libraries, no JVM process |
 
+### Maven dependencies
+
+[`asdf-java`](https://github.com/egao1980/asdf-java) 0.1.0 resolves a system's Maven artifacts at ASDF load: `(:maven-dependencies "java" :artifacts ("org.apache.pdfbox:pdfbox:3.0.4"))` in the `.asd`. Resolution, transitive dependencies included, goes to coursier or Maven, and all systems share one classpath set by default. `asdf-java:system-classpath` returns the jars for `java:add-to-classpath` (ABCL) or the OpenLDK classpath. Version clashes between systems signal `classpath-conflict`.
+
 ### ABCL backends
 
 They bind themselves on `#+abcl`. On other implementations they load stubs that signal when called.
