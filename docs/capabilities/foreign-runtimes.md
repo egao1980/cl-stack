@@ -13,7 +13,7 @@ There are two routes, and they don't mix:
 
 ### Maven dependencies
 
-[`asdf-java`](https://github.com/egao1980/asdf-java) 0.1.0 resolves a system's Maven artifacts at ASDF load: `(:maven-dependencies "java" :artifacts ("org.apache.pdfbox:pdfbox:3.0.4"))` in the `.asd`. Resolution, transitive dependencies included, goes to coursier or Maven, and all systems share one classpath set by default. `asdf-java:system-classpath` returns the jars for `java:add-to-classpath` (ABCL) or the OpenLDK classpath. Version clashes between systems signal `classpath-conflict`.
+[`asdf-java`](https://github.com/egao1980/asdf-java) 0.2.0 resolves a system's Maven artifacts at ASDF load: `(:maven-dependencies "java" :artifacts ("org.apache.pdfbox:pdfbox:3.0.4"))` in the `.asd`. Coordinates may name a packaging and a classifier, in Maven's order (`group:artifact:jar:natives-linux:version`). Resolution, transitive dependencies included, goes to coursier or Maven, and all systems share one classpath set by default. `asdf-java:system-classpath` returns the jars for `java:add-to-classpath` (ABCL) or the OpenLDK classpath. Version clashes between systems signal `classpath-conflict`.
 
 ### ABCL backends
 
