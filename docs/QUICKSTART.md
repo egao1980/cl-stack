@@ -304,7 +304,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `cbor-protocol` | **0.1.0** | serdes `:cbor` · [cbor-protocol](capabilities/cbor-protocol.md) |
 | `messagepack-protocol` | **0.1.0** | serdes `:messagepack` / `:msgpack` · [messagepack-protocol](capabilities/messagepack-protocol.md) |
 | `avro-protocol` | **0.1.3** | serdes `:avro` · [avro-protocol](capabilities/avro-protocol.md) |
-| `arrow-protocol` | **0.5.1** | Serdes `:arrow` / `:parquet` (`stack-arrow`). A null column in IPC has no buffers (0.5.1). IPC reads large / view strings and binaries, large and fixed-size lists, and dictionary fields (0.5.0). Parquet lists nested in lists, maps and structs (0.4.4). Pyarrow 26 cross-check fixes (0.4.3). Decimals as exact values (0.4.0). Arrow C Data Interface, zero copy (`arrow-protocol/c-data`, 0.3.0) · [arrow](capabilities/arrow.md) |
+| `arrow-protocol` | **0.6.0** | Serdes `:arrow` / `:parquet` (`stack-arrow`). `combine-batches` / `table-column` `:storage :static` / `:foreign`, one copy per batch (0.6.0). A null column in IPC has no buffers (0.5.1). IPC reads large / view strings and binaries, large and fixed-size lists, and dictionary fields (0.5.0). Parquet lists nested in lists, maps and structs (0.4.4). Pyarrow 26 cross-check fixes (0.4.3). Decimals as exact values (0.4.0). Arrow C Data Interface, zero copy (`arrow-protocol/c-data`, 0.3.0) · [arrow](capabilities/arrow.md) |
 | `log-protocol` | **0.1.3** | Level + filters + async. text/structured. Stream sink ([cookbook](cookbooks/logging.md)) |
 | `telemetry-protocol` | **0.3.2** | Traces / spans + thin metrics (`stack-telemetry`). Random W3C ids. Prometheus text exposition (0.3) |
 | `telemetry-backend-otlp` | **0.4.0** | OTLP/HTTP JSON |
