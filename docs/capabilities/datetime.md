@@ -42,7 +42,7 @@ Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). Locali
 | **tzdata ship** | Lisp-loadable TZif plus aliases, with **no** OS zoneinfo package. The OCI version tracks tzdb (`2026c` becomes `2026.3.0`). |
 | **Calendars (computus)** | `datetime-protocol/calendars` covers Easter, Hebrew, Islamic and Chinese. That is enough to drive holiday rules. |
 | **Recurrence** | `schedule` / `event-schedule` live in `datetime-protocol` and work at date level. RFC 5545 RECUR is the interchange format. Sunrise and sunset need an `astro-location`. Holiday and business-day methods live on `cl-stack-calendars`. |
-| **Holiday / trading** | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars): rule, data and composite calendars, `:authority` citations, exchange MIC hours. Since 0.54.0 observance runs as Datalog rule modules ([logic](logic.md)); `explain-holiday` returns the proof and the statutes; `*calendar-engine* :legacy` is the one-release fallback. |
+| **Holiday / trading** | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars): rule, data and composite calendars, `:authority` citations, exchange MIC hours. Since 0.54.0 observance runs as Datalog rule modules ([logic](logic.md)), since 0.55.0 for date-list and exchange calendars too; `explain-holiday` returns the proof and the statutes; `*calendar-engine* :legacy` is the one-release fallback. |
 | **Windows** | Required. The tzdata and calendars data ship in-tree or as a zip. Nothing reads `/usr/share/zoneinfo`. |
 
 ---
@@ -54,7 +54,7 @@ Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). Locali
 | Protocol (`stack-datetime`) | [`datetime-protocol`](https://github.com/egao1980/datetime-protocol) | **0.1.3** |
 | Computus subsystem | `datetime-protocol/calendars` | (same) |
 | IANA data (`stack-tzdata`) | [`cl-stack-tzdata`](https://github.com/egao1980/cl-stack-tzdata) | **2026.6.0.1** |
-| Holidays / sessions (`stack-calendars`) | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars) | **0.54.1** |
+| Holidays / sessions (`stack-calendars`) | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars) | **0.55.0** |
 | l10n demo | [`cl-stack-calendar-l10n`](https://github.com/egao1980/cl-stack-calendar-l10n) | **0.1.3** |
 
 ---
