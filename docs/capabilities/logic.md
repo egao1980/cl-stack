@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **published**: `logic-protocol` **0.5.0** + `logic-backend-datalog` **0.5.0** (batch stratification, proof summaries), `policy-protocol` **0.4.1**, `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+**Status:** **published**: `logic-protocol` **0.7.0** + `logic-backend-datalog` **0.7.0** (stratified aggregates), `policy-protocol` **0.4.1**, `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|
@@ -85,13 +85,13 @@ Separately, cl-repository embeds a SAT solver (`src/client/solver.lisp`: formula
 | **Independence** | sat-protocol and logic-protocol do not depend on each other; the bridge `logic-protocol/sat` depends on both; logic-backend-asp depends on sat-protocol | Package resolution needs no rules; evaluating a policy needs no solver |
 | **Dependencies** | sat-protocol, sat-backend-dpll, logic-protocol, logic-backend-datalog: **no dependencies** (pure Lisp). policy-protocol: logic-protocol + serdes for settings data (`json-protocol`, `toml-protocol`) in a separate `policy-protocol/settings` system | Small, loadable anywhere, including a package manager's bootstrap if cl-repository migrates later |
 | **Terms** | Atoms are lists `(relation arg…)`; constants are strings, rationals (since 0.6.0; floats read exactly), keywords and symbols; logic variables are symbols starting with `?`. No function symbols in the Datalog backend | Plain data compared with `EQUAL`; no function symbols keeps evaluation finite |
-| **Rules** | `(rule HEAD :- BODY…)`; body literals are atoms, `(not ATOM)` and built-ins (`(= ?x ?y)`, `(< …)`, `(glob PATTERN ?s)`, `(prefix …)`). **Range restriction** is checked when a rule is added (`logic-unsafe-rule`) | Safe rules give finite answers |
+| **Rules** | `(rule HEAD :- BODY…)`; body literals are atoms, `(not ATOM)`, built-ins (`(= ?x ?y)`, `(< …)`, `(glob PATTERN ?s)`, `(prefix …)`) and, since 0.7.0, stratified aggregates (`(aggregate :min ?t ?d (free ?d) (> ?d ?h))`, also `:max`, `:sum`, `:count`). **Range restriction** is checked when a rule is added (`logic-unsafe-rule`) | Safe rules give finite answers |
 | **Negation** | Stratified. A cycle through `not` signals **`logic-unstratifiable`** with restarts **`drop-rule`** (add the program without the offending rule) and **`use-backend`** (retry on a backend that accepts it, e.g. ASP) | Unstratified negation needs stable models, which is ASP's job |
 | **Incremental update** | `update` takes asserted and retracted base facts and returns a **delta** (`added`, `removed` derived facts). Semi-naive for additions, delete-and-rederive (DRed) for retractions | Canvas forms and long-lived policies re-evaluate on every input; the delta is what to re-render |
 | **Budget** | Every query and update runs under a budget (derivation steps, wall time). Exceeding it signals **`logic-budget-exceeded`** with **`continue`** (raise the budget once) and **`use-value`** (return the partial result) | Total by default; agents write rules too |
 | **Proofs** | `explain` returns a proof tree (rule + the facts it used, down to base facts) for a derived fact, and a "why not" trace (the first failing body literal per candidate rule) for a fact that does not hold | Self-explaining decisions and form fields |
 | **Time-step rules** | Optional, Dedalus-style: `(rule (next (state ?s2)) :- (state ?s1) (event ?e) (step ?s1 ?e ?s2))`. `tick` moves facts derived by `next` into time t+1; base facts persist only through explicit persistence rules. A time-step program exports to Quint / TLA+ through spec-dsl (state = the relations at t, actions = events) | Wizards and plan / sandbox state machines are the same program the model checker sees |
-| **Analysable subset** | Stratified Datalog, no function symbols, built-ins limited to `=`, `/=`, comparison on finite constants, `glob`, `prefix`. policy-protocol only produces this subset | The bridge can ground it over a finite domain |
+| **Analysable subset** | Stratified Datalog, no function symbols, built-ins limited to `=`, `/=`, comparison on finite constants, `glob`, `prefix`, plus stratified aggregates (0.7.0; the bridge does not ground them yet). policy-protocol only produces this subset | The bridge can ground it over a finite domain |
 | **Bridge grounding** | Domain = the constants in the program and context, plus **one witness string per glob pattern and per non-empty pairwise pattern intersection**, plus one fresh constant ("anything else"). Ground atom = variable, rule = clause; derived atoms get Clark completion (their value is fixed by their rules) | Glob languages over `*` and `?` are regular; one witness per intersection cell is enough to decide overlap and subsumption. The fresh constant covers "no rule mentions it" |
 | **Bridge queries** | `can-hold-p` (is a goal ever true under any context), `conflicting` (contexts where a permit and a forbid both apply), `widens-p` (does program B allow a request A denies), each with a **witness** (the context and request that show it) | Answers with a counterexample are actionable |
 | **SAT model** | Formula constructors with constant folding (as cl-repository's) + `to-cnf` (Tseitin). `solve` → a model (alist) or NIL; `solve-all` → a lazy sequence of models, optionally projected on given variables; `minimize` → an optimal model for a linear objective over literals (iterated solving with a tightened bound); `unsat-core` → a subset of assumptions / named clauses | What cl-repository and ASP need |
@@ -491,6 +491,23 @@ Probability thresholds and other non-integer cut-offs ([logic-protocol#18](https
                       (permit :id "allow")))
 (evaluate-policy p (make-policy-request :action "x" :context '((risk tool 0.95d0))))  ; forbid
 ```
+
+## Aggregates (logic-protocol 0.7.0, logic-backend-datalog 0.7.0)
+
+"The first free day after D" without counters or day chains ([logic-protocol#7](https://github.com/egao1980/logic-protocol/issues/7), for the holiday-calendar migration, cl-stack-calendars#150).
+
+```lisp
+(rule (substitute ?h ?t) :- (arrive ?h)
+      (aggregate :min ?t ?d (free ?d) (> ?d ?h)))
+```
+
+- **Forms:** `(aggregate :min|:max|:sum RESULT TERM LIT…)`, `(aggregate :count RESULT LIT…)`. `aggregate` is a reserved name.
+- **Group by:** the aggregate's variables shared with the rest of the rule; they must be bound outside. The others are local and are left out of proof bindings and query answers.
+- **Empty groups:** `:min` / `:max` derive nothing; `:count` / `:sum` give 0, so `(aggregate :count 0 …)` reads "there is none".
+- **Stratification:** relations read inside an aggregate are in a lower stratum. Aggregating through recursion signals `logic-aggregate-cycle` (a `logic-unstratifiable`, same restarts) with the cycle.
+- **Proofs:** one `aggregate-step` per aggregate (value, count, up to 8 witnesses). A first-free-day step is one node: proof height 9 against 805 for the old queue walk.
+- **Feature:** `:aggregates`. Datalog 0.7.0 has it; a year of calendar rules (427 days, competing holidays over a year end) builds in about 2 ms. ASP and Prolog backends get it when they land.
+- **No successor built-in:** with `:min` and `:max`, first-in-first-out substitutes are three rules (logic-protocol README).
 
 ## DRed model (logic-backend-datalog 0.4.3)
 
