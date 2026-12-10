@@ -71,7 +71,7 @@ Two backends call Python objects from Lisp. Both take the interpreter and the pa
 
 | Need | Route |
 |------|-------|
-| Call Python in-process: objects, callbacks, numpy without copies, asyncio | [`python-backend-cffi`](https://github.com/egao1980/python-backend-cffi) 0.5.0. CPython embedded in the Lisp image through CFFI. SBCL, CCL and ECL on x86-64 or arm64; a C compiler only on ECL. See the tables below. |
+| Call Python in-process: objects, callbacks, numpy without copies, asyncio | [`python-backend-cffi`](https://github.com/egao1980/python-backend-cffi) 0.6.0. CPython embedded in the Lisp image through CFFI. SBCL, CCL and ECL on x86-64 or arm64, and ABCL (JVM, through JNA); a C compiler only on ECL. See the tables below. |
 | Call Python from any Lisp, or keep Python in its own process | [`python-backend-py4cl2`](https://github.com/egao1980/python-backend-py4cl2) 0.1.0 over [py4cl2](https://github.com/digikar99/py4cl2) 2.10.0. Python runs as a subprocess; values cross as text (large numpy arrays as `.npy` files). `(:py4cl2-python "py4cl2")` in the `.asd`. |
 | Install the Python packages a system needs | [`asdf-python`](https://github.com/egao1980/asdf-python) 0.4.2: `(:python-requirements "python" :packages (…))`. Installs at ASDF load into a venv shared across systems (uv or pip). `:python-version "3.14"` or `"3.14t"` picks a uv-managed interpreter. `:lock "pylock.toml"` installs a lock file. Conflicts, version mismatches and concurrent installs are conditions with restarts. |
 | Run a Python script or tool and read its output | [`process-protocol`](process.md) (`uv run …` as a subprocess), with JSON over stdout via `json-protocol` |
@@ -90,16 +90,17 @@ Two backends call Python objects from Lisp. Both take the interpreter and the pa
 | Arrays | No copy in either direction, through [`buffer-protocol`](https://github.com/egao1980/buffer-protocol): `py-buffer` views Python memory (numpy, `array`, `bytearray`); `py-memoryview` shows a `:static` / `:foreign` buffer to Python and keeps it alive while Python holds a view; `with-python-view` shows a `:lisp` vector for a scope, pinned so the GC can't move it |
 | Async | System `python-backend-cffi/async` on [event-protocol](event-protocol.md) promises: `py-await`, `py-promise` (works with `gather` and task groups), `py-async-function`, `do-python-async`, `with-python-async-context`, `define-python-async-module` (wrappers that await or return promises). Lisp bodies run on a pool that grows while bodies wait, so nested awaits don't run out of threads. Cancellation and timeouts go both ways |
 | Modules and classes | `define-python-module` makes a Lisp package of functions from a module (arglists from `inspect.signature`); `define-python-class` subclasses Python classes with Lisp methods. A module cache keeps the compiled wrappers per module version: numpy takes 0.01 s on later starts |
-| Lisps | SBCL, CCL 1.14 and ECL 26.5 on x86-64 or arm64, one host file each, loaded by the same system. Per-host differences are in the table below |
+| Lisps | SBCL, CCL 1.14 and ECL 26.5 on x86-64 or arm64, and ABCL 1.9 on JDK 21+, one host file each, loaded by the same system. Per-host differences are in the table below |
 | Limits | One interpreter per image, and `stop-python` is final. The first start in a venv wraps a module live (numpy 0.3–1 s); later starts load the cache. Open gaps are listed in the repository README |
 
-| | SBCL | CCL | ECL |
-|--|--|--|--|
-| Lisp exits through Python frames | yes | yes | yes |
-| Python threads call Lisp | yes | Linux, FreeBSD x86-64 (not macOS) | yes |
-| `:lisp` vectors to Python without a copy | pinned for a scope (`with-python-view`) | no (`copy-buffer`; `:static` buffers share) | yes, any time (the GC never moves them) |
-| needs a C compiler | no | no | yes (a small shim, built at load) |
-| CI | Linux, macOS, Windows | Linux, macOS arm64 | Linux |
+| | SBCL | CCL | ECL | ABCL |
+|--|--|--|--|--|
+| Lisp exits through Python frames | yes | yes | yes | yes |
+| Python threads call Lisp | yes | Linux, FreeBSD x86-64 (not macOS) | yes | yes |
+| `:lisp` vectors to Python without a copy | pinned for a scope (`with-python-view`) | no (`copy-buffer`; `:static` buffers share) | yes, any time (the GC never moves them) | no (`copy-buffer`; `:static` buffers share) |
+| needs a C compiler | no | no | yes (a small shim, built at load) | no (JNA) |
+| Python 3.13 | yes | yes | yes | with `-Xss8m` (else a clear condition at start) |
+| CI | Linux, macOS, Windows | Linux, macOS arm64 | Linux, macOS arm64 | Linux |
 
 Inside the stack, Python serves only as a test oracle. Gold vectors come from CPython libraries (`holidays`, `exchange_calendars`, `codecs`, `email`, `dateutil`), generated with `uv run` and frozen as fixtures. See [datetime.md](datetime.md) and the encoding-protocol and cl-stack-calendars test data.
 
