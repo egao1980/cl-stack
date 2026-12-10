@@ -34,7 +34,7 @@ The import lives in `cl-stack-systems/imports/bordeaux-threads` (plus `global-va
 
 ## Atomics (atomic-protocol)
 
-**Repo:** [egao1980/atomic-protocol](https://github.com/egao1980/atomic-protocol) · **Status:** 0.1.0 · tracking [#748](https://github.com/egao1980/cl-stack/issues/748)
+**Repo:** [egao1980/atomic-protocol](https://github.com/egao1980/atomic-protocol) · **Status:** 0.1.1 · tracking [#748](https://github.com/egao1980/cl-stack/issues/748)
 
 Portable atomic operations with a real implementation per Lisp, ABCL included. It replaces the third-party `atomics` library (no ABCL) in first-party code.
 
