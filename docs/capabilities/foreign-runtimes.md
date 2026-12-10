@@ -13,7 +13,7 @@ There are two routes, and they don't mix:
 
 ### Maven dependencies
 
-[`asdf-java`](https://github.com/egao1980/asdf-java) 0.2.0 resolves a system's Maven artifacts at ASDF load: `(:maven-dependencies "java" :artifacts ("org.apache.pdfbox:pdfbox:3.0.4"))` in the `.asd`. Coordinates may name a packaging and a classifier, in Maven's order (`group:artifact:jar:natives-linux:version`). Resolution, transitive dependencies included, goes to coursier or Maven, and all systems share one classpath set by default. `asdf-java:system-classpath` returns the jars for `java:add-to-classpath` (ABCL) or the OpenLDK classpath. Version clashes between systems signal `classpath-conflict`.
+[`asdf-java`](https://github.com/egao1980/asdf-java) 0.3.0 resolves a system's Maven artifacts at ASDF load: `(:maven-dependencies "java" :artifacts ("org.apache.pdfbox:pdfbox:3.0.4"))` in the `.asd`. Coordinates may name a packaging and a classifier, in Maven's order (`group:artifact:jar:natives-linux:version`). Resolution, transitive dependencies included, goes to coursier or Maven, and all systems share one classpath set by default. `asdf-java:system-classpath` returns the jars for `java:add-to-classpath` (ABCL) or the OpenLDK classpath. Version clashes between systems signal `classpath-conflict`.
 
 ### ABCL backends
 
@@ -66,7 +66,7 @@ The stack has no Python bridge for calling Python objects. Use one of these:
 | Run a Python script or tool and read its output | [`process-protocol`](process.md) (`uv run …` as a subprocess), with JSON over stdout via `json-protocol` |
 | Drive a live Python session: eval, debugger, inspector, trace | [`repl-backend-python`](https://github.com/egao1980/repl-backend-python) 0.1.1 ([repl.md](repl.md)). Values come back as printed text. Alpha. |
 | Call Python objects from Lisp | Third-party [py4cl2](https://github.com/digikar99/py4cl2), which runs Python as a subprocess, or [py4cl2-cffi](https://github.com/digikar99/py4cl2-cffi), which embeds CPython through CFFI. Neither is in cl-repo yet. A request for one goes through a `cl-stack-systems` import. |
-| Install the Python packages a system needs | [`asdf-python`](https://github.com/egao1980/asdf-python) 0.2.0: `(:python-requirements "python" :packages (…))` in the `.asd`. Installs them at ASDF load into a venv shared across systems (uv or pip). Wrappers take the interpreter from `venv-python` and libpython paths from `venv-python-info`. |
+| Install the Python packages a system needs | [`asdf-python`](https://github.com/egao1980/asdf-python) 0.3.0: `(:python-requirements "python" :packages (…))` in the `.asd`. Installs them at ASDF load into a venv shared across systems (uv or pip). Wrappers take the interpreter from `venv-python` and libpython paths from `venv-python-info`. |
 | Exchange data with Python | `arrow-protocol` (Arrow IPC / Parquet), `messagepack-protocol`, `json-protocol`. `pickle` is not supported ([STDLIB-MODULES.md](../STDLIB-MODULES.md)). |
 
 Inside the stack, Python serves only as a test oracle. Gold vectors come from CPython libraries (`holidays`, `exchange_calendars`, `codecs`, `email`, `dateutil`), generated with `uv run` and frozen as fixtures. See [datetime.md](datetime.md) and the encoding-protocol and cl-stack-calendars test data.
