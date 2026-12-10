@@ -1,17 +1,17 @@
 # Cookbook: object streams (`io-protocol`)
 
-**Audience:** Java `ObjectInput` / `ObjectOutput` or “write Lisp values to a stream” — not JSON/format codecs.
+**Audience:** people who know Java `ObjectInput` / `ObjectOutput`, or who want to “write Lisp values to a stream”. JSON and other format codecs are a different topic.
 
 **Package:** [`io-protocol`](https://github.com/egao1980/io-protocol) (`stack-io`) · OCI **0.1.0**
 
-Capability brief: [io.md](../capabilities/io.md). Format codecs → [serdes cookbook](serdes.md).
+Capability brief: [io.md](../capabilities/io.md). For format codecs see the [serdes cookbook](serdes.md).
 
 ```lisp
 (cl-repo:load-system "io-protocol" :version "0.1.0")
 ;; nick: stack-io
 ```
 
-**No serdes dependency.** Default wire form is CL `prin1` / `read` (REPL-shaped). Specialize `read-object` / `write-object` elsewhere when you need another representation.
+There is no serdes dependency. The default wire form is CL `prin1` / `read`, the shape you see at the REPL. Specialize `read-object` / `write-object` elsewhere when you need another representation.
 
 ---
 
@@ -36,17 +36,17 @@ Capability brief: [io.md](../capabilities/io.md). Format codecs → [serdes cook
 
 | Call | Behavior |
 |------|----------|
-| `write-object` | `prin1` + trailing space |
-| `read-object` | plain `read`; EOF → `:eof` |
-| Package / `*read-eval*` | **ambient** — caller owns dynamics |
+| `write-object` | `prin1` plus a trailing space. |
+| `read-object` | Plain `read`. At EOF it returns `:eof`. |
+| Package / `*read-eval*` | **Ambient.** The caller owns the dynamic bindings. |
 
-Gray pass-through: `read-char` / `write-char` / … hit the underlying stream.
+Gray stream calls pass through: `read-char` / `write-char` / … go to the underlying stream.
 
 ---
 
 ## 2. Binary streams
 
-Same printed text, UTF-8 via Babel:
+Binary streams carry the same printed text, encoded as UTF-8 through Babel:
 
 ```lisp
 (let ((out (stack-io:make-object-output-stream binary-stream
@@ -72,7 +72,7 @@ Subclass and signal `io-unimplemented` (or provide your own methods):
   (error 'stack-io:io-unimplemented :message "sealed"))
 ```
 
-Conditions: `io-error` → `io-read-error` / `io-unimplemented`.
+Conditions: `io-error` is the base, with `io-read-error` and `io-unimplemented` under it.
 
 ---
 
@@ -82,4 +82,4 @@ Conditions: `io-error` → `io-read-error` / `io-unimplemented`.
 |------|-----|
 | Lisp-readable object stream | **`io-protocol`** |
 | JSON / SEXP / JSONL / event pull | **`serdes-protocol`** (+ json/sexp) |
-| Both | keep separate; optional adapter outside both cores |
+| Both | Keep them separate. An optional adapter can live outside both cores. |

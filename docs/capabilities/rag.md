@@ -1,10 +1,10 @@
 # rag-protocol (P1)
 
-**Status:** `rag-protocol` **0.1.3** (time / kind filters on `retrieve`) + memory / sql / pgvector **0.1.0** / hybrid **0.1.1** / tsvector / splade / cross-encoder **0.1.0** / text **0.2.0** (`block-tree-chunker`) · cookbook [rag.md](../cookbooks/rag.md)
+**Status:** `rag-protocol` **0.1.3** (time / kind filters on `retrieve`), with memory / sql / pgvector **0.1.0**, hybrid **0.1.1**, tsvector / splade / cross-encoder **0.1.0** and text **0.2.0** (`block-tree-chunker`). Cookbook: [rag.md](../cookbooks/rag.md)
 
-CLOS chunk / store / rerank / retrieve. **Not** stuffed into `llm-protocol`. Embeddings stay `embed` / `embed-query` on an `llm-backend`.
+A CLOS protocol for retrieval-augmented generation: chunk, store, rerank, retrieve. It is its own protocol and is **not** stuffed into `llm-protocol`. Embeddings stay `embed` / `embed-query` on an `llm-backend`.
 
-Conversation memory is a **different** protocol — [conversation.md](../cookbooks/conversation.md).
+Conversation memory is a **different** protocol. See [conversation.md](../cookbooks/conversation.md).
 
 ---
 
@@ -12,10 +12,10 @@ Conversation memory is a **different** protocol — [conversation.md](../cookboo
 
 | Source | Took | Left |
 |--------|------|------|
-| LlamaIndex / LangChain retrievers | `ingest` = chunk → embed → upsert; `retrieve` = embed → query → rerank | Graph / agents / query engines |
-| LangChain `RecursiveCharacterTextSplitter` | size + overlap + separator cascade | Token splitters, semantic chunkers |
-| LangChain4j / Spring `VectorStore` | `upsert` / `delete-ids` / `query-store`; SQL persist + pgvector ANN | Pinecone / other hosted stores |
-| Cross-encoders | `rerank` GF | `rag-backend-cross-encoder` (`:score-fn` / `:batch-fn`; default is token overlap) |
+| LlamaIndex / LangChain retrievers | `ingest` is chunk, embed, upsert. `retrieve` is embed, query, rerank. | Graph / agents / query engines |
+| LangChain `RecursiveCharacterTextSplitter` | Size, overlap and a separator cascade | Token splitters, semantic chunkers |
+| LangChain4j / Spring `VectorStore` | `upsert` / `delete-ids` / `query-store`. SQL persistence and pgvector ANN. | Pinecone / other hosted stores |
+| Cross-encoders | The `rerank` generic function | `rag-backend-cross-encoder` (`:score-fn` / `:batch-fn`; the default is token overlap) |
 
 ---
 
@@ -25,24 +25,24 @@ Conversation memory is a **different** protocol — [conversation.md](../cookboo
 |----------|--------|
 | **Shape** | `rag-vector-store` + `rag-chunker` + `rag-reranker` + `rag-pipeline` |
 | **GFs** | `chunk` / `upsert` / `delete-ids` / `query-store` / `rerank` / `ingest` / `retrieve` / `analyze` / `fuse` / `encode-sparse` |
-| **Embed** | Not here. Pipeline calls `llm-protocol:embed` / `embed-query`. Store takes float vectors. |
+| **Embed** | Not here. The pipeline calls `llm-protocol:embed` / `embed-query`. The store takes float vectors. |
 | **Types** | `rag-document` `rag-chunk` `rag-hit` `rag-query` |
-| **Default rerank** | Identity (score desc, truncate `top-k`) |
-| **Default chunker on ingest** | Protocol passthrough (one chunk / doc) unless a `rag-chunker` is bound |
+| **Default rerank** | Identity: sort by score descending and truncate to `top-k`. |
+| **Default chunker on ingest** | Protocol passthrough (one chunk per document) unless a `rag-chunker` is bound. |
 | **In-tree mock** | `mock-vector-store` for protocol tests |
-| **First store** | `rag-backend-memory` — brute-force cosine, dim fixed on first upsert |
-| **SQL store** | `rag-backend-sql` — persist via `sql-protocol`; cosine still in Lisp |
-| **pgvector store** | `rag-backend-pgvector` — `<=>` ANN, text `'[1,0]'::vector` wire, optional HNSW |
-| **Hybrid** | `rag-backend-hybrid` — Okapi BM25 + RRF / linear over a vector store. Persist lexical via `:lexical-store`. |
+| **First store** | `rag-backend-memory`: brute-force cosine. The dimension is fixed on the first upsert. |
+| **SQL store** | `rag-backend-sql`: persists via `sql-protocol`. Cosine is still computed in Lisp. |
+| **pgvector store** | `rag-backend-pgvector`: `<=>` ANN, the text `'[1,0]'::vector` wire form, optional HNSW. |
+| **Hybrid** | `rag-backend-hybrid`: Okapi BM25 plus RRF or linear fusion over a vector store. The lexical side persists via `:lexical-store`. |
 | **FTS / sparse / CE** | `rag-backend-tsvector`, `rag-backend-splade`, `rag-backend-cross-encoder` |
-| **First chunker** | `rag-backend-text` — recursive character splitter (CL characters) |
+| **First chunker** | `rag-backend-text`: a recursive character splitter (CL characters). |
 | **Not here** | Conversation memory, token splitters, shipped BERT/CE weights |
 
 ---
 
 ## Protocol surface
 
-Package nick: `stack-rag`.
+Package nickname: `stack-rag`.
 
 ```lisp
 (defclass rag-vector-store () ())
@@ -74,4 +74,9 @@ Package nick: `stack-rag`.
 | Cross-encoder | [`egao1980/rag-backend-cross-encoder`](https://github.com/egao1980/rag-backend-cross-encoder) | **0.1.0** |
 | Text chunker | [`egao1980/rag-backend-text`](https://github.com/egao1980/rag-backend-text) | **0.2.0** |
 
-Conditions: `rag-error` / `rag-missing-backend` (`use-value`) / `rag-dimension-mismatch` (`continue` / `use-value`) / `rag-not-found` (`continue`).
+Conditions, with their restarts:
+
+- `rag-error`
+- `rag-missing-backend` (`use-value`)
+- `rag-dimension-mismatch` (`continue` / `use-value`)
+- `rag-not-found` (`continue`)

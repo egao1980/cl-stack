@@ -1,9 +1,9 @@
 # cl-stack pins + channels
 
 **Issues:** [#5](https://github.com/egao1980/cl-stack/issues/5) · [#19](https://github.com/egao1980/cl-stack/issues/19) · [#20](https://github.com/egao1980/cl-stack/issues/20) · [#21](https://github.com/egao1980/cl-stack/issues/21) · [#22](https://github.com/egao1980/cl-stack/issues/22)  
-**Status:** pin format + channel policy **locked** (#19/#20); metapackage + E2E = `cl-stack/meta` + `pins/stable.pins` + workflow **Metapackage E2E**
+**Status:** the pin format and the channel policy are **locked** (#19/#20). The metapackage and its E2E test are `cl-stack/meta`, `pins/stable.pins` and the workflow **Metapackage E2E**
 
-Anaconda-style **curated set** of systems on `ghcr.io/egao1980/cl-systems`, installed via [`cl-repository`](https://github.com/egao1980/cl-repository). This hub documents the pin file; runtime resolution is `cl-repository-client`.
+cl-stack is a **curated set** of systems, in the style of Anaconda. The systems live on `ghcr.io/egao1980/cl-systems` and are installed via [`cl-repository`](https://github.com/egao1980/cl-repository). A pin file lists which versions belong to the set. This hub documents the pin file. Resolution at run time is done by `cl-repository-client`.
 
 Related: [overlays.md](overlays.md), [LICENSE-POLICY.md](LICENSE-POLICY.md).
 
@@ -11,7 +11,7 @@ Related: [overlays.md](overlays.md), [LICENSE-POLICY.md](LICENSE-POLICY.md).
 
 ## Pin file format (`cl-stack.pins`)
 
-**Format:** S-expression (same family as `cl-repo.lock`). One file per channel/profile.
+**Format:** an S-expression, in the same family as `cl-repo.lock`. There is one file per channel or profile.
 
 ```lisp
 ;;; cl-stack.pins — curated stack pin (hand-edited or released)
@@ -45,10 +45,12 @@ Related: [overlays.md](overlays.md), [LICENSE-POLICY.md](LICENSE-POLICY.md).
 ### Rules
 
 1. **Versions** are OCI tags under `ghcr.io/egao1980/cl-systems/<name>:<version>`.
-2. Optional **`:digest`** pins the index/manifest digest (reproducible CI). Prefer digests on `:stable`.
-3. **`:platforms`** filters install (`:unix` = linux+darwin; `:windows`; or explicit os/arch lists). Default = all wave-1 platforms for that artifact.
-4. **`:defaults`** are advisory for facades / metapackage — apps still bind `*http-backend*` / `*event-backend*`.
-5. Pins **do not** replace native overlay selection — overlays resolve via cl-repository platform match ([overlays.md](overlays.md)).
+2. The optional **`:digest`** pins the index or manifest digest, for reproducible CI. Prefer digests on `:stable`.
+3. **`:platforms`** filters where a system is installed. The values are `:unix` (linux+darwin), `:windows`, or explicit os/arch lists. The default is all wave-1 platforms for that artifact.
+4. **`:defaults`** are advisory, for facades and the metapackage. Apps still bind `*http-backend*` / `*event-backend*` themselves.
+5. Pins **do not** replace native overlay selection. Overlays resolve via the cl-repository platform match ([overlays.md](overlays.md)).
+6. **QUICKSTART parity:** a stable pin equals its `docs/QUICKSTART.md` row (bump both in the release PR), and `edge.pins` never lags `stable.pins`. `cl-stack/pins-test` (CI job **pins-unit**) checks both. A deliberate difference goes in `cl-stack:*quickstart-pin-exceptions*` with its reason ([#571](https://github.com/egao1980/cl-stack/issues/571)).
+7. **Tags exist on GHCR:** pins-unit also asks GHCR for every `name:tag` in `stable.pins` and `edge.pins`. It uses `cl-stack:pins-missing-on-registry`, a batched manifest HEAD through the cl-repository client, which takes about 15 s. A missing tag fails the job and lists the tags GHCR does have for that name. A network or registry failure fails the job as a lookup error that names the pins it could not check.
 
 ### Minimal / empty example
 
@@ -64,7 +66,7 @@ Related: [overlays.md](overlays.md), [LICENSE-POLICY.md](LICENSE-POLICY.md).
   ("event-backend-libuv" "0.1.0")))
 ```
 
-Release pins: [`pins/stable.pins`](../pins/stable.pins) · [`pins/edge.pins`](../pins/edge.pins) · smoke [`pins/minimal.pins`](../pins/minimal.pins).
+The release pins are [`pins/stable.pins`](../pins/stable.pins) and [`pins/edge.pins`](../pins/edge.pins). The smoke-test pin is [`pins/minimal.pins`](../pins/minimal.pins).
 
 ---
 
@@ -72,47 +74,47 @@ Release pins: [`pins/stable.pins`](../pins/stable.pins) · [`pins/edge.pins`](..
 
 | Artifact | Owner | Role |
 |----------|-------|------|
-| **`cl-stack.pins`** | cl-stack (this repo) | Curated **intent**: which systems+channels the stack endorses |
-| **`cl-repo.lock`** | app / CI (cl-repository-client) | **Resolved** install: digests, overlay digests, registry URLs |
+| **`cl-stack.pins`** | cl-stack (this repo) | Curated **intent**: which systems and channels the stack endorses |
+| **`cl-repo.lock`** | The app or CI (cl-repository-client) | The **resolved** install: digests, overlay digests, registry URLs |
 
 Workflow:
 
 1. Start from a published `cl-stack.pins` (stable or edge).
-2. `cl-repo:add-registry` + install each pin entry (or future `cl-repo:restore-pins`).
-3. Client writes / updates **`cl-repo.lock`** with concrete digests ([spec § Lockfile](https://github.com/egao1980/cl-repository/blob/main/docs/spec.md)).
-4. Apps commit `cl-repo.lock` for bit-for-bit CI; bump pins when moving channels.
+2. Call `cl-repo:add-registry` and install each pin entry (or use the future `cl-repo:restore-pins`).
+3. The client writes or updates **`cl-repo.lock`** with concrete digests ([spec § Lockfile](https://github.com/egao1980/cl-repository/blob/main/docs/spec.md)).
+4. Apps commit `cl-repo.lock` for bit-for-bit CI, and bump pins when they move channels.
 
-Pins may list only roots; the lock expands the full graph. Digests in pins, when present, must match the lock after resolve.
+Pins may list only roots. The lock expands the full graph. Digests in pins, when present, must match the lock after resolve.
 
 ---
 
 ## Channels: `stable` vs `edge`
 
-Anaconda analogy: **stable** = defaults users should get; **edge** = newest stack commits still expected to install.
+In Anaconda terms, **stable** is the set of defaults users should get. **edge** is the newest stack commits that are still expected to install.
 
 | | `:stable` | `:edge` |
 |---|-----------|---------|
-| **Tag policy** | Semver / known-good OCI tags + digests | May track `latest` or moving minor tags |
-| **When pins move** | Milestone / release PR on cl-stack; changelog blurb | Anytime a sibling lib publishes; hub pin PR may lag by hours |
-| **Breakage** | Treat as regression | Allowed if CI on the publishing lib is green |
+| **Tag policy** | Semver or known-good OCI tags, with digests | May track `latest` or moving minor tags |
+| **When pins move** | With a milestone or release PR on cl-stack, plus a changelog blurb | Any time a sibling library publishes. The hub pin PR may lag by hours. |
+| **Breakage** | Treated as a regression | Allowed if CI on the publishing library is green |
 | **Default for metapackage (#21)** | **stable** | Opt-in profile |
 
 ### Versioning
 
-- Library repos keep their own semver / git tags → OCI `:version`.
-- Hub **pin revision** = git commit of `pins/*.pins` (or a dated `pins/stable-YYYY-MM-DD.pins`).
-- Moving stable: open PR updating versions/digests; require green OCI consumer smoke (`cl-stack/oci-corpus` or successor).
+- Library repos keep their own semver and git tags. These become the OCI `:version`.
+- The hub **pin revision** is the git commit of `pins/*.pins` (or a dated `pins/stable-YYYY-MM-DD.pins`).
+- To move stable, open a PR that updates the versions and digests. It requires a green OCI consumer smoke test (`cl-stack/oci-corpus` or its successor).
 
 ### What qlot / ocicl are for
 
 | Tool | Use in cl-stack world |
 |------|------------------------|
-| **cl-repository** | **Default** for apps/CI: GHCR systems + overlays |
-| **qlot** | **Import / bootstrap only** — vendor QL graphs into `cl-stack-systems/imports/*` for republish; local lib development |
-| **ocicl** | Optional alternate client; not the stack’s primary pin story |
+| **cl-repository** | The **default** for apps and CI: GHCR systems plus overlays |
+| **qlot** | **Import and bootstrap only**: vendoring QL graphs into `cl-stack-systems/imports/*` for republishing, and local library development |
+| **ocicl** | An optional alternate client. It is not the stack’s primary way to pin. |
 | **`ros install`** | Not for project deps (MEMORY: cl-repository only) |
 
-Never both fork **and** `cl-stack-systems` import for the same lib.
+Never have both a fork **and** a `cl-stack-systems` import for the same library.
 
 ---
 
@@ -124,6 +126,6 @@ Never both fork **and** `cl-stack-systems` import for the same lib.
 (asdf:load-system "cl-stack/meta")   ; umbrella over curated roots
 ```
 
-Or install a single root: `(cl-repo:load-system "cl-stack-http" :version "0.1.8")`.
+To install a single root: `(cl-repo:load-system "cl-stack-http" :version "0.1.8")`.
 
-Clean-container E2E = workflow **Metapackage E2E** (`scripts/ci-meta-*.lisp`).
+The clean-container E2E test is the workflow **Metapackage E2E** (`scripts/ci-meta-*.lisp`).

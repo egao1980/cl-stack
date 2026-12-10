@@ -1,9 +1,9 @@
 # fs-backend-windows (R4b-3) — ReadDirectoryChangesW change journals
 
-**Repo:** [`egao1980/fs-backend-windows`](https://github.com/egao1980/fs-backend-windows) · **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) R4 detail, rung R4b · **Protocol:** [pathlib.md § R4b-0](pathlib.md#r4b-0--locked) (`cl-stack-pathlib` 0.9.0) · siblings [fs-backend-linux.md](fs-backend-linux.md) (R4b-1), [fs-backend-darwin.md](fs-backend-darwin.md) (R4b-2)
-**Status:** **R4b-3 locked**, version **0.1.0**. Contract on branch `agent/r4b3-contract-d82f` ([PR #1](https://github.com/egao1980/fs-backend-windows/pull/1); `fs-backend-windows/tests`, Rove): given code, stubs (`%r4b3-pending`) and the failing tests. Implementation via **team-solve**. **R4c-3 locked** (below): `:block-clone` ReFS / Dev Drive block cloning, version **0.2.0**, on `cl-stack-pathlib` 0.10.0's clone protocol, with a CI job on a ReFS VHD. Contract not yet authored (`%r4c3-pending`).
+**Repo:** [`egao1980/fs-backend-windows`](https://github.com/egao1980/fs-backend-windows). **Plan:** the harness plan (not public), R4 detail, rung R4b. **Protocol:** [pathlib.md § R4b-0](pathlib.md#r4b-0--locked) (`cl-stack-pathlib` 0.9.0). The sibling backends are [fs-backend-linux.md](fs-backend-linux.md) (R4b-1) and [fs-backend-darwin.md](fs-backend-darwin.md) (R4b-2).
+**Status:** published. [`egao1980/fs-backend-windows`](https://github.com/egao1980/fs-backend-windows) is at OCI **0.2.0**, with R4b-3 change journals (`:rdcw`) and R4c-3 clones (`:block-clone`). Slice details are below.
 
-The Windows mechanism for the R4b-0 journal protocol. Loading the system registers `:rdcw`. On Windows, `fs-watch … :mechanism :auto` and `fs-open-area … :journal :auto` then pick it for directories on local volumes with no consumer change, and `fs-area-changes` rehashes only the drained paths. The verdict is the same as for every R4b backend: `cl-stack-pathlib/journal-suite` passes with `:rdcw`, so the journal result is EQUAL to the full rescan after every corpus step.
+This backend tells pathlib which paths changed under a watched directory on Windows, so an area can rehash those paths and skip a full rescan. It is the Windows mechanism for the R4b-0 journal protocol. Loading the system registers `:rdcw`. On Windows, `fs-watch … :mechanism :auto` and `fs-open-area … :journal :auto` then pick it for directories on local volumes with no consumer change, and `fs-area-changes` rehashes only the drained paths. The verdict is the same as for every R4b backend: `cl-stack-pathlib/journal-suite` passes with `:rdcw`, so the journal result is EQUAL to the full rescan after every corpus step.
 
 **Testability.** The team-solve verdict runs on macOS, where every Win32 test skips. So the logic that does not need Win32 is in `src/notify.lisp` as plain Lisp, and it is tested on **every OS**: the `FILE_NOTIFY_INFORMATION` parser, UTF-16LE decoding, the action mapping (rename pairs included), relative paths, case folding, the 8.3 alias rule, the listing-based name resolver, final-path comparison, the accumulator (pending names plus the overflow and lost marks) and the drain barrier. The tests use hand-built octet buffers and a fake directory lister. The Win32 half (`src/journal.lisp`) is thin glue, and the Windows CI job grades it.
 
@@ -122,15 +122,23 @@ Given in the contract (shape locked): the package and exports, `src/ffi.lisp` (c
 
 ## As shipped on Windows (0.1.0)
 
-The windows-latest job (SBCL 2.6.7) showed three platform facts that the first contract contradicted. The contract was amended for them ([fs-backend-windows#3](https://github.com/egao1980/fs-backend-windows/issues/3)); the implementation did not change.
+The windows-latest job (SBCL 2.6.7) showed three platform facts that the first contract contradicted. The contract was amended for them ([fs-backend-windows#3](https://github.com/egao1980/fs-backend-windows/issues/3)). The implementation did not change.
 
-- **Non-BMP names and SBCL.** SBCL's own file calls (`OPEN`, `PROBE-FILE`, `DELETE-FILE`, `RENAME-FILE`) pass names to Win32 as UCS-2 (`sb-win32` `system-string`), so they cannot create or name a file outside the BMP (`😀.txt` → `c-string-encoding-error :ucs-2le`). The journal is not affected: it reads `FILE_NOTIFY_INFORMATION` and lists directories with `FindFirstFileW` as UTF-16, so it reports such a name exactly. The test makes, edits and deletes the file through `CreateFileW`/`WriteFile`/`DeleteFileW` (`put-wide`, `delete-wide` in `tests/support.lisp`). A consumer that needs to read such a file needs the same kind of path; that is SBCL's limitation, not the journal's.
-- **Ancestors of a watched root cannot be renamed.** NTFS refuses to rename a directory while a handle is open below it, whatever its share mode: `MoveFileExW` (or `ren`) of an ancestor fails with `ERROR_ACCESS_DENIED` while the journal is open, and succeeds once it is closed. The watched root itself can be renamed and deleted (`FILE_SHARE_DELETE`). So an ancestor rename cannot happen under an open journal: the failed attempt changes nothing, the next drain is `(nil t)` and later edits are reported, complete. The per-drain final-path check stays; it still catches a renamed root, and an ancestor rename on a file system that allows it.
-- **SBCL leaks a process handle per Lisp thread (upstream SBCL limitation).** On SBCL 2.6.7 for Windows, every Lisp thread created and joined leaves one process handle open: `create_lisp_thread` stores the `_beginthreadex` handle in `th->os_thread`, `new_thread_trampoline` then overwrites it with a `DuplicateHandle` copy (`ASSOCIATE_OS_THREAD`), and the join closes only the copy. Measured with 50 bare `sb-thread:make-thread`/`join-thread` cycles and no journal code: 117 → 167 handles. Each journal owns one watcher thread, so each `fs-watch`/`journal-close` cycle costs one handle until SBCL fixes it; the journal itself leaks none (its directory handle and events are closed, `rdcw-handle-count` returns to its value). The no-leak test measures the per-thread leak itself and allows exactly that. Not filed upstream.
+- **Non-BMP names and SBCL.** SBCL's own file calls (`OPEN`, `PROBE-FILE`, `DELETE-FILE`, `RENAME-FILE`) pass names to Win32 as UCS-2 (`sb-win32` `system-string`), so they cannot create or name a file outside the BMP (`😀.txt` → `c-string-encoding-error :ucs-2le`). The journal is not affected: it reads `FILE_NOTIFY_INFORMATION` and lists directories with `FindFirstFileW` as UTF-16, so it reports such a name exactly. The test makes, edits and deletes the file through `CreateFileW`/`WriteFile`/`DeleteFileW` (`put-wide`, `delete-wide` in `tests/support.lisp`). A consumer that needs to read such a file needs the same kind of path. That is SBCL's limitation, not the journal's.
+- **Ancestors of a watched root cannot be renamed.** NTFS refuses to rename a directory while a handle is open below it, whatever its share mode. `MoveFileExW` (or `ren`) of an ancestor fails with `ERROR_ACCESS_DENIED` while the journal is open, and succeeds once it is closed. The watched root itself can be renamed and deleted (`FILE_SHARE_DELETE`). So an ancestor rename cannot happen under an open journal: the failed attempt changes nothing, the next drain is `(nil t)` and later edits are reported, complete. The per-drain final-path check stays. It still catches a renamed root, and an ancestor rename on a file system that allows it.
+- **SBCL leaks a process handle per Lisp thread (upstream SBCL limitation).** On SBCL 2.6.7 for Windows, every Lisp thread created and joined leaves one process handle open. `create_lisp_thread` stores the `_beginthreadex` handle in `th->os_thread`, `new_thread_trampoline` then overwrites it with a `DuplicateHandle` copy (`ASSOCIATE_OS_THREAD`), and the join closes only the copy. Measured with 50 bare `sb-thread:make-thread`/`join-thread` cycles and no journal code: 117 → 167 handles. Each journal owns one watcher thread, so each `fs-watch`/`journal-close` cycle costs one handle until SBCL fixes it. The journal itself leaks none: its directory handle and events are closed, and `rdcw-handle-count` returns to its value. The no-leak test measures the per-thread leak itself and allows exactly that. Not filed upstream.
 
 ## Out of scope
 
-The USN change journal (`FSCTL_READ_USN_JOURNAL`: volume-wide, needs admin for some operations, would give resumable ids) · fanotify (Linux) · IOCP or completion-routine variants (one thread per journal is fine at area scale) · `ReadDirectoryChangesExW` with `FILE_NOTIFY_EXTENDED_INFORMATION` (Windows 10 1709+; would give file ids for rename pairing) · network volumes (`:poll`) · writes through a handle still open at drain time (NTFS reports size and last-write at cleanup; the next drain after close reports them) · memory-mapped writes · journals on zip or memory filesystems · ECL / CCL CI jobs.
+- The USN change journal (`FSCTL_READ_USN_JOURNAL`). It is volume-wide, needs admin for some operations, and would give resumable ids.
+- fanotify (Linux).
+- IOCP or completion-routine variants. One thread per journal is fine at area scale.
+- `ReadDirectoryChangesExW` with `FILE_NOTIFY_EXTENDED_INFORMATION` (Windows 10 1709+). It would give file ids for rename pairing.
+- Network volumes (`:poll`).
+- Writes through a handle still open at drain time. NTFS reports size and last-write at cleanup, and the next drain after close reports them.
+- Memory-mapped writes.
+- Journals on zip or memory filesystems.
+- ECL / CCL CI jobs.
 
 ---
 
@@ -221,4 +229,8 @@ Known issues that do not block R4c-3: fs-backend-windows#4 (SBCL's thread-handle
 
 ### Out of scope
 
-`CopyFile2` / `COPY_FILE_ENABLE_BLOCK_CLONING`-style shortcuts (they hide whether a clone happened) · NTFS (no block cloning) · keeping mtimes, ACLs and alternate data streams on Windows · ReFS snapshots / VSS (admin) · Dev Drive as a hard CI requirement.
+- `CopyFile2` / `COPY_FILE_ENABLE_BLOCK_CLONING`-style shortcuts. They hide whether a clone happened.
+- NTFS. It has no block cloning.
+- Keeping mtimes, ACLs and alternate data streams on Windows.
+- ReFS snapshots / VSS (admin).
+- Dev Drive as a hard CI requirement.

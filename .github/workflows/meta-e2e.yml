@@ -7,6 +7,7 @@ on:
       - 'cl-stack.asd'
       - 'src/**'
       - 'pins/**'
+      - 'docs/QUICKSTART.md'
       - 'scripts/ci-meta-*.lisp'
       - 'tests/meta-e2e/**'
       - 'tests/pins/**'
@@ -16,14 +17,24 @@ on:
       - 'cl-stack.asd'
       - 'src/**'
       - 'pins/**'
+      - 'docs/QUICKSTART.md'
       - 'scripts/ci-meta-*.lisp'
       - 'tests/meta-e2e/**'
       - 'tests/pins/**'
       - '.github/workflows/meta-e2e.yml'
+  # The full 3-OS apply + load (meta-e2e) runs once a night and on demand;
+  # pushes and pull requests run only pins-unit (QUICKSTART vs stable.pins,
+  # every stable/edge pin's tag on GHCR).
+  schedule:
+    - cron: "30 2 * * *"
   workflow_dispatch:
 
+# The event name is part of the group, so a push or pull request run (only
+# pins-unit) never cancels a nightly or on-demand full run on the same ref.
+# A new push still cancels the older push run of its ref, a new pull request
+# run the older one of its PR, and a new dispatch the older dispatch.
 concurrency:
-  group: cl-stack-meta-e2e-${{ github.ref }}
+  group: cl-stack-meta-e2e-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -34,6 +45,20 @@ env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
+  # macOS: self-hosted first, hosted when the Mac is away or for a fork's pull
+  # request (cl-repository#253, #255). Rules: cl-repository
+  # .github/actions/macos-runner.
+  route:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      map: ${{ steps.mac.outputs.map }}
+    steps:
+      - id: mac
+        uses: egao1980/cl-repository/.github/actions/macos-runner@main
+        with:
+          mode: ${{ vars.SELF_HOSTED_MACOS }}
+
   pins-unit:
     uses: egao1980/cl-repository/.github/workflows/test-system.yml@main
     with:
@@ -44,12 +69,13 @@ jobs:
       packages: read
 
   meta-e2e:
-    needs: pins-unit
+    needs: [route, pins-unit]
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ fromJSON(needs.route.outputs.map)[matrix.os] || matrix.os }}
     container: ${{ startsWith(matrix.os, 'ubuntu') && 'ghcr.io/egao1980/cl-repository/ci-base:latest' || fromJSON('null') }}
     defaults:
       run:

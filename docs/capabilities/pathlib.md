@@ -1,34 +1,35 @@
 # cl-stack-pathlib — CLOS paths and pluggable filesystems
 
-**Repo:** [`egao1980/cl-stack-pathlib`](https://github.com/egao1980/cl-stack-pathlib) (nick `stack-pathlib`) · **Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track H (H2) and R4
-**Status:** 0.8.0 shipped (local / memory / `zip://`, restarts, H2a agent-tool operations, R4a snapshots + copy areas, store GC). **R4b-0 brief locked** (change journals: protocol + `:poll` fallback, 0.9.0); contract on branch `agent/r4b0-contract-c0af` (`cl-stack-pathlib/tests`, Rove, with the reusable `cl-stack-pathlib/journal-suite`). Implementation via **team-solve**. **R4b-2 brief locked:** [fs-backend-darwin.md](fs-backend-darwin.md) (`:fsevents`, `egao1980/fs-backend-darwin` 0.1.0). **R4b-3 brief locked:** [fs-backend-windows.md](fs-backend-windows.md) (`:rdcw`, `egao1980/fs-backend-windows` 0.1.0). **R4c-0 brief locked** (copy-on-write clones: protocol + the portable `:copy` rung, 0.10.0); contract on branch `agent/r4c0-contract-d65b` ([PR #46](https://github.com/egao1980/cl-stack-pathlib/pull/46); `cl-stack-pathlib/tests`, Rove, with the reusable `cl-stack-pathlib/clone-suite`). **R4c-1 / R4c-2 / R4c-3 briefs locked:** `:clonefile` ([fs-backend-darwin.md](fs-backend-darwin.md#r4c-1--locked)), `:ficlone` ([fs-backend-linux.md](fs-backend-linux.md#r4c-2--locked)), `:block-clone` ([fs-backend-windows.md](fs-backend-windows.md#r4c-3--locked)), 0.2.0 each.
+- **Repo:** [`egao1980/cl-stack-pathlib`](https://github.com/egao1980/cl-stack-pathlib) (nick `stack-pathlib`)
+- **Plan:** the harness plan (not public), Track H (H2) and R4
+- **Status:** published as OCI **0.10.3**. Shipped: local / memory / `zip://`, restarts, H2a agent-tool operations, R4a snapshots and copy areas, store GC, R4b-0 change journals with the `:poll` fallback (0.9.0), and R4c-0 copy-on-write clones with the portable `:copy` rung (0.10.0). The OS backends are [fs-backend-darwin.md](fs-backend-darwin.md), [fs-backend-linux.md](fs-backend-linux.md) and [fs-backend-windows.md](fs-backend-windows.md) (0.2.0 each: change journals and clones).
 
-A `path` is a value bound to a `filesystem`; the `fs-*` generic functions are the SPI (shaped like Java NIO `FileSystemProvider`), and the facade (`read-text`, `walk`, `glob`, …) is the pathlib / NIO `Files` DX over them. Backends today: `local-filesystem`, `memory-filesystem`, `zip-filesystem` (read-only). Errors are CLHS 9 conditions with restarts at the signal site (`create-parents`, `create-file`, `overwrite`, `ignore-missing`, `use-value`) and `retry` at the operation site — the stack's reference for [conditions.md](conditions.md).
+A `path` is a value bound to a `filesystem`. The `fs-*` generic functions are the SPI, shaped like Java NIO `FileSystemProvider`. The facade (`read-text`, `walk`, `glob`, …) gives the pathlib / NIO `Files` developer experience over them. The backends today are `local-filesystem`, `memory-filesystem` and `zip-filesystem` (read-only). Errors are CLHS 9 conditions. Restarts are offered at the signal site (`create-parents`, `create-file`, `overwrite`, `ignore-missing`, `use-value`), and `retry` at the operation site. This is the stack's reference for [conditions.md](conditions.md).
 
 ---
 
 ## Packaging (locked, from the plan)
 
-`cl-stack-pathlib` is a base dependency of `cl-stack-http`, `cl-stack-calendars`, `cl-stack-tzdata`, `spec-backend-quint` and others. It gets new GFs and **portable** code only, stays pure Lisp, and takes **no new dependencies** (today: `uiop`, `sb-posix` on SBCL, `compression-protocol`, `compression-backend-chipz`). OS mechanisms (`clonefile`, `FICLONE`, FSEvents, …) live in `egao1980/fs-backend-darwin` / `-linux` / `-windows` (R4b+), which specialize the same GFs.
+`cl-stack-pathlib` is a base dependency of `cl-stack-http`, `cl-stack-calendars`, `cl-stack-tzdata`, `spec-backend-quint` and others. It gets new generic functions and portable code only. It stays pure Lisp and takes **no new dependencies** (today: `uiop`, `sb-posix` on SBCL, `compression-protocol`, `compression-backend-chipz`). OS mechanisms (`clonefile`, `FICLONE`, FSEvents, …) live in `egao1980/fs-backend-darwin` / `-linux` / `-windows` (R4b+), which specialize the same generic functions.
 
 ---
 
 ## H2a — locked
 
-First slice of the H2 tool layer: what `agent-tools` read / write / edit / glob / grep need from the filesystem. Implemented for **local and memory**; **zip** gets every read-side operation (read-only). Version **0.4.0**.
+This is the first slice of the H2 tool layer. It covers what `agent-tools` read / write / edit / glob / grep need from the filesystem. It is implemented for local and memory. Zip gets every read-side operation (read-only). Version **0.4.0**.
 
 ### Decisions
 
 | Decision | Choice |
 |----------|--------|
 | **Dependencies** | None added. |
-| **Where code goes** | Portable default methods on `filesystem` (over `fs-read-bytes`, `fs-iterdir`, `fs-file-size`, `fs-last-modified`, …), so memory and zip work unchanged and a third-party backend gets everything by implementing the base protocol. `local-filesystem` specializes where streaming or the OS matters: `fs-read-range` (`file-position`), `fs-read-lines` (stops after END), `fs-content-hash` (chunked), `fs-write-atomic`, `fs-stat` (mode), `fs-open`. `memory-filesystem` specializes `fs-write-atomic` and `fs-open`. |
-| **Hash algorithm** | **SHA-256, pure Lisp, inside pathlib** (FIPS 180-4) with an incremental core (init / update over an octet range / final). `crypto-protocol` is not used: it needs a backend (Ironclad) at run time, a new dependency for every pathlib consumer. `sxhash` / FNV are not content hashes (not stable across implementations, collisions). |
-| **Hash format** | OCI digest string `"sha256:" + 64 lowercase hex`. Same token for `fs-content-hash`, `file-stat-hash`, `:expected-hash` and R4a content-addressed blob ids. (`lisp-source-protocol`'s `expected_hash` is an FNV-1a form/text hash with its own meaning; it is not replaced.) |
-| **Regex** | **No regex engine** (cl-ppcre is not a pathlib dependency). `fs-grep` takes a literal string, or a function `line → start index or NIL`, so a caller can pass `(lambda (l) (ppcre:scan re l))`. `:regex t` goes through the hook GF `fs-grep-matcher (fs pattern &key case-insensitive)`; its default signals `unsupported-operation`. |
+| **Where code goes** | The code is portable default methods on `filesystem` (over `fs-read-bytes`, `fs-iterdir`, `fs-file-size`, `fs-last-modified`, …). So memory and zip work unchanged, and a third-party backend gets everything by implementing the base protocol. `local-filesystem` specializes where streaming or the OS matters: `fs-read-range` (`file-position`), `fs-read-lines` (stops after END), `fs-content-hash` (chunked), `fs-write-atomic`, `fs-stat` (mode), `fs-open`. `memory-filesystem` specializes `fs-write-atomic` and `fs-open`. |
+| **Hash algorithm** | **SHA-256, pure Lisp, inside pathlib** (FIPS 180-4), with an incremental core (init / update over an octet range / final). `crypto-protocol` is not used: it needs a backend (Ironclad) at run time, which is a new dependency for every pathlib consumer. `sxhash` / FNV are not content hashes (not stable across implementations, collisions). |
+| **Hash format** | An OCI digest string, `"sha256:" + 64 lowercase hex`. The same token is used for `fs-content-hash`, `file-stat-hash`, `:expected-hash` and R4a content-addressed blob ids. (`lisp-source-protocol`'s `expected_hash` is an FNV-1a form/text hash with its own meaning. It is not replaced.) |
+| **Regex** | **No regex engine** (cl-ppcre is not a pathlib dependency). `fs-grep` takes a literal string, or a function `line → start index or NIL`, so a caller can pass `(lambda (l) (ppcre:scan re l))`. `:regex t` goes through the hook generic function `fs-grep-matcher (fs pattern &key case-insensitive)`. Its default signals `unsupported-operation`. |
 | **Ignore syntax** | gitignore(5) semantics, verified against real git (corpus below). `.ignore` uses the same syntax (ripgrep convention) and wins over `.gitignore` in the same directory. |
-| **Text** | UTF-8 only (same as `read-text`). Lines split at LF; one trailing CR removed. |
-| **Stubs** | The contract calls `%h2a-pending` (internal, `src/protocol.lisp`); the implementation removes it and every call. |
+| **Text** | UTF-8 only (same as `read-text`). Lines are split at LF, and one trailing CR is removed. |
+| **Stubs** | The contract calls `%h2a-pending` (internal, `src/protocol.lisp`). The implementation removes it and every call. |
 
 ### Surface
 
@@ -78,45 +79,53 @@ grep-match: grep-match-path grep-match-line grep-match-column grep-match-text
 
 ### Semantics
 
-**`fs-read-lines`.** `"a\nb"` → `("a" "b")`; `"a\n"` → `("a")`; `"\n\n"` → `("" "")`; `""` → `()`. `more-p` is true when at least one line exists after END. START past the last line → `(values nil nil)`. Local reads only as far as END + 1 lines.
+**`fs-read-lines`.** `"a\nb"` → `("a" "b")`; `"a\n"` → `("a")`; `"\n\n"` → `("" "")`; `""` → `()`. `more-p` is true when at least one line exists after END. A START past the last line → `(values nil nil)`. Local reads only as far as END + 1 lines.
 
-**`fs-open`.** `:direction :input` only (else `unsupported-operation`); missing → `path-not-found`. Octet streams support `read-byte` / `read-sequence`; `'character` streams decode UTF-8 and support `read-char` / `read-line`. Local: `cl:open`. Memory / zip: an octet input stream over the content built on the implementation's own Gray streams (`sb-gray` on SBCL, `gray` on ECL; no `trivial-gray-streams`), and `make-string-input-stream` over the decoded text for characters. Output streams are not in H2a (writes go through `fs-write-bytes` / `fs-write-atomic`).
+**`fs-open`.** Only `:direction :input` is supported (else `unsupported-operation`). Missing → `path-not-found`. Octet streams support `read-byte` / `read-sequence`. `'character` streams decode UTF-8 and support `read-char` / `read-line`. Local uses `cl:open`. Memory and zip use an octet input stream over the content, built on the implementation's own Gray streams (`sb-gray` on SBCL, `gray` on ECL; no `trivial-gray-streams`), and `make-string-input-stream` over the decoded text for characters. Output streams are not in H2a: writes go through `fs-write-bytes` / `fs-write-atomic`.
 
 **`fs-write-atomic`.**
-- Readers see the old or the new content, never a mix. Local: write a temp file **in the target's directory** (name `.<name>.<random hex>.tmp`), `finish-output`, then `rename(2)` over the target (`sb-posix:rename` on SBCL, the ECL equivalent; not `cl:rename-file`, which merges pathname defaults). Memory: one table update. Zip: `unsupported-operation`.
+- Readers see the old or the new content, never a mix. Local writes a temp file **in the target's directory** (name `.<name>.<random hex>.tmp`), calls `finish-output`, then does `rename(2)` over the target (`sb-posix:rename` on SBCL, the ECL equivalent; not `cl:rename-file`, which merges pathname defaults). Memory does one table update. Zip: `unsupported-operation`.
 - No temp file survives, on success or on failure (`unwind-protect` deletes it). On failure the target keeps its old content.
 - Missing parent directories are created. A target that is a directory → `path-error`.
 - A symlink target is written **through**: the link stays a link, the file it points to gets the content. Local keeps the permission bits of the file it replaces.
-- `:expected-hash` NIL: no check. A digest string: the current content must have that hash. `:absent`: the file must not exist (create-only). Otherwise `content-hash-mismatch` (expected = the argument, actual = current digest or NIL when missing) with restarts **`overwrite`** (write anyway) and **`use-current`** (write nothing, return `(values pathname current-hash nil)`).
-- Returns `(values pathname hash written-p)`; HASH is the token for the next CAS write.
-- The check and the rename are not one atomic step against **other processes** (no OS file locks in H2a); in-process races between harness tools are the caller's to serialize (`agent-tools`, H2). The window is one hash + one rename.
-- Facade: `:atomic` or `:expected-hash` routes `write-bytes` / `write-text` to `fs-write-atomic`; combining either with `:append` signals an error.
+- `:expected-hash` NIL means no check. A digest string means the current content must have that hash. `:absent` means the file must not exist (create-only). Otherwise `content-hash-mismatch` is signalled (expected = the argument, actual = the current digest, or NIL when missing) with the restarts **`overwrite`** (write anyway) and **`use-current`** (write nothing, return `(values pathname current-hash nil)`).
+- Returns `(values pathname hash written-p)`. HASH is the token for the next CAS write.
+- The check and the rename are not one atomic step against **other processes** (no OS file locks in H2a). In-process races between harness tools are the caller's to serialize (`agent-tools`, H2). The window is one hash + one rename.
+- Facade: `:atomic` or `:expected-hash` routes `write-bytes` / `write-text` to `fs-write-atomic`. Combining either with `:append` signals an error.
 
-**`fs-stat`.** Kind `:file` / `:directory` / `:symlink` (only with `:follow-symlinks nil`) / `:other`. Size in octets, 0 for directories. Mtime a universal time, or NIL where the backend does not track it (memory and zip directories). Mode = `(logand st_mode #o7777)` on local (SBCL / ECL on unix), NIL for memory and zip. `file-stat-hash` is computed by `fs-content-hash` **at its first call, not by `fs-stat`**, then cached; NIL for non-files. Missing → `path-not-found`.
+**`fs-stat`.** The kind is `:file` / `:directory` / `:symlink` (only with `:follow-symlinks nil`) / `:other`. The size is in octets, 0 for directories. The mtime is a universal time, or NIL where the backend does not track it (memory and zip directories). The mode is `(logand st_mode #o7777)` on local (SBCL / ECL on unix), and NIL for memory and zip. `file-stat-hash` is computed by `fs-content-hash` **at its first call, not by `fs-stat`**, then cached. It is NIL for non-files. Missing → `path-not-found`.
 
 **Ignore matcher** (gitignore(5)):
-- Blank lines and `#` lines are not rules; `\#` and `\!` escape a leading `#` / `!`. Trailing spaces are dropped unless escaped (`foo\ `). A trailing CR is dropped (pathlib choice, for CRLF files).
+- Blank lines and `#` lines are not rules. `\#` and `\!` escape a leading `#` / `!`. Trailing spaces are dropped unless escaped (`foo\ `). A trailing CR is dropped (pathlib choice, for CRLF files).
 - `!pat` re-includes. `pat/` matches directories only. A `/` at the start or in the middle anchors the pattern to BASE; otherwise it matches at any depth.
-- `*`, `?`, `[a-z]`, `[!x]`, `[^x]` never match `/`. `**/x`, `x/**`, `a/**/b` span any number of directories (zero included); any other `**` is a plain `*`. POSIX classes (`[[:alpha:]]`) are out of scope for H2a.
+- `*`, `?`, `[a-z]`, `[!x]`, `[^x]` never match `/`. `**/x`, `x/**`, `a/**/b` span any number of directories (zero included). Any other `**` is a plain `*`. POSIX classes (`[[:alpha:]]`) are out of scope for H2a.
 - Case-sensitive.
 - The last matching rule wins. A path under an ignored directory is ignored whatever later rules say: `ignore-path-status` can return `:included` while `ignore-path-p` is true (`build/` + `!build/keep.txt`).
-- Nested files: `parse-ignore` with `:base "sub/"`, merged root first. `load-ignore-files` reads NAMES in each directory under ROOT (in NAMES order, so `.ignore` beats `.gitignore`), deeper beats shallower, skips directories already ignored and never reads inside `.git/`. Ignore files above ROOT are not read; callers that want them merge their own matcher.
-- **Corpus:** `tests/fixtures/gitignore-corpus.sexp`, 18 cases / 76 path verdicts recorded from real git 2.54.0 (`git check-ignore`, cross-checked with `git ls-files --others --ignored --exclude-standard`; `core.ignorecase=false`). Regenerate with `tests/fixtures/gen-gitignore-corpus.py`. Edge cases git confirmed: `file?.txt` does not match `file10.txt`; `[ab]*.c` matches `ax.c`; `node_modules` (no slash) ignores `pkg/node_modules/z.js`; `a/**/b` matches `a/b` but not `c/a/b`; `!build/keep.txt` cannot re-include under `build/`; `/*` + `!/foo` + `/foo/*` + `!/foo/bar` keeps only `foo/bar`; `logs/` + `!logs/` re-includes `logs/a.txt`; `*` + `!*/` + `!*.lisp` keeps `.lisp` files at any depth.
+- Nested files: `parse-ignore` with `:base "sub/"`, merged root first. `load-ignore-files` reads NAMES in each directory under ROOT (in NAMES order, so `.ignore` beats `.gitignore`). Deeper beats shallower. It skips directories already ignored and never reads inside `.git/`. Ignore files above ROOT are not read. Callers that want them merge their own matcher.
+- **Corpus:** `tests/fixtures/gitignore-corpus.sexp` holds 18 cases / 76 path verdicts recorded from real git 2.54.0 (`git check-ignore`, cross-checked with `git ls-files --others --ignored --exclude-standard`; `core.ignorecase=false`). Regenerate it with `tests/fixtures/gen-gitignore-corpus.py`. Edge cases git confirmed:
+  - `file?.txt` does not match `file10.txt`.
+  - `[ab]*.c` matches `ax.c`.
+  - `node_modules` (no slash) ignores `pkg/node_modules/z.js`.
+  - `a/**/b` matches `a/b` but not `c/a/b`.
+  - `!build/keep.txt` cannot re-include under `build/`.
+  - `/*` + `!/foo` + `/foo/*` + `!/foo/bar` keeps only `foo/bar`.
+  - `logs/` + `!logs/` re-includes `logs/a.txt`.
+  - `*` + `!*/` + `!*.lisp` keeps `.lisp` files at any depth.
 
-**`:ignore` on walk / glob.** NIL (default; unchanged behaviour), an `ignore-matcher` (patterns relative to the walk / glob base) or **`:auto`** = `load-ignore-files` under the base **plus `.git/` always pruned**. Ignored files are left out of FILES; ignored directories are left out of DIRS and **not descended** (`top-down` either way). The base itself is never tested. Ignore files are ordinary files and are listed. `glob` / `rglob` drop ignored results and do not descend into ignored directories.
+**`:ignore` on walk / glob.** The value is NIL (the default, with unchanged behaviour), an `ignore-matcher` (patterns relative to the walk / glob base) or **`:auto`**. `:auto` = `load-ignore-files` under the base, plus `.git/` always pruned. Ignored files are left out of FILES. Ignored directories are left out of DIRS and are **not descended** (`top-down` either way). The base itself is never tested. Ignore files are ordinary files and are listed. `glob` / `rglob` drop ignored results and do not descend into ignored directories.
 
 **`fs-grep`.**
 - ROOT is a directory (walked with IGNORE, default **`:auto`**) or a single file.
-- PATTERN: a string — literal substring (`char-equal` when CASE-INSENSITIVE), or a regex through `fs-grep-matcher` when REGEX — or a function of the line returning the match start or NIL.
-- INCLUDE: NIL, a string or a list of strings in `.gitignore` glob syntax relative to ROOT; a file is searched when `ignore-path-p` of the INCLUDE matcher is true for it (`"*.lisp"` at any depth, `"src/"` everything under src, `"!x"` to subtract). INCLUDE filters files only; it never prunes directories.
+- PATTERN is a string or a function. A string is a literal substring (`char-equal` when CASE-INSENSITIVE), or a regex through `fs-grep-matcher` when REGEX. A function takes the line and returns the match start or NIL.
+- INCLUDE is NIL, a string or a list of strings in `.gitignore` glob syntax relative to ROOT. A file is searched when `ignore-path-p` of the INCLUDE matcher is true for it (`"*.lisp"` at any depth, `"src/"` everything under src, `"!x"` to subtract). INCLUDE filters files only. It never prunes directories.
 - Skipped: files with a NUL octet in their first 8000 octets (git / ripgrep heuristic) and files that are not valid UTF-8 (strict decoding; the lenient `utf8-octets-to-string` is not enough).
-- One `grep-match` per matching line: path, 1-based line, 0-based column of the first match, the line without terminator. Sorted by path namestring (`string<`), then line.
-- MAX-RESULTS: at most that many matches; `truncated-p` true when at least one more existed (exactly MAX-RESULTS matches → NIL).
-- Facade `grep` wraps paths as `path` objects.
+- There is one `grep-match` per matching line: path, 1-based line, 0-based column of the first match, and the line without terminator. Matches are sorted by path namestring (`string<`), then line.
+- MAX-RESULTS: at most that many matches. `truncated-p` is true when at least one more existed (exactly MAX-RESULTS matches → NIL).
+- The facade `grep` wraps paths as `path` objects.
 
 ### Contract (tests)
 
-`cl-stack-pathlib/tests`, Rove `deftest-parametrize` over `(:local :memory)` (temp directory / fresh memory fs, `tests/h2a-support.lisp`), plus zip cases. 59 existing tests pass; 97 new tests fail on the stubs.
+The tests are in `cl-stack-pathlib/tests`. They use Rove `deftest-parametrize` over `(:local :memory)` (temp directory / fresh memory fs, `tests/h2a-support.lisp`), plus zip cases. 59 existing tests pass; 97 new tests fail on the stubs.
 
 | File | Covers |
 |------|--------|
@@ -130,33 +139,39 @@ grep-match: grep-match-path grep-match-line grep-match-column grep-match-text
 
 ### Out of scope (later H2 slices / R4)
 
-`fs-watch` (R4b, OS backends) · `jailed-filesystem` (H2b) · `agent-tools` read / write / edit / glob / grep / shell (H2b+) · output streams · regex engine in pathlib · OS file locks · R4a areas, snapshots, manifests (they reuse `fs-stat`, `fs-content-hash` and the ignore matcher from this slice).
+- `fs-watch` (R4b, OS backends).
+- `jailed-filesystem` (H2b).
+- `agent-tools` read / write / edit / glob / grep / shell (H2b+).
+- Output streams.
+- A regex engine in pathlib.
+- OS file locks.
+- R4a areas, snapshots, manifests (they reuse `fs-stat`, `fs-content-hash` and the ignore matcher from this slice).
 
 ---
 
 ## R4a — locked
 
-First rung of the R4 ladder in the plan ("R4 detail — filesystem snapshots and sandboxed areas"): **content-addressed snapshots** and **sandboxed areas by folder copy with change tracking**. Portable code only, on the `filesystem` base protocol plus H2a (`fs-stat`, `fs-content-hash`, `fs-write-atomic`, ignore matcher). Local and memory backends; zip is not required. Version **0.5.0**. Journals (R4b), COW clones (R4c), confinement (R4d) and containers (R4e) live in `fs-backend-*` / `compute-backend-*` and specialize the same generics; consumers never change.
+This is the first rung of the R4 ladder in the plan ("R4 detail — filesystem snapshots and sandboxed areas"). It adds **content-addressed snapshots** and **sandboxed areas by folder copy with change tracking**. The code is portable only, on the `filesystem` base protocol plus H2a (`fs-stat`, `fs-content-hash`, `fs-write-atomic`, ignore matcher). It covers the local and memory backends; zip is not required. Version **0.5.0**. Journals (R4b), COW clones (R4c), confinement (R4d) and containers (R4e) live in `fs-backend-*` / `compute-backend-*` and specialize the same generics. Consumers never change.
 
 ### Decisions
 
 | Decision | Choice |
 |----------|--------|
-| **Dependencies** | None added. No `object-store-protocol`: pathlib has its own small `snapshot-store` protocol (memory and directory stores). An adapter onto `object-store-protocol` can live elsewhere. |
-| **Snapshot id** | `octets-hash` (SHA-256, `"sha256:…"`) of the canonical **flat manifest** below. The manifest is itself a blob, so the snapshot id is the manifest's blob id. Same tree → same id on every run, machine, backend and store. |
+| **Dependencies** | None added. `object-store-protocol` is not used: pathlib has its own small `snapshot-store` protocol (memory and directory stores). An adapter onto `object-store-protocol` can live elsewhere. |
+| **Snapshot id** | The `octets-hash` (SHA-256, `"sha256:…"`) of the canonical **flat manifest** below. The manifest is itself a blob, so the snapshot id is the manifest's blob id. The same tree gives the same id on every run, machine, backend and store. |
 | **Entries** | Regular files and symlinks under ROOT, minus ignored paths. **Directories are not entries** (git semantics: an empty directory does not change the id). Symlinks are not followed. |
-| **Modes** | Three: `:file` (100644), `:executable` (100755), `:symlink` (120000). `:executable` = the **owner execute bit** of `st_mode` on a backend that reports modes (local on SBCL / ECL unix). Every other bit is ignored, so umask and group/other bits never change an id. Backends without modes (memory, local on Windows, zip) always give `:file`. A tree with an executable script therefore has a different id on Windows than on unix, which is the price of portable ids (git's `core.fileMode=false` has the same effect). |
-| **Hashes** | File entry = `octets-hash` of the content. Symlink entry = `octets-hash` of the UTF-8 posix namestring that `fs-read-symlink` returns, stored as-is (memory stores absolute targets, local the raw `readlink(2)` string). |
+| **Modes** | Three: `:file` (100644), `:executable` (100755), `:symlink` (120000). `:executable` is the **owner execute bit** of `st_mode` on a backend that reports modes (local on SBCL / ECL unix). Every other bit is ignored, so umask and group/other bits never change an id. Backends without modes (memory, local on Windows, zip) always give `:file`. A tree with an executable script therefore has a different id on Windows than on unix. That is the price of portable ids (git's `core.fileMode=false` has the same effect). |
+| **Hashes** | A file entry is the `octets-hash` of the content. A symlink entry is the `octets-hash` of the UTF-8 posix namestring that `fs-read-symlink` returns, stored as-is (memory stores absolute targets, local the raw `readlink(2)` string). |
 | **Paths** | Relative POSIX strings, `/` separators, no leading or trailing `/`, exactly as named on disk (no Unicode normalization, case-sensitive). Sorted by `string<`, which is UTF-8 octet order. |
-| **Change records** | `fs-change` values (kind, relative path, old/new mode, old/new hash), not `diff-protocol` diffs; an adapter elsewhere converts them. Same type for snapshot diffs, restores, area rescans and commits. |
-| **Ignore** | `:ignore` NIL (default, as `fs-walk`), an `ignore-matcher` relative to ROOT / BASE, or `:auto` (`load-ignore-files` + `.git/` pruned). Ignored paths never enter snapshots, stores, area copies, area changes or commits, and restore / commit never touch them. An area resolves `:auto` **once, at open**, against the base (`area-ignore` returns the matcher). |
-| **Area mtime check** | Manifest records path, mode, size, mtime and hash (the hash is taken while copying, since the content is read anyway; the plan's "hash on demand" would need the base content, which may have changed). Rescan: a file is hashed when its size or mtime differs from the record **or** its recorded mtime is not older than the open time minus 2 s (mtime is a universal time with 1 s granularity, FAT has 2 s: the racy-git rule). So same-size edits in the same second are found. The implementation may refresh records of unchanged files once they are no longer racy. |
-| **Conflict restarts** | `overwrite` (existing pathlib restart), `skip-path` (new), `abort-commit` (new). **Not `cl:abort`**: a missing or misplaced `abort` restart would unwind to the toplevel or the test runner. Helpers `invoke-skip-path`, `invoke-abort-commit` (`invoke-overwrite` exists). |
-| **Stubs** | The contract calls `%r4a-pending` (internal, `src/snapshot.lisp`); the implementation removes it and every call. |
+| **Change records** | `fs-change` values (kind, relative path, old/new mode, old/new hash). They are not `diff-protocol` diffs; an adapter elsewhere converts them. The same type is used for snapshot diffs, restores, area rescans and commits. |
+| **Ignore** | `:ignore` is NIL (default, as `fs-walk`), an `ignore-matcher` relative to ROOT / BASE, or `:auto` (`load-ignore-files` + `.git/` pruned). Ignored paths never enter snapshots, stores, area copies, area changes or commits, and restore / commit never touch them. An area resolves `:auto` **once, at open**, against the base (`area-ignore` returns the matcher). |
+| **Area mtime check** | The manifest records path, mode, size, mtime and hash. The hash is taken while copying, since the content is read anyway. (The plan's "hash on demand" would need the base content, which may have changed.) Rescan: a file is hashed when its size or mtime differs from the record **or** its recorded mtime is not older than the open time minus 2 s. Mtime is a universal time with 1 s granularity and FAT has 2 s: this is the racy-git rule. So same-size edits in the same second are found. The implementation may refresh records of unchanged files once they are no longer racy. |
+| **Conflict restarts** | `overwrite` (existing pathlib restart), `skip-path` (new), `abort-commit` (new). **Not `cl:abort`**: a missing or misplaced `abort` restart would unwind to the toplevel or the test runner. The helpers are `invoke-skip-path` and `invoke-abort-commit` (`invoke-overwrite` exists). |
+| **Stubs** | The contract calls `%r4a-pending` (internal, `src/snapshot.lisp`). The implementation removes it and every call. |
 
 ### Manifest encoding (locked)
 
-UTF-8 octets:
+The manifest is UTF-8 octets:
 
 ```
 "cl-stack-pathlib tree v1" LF
@@ -221,28 +236,36 @@ restarts: overwrite, skip-path, abort-commit;  invoke-skip-path, invoke-abort-co
 
 ### Semantics
 
-**Stores.** Memory: a hash table digest → octets. Directory: blob `sha256:<h>` is the file `blobs/sha256/<h[0..2]>/<h[2..64]>` under the store root, raw octets, written with `fs-write-atomic`; a blob already present is not rewritten; reads do not re-verify. The directory is created on the first write and reused by later store objects (snapshots outlive the process). A directory store may live on any backend; it must not be under a snapshotted ROOT unless ignored there.
+**Stores.** The memory store is a hash table from digest to octets. In the directory store, blob `sha256:<h>` is the file `blobs/sha256/<h[0..2]>/<h[2..64]>` under the store root: raw octets, written with `fs-write-atomic`. A blob already present is not rewritten, and reads do not re-verify. The directory is created on the first write and reused by later store objects (snapshots outlive the process). A directory store may live on any backend. It must not be under a snapshotted ROOT unless ignored there.
 
 **`fs-snapshot`.** Stores every entry blob, then the manifest, and returns the id. ROOT is not modified. A missing ROOT → `path-not-found`. Content of ignored paths is never read into the store.
 
-**`fs-restore`.** Makes the tree under ROOT equal the snapshot: writes files whose content or mode differ (execute bit set or cleared to match the entry, where the backend has modes), creates symlinks, deletes files and symlinks not in the snapshot, then removes directories left empty (never ROOT). Ignored paths are neither written nor deleted. ROOT is created when missing. The manifest and every blob are checked first: an unknown snapshot → `snapshot-not-found` and nothing is touched. Returns the change list from the tree before the call to the snapshot (NIL when it already matched).
+**`fs-restore`.** Makes the tree under ROOT equal the snapshot. It writes files whose content or mode differ (execute bit set or cleared to match the entry, where the backend has modes), creates symlinks, deletes files and symlinks not in the snapshot, then removes directories left empty (never ROOT). Ignored paths are neither written nor deleted. ROOT is created when missing. The manifest and every blob are checked first: an unknown snapshot → `snapshot-not-found` and nothing is touched. It returns the change list from the tree before the call to the snapshot (NIL when it already matched).
 
-**`fs-snapshot-changes`.** Sorted by path. Same mode and hash → unchanged. Only the mode differs (`:file` ↔ `:executable`) → `:mode-changed`. Anything else that differs (content, or file ↔ symlink) → `:modified`. `:added` has NIL old fields, `:removed` NIL new fields. `(fs-snapshot-changes s a a)` is NIL; A or B NIL means the empty tree; unknown id → `snapshot-not-found`.
+**`fs-snapshot-changes`.** The result is sorted by path. Same mode and hash → unchanged. Only the mode differs (`:file` ↔ `:executable`) → `:mode-changed`. Anything else that differs (content, or file ↔ symlink) → `:modified`. `:added` has NIL old fields, `:removed` NIL new fields. `(fs-snapshot-changes s a a)` is NIL. A or B NIL means the empty tree. An unknown id → `snapshot-not-found`.
 
 **Areas.**
-- `fs-open-area`: MECHANISM `:copy` only; `:clone`, `:overlay`, `:virtual` and anything else → `unsupported-operation` before anything is created. BASE missing → `path-not-found`. DIRECTORY NIL → a fresh temp directory on FS (`fs-make-temp`, prefix `area-`; outside BASE); a given DIRECTORY must be absent or empty, else `path-exists-error` (left untouched). Copies files (content + execute bit), symlinks (as symlinks) and directories (empty ones too) of BASE minus IGNORE; records the manifest.
-- `area-base` / `area-root` return directory PATHs on the area's filesystem. `area-manifest`: the base entries as copied, sorted by path.
-- `fs-area-changes`: rescans the copy (see the mtime rule above), returns the change list from the manifest to the copy now, ignored paths left out. Edits from anything count: pathlib, `cl:open`, `/bin/sh`, another Lisp image. A file edited back to its original content is not a change. Equal to `fs-snapshot-changes` between a snapshot of the base at open and a snapshot of the area root with `area-ignore`.
-- `fs-close-area :discard` (default): deletes the copy → `(values nil :discarded)`. `:keep`: leaves it → `(values nil :kept)`. Both leave the base untouched.
-- `fs-close-area :commit`: computes the area changes, then checks **every** changed path against the base before writing. Path P conflicts when the base's entry now (absent, or mode + hash) differs from the manifest entry **and** from the area's entry (so identical edits and removals on both sides do not conflict). For each conflict, `area-conflict` is signalled with restarts `overwrite` (apply the area's version), `skip-path` (keep the base's version), `abort-commit` (write nothing: `(values nil :aborted)`, the area stays open). An unhandled conflict escapes the same way: nothing written, area open. Then changes are applied: files through `fs-write-atomic`, the execute bit following the entry, removals unlinked and directories left empty by them removed (never the base). Base paths the area did not change, and ignored paths, are never touched. The copy is deleted. Returns `(values changes :committed)`, CHANGES = what was written (skipped paths left out).
-- Any operation on a closed area (rescan, second close) → `area-error`. Closing is the only state change; `with-area` discards an area still open on exit.
-- No locking against other processes between the check and the writes (as `fs-write-atomic` in H2a); no confinement in R4a: the shell runs unconfined in the copy (R4d adds fences).
+- `fs-open-area`: MECHANISM is `:copy` only. `:clone`, `:overlay`, `:virtual` and anything else → `unsupported-operation` before anything is created. BASE missing → `path-not-found`. DIRECTORY NIL → a fresh temp directory on FS (`fs-make-temp`, prefix `area-`; outside BASE). A given DIRECTORY must be absent or empty, else `path-exists-error` (left untouched). It copies files (content + execute bit), symlinks (as symlinks) and directories (empty ones too) of BASE minus IGNORE, and records the manifest.
+- `area-base` / `area-root` return directory PATHs on the area's filesystem. `area-manifest` is the base entries as copied, sorted by path.
+- `fs-area-changes` rescans the copy (see the mtime rule above) and returns the change list from the manifest to the copy now, with ignored paths left out. Edits from anything count: pathlib, `cl:open`, `/bin/sh`, another Lisp image. A file edited back to its original content is not a change. The result is equal to `fs-snapshot-changes` between a snapshot of the base at open and a snapshot of the area root with `area-ignore`.
+- `fs-close-area :discard` (default) deletes the copy → `(values nil :discarded)`. `:keep` leaves it → `(values nil :kept)`. Both leave the base untouched.
+- `fs-close-area :commit` computes the area changes, then checks **every** changed path against the base before writing.
+  - Path P conflicts when the base's entry now (absent, or mode + hash) differs from the manifest entry **and** from the area's entry. So identical edits and removals on both sides do not conflict.
+  - For each conflict, `area-conflict` is signalled with the restarts `overwrite` (apply the area's version), `skip-path` (keep the base's version) and `abort-commit` (write nothing: `(values nil :aborted)`, the area stays open). An unhandled conflict escapes the same way: nothing written, area open.
+  - Then the changes are applied: files through `fs-write-atomic`, the execute bit following the entry, removals unlinked, and directories left empty by them removed (never the base). Base paths the area did not change, and ignored paths, are never touched. The copy is deleted.
+  - It returns `(values changes :committed)`, where CHANGES is what was written (skipped paths left out).
+- Any operation on a closed area (rescan, second close) → `area-error`. Closing is the only state change. `with-area` discards an area still open on exit.
+- There is no locking against other processes between the check and the writes (as `fs-write-atomic` in H2a). There is no confinement in R4a: the shell runs unconfined in the copy (R4d adds fences).
 
-**Laws on areas** (plan laws 3 and 6): `diff(a, a)` empty; restore then snapshot gives the same id; after a conflict-free commit with no base edits, `snapshot(base, :ignore :auto)` = the area's snapshot before the commit (projection = execution).
+**Laws on areas** (plan laws 3 and 6):
+
+- `diff(a, a)` is empty.
+- Restore then snapshot gives the same id.
+- After a conflict-free commit with no base edits, `snapshot(base, :ignore :auto)` = the area's snapshot before the commit (projection = execution).
 
 ### Contract (tests)
 
-`cl-stack-pathlib/tests`, Rove `deftest-parametrize` over `(:local :memory)` and, for snapshots, backend × store (`:memory` / `:directory`). Helpers in `tests/r4a-support.lisp` (on top of `h2a-support.lisp`): edits through `cl:open` (local) or the raw `fs-write-bytes` protocol call (memory), `/bin/sh` edits through `uiop:run-program`, `chmod` via the local backend. Mode and shell tests skip without unix modes; local symlink tests skip on Windows. 156 existing tests pass; 41 new tests fail on the stubs.
+The tests are in `cl-stack-pathlib/tests`. They use Rove `deftest-parametrize` over `(:local :memory)` and, for snapshots, backend × store (`:memory` / `:directory`). The helpers are in `tests/r4a-support.lisp` (on top of `h2a-support.lisp`): edits through `cl:open` (local) or the raw `fs-write-bytes` protocol call (memory), `/bin/sh` edits through `uiop:run-program`, and `chmod` via the local backend. Mode and shell tests skip without unix modes. Local symlink tests skip on Windows. 156 existing tests pass; 41 new tests fail on the stubs.
 
 | File | Covers |
 |------|--------|
@@ -251,13 +274,19 @@ restarts: overwrite, skip-path, abort-commit;  invoke-skip-path, invoke-abort-co
 
 ### Out of scope (later rungs)
 
-`fs-clone-tree` / `:clone` / `:overlay` (R4c, `fs-backend-*`) · `fs-watch` journals (R4b) · confinement of processes in an area (R4d / R4e, `compute-backend-*`) · `revision-protocol` / `diff-protocol` adapters over `fs-change` and snapshots (R1 tree engine, V1) · store GC · `object-store-protocol` stores · zip areas.
+- `fs-clone-tree` / `:clone` / `:overlay` (R4c, `fs-backend-*`).
+- `fs-watch` journals (R4b).
+- Confinement of processes in an area (R4d / R4e, `compute-backend-*`).
+- `revision-protocol` / `diff-protocol` adapters over `fs-change` and snapshots (R1 tree engine, V1).
+- Store GC.
+- `object-store-protocol` stores.
+- Zip areas.
 
 ---
 
 ## R4b-0 — locked
 
-First milestone of R4b in the plan ("R4 detail", rung R4b: change journals): the **journal protocol and its portable fallback** in `cl-stack-pathlib` **0.9.0**. Portable code only, no new dependencies. The OS mechanisms come after it, one repo per OS, each running the same journal suite: R4b-1 `fs-backend-linux` 0.1.0 (inotify), R4b-2 `fs-backend-darwin` 0.1.0 (FSEvents), R4b-3 `fs-backend-windows` 0.1.0 (`ReadDirectoryChangesW`). A journal only makes `fs-area-changes` cheaper: the result never changes, so consumers (H5 through `fs-area-changes`) get the speed-up through `:journal :auto` with no code change.
+This is the first milestone of R4b in the plan ("R4 detail", rung R4b: change journals). It is the **journal protocol and its portable fallback** in `cl-stack-pathlib` **0.9.0**. The code is portable only, with no new dependencies. The OS mechanisms come after it, one repo per OS, each running the same journal suite: R4b-1 `fs-backend-linux` 0.1.0 (inotify), R4b-2 `fs-backend-darwin` 0.1.0 (FSEvents), R4b-3 `fs-backend-windows` 0.1.0 (`ReadDirectoryChangesW`). A journal only makes `fs-area-changes` cheaper: the result never changes, so consumers (H5 through `fs-area-changes`) get the speed-up through `:journal :auto` with no code change.
 
 ### Decisions
 
@@ -331,7 +360,7 @@ The result is the R4a diff from the manifest to that state. The journal is attac
 
 ### The journal suite (`cl-stack-pathlib/journal-suite`)
 
-A secondary system in `cl-stack-pathlib` (`tests/journal-suite.lisp`, package `cl-stack-pathlib/journal-suite`, public API only, no test framework). Every backend runs it with its own mechanism:
+The suite is a secondary system in `cl-stack-pathlib` (`tests/journal-suite.lisp`, package `cl-stack-pathlib/journal-suite`, public API only, no test framework). Every backend runs it with its own mechanism:
 
 ```lisp
 (run-journal-suite mechanism &key (backend :local) (settle *journal-settle*) directory)
@@ -341,7 +370,7 @@ A secondary system in `cl-stack-pathlib` (`tests/journal-suite.lisp`, package `c
 (ok (null (run-journal-suite :inotify)))
 ```
 
-It opens one area (base tree with `.gitignore` ignoring `*.log` and `build/`, `:ignore :auto`, `:journal mechanism`). It fails at once if the area's journal is not MECHANISM, so a backend that silently falls back to `:poll` cannot pass. Then it applies the steps in order, and after each step it compares `(fs-area-changes area)` with `:rescan t`. Each step also checks the rescan against expected changes, so an edit that silently did nothing shows up as a `:corpus` failure rather than a pass. Failure plists have the kinds `:law`, `:corpus`, `:error`, `:mechanism` and `:journal-open` (the journal is still open after `close-area`).
+It opens one area (base tree with `.gitignore` ignoring `*.log` and `build/`, `:ignore :auto`, `:journal mechanism`). It fails at once if the area's journal is not MECHANISM, so a backend that silently falls back to `:poll` cannot pass. Then it applies the steps in order, and after each step it compares `(fs-area-changes area)` with `:rescan t`. Each step also checks the rescan against expected changes, so an edit that silently did nothing shows up as a `:corpus` failure and does not pass. Failure plists have the kinds `:law`, `:corpus`, `:error`, `:mechanism` and `:journal-open` (the journal is still open after `close-area`).
 
 | Step | Edit | Runs on |
 |------|------|---------|
@@ -369,7 +398,7 @@ Local edits use `cl:rename-file` and the pathlib facade, and the child-process s
 
 ### Contract (tests)
 
-`cl-stack-pathlib/tests` (Rove), which now depends on `cl-stack-pathlib/journal-suite`. The fake mechanisms live in `tests/journal-fakes.lisp` and are registered only inside a `let` of `*watch-mechanisms*`. The scan-based fakes find changes by snapshotting the journal root on each drain:
+The tests are in `cl-stack-pathlib/tests` (Rove), which now depends on `cl-stack-pathlib/journal-suite`. The fake mechanisms live in `tests/journal-fakes.lisp` and are registered only inside a `let` of `*watch-mechanisms*`. The scan-based fakes find changes by snapshotting the journal root on each drain:
 
 - `:fake-exact` returns every changed entry.
 - `:fake-coarse` returns the parent directory of each change, as a coalescing mechanism would.
@@ -379,20 +408,25 @@ Local edits use `cl:rename-file` and the pathlib facade, and the child-process s
 
 | File | Covers |
 |------|--------|
-| `journal-test.lisp` | the law: the suite on `:poll`, `:fake-exact`, `:fake-coarse`, `:fake-overflow` × local / memory, and `:auto` / T; the suite **catches `:fake-liar`** (a `:law` failure at `:modify-same-size`); open errors reported by the suite; `fs-watch` (`:poll` with nothing registered, readers, `:ignore :auto`, explicit `:poll` beside a registered fake, `:auto` picks the fake, missing directory, unknown or unavailable mechanism); the registry (rank order, ties, replace in place, availability per filesystem, `:poll` last, unregister, reserved names, `let` scoping); drain normalization (dedup, sort, trailing `/`, ignored paths, `""` and `complete-p` NIL → `(nil nil)`); settle (0.05 default, explicit, `*journal-settle*`, bad values → `type-error` before the mechanism is called); close (idempotent, close method runs once, drain after close → `journal-error` with the journal); areas: attach (`:auto` none / fake, T → `:poll`, NIL, `:poll`, unknown → `unsupported-operation` with nothing created, root and matcher shared), closed with the area before the copy is deleted (discard / keep / commit; an aborted commit leaves it open; a commit writes an edit the journal hid), narrowing (a complete empty drain hides an edit, `:rescan t` does not drain, a drained file or directory is re-examined, removal by listing, ignored paths, `complete-p` NIL → full rescan, the area's drain uses `*journal-settle*`) |
+| `journal-test.lisp` | **The law:** the suite on `:poll`, `:fake-exact`, `:fake-coarse`, `:fake-overflow` × local / memory, and `:auto` / T. The suite **catches `:fake-liar`** (a `:law` failure at `:modify-same-size`). Open errors reported by the suite. **`fs-watch`:** `:poll` with nothing registered, readers, `:ignore :auto`, explicit `:poll` beside a registered fake, `:auto` picks the fake, missing directory, unknown or unavailable mechanism. **The registry:** rank order, ties, replace in place, availability per filesystem, `:poll` last, unregister, reserved names, `let` scoping. **Drain normalization:** dedup, sort, trailing `/`, ignored paths, `""` and `complete-p` NIL → `(nil nil)`. **Settle:** 0.05 default, explicit, `*journal-settle*`, bad values → `type-error` before the mechanism is called. **Close:** idempotent, close method runs once, drain after close → `journal-error` with the journal. **Areas:** attach (`:auto` none / fake, T → `:poll`, NIL, `:poll`, unknown → `unsupported-operation` with nothing created, root and matcher shared), closed with the area before the copy is deleted (discard / keep / commit; an aborted commit leaves it open; a commit writes an edit the journal hid), narrowing (a complete empty drain hides an edit, `:rescan t` does not drain, a drained file or directory is re-examined, removal by listing, ignored paths, `complete-p` NIL → full rescan, the area's drain uses `*journal-settle*`) |
 | `journal-suite.lisp` | the corpus and the runner (sealed with `tests/`) |
 
 All R4a and earlier tests pass unchanged, because `:journal :auto` attaches nothing when nothing is registered. Tests must pass on macOS, Linux and Windows (CI matrix). Symlink steps skip local Windows, the mode step needs unix modes, and the child-process step runs on local only.
 
 ### Out of scope (R4b-1 … R4b-3 and later)
 
-The OS mechanisms (`fs-backend-linux` inotify, `fs-backend-darwin` FSEvents, `fs-backend-windows` `ReadDirectoryChangesW`) · fanotify and the USN journal · using journals for drift detection outside areas · a callback / push API · `fs-watch` on zip filesystems · using journals directly in cl-stack-code (H5 benefits through `:auto`).
+- The OS mechanisms (`fs-backend-linux` inotify, `fs-backend-darwin` FSEvents, `fs-backend-windows` `ReadDirectoryChangesW`).
+- fanotify and the USN journal.
+- Using journals for drift detection outside areas.
+- A callback / push API.
+- `fs-watch` on zip filesystems.
+- Using journals directly in cl-stack-code (H5 benefits through `:auto`).
 
 ---
 
 ## R4c-0 — locked
 
-First milestone of R4c in the plan ("R4 detail", rung R4c: COW copies): the **clone protocol and its portable copy rung** in `cl-stack-pathlib` **0.10.0**. Portable code only, no new dependencies. The OS mechanisms come after it, one repo per OS, each running the same clone suite: R4c-1 [fs-backend-darwin](fs-backend-darwin.md#r4c-1--locked) 0.2.0 (`clonefile`), R4c-2 [fs-backend-linux](fs-backend-linux.md#r4c-2--locked) 0.2.0 (`FICLONE`), R4c-3 [fs-backend-windows](fs-backend-windows.md#r4c-3--locked) 0.2.0 (ReFS block cloning). A clone only makes materializing a tree cheaper (no data written, no space used until a side is written): the tree, its metadata and `fs-area-changes` never change, so consumers (H5 areas, subagent areas) get the speed-up through `:mechanism :auto` with no code change.
+This is the first milestone of R4c in the plan ("R4 detail", rung R4c: COW copies). It is the **clone protocol and its portable copy rung** in `cl-stack-pathlib` **0.10.0**. The code is portable only, with no new dependencies. The OS mechanisms come after it, one repo per OS, each running the same clone suite: R4c-1 [fs-backend-darwin](fs-backend-darwin.md#r4c-1--locked) 0.2.0 (`clonefile`), R4c-2 [fs-backend-linux](fs-backend-linux.md#r4c-2--locked) 0.2.0 (`FICLONE`), R4c-3 [fs-backend-windows](fs-backend-windows.md#r4c-3--locked) 0.2.0 (ReFS block cloning). A clone only makes materializing a tree cheaper (no data written, no space used until a side is written): the tree, its metadata and `fs-area-changes` never change, so consumers (H5 areas, subagent areas) get the speed-up through `:mechanism :auto` with no code change.
 
 **Overlay areas move to R4d** (the plan lists "overlayfs in a user namespace" under R4c). An overlay mount made in a user + mount namespace is visible only inside that namespace. The harness image cannot enter it: `unshare(CLONE_NEWUSER)` fails with `EINVAL` in a multithreaded process, and SBCL always has threads (finalizer, timers, and our own journal threads). So `fs-open-area :overlay` could never hand the harness a readable merged tree. An overlay only makes sense for a process **spawned** inside the namespace, which is exactly what R4d's `compute-backend-landlock` does (user + mount namespaces, Landlock, bubblewrap). R4d also has to solve the same CI problem: ubuntu-24.04 restricts unprivileged user namespaces through AppArmor (`kernel.apparmor_restrict_unprivileged_userns`). The pathlib side of an overlay area (reading an upper directory, with whiteouts and opaque directories, into `fs-change` values) is specified there. R4c's verdict, equivalence with `:copy`, does not need overlays. `:overlay` stays `unsupported-operation` in 0.10.0.
 
@@ -462,7 +496,7 @@ use-copy (restart around every CLONE-FILE call)   (invoke-use-copy &optional con
 
 ### The clone suite (`cl-stack-pathlib/clone-suite`)
 
-A secondary system in `cl-stack-pathlib` (`tests/clone-suite.lisp`, package `cl-stack-pathlib/clone-suite`, public API only, no test framework). Every clone backend runs it with its own mechanism, on a volume where the mechanism works, and gives it a directory on another volume when it can:
+The suite is a secondary system in `cl-stack-pathlib` (`tests/clone-suite.lisp`, package `cl-stack-pathlib/clone-suite`, public API only, no test framework). Every clone backend runs it with its own mechanism, on a volume where the mechanism works, and gives it a directory on another volume when it can:
 
 ```lisp
 (run-clone-suite mechanism &key (backend :local) directory other-volume)
@@ -517,4 +551,12 @@ On macOS today: **288 existing test cases pass; the 56 new ones fail on the stub
 
 ### Out of scope (R4c-1 … R4c-3 and later)
 
-The OS mechanisms (R4c-1 `clonefile`, R4c-2 `FICLONE`, R4c-3 block cloning) · overlay areas (R4d, see above) · lazy manifest hashes (an area still reads every file once at open to hash it; skipping that needs base-change detection) · cloning across `filesystem` objects (local → memory) · preserving owners, ACLs, xattrs, flags, hard links, directory metadata · sparse output on the `:copy` rung · making the area's temp directory on the base's volume (today `fs-make-temp` decides, and `:auto` reports `:cross-volume` when they differ) · subvolume snapshots (btrfs, APFS) · zip destinations.
+- The OS mechanisms (R4c-1 `clonefile`, R4c-2 `FICLONE`, R4c-3 block cloning).
+- Overlay areas (R4d, see above).
+- Lazy manifest hashes (an area still reads every file once at open to hash it; skipping that needs base-change detection).
+- Cloning across `filesystem` objects (local → memory).
+- Preserving owners, ACLs, xattrs, flags, hard links, directory metadata.
+- Sparse output on the `:copy` rung.
+- Making the area's temp directory on the base's volume (today `fs-make-temp` decides, and `:auto` reports `:cross-volume` when they differ).
+- Subvolume snapshots (btrfs, APFS).
+- Zip destinations.

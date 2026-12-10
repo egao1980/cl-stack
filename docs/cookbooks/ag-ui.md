@@ -1,6 +1,6 @@
 # Cookbook: AG-UI (agent ↔ UI events)
 
-**Audience:** CopilotKit `HttpAgent` / `@ag-ui/core` — stream typed events into a UI.
+**Audience:** you know CopilotKit `HttpAgent` or `@ag-ui/core` and want to stream typed events into a UI.
 
 | Piece | Package | OCI |
 |-------|---------|-----|
@@ -11,7 +11,7 @@
 | TUI sink | [`ag-ui-backend-tui`](https://github.com/egao1980/ag-ui-backend-tui) | **0.1.0** |
 | JSON Patch | [`json-patch`](https://github.com/egao1980/json-patch) | **0.1.0** |
 
-Brief: [ag-ui.md](../capabilities/ag-ui.md) (#187). **Not JSON-RPC.** Official HTTP is `POST RunAgentInput` → `text/event-stream`. All **36** event types. Loop is `run-ai-agent` — [ai-agent.md](ai-agent.md).
+The brief is [ag-ui.md](../capabilities/ag-ui.md) (#187). AG-UI is **not JSON-RPC.** The official HTTP shape is `POST RunAgentInput`, answered with a `text/event-stream`. All **36** event types are supported. The agent loop is `run-ai-agent`: see [ai-agent.md](ai-agent.md).
 
 ```lisp
 (cl-repo:load-system "ag-ui-protocol" :version "0.4.1")
@@ -36,7 +36,7 @@ Brief: [ag-ui.md](../capabilities/ag-ui.md) (#187). **Not JSON-RPC.** Official H
 ;;    TEXT_MESSAGE_END RUN_FINISHED)
 ```
 
-Incremental handlers call `ag-ui-emit` while `*ag-ui-emit*` is bound. A returned event list is `mapc`'d onto `:on-event` if the handler never emits.
+An incremental handler calls `ag-ui-emit` while `*ag-ui-emit*` is bound. If the handler never emits and returns a list of events, that list is `mapc`'d onto `:on-event`.
 
 ```lisp
 (make-ag-ui-agent
@@ -49,7 +49,7 @@ Incremental handlers call `ag-ui-emit` while `*ag-ui-emit*` is bound. A returned
                    :run-id (run-agent-input-run-id input)))))
 ```
 
-`*_CHUNK` → `expand-ag-ui-chunks` (or a `chunk-expander`) so reducers only see START/CONTENT/END. Unknown `type` → `unknown-ag-ui-event` unless `:strict t`.
+Pass `*_CHUNK` events through `expand-ag-ui-chunks` (or a `chunk-expander`) so that reducers only see START/CONTENT/END. An unknown `type` decodes to an `unknown-ag-ui-event` unless you pass `:strict t`.
 
 ---
 
@@ -79,7 +79,13 @@ curl -sN -X POST http://127.0.0.1:8000/ \
   }'
 ```
 
-With `ag-ui-backend-protobuf` loaded, `Accept: application/vnd.ag-ui.event+proto` → length-prefixed WKT `google.protobuf.Value`; `Accept: application/vnd.ag-ui.event+oneof` → the official `@ag-ui/proto` `Event` oneof (0.4); anything else → SSE JSON. GET on the path → `AgentCapabilities`. Clack app only: `make-ag-ui-app`.
+With `ag-ui-backend-protobuf` loaded, the `Accept` header picks the format:
+
+- `Accept: application/vnd.ag-ui.event+proto` gives length-prefixed WKT `google.protobuf.Value`.
+- `Accept: application/vnd.ag-ui.event+oneof` gives the official `@ag-ui/proto` `Event` oneof (0.4).
+- Anything else gives SSE JSON.
+
+A GET on the path returns `AgentCapabilities`. If you only want the Clack app, use `make-ag-ui-app`.
 
 ---
 
@@ -105,9 +111,9 @@ With `ag-ui-backend-protobuf` loaded, `Accept: application/vnd.ag-ui.event+proto
                      :role "user" :content "hi")))))
 ```
 
-Or parse a captured stream: `decode-ag-ui-sse-stream`.
+To parse a captured stream, use `decode-ag-ui-sse-stream`.
 
-Reducer (`json-patch` for `STATE_DELTA`):
+The reducer folds events into a state. It uses `json-patch` for `STATE_DELTA`:
 
 ```lisp
 (asdf:load-system "ag-ui-protocol/client")
@@ -118,15 +124,15 @@ Reducer (`json-patch` for `STATE_DELTA`):
 
 ## 4. Interrupts / resume
 
-`RUN_FINISHED` with `outcome: "interrupt"` + `interrupts[]`. Answer with `RunAgentInput.resume` (`make-resume-entry` / `validate-resume`). Client reducer surfaces `agent-state-status` `:interrupted` + `agent-state-interrupts`.
+An interrupt arrives as `RUN_FINISHED` with `outcome: "interrupt"` and `interrupts[]`. Answer it with `RunAgentInput.resume` (`make-resume-entry` / `validate-resume`). The client reducer shows it as `agent-state-status` `:interrupted` plus `agent-state-interrupts`.
 
-HITL desk: [`ag-ui-backend-tui`](https://github.com/egao1980/ag-ui-backend-tui) (`AG_UI_TUI_APPROVE=1`). Product glue: [`cl-stack-llm-tui`](https://github.com/egao1980/cl-stack-llm-tui).
+A human-in-the-loop (HITL) desk is in [`ag-ui-backend-tui`](https://github.com/egao1980/ag-ui-backend-tui) (`AG_UI_TUI_APPROVE=1`). The product glue is [`cl-stack-llm-tui`](https://github.com/egao1980/cl-stack-llm-tui).
 
 ---
 
 ## 5. TUI sink
 
-Consumes **AG-UI events only** — never `ai-agent-protocol` `:part`. Not a wire client (no `run-agent`).
+The TUI sink consumes **AG-UI events only**, never an `ai-agent-protocol` `:part`. It is not a wire client, so it has no `run-agent`.
 
 ```lisp
 (asdf:load-system "ag-ui-backend-tui")
@@ -137,15 +143,15 @@ Consumes **AG-UI events only** — never `ai-agent-protocol` `:part`. Not a wire
   (ag-ui-backend-tui:render-transcript tr))
 ```
 
-Loop ownership when painting: tuition `tui:run` on the main thread; `event-protocol:run` (libuv) on a side thread. Never `http:request` on the tuition thread.
+When painting, the two loops run on separate threads: tuition `tui:run` on the main thread and `event-protocol:run` (libuv) on a side thread. Never call `http:request` on the tuition thread.
 
-Canary: [`ag-ui-parity`](https://github.com/egao1980/ag-ui-parity) (SSE JSON full; WKT Lisp-only).
+The canary is [`ag-ui-parity`](https://github.com/egao1980/ag-ui-parity). It covers SSE JSON in full. WKT is Lisp-only.
 
 ---
 
 ## Event types
 
-All 36 upstream types, including reasoning / activity / subagent / chunks. Inventory is pinned by `every-upstream-event-type-is-modelled`. See [brief](../capabilities/ag-ui.md).
+All 36 upstream types are modelled, including reasoning, activity, subagent and chunks. The test `every-upstream-event-type-is-modelled` pins the inventory. See the [brief](../capabilities/ag-ui.md).
 
 ---
 
@@ -157,4 +163,4 @@ All 36 upstream types, including reasoning / activity / subagent / chunks. Inven
 (validate-ag-ui-json "{\"type\":\"RUN_STARTED\",\"threadId\":\"t\",\"runId\":\"r\"}")
 ```
 
-Tool `parameters` is a JSON Schema document — `validate-tool-arguments`.
+A tool's `parameters` is a JSON Schema document. Check arguments against it with `validate-tool-arguments`.

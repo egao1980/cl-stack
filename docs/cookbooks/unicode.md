@@ -1,6 +1,6 @@
 # Cookbook: Unicode / i18n / l10n
 
-**Audience:** people who know ICU / Python `unicodedata`+`babel` / Java `Character`+`Normalizer`.
+**Audience:** you know ICU, Python `unicodedata`+`babel` or Java `Character`+`Normalizer`.
 
 | Want | Package | Nick |
 |------|---------|------|
@@ -12,7 +12,7 @@
 
 Briefs: [unicode-protocol](../capabilities/unicode-protocol.md) · [i18n](../capabilities/i18n.md) · [l10n](../capabilities/l10n.md) · [text-unicode](../capabilities/text-unicode.md).
 
-**Do not** mutate Ultralisp [`cl-idna`](https://github.com/egao1980/cl-idna) — stack apps use `cl-stack-idna`.
+**Do not** mutate the Ultralisp [`cl-idna`](https://github.com/egao1980/cl-idna). Stack apps use `cl-stack-idna`.
 
 ---
 
@@ -23,9 +23,9 @@ Briefs: [unicode-protocol](../capabilities/unicode-protocol.md) · [i18n](../cap
 | Portable default | `unicode-backend-cl-unicode` **0.1.0** |
 | SBCL built-in (no IDNA) | `unicode-backend-sbcl` **0.1.0** |
 | ICU4C (CFFI + overlays) | `unicode-backend-icu` **0.1.1** (+ `cl-stack-icu` **79.1.2**) |
-| ABCL / JVM | `unicode-backend-icu4j` **0.1.2** (+ `cl-stack-icu4j` **79.1.0**) — auto-binds on `#+abcl` |
+| ABCL / JVM | `unicode-backend-icu4j` **0.1.2** (+ `cl-stack-icu4j` **79.1.0**). Binds itself on `#+abcl`. |
 | i18n / l10n ICU4C | `i18n-backend-icu` / `l10n-backend-icu` **0.1.1** |
-| i18n / l10n ABCL | `i18n-backend-icu4j` **0.1.1** / `l10n-backend-icu4j` **0.1.2** — auto-binds on `#+abcl` |
+| i18n / l10n ABCL | `i18n-backend-icu4j` **0.1.1** / `l10n-backend-icu4j` **0.1.2**. Bind themselves on `#+abcl`. |
 
 ```lisp
 (cl-repo:load-system "unicode-backend-cl-unicode" :version "0.1.0")
@@ -33,7 +33,7 @@ Briefs: [unicode-protocol](../capabilities/unicode-protocol.md) · [i18n](../cap
 ;; (cl-repo:load-system "unicode-backend-sbcl" :version "0.1.0")
 ```
 
-ABCL: prefer ICU4J backends over CFFI ICU4C. Loading `*-backend-icu4j` installs the backend on `#+abcl`.
+On ABCL, prefer the ICU4J backends over CFFI ICU4C. Loading `*-backend-icu4j` installs the backend on `#+abcl`.
 
 ---
 
@@ -60,7 +60,7 @@ ABCL: prefer ICU4J backends over CFFI ICU4C. Loading `*-backend-icu4j` installs 
 (downcase "AbC") (upcase "AbC")
 ```
 
-Root case only here — locale case (`I`→`ı` in Turkish) is `l10n-protocol`.
+This protocol does root case only. Locale-aware case (`I`→`ı` in Turkish) is in `l10n-protocol`.
 
 ---
 
@@ -75,7 +75,7 @@ Root case only here — locale case (`I`→`ı` in Turkish) is `l10n-protocol`.
 (stack-idna:to-ascii "bücher.de")
 ```
 
-`unicode-backend-sbcl` has **no** `:idna` — pair with `cl-stack-idna` / cl-unicode / ICU.
+`unicode-backend-sbcl` has **no** `:idna`. Pair it with `cl-stack-idna`, cl-unicode or ICU.
 
 ---
 

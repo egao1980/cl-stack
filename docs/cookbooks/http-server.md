@@ -7,12 +7,12 @@
 | Layer | Role |
 |-------|------|
 | [`http-server-protocol`](https://github.com/egao1980/http-server-protocol) (`stack-http-server`) | `serve` / `with-server` / start·stop |
-| `http-server-backend-hunchentoot` | **default** — Windows + Unix |
-| `http-server-backend-woo` | Unix / libev — call `use-woo-backend` |
-| `http-server-backend-http2` **0.2.0** | TLS H2; advertises `ENABLE_CONNECT_PROTOCOL` |
-| [`json-protocol`](https://github.com/egao1980/json-protocol) | JSON body encode/decode |
+| `http-server-backend-hunchentoot` | The **default**. Runs on Windows and Unix. |
+| `http-server-backend-woo` | Unix, on libev. Call `use-woo-backend` to select it. |
+| `http-server-backend-http2` **0.2.0** | HTTP/2 (H2) over TLS. Advertises `ENABLE_CONNECT_PROTOCOL`. |
+| [`json-protocol`](https://github.com/egao1980/json-protocol) | Encoding and decoding of JSON bodies |
 
-Brief: [http-server.md](../capabilities/http-server.md). App contract = **Clack env** → `(status headers body)`.
+The brief is [http-server.md](../capabilities/http-server.md). The app contract: a function takes a **Clack env** and returns `(status headers body)`.
 
 ```lisp
 (cl-repo:load-system "http-server-backend-hunchentoot" :version "0.2.0")
@@ -72,7 +72,7 @@ Brief: [http-server.md](../capabilities/http-server.md). App contract = **Clack 
 
 ## 3. Woo (Unix)
 
-Needs system **libev** (`libev4` / Homebrew `libev`). Does **not** auto-bind — keep Hunchentoot as default.
+Woo needs the system libev library (`libev4`, or `libev` from Homebrew). Loading it does **not** bind it automatically. Keep Hunchentoot as the default.
 
 ```lisp
 (asdf:load-system "http-server-backend-woo")
@@ -90,7 +90,7 @@ Needs system **libev** (`libev4` / Homebrew `libev`). Does **not** auto-bind —
                          :ssl-cert "cert.pem" :ssl-key "key.pem")
 ```
 
-CONNECT (RFC 8441) is dispatched when headers end — the client does not `END_STREAM`. WebSocket framing on that stream is `ws-backend-websocket-driver` **0.4.3**, not this backend.
+CONNECT (RFC 8441) is dispatched when the headers end, because the client does not send `END_STREAM`. WebSocket framing on that stream is done by `ws-backend-websocket-driver` **0.4.3**, not by this backend.
 
 ## 5. Errors
 

@@ -10,9 +10,9 @@
 | DX facade | requests / httpx | [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) (`stack-http`) |
 | Canary / demos | — | [`http-parity`](https://github.com/egao1980/http-parity) |
 
-Capability brief (decisions, RFCs): [http-protocol.md](../capabilities/http-protocol.md).
+The capability brief, with the decisions and the RFCs, is [http-protocol.md](../capabilities/http-protocol.md).
 
-Pins below use current OCI tags; bump with hub releases.
+The pins below use the current OCI tags. Bump them with hub releases.
 
 ```lisp
 (cl-repo:load-system "cl-stack-http" :version "0.1.11")
@@ -23,7 +23,7 @@ Pins below use current OCI tags; bump with hub releases.
 ;;   (cl-repo:load-system "cl-stack-jwt" :version "0.3.3")
 ```
 
-Nickname: `#:stack-http` or local nickname `#:http` → `cl-stack-http` (as in http-parity).
+The nickname is `#:stack-http`. You can also use the local nickname `#:http` → `cl-stack-http`, as http-parity does.
 
 ---
 
@@ -32,11 +32,11 @@ Nickname: `#:stack-http` or local nickname `#:http` → `cl-stack-http` (as in h
 | requests / httpx | cl-stack-http | Status |
 |------------------|---------------|--------|
 | `requests.get(url)` | `(http:get url)` | have |
-| `params=` | `:params '(("k" . "v")…)` | have; multi-value lists + NIL drop (**http-protocol 0.2.2+**) |
+| `params=` | `:params '(("k" . "v")…)` | have. Multi-value lists work and NIL values are dropped (**http-protocol 0.2.2+**) |
 | `r.text` / `r.content` / `r.json()` | `response-text` / `response-content` / `response-json` | have |
 | `r.encoding` | `detect-encoding` / `response-text :encoding` | have (no mutable setter on response) |
 | `headers=` | `:headers '(("User-Agent" . "…")…)` | have |
-| `data=` form | `:form-data` alist | have (not bare `:data` for urlencoded — `:data` is typed body) |
+| `data=` form | `:form-data` alist | have. Do not use bare `:data` for urlencoded forms: `:data` is the typed body |
 | `json=` | `:json` alist/hash-table | have |
 | `content=` bytes | `:content` octets/string/stream/`http-file` | have |
 | `files=` | `:files` + `path-http-file` / httpx tuples | have |
@@ -51,14 +51,14 @@ Nickname: `#:stack-http` or local nickname `#:http` → `cl-stack-http` (as in h
 | `HTTPDigestAuth` | `:auth (digest-auth u p)` | have (sync retry) |
 | `timeout=` | `:timeout 5.0` or `make-http-timeout` | have |
 | `proxies=` / `trust_env` | `:proxy` / `:trust-env t` | have |
-| download to path | `download` / `download-many` (CD filename + MIME ext; streamed) | have |
+| download to path | `download` / `download-many` (streamed; file name from Content-Disposition, extension from the MIME type) | have |
 | upload path | `upload` / `:files` | have |
-| `AsyncClient` | `*-async` + blackbird; prefer `:async` backend | have |
-| `http2=True` | `:http-version :http/2` / `:auto` on client+request | **have** (http-protocol **0.3.1+** + async/winhttp backends; see [QUICKSTART](../QUICKSTART.md#http2-preference-http-protocol-031)) |
-| `hooks=` / `event_hooks=` | `prepare-request` / `handle-response` + `:client-class` | **have** (cl-stack-http **0.1.5+**; see [§12](#12-hooks-via-clos-around)) |
+| `AsyncClient` | `*-async` with blackbird; prefer the `:async` backend | have |
+| `http2=True` | `:http-version :http/2` / `:auto` on the client and the request | **have** (http-protocol **0.3.1+** with the async and winhttp backends; see [QUICKSTART](../QUICKSTART.md#http2-preference-http-protocol-031)) |
+| `hooks=` / `event_hooks=` | `prepare-request` / `handle-response` + `:client-class` | **have** (cl-stack-http **0.1.5+**; see [§12](#12-hooks-via-clos-prepare-request--handle-response)) |
 | `r.elapsed` / `num_bytes_downloaded` | `response-elapsed` / `response-bytes-downloaded` | **have** (cl-stack-http **0.1.6+** / http-protocol **0.2.3+**; see [§13](#13-timing--byte-stats)) |
 | `PreparedRequest` / `build_request` mutability | build `http-request` + `send` | partial (CLOS, no httpx merge DSL) |
-| OAuth2 / JWT | [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2) / [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) | **sep** packages **0.2.0** / **0.3.3** (see [§8](#8-auth)) |
+| OAuth2 / JWT | [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2) / [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) | separate packages, **0.2.0** / **0.3.3** (see [§8](#8-auth)) |
 
 ---
 
@@ -74,7 +74,7 @@ Nickname: `#:stack-http` or local nickname `#:http` → `cl-stack-http` (as in h
 (http:options "…")
 ```
 
-Prefer **session** for anything beyond one-shots (pooling + cookies + `base-url`):
+For anything beyond a one-shot request, prefer a **session**. It gives you pooling, cookies and `base-url`:
 
 ```lisp
 (http:with-backend (:async)          ; or :dexador / :winhttp / :auto
@@ -104,7 +104,7 @@ r = httpx.get(url, params=params)
 ;; → …?key1=value1&key2=value2&key2=value3
 ```
 
-Session defaults merge via `:params` on `make-session` / `:default-params` on requests.
+Session defaults are merged in through `:params` on `make-session` or `:default-params` on requests.
 
 ---
 
@@ -128,7 +128,7 @@ Or fail fast:
 (http:get url :raise-for-status t)
 ```
 
-**CE:** bytes go through `compression-protocol`. gzip/deflate via `http-encoding-chipz`; br/zstd/snappy when those systems are loaded (`http-encoding-snappy` = raw Snappy, not framed). After decode, `Content-Encoding` is stripped (httpx-shaped).
+**Content-Encoding (CE):** the bytes go through `compression-protocol`. gzip and deflate are handled by `http-encoding-chipz`. br, zstd and snappy work when those systems are loaded (`http-encoding-snappy` is raw Snappy, not framed). After decoding, `Content-Encoding` is stripped, as in httpx.
 
 ---
 
@@ -142,7 +142,7 @@ Or fail fast:
 (http:json url)   ; GET + decode
 ```
 
-S-exp serdes (stack extra): `:data … :data-type :sexp`.
+S-expression serdes is a stack extra: `:data … :data-type :sexp`.
 
 ---
 
@@ -162,7 +162,7 @@ S-exp serdes (stack extra): `:data … :data-type :sexp`.
 (http:post url :files '(("f" . ("note.txt" "hello" "text/plain"))))
 ```
 
-Raw body: `:content #(…)` or string (set `Content-Type` yourself if needed).
+For a raw body, pass `:content #(…)` or a string. Set `Content-Type` yourself if needed.
 
 ---
 
@@ -185,7 +185,7 @@ Raw body: `:content #(…)` or string (set `Content-Type` yourself if needed).
  :overwrite t)
 ```
 
-Live CE + CD exercise: `http-parity` `ros -l scripts/finance-demo.lisp`.
+For a live exercise of Content-Encoding and Content-Disposition, see `http-parity`: `ros -l scripts/finance-demo.lisp`.
 
 ---
 
@@ -199,7 +199,7 @@ Live CE + CD exercise: `http-parity` `ros -l scripts/finance-demo.lisp`.
   (response-bytes-downloaded r))   ; octets observed while mapping
 ```
 
-Async: `stream-async` / `session-stream-async` → promise of response with body stream.
+Async: `stream-async` and `session-stream-async` give a promise of a response with a body stream.
 
 ---
 
@@ -214,8 +214,8 @@ Async: `stream-async` / `session-stream-async` → promise of response with body
 (http:get url :trust-env t)
 ```
 
-OAuth2 / JWT are **separate packages** (Python: `requests-oauthlib` / PyJWT).
-They plug into stack-http via CLOS `prepare-auth` / `handle-auth-response`.
+OAuth2 and JWT are **separate packages** (in Python: `requests-oauthlib` and PyJWT).
+They plug into stack-http through CLOS: `prepare-auth` / `handle-auth-response`.
 
 ```lisp
 (cl-repo:load-system "cl-stack-oauth2" :version "0.2.0")
@@ -235,7 +235,7 @@ They plug into stack-http via CLOS `prepare-auth` / `handle-auth-response`.
 (stack-oauth2:oauth2-exchange-code! *oauth* :code "…")
 ```
 
-OIDC (0.2): discovery, JWKS (`kid` cache) and ID-token validation through `cl-stack-jwt`; default `alg` allowlist `("RS256")`.
+OIDC (0.2) covers discovery, JWKS (with a `kid` cache) and ID-token validation through `cl-stack-jwt`. The default `alg` allowlist is `("RS256")`.
 
 ```lisp
 (defvar *disc* (stack-oauth2:fetch-oidc-discovery "https://idp.example"))
@@ -305,7 +305,7 @@ plain `(event-protocol:run …)` waits for them (http-backend-async#79).
 other `-async` calls take the async backend when libuv is installed, while
 blocking calls stay on dexador (safe from a thread pool).
 
-Event engine: `event-backend-libuv` (default) or libev. Direction changes use `update-io` (no `uv_poll_init` EEXIST).
+The event engine is `event-backend-libuv` (the default) or libev. Direction changes use `update-io` (no `uv_poll_init` EEXIST).
 
 ---
 
@@ -322,17 +322,17 @@ Event engine: `event-backend-libuv` (default) or libev. Direction changes use `u
   (http-error (e) …))            ; umbrella
 ```
 
-Exact condition names: `http-protocol` package (`http-error`, `http-status-error`, …).
+The exact condition names are in the `http-protocol` package (`http-error`, `http-status-error`, …).
 
 ---
 
 ## 12. Hooks via CLOS (`prepare-request` / `handle-response`)
 
-requests `hooks=` / httpx `event_hooks=` are callback lists. Stack equivalent (**cl-stack-http 0.1.5+**): specialize **generic functions on a client mixin**. Loading stack-http installs `send` / `send-async` `:around` that always call:
+In requests, `hooks=` is a list of callbacks, and so is `event_hooks=` in httpx. The stack equivalent (**cl-stack-http 0.1.5+**) is to specialize **generic functions on a client mixin**. Loading stack-http installs `:around` methods on `send` / `send-async` that always call:
 
-1. `prepare-request` — before protocol `:before` (base-url + params finalize)
+1. `prepare-request`: before protocol `:before` (base-url + params finalize)
 2. backend send
-3. `handle-response` — after a successful response (not transport errors)
+3. `handle-response`: after a successful response (not transport errors)
 
 Auth stays on `prepare-auth` / `handle-auth-response`.
 
@@ -360,7 +360,7 @@ Auth stays on `prepare-auth` / `handle-auth-response`.
   (http:session-get s "get"))
 ```
 
-Extra `:around` methods on `send` for your mixin still compose via `call-next-method` if you need onion middleware beyond the two hooks.
+If you need onion middleware beyond the two hooks, extra `:around` methods on `send` for your mixin still compose through `call-next-method`.
 
 ### Rules of thumb
 
@@ -381,10 +381,10 @@ Extra `:around` methods on `send` for your mixin still compose via `call-next-me
 | `elapsed` | `response-elapsed` | Wall seconds for the transfer (`requests` `r.elapsed`) |
 | `bytes-downloaded` | `response-bytes-downloaded` | Decoded body octets (`httpx` `num_bytes_downloaded`) |
 
-Filled by cl-stack-http `send` / `send-async` hooks after `handle-response`:
+The cl-stack-http `send` / `send-async` hooks fill them in after `handle-response`:
 
-- **Eager bodies** — `bytes-downloaded` = body size immediately; `elapsed` always set.
-- **Streams** — `bytes-downloaded` starts at `0`; `map-response-bytes` / `iter-bytes` recounts as chunks are read (resets then accumulates — safe if annotate already set an eager size).
+- **Eager bodies:** `bytes-downloaded` is the body size at once. `elapsed` is always set.
+- **Streams:** `bytes-downloaded` starts at `0`. `map-response-bytes` / `iter-bytes` recounts as chunks are read. It resets and then accumulates, which is safe if annotate already set an eager size.
 
 ```lisp
 (let ((r (http:get url)))
@@ -399,7 +399,7 @@ Filled by cl-stack-http `send` / `send-async` hooks after `handle-response`:
                                        (response-bytes-downloaded r)))))
 ```
 
-No progress-bar / callback API yet — poll `response-bytes-downloaded` inside your mapper (or specialize `handle-response` for metrics).
+There is no progress-bar or callback API yet. Poll `response-bytes-downloaded` inside your mapper, or specialize `handle-response` for metrics.
 
 ---
 
@@ -421,21 +421,21 @@ No progress-bar / callback API yet — poll `response-bytes-downloaded` inside y
 
 ## Gaps worth closing next
 
-Prioritized from quickstart/cookbooks vs current stack:
+Prioritized by comparing the quickstarts and cookbooks with the current stack:
 
 | Priority | Gap | Notes |
 |----------|-----|-------|
 | P0 | ~~Multi-value `params` / `form-data`~~ | **Done** in http-protocol **0.2.2** |
 | P1 | Cookbook / parity cases for multi-value + `response-url` after params | add to http-parity |
-| P1 | ~~Streaming download progress (`num_bytes_downloaded`)~~ | **Done** — `response-bytes-downloaded` + `map-response-bytes` (0.1.6); no UI progress bar |
-| P2 | Mutable `response` encoding setter | low value — `:encoding` kwarg covers it |
-| P2 | ~~`r.elapsed` / timing~~ | **Done** — `response-elapsed` (http-protocol **0.2.3** / stack-http **0.1.6**) |
+| P1 | ~~Streaming download progress (`num_bytes_downloaded`)~~ | **Done**: `response-bytes-downloaded` + `map-response-bytes` (0.1.6). No UI progress bar |
+| P2 | Mutable `response` encoding setter | low value: the `:encoding` kwarg covers it |
+| P2 | ~~`r.elapsed` / timing~~ | **Done**: `response-elapsed` (http-protocol **0.2.3** / stack-http **0.1.6**) |
 | P2 | ~~First-class `prepare-request` / `handle-response` + `:client-class`~~ | **Done** in cl-stack-http **0.1.5** |
-| P2 | ~~OAuth2 / JWT packages~~ | **Done** — [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2) / [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) **0.1.0** |
-| P3 | ~~HTTP/2~~ | **Done** — http-protocol **0.3.0** + async/winhttp backends (see QUICKSTART) |
-| P3 | httpx `build_request` merge DSL | CLOS already flexible |
+| P2 | ~~OAuth2 / JWT packages~~ | **Done**: [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2) / [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) **0.1.0** |
+| P3 | ~~HTTP/2~~ | **Done**: http-protocol **0.3.0** with the async and winhttp backends (see QUICKSTART) |
+| P3 | httpx `build_request` merge DSL | CLOS is already flexible |
 
-Track regressions in [`http-parity`](https://github.com/egao1980/http-parity) (`MATRIX.md`, fixture suite, finance CE demo).
+Track regressions in [`http-parity`](https://github.com/egao1980/http-parity): `MATRIX.md`, the fixture suite and the finance CE demo.
 
 ---
 

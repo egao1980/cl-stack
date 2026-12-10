@@ -2,7 +2,7 @@
 
 **Audience:** Python `csv` / `csv.DictReader` users who want one Lisp API.
 
-**Package:** [`csv-protocol`](https://github.com/egao1980/csv-protocol) (`stack-csv`) — implements [serdes](serdes.md) `:csv` / `:tsv`.
+**Package:** [`csv-protocol`](https://github.com/egao1980/csv-protocol) (`stack-csv`). It implements [serdes](serdes.md) `:csv` / `:tsv`.
 
 Brief: [csv-protocol.md](../capabilities/csv-protocol.md).
 
@@ -49,9 +49,9 @@ Presets: `:rfc4180` (default), `:excel`, `:excel-tab` / `:tsv`, `:excel-eu` (`;`
 (stack-csv:encode rows :dialect :excel :line-terminator (string #\Newline))
 ```
 
-Overrides after `:dialect` win. Invalid combo (`:quoting :none` without `escape-char`, delimiter = quote-char) signals `csv-error`.
+Keyword overrides given after `:dialect` win. An invalid combination signals `csv-error`: `:quoting :none` without an `escape-char`, or a delimiter equal to the quote-char.
 
-Serdes façade does **not** take dialect kwargs:
+The serdes façade does **not** take dialect keyword arguments. Bind the dialect variable or pick the format:
 
 ```lisp
 (let ((csv-protocol:*csv-dialect* :tsv))
@@ -63,7 +63,7 @@ Serdes façade does **not** take dialect kwargs:
 
 ## 3. Streaming (one row)
 
-Quoted fields may contain newlines — do **not** `read-line`.
+Quoted fields may contain newlines, so do **not** use `read-line`.
 
 ```lisp
 (let ((out (stack-csv:make-csv-output-stream s :header t :dialect :excel-eu)))
@@ -88,4 +88,4 @@ Quoted fields may contain newlines — do **not** `read-line`.
       (print (list event value)))))
 ```
 
-`parse-next-element` → next complete row.
+`parse-next-element` returns the next complete row.

@@ -1,7 +1,10 @@
 # lisp-mcp/agent (H4a, H4b): Lisp image tools for a native agent, and the debugger → inbox bridge
 
-**Plan:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track H, row H4 ("`lisp-mcp/agent` native tool source (no MCP hop); … form scanner (pure / defines / mutates / io / read-eval) as permission resources; … read-only observe mode")
-**Status:** milestone **H4a** shipped as lisp-mcp **0.6.0** (0.6.1 is current), with systems `lisp-mcp/agent` and `lisp-mcp/agent/tests` (Rove) in [`egao1980/lisp-mcp`](https://github.com/egao1980/lisp-mcp), implemented through **team-solve**. Milestone **H4b locked** (the debugger → agent inbox bridge, version target **lisp-mcp 0.7.0**, then cl-stack-code 0.6.0): [H4b — locked](#h4b--locked). H4c–H4h are listed under [Roadmap](#roadmap-h4bh4h), with the H4 goal (image-first development, 2026-11-22).
+`lisp-mcp/agent` gives a native agent the Lisp image tools of lisp-mcp with no MCP hop. H4b adds the bridge from the debugger to the agent's inbox.
+
+**Plan:** the harness plan (not public) Track H, row H4 ("`lisp-mcp/agent` native tool source (no MCP hop); … form scanner (pure / defines / mutates / io / read-eval) as permission resources; … read-only observe mode")
+**Current (2026-12-06):** `lisp-mcp` **0.7.7**.  
+**Status:** Milestone H4a shipped as lisp-mcp **0.6.0** (0.6.1 is current). Its systems are `lisp-mcp/agent` and `lisp-mcp/agent/tests` (Rove) in [`egao1980/lisp-mcp`](https://github.com/egao1980/lisp-mcp), and it was implemented through team-solve. Milestone H4b is **locked**: the debugger → agent inbox bridge, with version target lisp-mcp **0.7.0**, then cl-stack-code 0.6.0. See [H4b, locked](#h4b--locked). H4c–H4h are listed under [Roadmap](#roadmap-h4bh4h), together with the H4 goal (image-first development, 2026-11-22).
 
 H4a has three parts:
 
@@ -18,7 +21,7 @@ H4a has three parts:
 | lisp-mcp 0.5.0 (`egao1980/lisp-mcp`) | All tools, names, schemas, result texts, output bounding (`oN` + `output-read`), background jobs (`jN`), per-state connections | The MCP transport, resources and notifications. Natively there is no `repl://` resource and no job-done log message: the model calls `job-wait` |
 | SLIME / Sly (`slime-eval`, sldb restarts, `slime-inspect`) | The restart is chosen by index from the debugger state; the inspector walks values; separate Slynk channels | Interactive restarts that prompt (`use-value` reading from the minibuffer): Swank's `invoke-nth-restart` would hang, so tests use restarts with no arguments |
 | Agent integrations over Swank (Lem's / Emacs gptel-style "eval in my image" tools, cl-mcp's `repl-eval`) | Eval in a live image as a tool, compiler notes mapped to files, errors as the debugger's value instead of a hang | Unrestricted eval with an on/off switch as the only control |
-| Claude Code Bash permission model | Rules on a parsed command (`Bash(git status:*)`), a read-only class that runs without asking, a deny that the model sees as a tool result | Prefix matching on text: Lisp code is matched on **resources** from a reader walk, not on its spelling |
+| Claude Code Bash permission model | Rules on a parsed command (`Bash(git status:*)`), a read-only class that runs without asking, a deny that the model sees as a tool result | Prefix matching on text. Lisp code is matched on resources from a reader walk, not on its spelling |
 | agent-tools H2c `shell-command-resources` | A pure, total scanner; `*` for anything not modelled; per-resource rule matching, where an undecided resource falls back to the tool's ask | Its token grammar. Lisp needs a reader and a walker |
 | lisp-source-protocol 0.2.4 | Eclector CST that never evaluates (`#.` → `read-eval-placeholder`, `#S` → `structure-placeholder`) and never interns (`symbol-token`) | — |
 
@@ -32,7 +35,7 @@ H4a has three parts:
 | **Dependencies (new, agent system only)** | `ai-agent-protocol` ≥ 0.12.0, `llm-protocol` ≥ 0.5.0, `json-protocol` ≥ 0.2.0, `json-backend-jzon` ≥ 0.2.0. `:ci :with ("swank" "slynk")`, as in core. | JSON arguments are decoded with the stack's JSON protocol, the same way agent-tools does it. Swank and Slynk are install roots for spawned images, never dependencies. |
 | **No MCP hop** | `call-lisp-tool` finds the handler in `lisp-mcp::*tools*`, wraps it exactly as `make-lisp-mcp-server` does (`bounded-handler`, plus `job-handler` for job tools), and calls it with `lisp-mcp:*state*` bound to the source's own state and `lisp-mcp::*server*` bound to NIL. | Same texts, same bounding, same jobs. NIL `*server*` makes progress and log notifications no-ops, which they already are without a client. |
 | **State** | One `lisp-mcp-state` per `lisp-tools`, made by `lisp-mcp::make-state` with the root and groups. Calls may run in parallel worker threads (the protocol's function-tool path); the state's lock already serializes what needs it. | Two sources (an observer and a full one) never share connections or jobs. |
-| **Tool names** | **lisp-mcp's names, unchanged** (`repl-eval`, `debug-invoke-restart`, `source-read`, …). Rules read `("repl-eval" "lisp:io" :ask)`. | One vocabulary across MCP, native, docs and the `lisp-mcp-tooling` skill. Server instructions name tools, and renaming would make them wrong. Hyphens are valid in Anthropic and OpenAI tool names. |
+| **Tool names** | **lisp-mcp's names, unchanged** (`repl-eval`, `debug-invoke-restart`, `source-read`, …). A rule reads `("repl-eval" "lisp:io" :ask)`. | One vocabulary across MCP, native, docs and the `lisp-mcp-tooling` skill. Server instructions name tools, and renaming would make them wrong. Hyphens are valid in Anthropic and OpenAI tool names. |
 | **Catalog** | `:groups` takes what lisp-mcp's `--tools` takes (NIL = all, keywords, or `"code"` / `"image"` / `"all"` / comma lists), via `lisp-mcp::parse-tool-groups`. `:tools` (a name list) narrows it further. Names always stay in lisp-mcp registration order (`(reverse lisp-mcp::*tools*)`). Descriptors use lisp-mcp's description and `tool-schema`. A tool outside the catalog is `agent-unknown-tool`. | The same selection logic as the MCP server, and the descriptor bytes stay inside lisp-mcp's catalog budget. |
 | **Instructions** | `lisp-tools-instructions` returns lisp-mcp's `server-instructions` for the source's groups without the `Resources:` line. In observe mode it adds one line that starts with `OBSERVE MODE`. The product appends it to the agent's instructions. | Common arguments (path, locator, connection, …) carry no schema description; the instructions explain them once. ai-agent-protocol has no hook for tool sources to add instructions, and H4b keeps it that way: the product appends the text. |
 | **Arguments** | A JSON object string or a string-keyed hash table. NIL or blank means `{}`. Bad JSON, or JSON that is not an object → `tool-input-error`. | The same rule as agent-tools. |
@@ -85,7 +88,7 @@ tool-permission-resources
 | Tool | Resources |
 |------|-----------|
 | `repl-eval`, `debug-eval-in-frame`, `debug-return-from-frame` | `form-resources` of `code`, in the call's `package`, else the source's `:package` |
-| `inspect` | with `code`: as above. With `result` N: `("inspect:N")` |
+| `inspect` | With `code`: as above. With `result` N: `("inspect:N")` |
 | `repl-compile` | `path:<rel>`, then `form-resources` of the located form's text in the package in effect at it (`src:package-at`), or of the whole file. A path that does not resolve, or a locator that misses → `("path:<arg>" "lisp:*")` |
 | `edit-*` | `path:<rel>` for `path` (and `target_path`). With `compile: true`, the `form-resources` of `code` follow |
 | `source-*` | `path:<rel>` when there is a `path`, else `("*")` |
@@ -103,7 +106,7 @@ Blank or missing `code` → `("*")`.
 
 ## Scanner grammar: `form-resources`
 
-The result is a list of strings. It is in order of appearance, without duplicates, with `lisp:*` last when present. `lisp:pure` appears only alone. NIL for blank or comment-only code. The scanner never signals.
+The result is a list of strings. It is in order of appearance, without duplicates, with `lisp:*` last when present. `lisp:pure` appears only alone. The result is NIL for blank or comment-only code. The scanner never signals.
 
 | Resource | Emitted for |
 |----------|-------------|
@@ -165,14 +168,14 @@ The debugger → inbox bridge, drift and promote-to-source, image checkpoints, r
 
 ## H4b — locked
 
-**Plan row:** [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md) Track H, H4 ("debugger → agent inbox bridge (restarts gated by permissions)"), acceptance "Agent fixes a seeded bug by choosing a restart in a spawned image". H4a shipped as lisp-mcp **0.6.0** (0.6.1: edits compile in the file's package, kills wait for the image).
+**Plan row:** the harness plan (not public) Track H, H4 ("debugger → agent inbox bridge (restarts gated by permissions)"), acceptance "Agent fixes a seeded bug by choosing a restart in a spawned image". H4a shipped as lisp-mcp **0.6.0** (0.6.1: edits compile in the file's package, kills wait for the image).
 
-H4b is split over two repos, **in this order**:
+H4b is split over two repos, in this order:
 
 1. **`egao1980/lisp-mcp` (this section), version 0.7.0.** The bridge itself: which debugger entries are events, the event object and its text, the queue on the source, and posting into an agent run's inbox. Contract: branch `agent/h4b-contract-e2a7`, systems `lisp-mcp/agent` and `lisp-mcp/agent/tests`. The exact rules are in the header of `src/agent/events.lisp`.
-2. **`egao1980/cl-stack-code`, version 0.6.0.** The product wiring: `--lisp-image spawn|attach:[HOST:]PORT`, the lisp tools beside the file and shell tools, the system prompt section, the status line marker, the banner, and what an event does when no turn runs. See [cl-stack-code.md, H4b — locked](cl-stack-code.md#h4b--locked). Contract: branch `agent/h4b-contract-e2a7` of cl-stack-code. It depends on `lisp-mcp/agent` 0.7.0, so lisp-mcp is implemented, merged and published first.
+2. **`egao1980/cl-stack-code`, version 0.6.0.** The product wiring: `--lisp-image spawn|attach:[HOST:]PORT`, the lisp tools beside the file and shell tools, the system prompt section, the status line marker, the banner, and what an event does when no turn runs. See [cl-stack-code.md, H4b locked](cl-stack-code.md#h4b--locked). Contract: branch `agent/h4b-contract-e2a7` of cl-stack-code. It depends on `lisp-mcp/agent` 0.7.0, so lisp-mcp is implemented, merged and published first.
 
-Both go through **team-solve**.
+Both go through team-solve.
 
 ### Prior art (intersection, not a clone)
 
@@ -192,7 +195,7 @@ Both go through **team-solve**.
 | **Which entries are events** | A `:debug` whose `continuations` is NIL or `:unknown`: a thread no request is pending in (a background thread, a timer, an attached image's own threads). A `:debug` whose continuations name a pending request belongs to that request. A synchronous tool call returns it as its result (H4a's "DEBUGGER level N …", **not a hang**), and a detached job reports it as a `:job` event. So nothing is reported twice. | Swank and Slynk send the continuations with every `:debug`. They tell exactly whether a caller is waiting. Timing heuristics would race. |
 | **Jobs** | A job the caller was told is "Still running as job jN" (detached) produces a `:job` event when it finishes, fails or ends in the debugger. A job that finishes within its call's wait is that call's result. | Natively there was no job-done notification (H4a: "the model calls job-wait"). A long load that lands in the debugger is the most common asynchronous debugger entry. |
 | **Event object** | `image-event`: kind (`:debugger` `:job` `:debugger-return`), connection, thread, level, condition, restarts (`(index name description)` with NAME in the `restart:` resource form, e.g. `retry-later`), frames (top `+image-event-frames+` = 8), job, job-state, text. | A product can show the rule that would allow a restart without parsing text. |
-| **Text** | `<lisp-image-event kind="debugger" connection="C" thread="T" level="L">` LF, `C entered the debugger outside a tool call (thread T, level L).` LF, lisp-mcp's terse debugger rendering with 8 frames, then `The thread waits in the debugger until a restart is chosen: call debug-invoke-restart with connection "C" (debug-backtrace, debug-frame-locals and inspect-condition look first).` LF, `</lisp-image-event>` LF. Observe mode replaces the advice line with `This source is in observe mode: it cannot choose a restart. Tell the user which restart you would choose and why.` Job events: `<lisp-image-event kind="job" connection="C" job="jN" state="done\|failed">`, `Job jN (<summary>) finished\|failed after S s:`, the result, the closing tag. `debugger-event-text` is pure and exported. | The subagent-report idiom (`<subagent …>`). The body is the same text a tool call shows, so the model reads one format. |
+| **Text** | `<lisp-image-event kind="debugger" connection="C" thread="T" level="L">` LF, `C entered the debugger outside a tool call (thread T, level L).` LF, lisp-mcp's terse debugger rendering with 8 frames, then `The thread waits in the debugger until a restart is chosen: call debug-invoke-restart with connection "C" (debug-backtrace, debug-frame-locals and inspect-condition look first).` LF, `</lisp-image-event>` LF. Observe mode replaces the advice line with `This source is in observe mode: it cannot choose a restart. Tell the user which restart you would choose and why.` Job events: `<lisp-image-event kind="job" connection="C" job="jN" state="done\|failed\|debugger">`, `Job jN (<summary>) finished\|failed\|is in the debugger after S s:`, the result, the closing tag. A job in the debugger (lisp-mcp 0.9.0) adds `Its request waits in the debugger until a restart is chosen: call debug-invoke-restart with connection "C" …` (the observe line in observe mode) before the tag. `debugger-event-text` is pure and exported. | The subagent-report idiom (`<subagent …>`). The body is the same text a tool call shows, so the model reads one format. |
 | **Queue and callback** | Events are queued on the source, oldest first. A new `:debugger` event for the same connection, thread and level replaces the old one. `lisp-tools-pending-events` copies the queue, `take-image-events` empties it, and `post-image-events tools run` takes the events and `agent-run-post`s each one's turn (`image-event-turn`). `:on-image-event` (a function of `tools event`) is called on the producing thread (the reader thread, or the job worker) after queuing. It must not block or call the source's image tools. Its errors become warnings. `:debugger-return` events are not queued: they go only to the callback, and they drop queued `:debugger` events of that thread at that level or deeper, which are stale. `close-lisp-tools` empties the queue. `:image-events nil` turns all of this off. | The queue keeps events that arrive while no turn runs, so a product can decide later. The callback lets a product wake its UI or its loop without polling. Posting from any thread is safe, because `agent-run-post` locks. |
 | **Restarts** | Unchanged H4a gate: `debug-invoke-restart` gives `("restart:<name>")` from the connection's newest debugger level (the background one when it is the newest), it is in `+approval-tools+`, rules decide, interactive approval dialogs, headless deny unless a rule allows it. On a level no request waits for, the tool returns `Invoked restart N [NAME] in thread T; no tool call was waiting on that thread, so its values are not shown.` instead of `; No values`. | The permission story stays one story. The new text tells the model the restart worked, and why no value comes back. |
 | **Observe mode** | A hard gate, unchanged. An observer still gets debugger events (watching a production image's errors is a use case), with the observe footer. It never runs a restart: `debug-invoke-restart` is not offered and is refused with `observe-mode-refused`. | A rule cannot lift it, and neither can `bypassPermissions` in the product. |
@@ -233,13 +236,13 @@ No throwaway prototype was run, so the implementation may find test bugs. Those 
 
 ## Roadmap (H4b–H4h)
 
-**Goal of the H4 track (2026-11-22): image-first development.** Other harnesses are file / edit / compile / restart oriented. Here the live image is where the agent works: it evaluates, inspects, fixes in the frame and keeps state, and files are where finished definitions land. The harness image already runs everything; agent code runs in **session images** the harness controls (confined, supervised `:image` units). Self-modification of the harness itself comes later (after H6).
+**Goal of the H4 track (2026-11-22): image-first development.** Other harnesses are file / edit / compile / restart oriented. Here the live image is where the agent works: it evaluates, inspects, fixes in the frame and keeps state, and files are where finished definitions land. The harness image already runs everything. Agent code runs in session images the harness controls (confined, supervised `:image` units). Self-modification of the harness itself comes later (after H6).
 
 **Order:** H4f → H4e (versioned) → ACP ([acp.md](acp.md)) → H5d → H4g → self-modification later. H4h runs after H4f, in parallel with H4e.
 
 | Slice | Content | Depends on |
 |-------|---------|------------|
-| **H4b** | **Locked**: [H4b — locked](#h4b--locked). Debugger → agent inbox bridge in lisp-mcp/agent 0.7.0, product wiring in cl-stack-code 0.6.0. The MCP `--observe` flag moves to H4d, the tool-source instructions hook is dropped, and `shell-timeout` restarts go to agent-tools | H3 (inbox), repl-protocol events |
+| **H4b** | **Locked**: see [the H4b section](#h4b--locked). Debugger → agent inbox bridge in lisp-mcp/agent 0.7.0, product wiring in cl-stack-code 0.6.0. The MCP `--observe` flag moves to H4d, the tool-source instructions hook is dropped, and `shell-timeout` restarts go to agent-tools | H3 (inbox), repl-protocol events |
 | **H4c** | **Image ↔ source drift + promote to source.** Compare definitions in the image (xref / `find-definitions`, function source forms) with the files (`source-outline` + hashes). **Three-way drift** (2026-11-22): each image definition records the source-form hash it shadows, so drift reads as changed in the image, moved in the source, or both. Drift blocks a commit (an H6 revision hook). "Promote" writes the image's version of a form to its file with `edit-replace` | revision-protocol, H4a |
 | **H4d** | **Remote and confined images.** SSH port forward, Swank secret, Podman via `agent-runtime-backend-podman`, observe mode as the default for production attaches, the MCP server's `--observe` flag (from H4b), `image:` resources with host names | agent-runtime-protocol |
 | **H4e** | **Suspend / resume and versioned session images**, plus trace and profile (below) | H4f, revision-protocol, object-store-protocol, diff-protocol, repl-protocol 0.3 |
@@ -252,7 +255,7 @@ No throwaway prototype was run, so the implementation may find test bugs. Those 
 | Topic | Decision |
 |-------|----------|
 | **Tools** | `lisp_session_open` / `lisp_session_list` / `lisp_session_describe` / `lisp_session_close`, and `lisp_eval` in a named session. Every session is a supervisor `:image` unit, confined (R4d) |
-| **Workbench** | A session that replaces shell and Python for scratch work: the stack preloaded (pathlib, json / yaml / csv / sql, http-backend-async, process-protocol, diff / lisp-source, the revision backends), shipped as a **saved core** for a fast start, with a cheat sheet in the system prompt. `bash` stays for external programs |
+| **Workbench** | A session that replaces shell and Python for scratch work: the stack preloaded (pathlib, json / yaml / csv / sql, http-backend-async, process-protocol, diff / lisp-source, the revision backends), shipped as a saved core for a fast start, with a cheat sheet in the system prompt. `bash` stays for external programs |
 | **Inspection and restarts** | inspect, describe, xref, apropos and restarts are first-class. Fix in the frame: redefine, then `restart-frame`. Tools the agent builds define their own restarts |
 | **Human attach** | A shared session a person can attach to from SLIME / Sly / Lem |
 
@@ -260,18 +263,18 @@ No throwaway prototype was run, so the implementation may find test bugs. Those 
 
 | Topic | Decision |
 |-------|----------|
-| **Suspend** | Unix: fork + `save-lisp-and-die` in the child (the session keeps running). Windows: stop + save. Everywhere: a **reload recipe** (systems + an evaluated-forms journal) as the fallback |
-| **Store** | Images are versioned in a **revision-protocol** store. A revision holds the core blob in object-store-protocol (content-addressed, zstd-compressed); a provenance manifest (source commit, SBCL version, OS, arch, loaded systems, boot-probe result); an inventory of definitions with source-form hashes; the reload recipe; its parents |
-| **Operations** | commit = suspend; checkout = resume (the recipe when provenance does not match); branch = fork a warm image for a subagent; diff = the inventory diff through diff-protocol; log / tree next to the conversation tree |
+| **Suspend** | Unix: fork + `save-lisp-and-die` in the child (the session keeps running). Windows: stop + save. Everywhere: a reload recipe (systems + an evaluated-forms journal) as the fallback |
+| **Store** | Images are versioned in a revision-protocol store. A revision holds: the core blob in object-store-protocol (content-addressed, zstd-compressed); a provenance manifest (source commit, SBCL version, OS, arch, loaded systems, boot-probe result); an inventory of definitions with source-form hashes; the reload recipe; and its parents |
+| **Operations** | Commit is suspend. Checkout is resume (the recipe when provenance does not match). Branch forks a warm image for a subagent. Diff is the inventory diff through diff-protocol. Log / tree next to the conversation tree |
 | **Where metadata lives** | Metadata may live in git / jj; cores stay in the object store. Content-defined chunking is deferred until measured |
-| **Safety (from the Autolith review)** | A core is selectable only after a clean **boot probe** plus a list of load-bearing functions. `sb-ext:*init-hooks*` release saved mutexes. The saver scrubs credentials and refuses while secrets are in use. `checkpoint-detach-state`-style GFs let tool runtimes detach and reattach |
+| **Safety (from the Autolith review)** | A core is selectable only after a clean boot probe plus a list of load-bearing functions. `sb-ext:*init-hooks*` release saved mutexes. The saver scrubs credentials and refuses while secrets are in use. `checkpoint-detach-state`-style GFs let tool runtimes detach and reattach |
 | **Trace / profile** | Stays here: `repl-protocol` trace / profile GFs and their tools |
 
 ### H4g — code mode and `deftool`
 
 | Topic | Decision |
 |-------|----------|
-| **Code mode** | The agent's tools are callable as functions in the workbench, with an explicit allowlist of tools per eval. Self-mutation tools are excluded, payloads are capped, an interrupted callback is logged as unknown-outcome. The form scanner reports a bridge call as a `lisp:calls <tool>` permission resource |
+| **Code mode** | The agent's tools are callable as functions in the workbench, with an explicit allowlist of tools per eval. Self-mutation tools are excluded, payloads are capped, and an interrupted callback is logged as unknown-outcome. The form scanner reports a bridge call as a `lisp:calls <tool>` permission resource |
 | **`deftool`** | Typed functions whose schema comes from the lambda list and declarations. `tool_register` runs them inside the confined image, never in the harness. Promote writes them into an extension system |
 | **Self-change journal** | pending → installed → checked → replay script → selected, with exact undo |
 | **Executable skills** | A data-only manifest: system, entrypoint, self-test, I/O contracts, needed host tools |
@@ -279,18 +282,18 @@ No throwaway prototype was run, so the implementation may find test bugs. Those 
 
 ### H4h — canvases
 
-HTML pages that a session makes. **A canvas is a plain CL function defined in the session image**: no canvas object, no registry, no `defcanvas` / `defhandler` macros.
+Canvases are HTML pages that a session makes. **A canvas is a plain CL function defined in the session image**: no canvas object, no registry, no `defcanvas` / `defhandler` macros.
 
 | Topic | Decision |
 |-------|----------|
 | **A canvas** | A function that takes keyword arguments (the request parameters) and returns an html-protocol tree. State is ordinary image state. Redefining the function changes what the next request shows. The agent defines canvases with `lisp_eval` |
 | **Live (default)** | Pages are generated on each request and never written to disk. A canvas lives as long as its definition in the image. Persistence, branching, rewind and image diff come from H4e, because canvases are just definitions |
-| **Frozen** | `canvas_freeze` calls the function with the given arguments, inlines the result, drops the hx links, and writes a self-contained `.html` (no network, no CDN) into the session dir; "Save to workspace" is offered. For sharing, PRs and demo output. Tables are plain HTML; charts are SVG rendered in Lisp, no JS library |
+| **Frozen** | `canvas_freeze` calls the function with the given arguments, inlines the result, drops the hx links, and writes a self-contained `.html` (no network, no CDN) into the session dir. "Save to workspace" is offered. It is for sharing, PRs and demo output. Tables are plain HTML. Charts are SVG rendered in Lisp, with no JS library |
 | **Static from the start** | The same as frozen, for final reports |
 | **URL** | `/canvas/<session>/<package>::<name>?key=value`. The server checks the token, then calls the function in the session image through repl-protocol. Query and form parameters arrive as keyword → string; the function parses them or uses `check-type`. The result is serialized with escaping |
 | **Interactivity** | Vendored htmx: `hx-get` / `hx-post` point at other canvas functions, and `canvas-url 'fn :k v` builds those links. They run **in the confined session image** and return HTML fragments. Live updates over SSE (the htmx SSE extension) come from a function that returns a generator, or from a unit tail, pushed through the same server |
 | **Exposure** | Only the functions the agent explicitly opened with `canvas_open 'fn …`: an allowlist per session. The form scanner classified each function when it was defined; a mutating function behind `hx-post` needs the same approval as when the agent calls it |
-| **Server** | One local server per harness session: the H8d-1 web view on http-server-protocol + http-backend-async. Loopback only; a random per-session token in the URL, exchanged for a cookie; strict CSP (`script-src 'self'`, no inline scripts, no outside connections). Serves `/canvas/…` next to the H8d unit views and routes each request to the image that owns the session: one port, one auth, one permission layer |
+| **Server** | One local server per harness session: the H8d-1 web view on http-server-protocol + http-backend-async. It is loopback only. A random per-session token in the URL is exchanged for a cookie. The CSP is strict (`script-src 'self'`, no inline scripts, no outside connections). The server serves `/canvas/…` next to the H8d unit views and routes each request to the image that owns the session: one port, one auth, one permission layer |
 | **HTML** | html-protocol trees, which escape by construction. Library functions: table (server-side sort and paging), svg-chart (line, bar, scatter, histogram), diff-view, form, log-tail |
 | **Surfaces** | A TUI transcript entry and `/canvas`; an ACP resource link in `session/update`; the path or URL in the `-p` JSON stream |
 | **Tools** | `canvas_open`, `canvas_freeze`, `canvas_list`, `canvas_snapshot` (a text / accessibility summary, so the agent checks its page without a browser). No `canvas_create` / `canvas_update`: definitions go through `lisp_eval` |
@@ -299,9 +302,9 @@ HTML pages that a session makes. **A canvas is a plain CL function defined in th
 
 ### Small items (any time)
 
-- An **interpreter-discipline** context rule: `python3 -c` through `bash` gets a nudge toward the workbench.
-- A **tool-storm guard**: withhold repeated identical calls and A-B-A oscillation.
-- A **pristine recovery core** plus a read-only diagnosis turn after a crash, and an `--immutable` mode.
+- An interpreter-discipline context rule: `python3 -c` through `bash` gets a nudge toward the workbench.
+- A tool-storm guard: withhold repeated identical calls and A-B-A oscillation.
+- A pristine recovery core plus a read-only diagnosis turn after a crash, and an `--immutable` mode.
 
 ### Credit: the Autolith review
 

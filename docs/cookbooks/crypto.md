@@ -15,13 +15,13 @@ Capability briefs: [crypto.md](../capabilities/crypto.md) · [secrets.md](../cap
 ;; binds *crypto-backend* and *secrets-backend*
 ```
 
-Backend lives in **`egao1980/crypto-backend-ironclad`** — not colocated under the protocol repos. Ironclad-backed secrets are **not** a separate `secrets-backend-os` project.
+The backend lives in its own repo, `egao1980/crypto-backend-ironclad`, outside the protocol repos. Ironclad-backed secrets are **not** a separate `secrets-backend-os` project.
 
 ---
 
 ## 1. Recipes (prefer these)
 
-Like Fernet / `AESGCM` — AEAD with safe defaults. **Do not** roll your own CBC+HMAC.
+The recipes work like Fernet / `AESGCM`: authenticated encryption (AEAD) with safe defaults. **Do not** roll your own CBC+HMAC.
 
 ```lisp
 (use-package :stack-crypto)
@@ -33,10 +33,10 @@ Like Fernet / `AESGCM` — AEAD with safe defaults. **Do not** roll your own CBC
   (babel:octets-to-string (unseal blob :key key) :encoding :utf-8))
 ```
 
-Wrong key / tampered blob → `crypto-authentication-error` (fail closed).
+A wrong key or a tampered blob signals `crypto-authentication-error`. It fails closed.
 
-Sign / verify (Ed25519, RSA-PSS, ECDSA P-256; RS256 PKCS#1 only when you ask).
-KATs: RFC 8032 + Wycheproof excerpt in `crypto-backend-ironclad`; JWT interop vs PyJWT in `cl-stack-jwt`:
+Signing and verifying works with Ed25519, RSA-PSS and ECDSA P-256. RS256 PKCS#1 is used only when you ask for it.
+The known-answer tests (KATs) are RFC 8032 and a Wycheproof excerpt in `crypto-backend-ironclad`. JWT interop against PyJWT is tested in `cl-stack-jwt`.
 
 ```lisp
 (multiple-value-bind (sk pk) (generate-key-pair :ed25519)
@@ -82,7 +82,7 @@ Associated data (authenticated, not encrypted):
   (verify-password "s3cret" hash))   ; => T
 ```
 
-Password algorithms wave-1: `:argon2i` (default), `:pbkdf2-sha256`.
+Password algorithms in wave-1: `:argon2i` (default) and `:pbkdf2-sha256`.
 
 ---
 

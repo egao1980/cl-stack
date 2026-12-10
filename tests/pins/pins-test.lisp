@@ -39,3 +39,68 @@
 (deftest meta-system-registered
   (ok (asdf:find-system "cl-stack/meta" nil)
       "cl-stack/meta ASDF system is visible"))
+
+(defun hub-file (relative)
+  (merge-pathnames relative (asdf:system-source-directory "cl-stack")))
+
+(deftest quickstart-rows-parse
+  (let ((rows (quickstart-versions (hub-file "docs/QUICKSTART.md"))))
+    (ok (< 100 (length rows)) "QUICKSTART has its system table")
+    (ok (assoc "http-protocol" rows :test #'string=))
+    (ng (assoc "cl-stack/meta" rows :test #'string=)
+        "rows without a bold version (hub git) are not versions")))
+
+(deftest stable-pins-match-quickstart
+  ;; #571: a release bumps the QUICKSTART row; bump pins/stable.pins (and
+  ;; edge.pins) in the same PR, or add the system to
+  ;; cl-stack:*quickstart-pin-exceptions* with a reason.
+  (let ((drift (pins-quickstart-drift (hub-file "pins/stable.pins")
+                                      (hub-file "docs/QUICKSTART.md"))))
+    (ok (null drift)
+        (if (null drift) "pins/stable.pins matches docs/QUICKSTART.md"
+            (format nil "pins/stable.pins disagrees with docs/QUICKSTART.md:~
+                     ~:{~%  ~a: stable.pins ~a, QUICKSTART ~a~}~
+                     ~@[~%Bump the pin (and edge.pins) to the released version, ~
+                     or list the system in cl-stack:*quickstart-pin-exceptions*.~]"
+                drift drift)))))
+
+(deftest edge-not-behind-stable
+  (let ((behind (edge-behind-stable (hub-file "pins/stable.pins")
+                                    (hub-file "pins/edge.pins"))))
+    (ok (null behind)
+        (if (null behind) "pins/edge.pins is not behind pins/stable.pins"
+            (format nil "pins/edge.pins is behind pins/stable.pins:~
+                     ~:{~%  ~a: stable ~a, edge ~:[missing~;~:*~a~]~}"
+                behind)))))
+
+(deftest pinned-tags-on-ghcr
+  ;; A pin whose tag GHCR lacks breaks apply-pins; before this test only the
+  ;; nightly Metapackage E2E saw it (clack-handler-hunchentoot 2.1.0 vs 0.5.0,
+  ;; after cl-stack-systems#102). A failed lookup signals
+  ;; PINS-REGISTRY-UNREACHABLE and errors the test: it never reads as missing.
+  (let ((missing (pins-missing-on-registry
+                  (list (hub-file "pins/stable.pins") (hub-file "pins/edge.pins")))))
+    (ok (null missing)
+        (if (null missing) "every stable/edge pin names a tag GHCR has"
+            (format nil "~d pin~:p name a tag ghcr.io/egao1980/cl-systems does not have:~
+                     ~:{~%  ~a:~a (~{~a~^, ~}) - GHCR has ~:[~a~;~{~a~^, ~}~]~}~
+                     ~%Pin a tag GHCR has, or publish the missing one first."
+                    (length missing)
+                    (mapcar (lambda (m)
+                              (destructuring-bind (name version files tags) m
+                                (list name version (reverse files)
+                                      (listp tags) tags)))
+                            missing))))))
+
+(deftest registry-failure-is-not-a-missing-tag
+  ;; No registry listens on 127.0.0.1:9: the check must signal, not report
+  ;; the pin as missing.
+  (uiop:with-temporary-file (:pathname path :stream out :type "pins")
+    (write '((:pin-format 1)
+             (:channel :edge)
+             (:registry "http://127.0.0.1:9" :namespace "egao1980/cl-systems")
+             (:systems ("alexandria" "1.0.1")))
+           :stream out)
+    (finish-output out)
+    (ok (signals (pins-missing-on-registry (list path) :attempts 1)
+                 'pins-registry-unreachable))))

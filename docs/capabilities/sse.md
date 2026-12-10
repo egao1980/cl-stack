@@ -1,11 +1,12 @@
 # sse-protocol (P1)
 
 **Issues:** [#184](https://github.com/egao1980/cl-stack/issues/184)  
-**Status:** wave-1 **done** (`sse-protocol` **0.1.1** + http/clack backends **0.1.1**) · cookbook [sse.md](../cookbooks/sse.md)
+**Current (2026-12-06):** `sse-protocol` **0.1.5**, `sse-backend-http` **0.1.2**, `sse-backend-clack` **0.1.1**.  
+**Status:** wave-1 is **done** (`sse-protocol` **0.1.1** and the http/clack backends **0.1.1**). The cookbook is [sse.md](../cookbooks/sse.md).
 
-W3C / WHATWG Server-Sent Events (`text/event-stream`). Shared by MCP Streamable HTTP, A2A `message/stream`, AG-UI default transport.
+`sse-protocol` implements W3C / WHATWG Server-Sent Events (`text/event-stream`): a server pushes a stream of events to a client over one HTTP response. MCP Streamable HTTP, A2A `message/stream` and the AG-UI default transport all share it.
 
-Not a [serdes](serdes.md) format — SSE is **framing** around already-encoded `data:` payloads (JSON-RPC, AG-UI events, …).
+SSE is not a [serdes](serdes.md) format. It is **framing** around `data:` payloads that are already encoded (JSON-RPC, AG-UI events, …).
 
 ---
 
@@ -13,11 +14,11 @@ Not a [serdes](serdes.md) format — SSE is **framing** around already-encoded `
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Shape** | CLOS protocol + backends | Same as http/event. Protocol owns event value + encode/decode. |
-| **Default backend (A)** | `sse-backend-http` | Client GET/POST consume via [http-protocol](http-protocol.md) Gray/async body |
-| **Second backend (B)** | `sse-backend-clack` | Server emit; Clack app + [http-server-protocol](http-server.md) |
-| **Framing** | Protocol, not backends | `id` / `event` / `data` (multi-line) / `retry` / comments / `Last-Event-ID` |
-| **Async** | Promises on event-protocol | Match http-protocol DX for long-lived GET |
+| **Shape** | CLOS protocol plus backends | Same as http/event. The protocol owns the event value and its encoding and decoding. |
+| **Default backend (A)** | `sse-backend-http` | The client side: it consumes a GET/POST through the [http-protocol](http-protocol.md) Gray or async body |
+| **Second backend (B)** | `sse-backend-clack` | The server side: it emits events from a Clack app on [http-server-protocol](http-server.md) |
+| **Framing** | In the protocol, not in the backends | `id` / `event` / `data` (multi-line) / `retry` / comments / `Last-Event-ID` |
+| **Async** | Promises on event-protocol | Matches the http-protocol interface for a long-lived GET |
 
 ## Repo layout
 
@@ -29,7 +30,7 @@ Not a [serdes](serdes.md) format — SSE is **framing** around already-encoded `
 
 ## Protocol surface
 
-Package nick: `stack-sse`.
+The package nickname is `stack-sse`.
 
 ```lisp
 (defclass sse-event ()
@@ -53,7 +54,7 @@ Package nick: `stack-sse`.
 (defun open-sse (url &key last-event-id headers timeout (backend *sse-backend*)) …)
 ```
 
-Conditions: `sse-error` → `sse-decode-error` / `sse-protocol-error`.
+Conditions: `sse-error` is the base, with `sse-decode-error` and `sse-protocol-error` under it.
 
 ## Non-goals
 

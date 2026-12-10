@@ -66,7 +66,7 @@ For a live run, use Anthropic:
 
 - **At a threshold** (beta `compact-2026-01-12`, `:server-compaction` above): the API compacts inside an ordinary request once input passes the trigger. It is left off requests that carry an on-demand summary (the API refuses both).
 
-`(llm-protocol:backend-supports-p b :compaction)` is the wire probe; the `:llm-compaction` capability (`make-llm-catalogue`) is the lookup. With `:durability`, both kinds of summary replay exactly from the journal.
+`(llm-protocol:backend-supports-p b :compaction)` is the wire probe. The `:llm-compaction` capability (`make-llm-catalogue`) is the lookup. With `:durability`, both kinds of summary replay exactly from the journal.
 
 **Another provider.** The agent takes any `llm-protocol` backend in `:backend`, and the model is that backend's default model. Pick the provider by building the matching backend:
 
@@ -81,7 +81,7 @@ For a live run, use Anthropic:
 | llama.cpp in-process | `(llm-backend-llama-cpp:make-llama-cpp-backend :model-path #p"…gguf")` | none |
 | Tests | `(stack-llm:make-mock-llm-backend :handler …)` | none |
 
-Omitted initargs come from the environment: `OPENAI_BASE_URL`, `OPENAI_API_KEY` or `LM_API_TOKEN`, and `OPENAI_MODEL`, which defaults to `gpt-4o-mini`. A provider catalog (`stack-llm:make-in-memory-provider-catalog`, `register-provider`, `resolve-backend "anthropic:claude"`) maps names to backends; an unknown name signals `llm-unknown-provider` with a `use-value` restart. The [sample project](https://github.com/egao1980/cl-stack-sample#choose-the-model-provider) wraps this in a `"provider:model"` designator chosen with `SAMPLE_LLM`. The model must support tool calls.
+Omitted initargs come from the environment: `OPENAI_BASE_URL`, `OPENAI_API_KEY` or `LM_API_TOKEN`, and `OPENAI_MODEL`, which defaults to `gpt-4o-mini`. A provider catalog (`stack-llm:make-in-memory-provider-catalog`, `register-provider`, `resolve-backend "anthropic:claude"`) maps names to backends. An unknown name signals `llm-unknown-provider` with a `use-value` restart. The [sample project](https://github.com/egao1980/cl-stack-sample#choose-the-model-provider) wraps this in a `"provider:model"` designator chosen with `SAMPLE_LLM`. The model must support tool calls.
 
 The OpenAI-compatible and Anthropic backends talk HTTP through `http-protocol`. Bind the async backend once:
 
@@ -100,7 +100,7 @@ The OpenAI-compatible and Anthropic backends talk HTTP through `http-protocol`. 
 - other retryable 5xx errors are `:transient`;
 - an over-long prompt is `:context-overflow`.
 
-The loop retries the classes the policy covers and fails at once on anything else, such as 400 or 401. The wait is the delay below, scheduled on the event loop rather than by blocking it:
+The loop retries the classes the policy covers and fails at once on anything else, such as 400 or 401. The wait is the delay below. It is scheduled on the event loop, so the loop keeps running:
 
 ```text
 min(max-delay, Retry-After  or  base × 2^(attempt-1) × (2 if overloaded))
@@ -149,7 +149,7 @@ Give the run a summary memory:
 
 ## 4. Ending at the step limit
 
-At `:max-steps` the run does not simply stop. It sends one more request with `tool-choice :none` and asks for a summary of what is done, what is left and what comes next. The tools stay in that request, so the cached prefix still matches.
+At `:max-steps` the run does more than stop. It sends one more request with `tool-choice :none` and asks for a summary of what is done, what is left and what comes next. The tools stay in that request, so the cached prefix still matches.
 
 ```lisp
 (example-max-steps)

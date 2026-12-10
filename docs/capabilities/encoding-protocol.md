@@ -1,12 +1,26 @@
 # encoding-protocol (P2)
 
-**Status:** **shipped** — [`egao1980/encoding-protocol`](https://github.com/egao1980/encoding-protocol) OCI **0.3.0** (`stack-encoding`)
+**Current (2026-12-08):** OCI **0.9.0**.  
+**Status:** **shipped**. [`egao1980/encoding-protocol`](https://github.com/egao1980/encoding-protocol) is on OCI at **0.3.0** (`stack-encoding`)
 
-RFC 4648 (Base16/32/64), RFC 2045 quoted-printable, classic byte RLE, RFC 3986 percent-encoding (0.3.0), strict UTF-8 decoding (0.3.0). Core depends only on Babel. Load `encoding-protocol/serdes` to register [`serdes-protocol`](serdes.md) `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` (`:hex`) / `:quoted-printable` / `:rle`.
+Binary-to-text and related encodings in one library:
 
-**Not** HTTP `Content-Encoding` (gzip/br/zstd/snappy) — that stays on [`http-protocol`](http-protocol.md). **Not** MIME parse/print — [`mime-protocol`](mime-protocol.md) uses this for CTE. First-party consumers (http / ws / mime / secrets / jwt / oauth2 / arrow / http-parity) use this instead of `cl-base64`.
+- RFC 4648 (Base16/32/64)
+- RFC 2045 quoted-printable
+- classic byte RLE
+- RFC 3986 percent-encoding (0.3.0)
+- strict UTF-8 decoding (0.3.0)
+- lenient and incremental UTF-8 decoding (0.8.0)
+- RFC 7541 Huffman code (`:hpack-huffman`) and prefixed integers (0.7.0)
+- HTTP header compression in secondary systems (0.7.0): `encoding-protocol/hpack` (RFC 7541, HTTP/2) and `encoding-protocol/qpack` (RFC 9204, HTTP/3)
 
-Conventions: [API.md](../API.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md).
+The core depends only on Babel. Load `encoding-protocol/serdes` to register these [`serdes-protocol`](serdes.md) formats: `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` (`:hex`) / `:quoted-printable` / `:rle`.
+
+Two things are out of scope. HTTP `Content-Encoding` (gzip/br/zstd/snappy) stays on [`http-protocol`](http-protocol.md). MIME parsing and printing belongs to [`mime-protocol`](mime-protocol.md), which uses this library for the content transfer encoding (CTE).
+
+First-party consumers (http / ws / mime / secrets / jwt / oauth2 / arrow / http-parity) use this library where they used `cl-base64` before.
+
+The conventions are in [API.md](../API.md). The gap row is in [STDLIB-GAP.md](../STDLIB-GAP.md).
 
 ---
 
@@ -14,17 +28,20 @@ Conventions: [API.md](../API.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md).
 
 | Decision | Choice |
 |----------|--------|
-| **Shape** | Own `encode` / `decode`; optional serdes implementor system |
-| **Pad** | `:pad t` is RFC-canonical; decode ignores `SP` / `HT` / `CR` / `LF` unless `:strict t` |
-| **QP / MIME CTE** | `:columns 76` on encode |
-| **RLE** | count,value pairs (count 1–255). Parquet hybrid RLE stays in [`arrow-protocol`](arrow.md) |
-| **Percent-encoding** | `percent-encode` / `percent-decode` / `percent-decode-octets`: RFC 3986 §2.1 over UTF-8 octets, ASCII unreserved set, upper-case hex, `:safe` extra characters, optional `+` for space; a malformed escape or non-ASCII input is an `encoding-decode-error` (0.3.0) |
-| **Strict UTF-8** | `decode-utf-8-strict` (and `decode … :strict t` for `:utf-8`): overlong forms, surrogates, code points above U+10FFFF, stray continuation bytes and truncated sequences are an `encoding-decode-error` (RFC 3629) (0.3.0) |
-| **Errors** | `encoding-decode-error` with `continue` (skip) / `use-value` |
+| **Shape** | Its own `encode` / `decode`, with an optional serdes implementor system. |
+| **Pad** | `:pad t` is RFC-canonical. Decoding ignores `SP` / `HT` / `CR` / `LF` unless `:strict t` is given. |
+| **QP / MIME CTE** | `:columns 76` on encode. |
+| **RLE** | count,value pairs (count 1–255). Parquet hybrid RLE stays in [`arrow-protocol`](arrow.md). |
+| **Percent-encoding** | `percent-encode` / `percent-decode` / `percent-decode-octets` (0.3.0). They follow RFC 3986 §2.1 over UTF-8 octets, with the ASCII unreserved set and upper-case hex. `:safe` adds extra characters, and `+` for space is optional. A malformed escape or non-ASCII input is an `encoding-decode-error`. |
+| **Strict UTF-8** | `decode-utf-8-strict`, and `decode … :strict t` for `:utf-8` (0.3.0). Overlong forms, surrogates, code points above U+10FFFF, stray continuation bytes and truncated sequences are an `encoding-decode-error` (RFC 3629). |
+| **Lenient UTF-8** | `decode-utf-8-lenient`, `decode-utf-8-chunk` → `(values string consumed-end)`, and a decoder object for streams: `make-utf-8-decoder`, `utf-8-decoder-feed`, `utf-8-decoder-finish`, plus `utf-8-decoder-byte` / `utf-8-decoder-flush` for byte-at-a-time parsers (0.8.0). WHATWG decoder: one U+FFFD per maximal subpart, the same as Python `errors="replace"`; `:replacement nil` drops them. A character cut by a chunk boundary completes in the next chunk. The stack's one UTF-8 decoder: supervisor-protocol, terminal-backend-lisp and cl-stack-pathlib's `utf8-decode` (0.11.1) call it. 0.8.1 loads on ABCL. |
+| **Base16** | `encode` / `decode` `:base16` run a typed fast path (0.9.0): about 57 ns for 32 octets on SBCL. `encode-base16` (`:start` / `:end`, `:case :lower` as Python's `bytes.hex()`) and `decode-base16` (`:start` / `:end`, `:strict`). cl-stack-pathlib's digest hex uses it (0.12.2). |
+| **HPACK / QPACK** | Backend objects with a dynamic table: `hpack-backend`, `qpack-encoder` / `qpack-decoder`, one per connection and direction, never shared (0.7.0). A field line is `(name value &key index huffman)`; `:index :never` round-trips. QPACK stream octets go in and out through the caller. The `egao1980/http2` fork uses `hpack-backend` (2.2.0). |
+| **Errors** | `encoding-decode-error`, with the restarts `continue` (skip) / `use-value`. Header compression signals `field-compression-error` subtypes carrying the wire code (0x9, 0x200–0x202); the connection has to close. |
 
 ## Non-goals
 
 - HTTP Content-Encoding
-- wrapping `cl-base64` / `cl-qprint`
+- Wrapping `cl-base64` / `cl-qprint`
 - URI parsing (quri)
-- email MUA
+- An email MUA

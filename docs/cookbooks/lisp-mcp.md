@@ -1,28 +1,30 @@
 # Cookbook: lisp-mcp (static analysis, structural edits, live images)
 
-**Audience:** an agent (or its operator) working on Common Lisp code through MCP. For writing your own MCP server or client, see [mcp.md](mcp.md).
+lisp-mcp is an MCP server that lets an agent read, edit and run Common Lisp code safely. This cookbook is for an agent (or its operator) working on Common Lisp code through MCP. For writing your own MCP server or client, see [mcp.md](mcp.md).
 
 | Piece | Package | OCI |
 |-------|---------|-----|
 | Server | [`lisp-mcp`](https://github.com/egao1980/lisp-mcp) | **0.7.4** |
 | Source CST, lint, edits, indentation | [`lisp-source-protocol`](https://github.com/egao1980/lisp-source-protocol) | **0.2.7** |
-| Live image protocol | [`repl-protocol`](https://github.com/egao1980/repl-protocol) | **0.2.7** |
-| SLIME Swank wire | [`repl-backend-swank`](https://github.com/egao1980/repl-backend-swank) | **0.2.2** |
-| Sly Slynk wire | [`repl-backend-slynk`](https://github.com/egao1980/repl-backend-slynk) | **0.2.2** |
+| Live image protocol | [`repl-protocol`](https://github.com/egao1980/repl-protocol) | **0.4.1** |
+| SLIME Swank wire | [`repl-backend-swank`](https://github.com/egao1980/repl-backend-swank) | **0.3.0** |
+| Sly Slynk wire | [`repl-backend-slynk`](https://github.com/egao1980/repl-backend-slynk) | **0.3.0** |
 | MCP | [`mcp-protocol`](https://github.com/egao1980/mcp-protocol) / [`mcp-backend-stdio`](https://github.com/egao1980/mcp-backend-stdio) / [`mcp-backend-streamable-http`](https://github.com/egao1980/mcp-backend-streamable-http) | **0.3.1** / **0.2.0** / **0.3.0** |
+
+Since 0.4.0 `repl-protocol` also has backends for Python, JavaScript, shells and PowerShell ([brief](../capabilities/repl.md)). The Swank/Slynk shared code is the `repl-protocol/swank-family` system. lisp-mcp uses the two Lisp backends only.
 
 | If you know | Here |
 |-------------|------|
-| Jedi / rope / a language server (outline, references, rename) | `source-*` tools, `edit-rename-symbol` — static, never loads the code |
-| paredit / parinfer | `edit-*` tools — every write is re-read and refused if unbalanced |
-| `pdb` / a debugger attached to a process | `repl-*`, `debug-*`, `inspect-*` against a Swank/Slynk image |
+| Jedi / rope / a language server (outline, references, rename) | The `source-*` tools and `edit-rename-symbol`. They are static and never load the code |
+| paredit / parinfer | The `edit-*` tools. Every write is re-read and refused if it is unbalanced |
+| `pdb` / a debugger attached to a process | `repl-*`, `debug-*` and `inspect-*` against a Swank/Slynk image |
 | IPython kernels | Slynk channels (`repl-channel-open`) with `#v` value history |
 
 Three rules hold throughout:
 
 - **The server never evaluates project code.** Source tools read with an Eclector client that refuses `#.` and never interns. Evaluation happens in a separate image over Swank or Slynk.
 - **There is no raw text write for `.lisp` files.** Edits are operations on forms. The result is re-read before it is written, and refused if it adds a reader error or paren imbalance, or if the file changed since you read it.
-- **The debugger is an answer, not a hang.** An error in the image returns its condition, restarts and backtrace; you decide what to do next.
+- **The debugger is an answer, not a hang.** An error in the image returns its condition, restarts and backtrace. You decide what to do next.
 
 ---
 
@@ -33,7 +35,7 @@ ros install egao1980/lisp-mcp                  # or: cl-repo sync in a checkout
 claude mcp add lisp-mcp -- lisp-mcp --root "$PWD"
 ```
 
-`.mcp.json` for other hosts:
+For other hosts, put this in `.mcp.json`:
 
 ```json
 { "mcpServers": { "lisp-mcp": { "command": "lisp-mcp", "args": ["--root", "."] } } }
@@ -41,18 +43,18 @@ claude mcp add lisp-mcp -- lisp-mcp --root "$PWD"
 
 | Flag | Effect |
 |------|--------|
-| `--root DIR` (or `MCP_PROJECT_ROOT`) | every path is resolved inside DIR; `..` and symlinks out are refused |
-| `--spawn swank` / `--spawn slynk` | start with a fresh SBCL image attached (`ros +Q run`, no Quicklisp; Swank/Slynk load with ASDF from the server's cl-repo tree: GHCR `swank` 2.32 / `slynk` 1.0.43, installed as `:ci :with` roots) |
-| `--attach 127.0.0.1:4005 [--backend slynk]` | attach to your running SLIME / Sly |
-| `--transport http --port 3000` | Streamable HTTP instead of stdio |
+| `--root DIR` (or `MCP_PROJECT_ROOT`) | Every path is resolved inside DIR. `..` and symlinks that lead out are refused |
+| `--spawn swank` / `--spawn slynk` | Start with a fresh SBCL image attached. The image runs as `ros +Q run`, with no Quicklisp. Swank/Slynk load with ASDF from the server's cl-repo tree: GHCR `swank` 2.32 / `slynk` 1.0.43, installed as `:ci :with` roots |
+| `--attach 127.0.0.1:4005 [--backend slynk]` | Attach to your running SLIME / Sly |
+| `--transport http --port 3000` | Use Streamable HTTP as the transport (the default is stdio) |
 
-stdout carries JSON-RPC only: the launcher sends load output to stderr.
+stdout carries JSON-RPC only. The launcher sends load output to stderr.
 
 ---
 
 ## 2. Read before you edit
 
-Tool calls below are written `tool {arguments}`.
+Tool calls below are written as `tool {arguments}`.
 
 ```text
 source-outline {"path": "src/stats.lisp"}
@@ -65,11 +67,11 @@ source-read {"path": "src/stats.lisp", "locator": "defun average"}
   (defun average (list) …)
 ```
 
-Locators: `defun average`, `defmethod print-object (point t)`, `defclass point`, `path:2.3.1` (top-level index, then child indices), `line:12` or `line:12:4`, `offset:120`, `hash:<form hash>`. An ambiguous locator lists the candidates as `path:` locators.
+A locator names a form. The kinds are: `defun average`, `defmethod print-object (point t)`, `defclass point`, `path:2.3.1` (top-level index, then child indices), `line:12` or `line:12:4`, `offset:120`, `hash:<form hash>`. An ambiguous locator lists the candidates as `path:` locators.
 
 `source-check` reads the whole file without evaluating it. It reports reader errors, paren imbalances with a suggested fix position, and lint: unused variables, missing `in-package`, exports never defined, public definitions without a docstring, missing ASDF components, and `#.` forms. `rules` narrows the lint (`"unused-variable,undefined-export"`, or `"none"`).
 
-Project-wide, still static: `source-find-definitions`, `source-find-references` (through `:use`, `:import-from`, nicknames and `:local-nicknames`) and `source-packages`.
+Three more tools work across the whole project and are still static: `source-find-definitions`, `source-find-references` (through `:use`, `:import-from`, nicknames and `:local-nicknames`) and `source-packages`.
 
 ---
 
@@ -112,17 +114,17 @@ edit-replace {"path": "src/stats.lisp", "locator": "defun average",
 
 | Tool | Does |
 |------|------|
-| `edit-insert` (`where` before/after), `edit-delete` | siblings, with the separating whitespace |
-| `edit-structure` `op` `wrap` (`head` e.g. `"when (ready-p)"`), `splice`, `raise` | paredit wrap / splice / raise |
-| `edit-structure` `op` `slurp`, `barf` (`direction` `forward` / `backward`) | grow or shrink a list |
-| `edit-structure` `op` `transpose`, `move` (`target_locator`, optional `target_path`, `where`) | reorder; move across files (both files verified before either is written) |
-| `edit-rename-symbol` (`symbol` `pkg:name`, `new_name`, optional `path`) | every reference that resolves to the symbol, keeping prefixes and case; verifies all files first |
-| `edit-add-export` | appends to the `defpackage` `:export` in its designator style |
-| `edit-new-file` | a new file whose content reads clean; never overwrites |
+| `edit-insert` (`where` before/after), `edit-delete` | Adds or removes a sibling, together with the separating whitespace |
+| `edit-structure` `op` `wrap` (`head` e.g. `"when (ready-p)"`), `splice`, `raise` | The paredit wrap / splice / raise operations |
+| `edit-structure` `op` `slurp`, `barf` (`direction` `forward` / `backward`) | Grows or shrinks a list |
+| `edit-structure` `op` `transpose`, `move` (`target_locator`, optional `target_path`, `where`) | Reorders forms, or moves a form across files. Both files are verified before either is written |
+| `edit-rename-symbol` (`symbol` `pkg:name`, `new_name`, optional `path`) | Renames every reference that resolves to the symbol, keeping prefixes and case. It verifies all files first |
+| `edit-add-export` | Appends to the `defpackage` `:export` in its designator style |
+| `edit-new-file` | Creates a new file whose content reads clean. It never overwrites |
 
 Before 0.5.0 each `edit-structure` op was its own tool (`edit-wrap`, `edit-splice`, `edit-raise`, `edit-slurp`, `edit-barf`, `edit-transpose`, `edit-move`, `edit-repair`). The arguments are unchanged; add `op`.
 
-Refused with a reason: sibling edits under `#+`/`#-`, quote or backquote prefixes, the consing dot, dotted lists, and forms rebuilt by recovery (repair the file first).
+These are refused, with a reason: sibling edits under `#+`/`#-`, quote or backquote prefixes, the consing dot, dotted lists, and forms rebuilt by recovery (repair the file first).
 
 ---
 
@@ -162,7 +164,7 @@ An index the debugger does not have is refused immediately: `No restart 2: the d
 
 **Stepping.** Compile the code with `(declare (optimize (debug 3)))`, enter with `(step …)`, then `debug-step {"mode": "into" | "next" | "out"}`. Each call returns the next stop or the final values.
 
-Also: `repl-load-system`, `repl-run-tests` (ASDF `test-op`), `repl-interrupt` (a running evaluation enters the debugger), `repl-describe`, `repl-arglist`, `repl-apropos`, `repl-complete`, `repl-macroexpand`, `repl-xref` (`calls`, `references`, `binds`, `sets`, `macroexpands`, `specializes`), `repl-find-definitions`, `repl-threads`.
+Other live tools: `repl-load-system`, `repl-run-tests` (ASDF `test-op`), `repl-interrupt` (a running evaluation enters the debugger), `repl-describe`, `repl-arglist`, `repl-apropos`, `repl-complete`, `repl-macroexpand`, `repl-xref` (`calls`, `references`, `binds`, `sets`, `macroexpands`, `specializes`), `repl-find-definitions`, `repl-threads`.
 
 ---
 
@@ -204,10 +206,10 @@ Each channel has its own thread, package and history. A long evaluation in one d
 
 | URI | |
 |-----|--|
-| `lisp-source:///{+path}` | file outline (path completion) |
-| `repl://{connection}/output` | image output outside eval results, subscribable |
-| `repl://{connection}/debugger` | innermost debugger level, subscribable |
-| `repl://connections` | live connections |
+| `lisp-source:///{+path}` | The file outline (with path completion) |
+| `repl://{connection}/output` | Image output outside eval results. Subscribable |
+| `repl://{connection}/debugger` | The innermost debugger level. Subscribable |
+| `repl://connections` | The live connections |
 
 The client also receives:
 
@@ -244,12 +246,12 @@ the result is reported when done (or call job-status / job-wait).
 
 | Tool | |
 |------|--|
-| `job-list` | all jobs with status |
-| `job-status {"id": "j1"}` | the result once done, cut to the output limits like any result |
-| `job-wait {"id": "j1", "timeout": 120}` | block up to 300 s (default 60) |
-| `job-cancel {"id": "j1"}` | `repl-interrupt`; the job then reports the debugger state |
+| `job-list` | All jobs with their status |
+| `job-status {"id": "j1"}` | The result once done, cut to the output limits like any result |
+| `job-wait {"id": "j1", "timeout": 120}` | Blocks up to 300 s (default 60) |
+| `job-cancel {"id": "j1"}` | Runs `repl-interrupt`. The job then reports the debugger state |
 
-- **No duplicates.** The same tool with the same arguments, ignoring `timeout` and `verbose`, returns the running job's id instead of starting a copy.
+- **No duplicates.** The same tool with the same arguments, ignoring `timeout` and `verbose`, returns the running job's id and starts no copy.
 - **Completion.** When a job ends, the server sends a log message (logger `lisp-mcp/jobs`).
 - **One connection, several requests.** repl-protocol 0.2.6 gives each debugger level to the request it belongs to, so a job and another call can share one connection.
 

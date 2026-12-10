@@ -1,6 +1,6 @@
 # Cookbook: A2A (agent ↔ agent)
 
-**Audience:** call another agent (Python `a2a-sdk` / Node `@a2a-js/sdk`) or serve one.
+**Audience:** you want to call another agent (as with Python `a2a-sdk` or Node `@a2a-js/sdk`) or serve one.
 
 | Piece | Package | OCI |
 |-------|---------|-----|
@@ -9,7 +9,7 @@
 | HTTP+JSON REST | [`a2a-backend-httpjson`](https://github.com/egao1980/a2a-backend-httpjson) | **0.2.1** |
 | gRPC | [`a2a-backend-grpc`](https://github.com/egao1980/a2a-backend-grpc) | **0.2.0** |
 
-Brief: [a2a.md](../capabilities/a2a.md) (#186). Same GFs on every binding. Card: `GET /.well-known/agent-card.json` (alias `agent.json`).
+The brief is [a2a.md](../capabilities/a2a.md) (#186). Every binding offers the same generic functions. The agent card is served at `GET /.well-known/agent-card.json` (alias `agent.json`).
 
 ```lisp
 (cl-repo:load-system "a2a-protocol" :version "0.2.0")
@@ -64,7 +64,7 @@ Client:
 
 ## 3. REST (`a2a-backend-httpjson`)
 
-Same agent, `POST /message:send`, `GET /tasks/{id}`, `POST /message:stream`.
+The same agent, served over REST: `POST /message:send`, `GET /tasks/{id}`, `POST /message:stream`.
 
 ```lisp
 (asdf:load-system "a2a-backend-httpjson")
@@ -78,9 +78,9 @@ Same agent, `POST /message:send`, `GET /tasks/{id}`, `POST /message:stream`.
 
 ## 4. gRPC (`a2a-backend-grpc`)
 
-Same GFs. Service path `/lf.a2a.v1.A2AService/SendMessage` (official proto).
-Wave-1 payloads are JSON objects via `rpc-protocol-grpc` until the proto is compiled.
-`rpc-protocol-grpc` server serve is not implemented — local `:agent` loopback, or
+The generic functions are the same. The service path is `/lf.a2a.v1.A2AService/SendMessage`, from the official proto.
+In wave 1 the payloads are JSON objects sent via `rpc-protocol-grpc`, until the proto is compiled.
+Serving through `rpc-protocol-grpc` is not implemented. Use a local `:agent` loopback, or
 `:target` once a `grpc-protocol` backend is bound.
 
 ```lisp
@@ -110,4 +110,4 @@ Remote:
 | `cancel-task` | `CancelTask` | `POST /tasks/{id}:cancel` |
 | `resubscribe-task` | `SubscribeToTask` | JSON-RPC only |
 
-Push-notification configs are non-goals. Interop canary: [`a2a-parity`](https://github.com/egao1980/a2a-parity).
+Push-notification configs are non-goals. The interop canary is [`a2a-parity`](https://github.com/egao1980/a2a-parity).

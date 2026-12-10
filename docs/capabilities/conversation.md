@@ -1,10 +1,11 @@
 # conversation-protocol (P1)
 
-**Status:** wave-1 `conversation-protocol` **0.1.0** + `ai-agent-protocol` **0.2.2** `:memory`. Current **0.3.0**: `summary-memory` / `token-window-memory` (0.2), `compact-turns` (0.3; agent `:compaction`); SQL store in [`conversation-backend-sql`](https://github.com/egao1980/conversation-backend-sql) **0.1.0** · cookbook [conversation.md](../cookbooks/conversation.md)
+**Current (2026-12-06):** `conversation-protocol` **0.5.0**, `conversation-backend-sql` **0.1.0**.  
+**Status:** wave-1 shipped `conversation-protocol` **0.1.0** and the `:memory` option in `ai-agent-protocol` **0.2.2**. Current **0.3.0** adds `summary-memory` / `token-window-memory` (0.2) and `compact-turns` (0.3; the agent's `:compaction`). The SQL store is in [`conversation-backend-sql`](https://github.com/egao1980/conversation-backend-sql) **0.1.0** · cookbook [conversation.md](../cookbooks/conversation.md)
 
-CLOS **conversation memory** over [`llm-turn`](llm.md). **Not** RAG. **Not** GFs on `llm-protocol`.
+CLOS **conversation memory** over [`llm-turn`](llm.md): it keeps the turns of a chat and decides which of them go back to the model. It is not RAG, and it does not add generic functions to `llm-protocol`.
 
-Comparators: LangChain buffer / window / summary; Spring `ChatMemory`; PydanticAI message history.
+Comparable designs: LangChain buffer / window / summary memory, Spring `ChatMemory`, and PydanticAI message history.
 
 ---
 
@@ -12,14 +13,14 @@ Comparators: LangChain buffer / window / summary; Spring `ChatMemory`; PydanticA
 
 | Decision | Choice |
 |----------|--------|
-| **Package** | Own protocol (`stack-conversation`). Do not hang GFs on `rag-protocol` or `llm-protocol`. |
-| **Turns** | `llm-turn` / `coerce-turns`. No parallel message type. |
-| **Store vs policy** | `conversation-store` persists; `conversation-memory` recalls / remembers. |
-| **Window** | Turn count, not tokens (`llm-usage` is after-the-fact). Keep all `:system`. |
-| **remember** | Append. `:replace t` snapshots (agent finish uses this). |
+| **Package** | Its own protocol (`stack-conversation`). Do not hang generic functions on `rag-protocol` or `llm-protocol`. |
+| **Turns** | `llm-turn` / `coerce-turns`. There is no parallel message type. |
+| **Store vs policy** | A `conversation-store` persists. A `conversation-memory` recalls and remembers. |
+| **Window** | Counted in turns, not tokens (`llm-usage` is known only after the fact). All `:system` turns are kept. |
+| **remember** | Appends. `:replace t` takes a snapshot (the agent's finish uses this). |
 | **In-tree** | `in-memory-conversation-store`, `buffer-memory`, `window-memory`. |
-| **Not 0.1.0** | LLM summary-memory; SQL persist; token window. Shipped since: summary / token-window in 0.2.0, SQL in `conversation-backend-sql` 0.1.0, `compact-turns` (templated summary + verbatim token tail; never splits a tool call from its result) in 0.3.0. |
-| **Agent** | Optional `:memory` / `:session`. `prepare-agent-turns` recalls; terminal finish remembers. Approval / deferred do not persist. |
+| **Not 0.1.0** | LLM summary-memory, SQL persistence and a token window were left out of 0.1.0. They have shipped since: summary and token-window in 0.2.0, SQL in `conversation-backend-sql` 0.1.0, and `compact-turns` in 0.3.0. `compact-turns` makes a templated summary plus a verbatim token tail, and never splits a tool call from its result. |
+| **Agent** | `:memory` / `:session` are optional. `prepare-agent-turns` recalls. A terminal finish remembers. Approval and deferred results do not persist. |
 
 ---
 
@@ -42,4 +43,4 @@ Package nick: `stack-conversation`.
 | SQL store | [`egao1980/conversation-backend-sql`](https://github.com/egao1980/conversation-backend-sql) | **0.1.0** |
 | Agent hook (`:memory`, `:compaction`) | [`egao1980/ai-agent-protocol`](https://github.com/egao1980/ai-agent-protocol) | **0.7.0** |
 
-Conditions: `conversation-missing-backend` (`use-value`); `conversation-session-not-found` (`continue`).
+Conditions: `conversation-missing-backend` (with a `use-value` restart) and `conversation-session-not-found` (with a `continue` restart).

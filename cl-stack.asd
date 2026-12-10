@@ -1,7 +1,7 @@
 (defsystem "cl-stack"
   :version "0.1.0"
   :description "cl-stack hub — docs, pin parse, corpus (metapackage = cl-stack/meta)"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :pathname "."
   :depends-on ("uiop")
@@ -21,11 +21,12 @@
   :depends-on ("cl-stack" "cl-repository-client" "uiop")
   :pathname "src"
   :serial t
-  :components ((:file "apply-pins")))
+  :components ((:file "apply-pins")
+               (:file "check-pins")))
 
 (defsystem "cl-stack/meta"
   :description "Curated cl-stack metapackage — stable channel defaults (ASDF roots)"
-  :author "egao1980"
+  :author "Nikolai Matiushev"
   :license "MIT"
   :version "0.1.0"
   :depends-on ("cl-stack-pathlib"
@@ -48,8 +49,8 @@
   :components ())
 
 (defsystem "cl-stack/pins-test"
-  :description "Rove: pin file parse + platform filter (no network)"
-  :depends-on ("rove" "cl-stack" "uiop")
+  :description "Rove: pin file parse, QUICKSTART parity, every pinned tag on GHCR"
+  :depends-on ("rove" "cl-stack" "cl-stack/pins" "uiop")
   :pathname "tests/pins"
   :serial t
   :components ((:file "package")

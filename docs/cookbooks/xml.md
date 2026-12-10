@@ -1,13 +1,13 @@
 # Cookbook: XML (Infoset / events / writer)
 
-**Audience:** well-formed XML 1.0 + Namespaces. Not XSD — that's [schema](schema.md).
+**Audience:** people working with well-formed XML 1.0 and Namespaces. XSD is a separate topic: see [schema](schema.md).
 
 **Packages:**
 
 | Layer | Role | OCI |
 |-------|------|-----|
 | [`xml-protocol`](https://github.com/egao1980/xml-protocol) (`stack-xml`) | Infoset, encode/decode, writer GFs, serdes `:xml` | **0.1.0** |
-| `xml-backend-native` | Default — Lisp pull parser + sink (XXE-safe) | **0.1.0** |
+| `xml-backend-native` | The default. A Lisp pull parser and sink (XXE-safe). | **0.1.0** |
 
 Brief: [xml-protocol.md](../capabilities/xml-protocol.md). Generic façade: [serdes](serdes.md).
 
@@ -16,7 +16,7 @@ Brief: [xml-protocol.md](../capabilities/xml-protocol.md). Generic façade: [ser
 ;; nick: stack-xml — also registers serdes :xml
 ```
 
-`:xml` is well-formed only. No `:schema` on `xml-protocol:decode`.
+`:xml` checks well-formed syntax only. `xml-protocol:decode` takes no `:schema`.
 
 ---
 
@@ -36,13 +36,13 @@ Brief: [xml-protocol.md](../capabilities/xml-protocol.md). Generic façade: [ser
 (stack-serdes:encode doc :format :xml)
 ```
 
-Helpers XSD uses: `make-xml-element`, `xml-qname`, `xml-local-name`, `xml-attr`, `xml-child`, `xml-children-named`, `xml-element-text`, `xml-named-p`, `document-root-element`.
+The helpers that the XSD layer uses: `make-xml-element`, `xml-qname`, `xml-local-name`, `xml-attr`, `xml-child`, `xml-children-named`, `xml-element-text`, `xml-named-p`, `document-root-element`.
 
 ---
 
 ## 2. Pull events
 
-Klacks-shaped: `:start-document` `:end-document` `:dtd` `:start-element` `:end-element` `:characters` `:comment` `:processing-instruction`. CDATA arrives as `xml-cdata` on `:characters`.
+The events are Klacks-shaped: `:start-document` `:end-document` `:dtd` `:start-element` `:end-element` `:characters` `:comment` `:processing-instruction`. CDATA arrives as `xml-cdata` on `:characters`.
 
 ```lisp
 (let ((p (stack-serdes:make-event-parser "<a><b>x</b></a>" :format :xml)))
@@ -74,14 +74,14 @@ Klacks-shaped: `:start-document` `:end-document` `:dtd` `:start-element` `:end-e
 
 ## 4. Validating compose
 
-Layer 2 is [`schema-protocol-xsd`](https://github.com/egao1980/schema-protocol-xsd) **0.1.4**. `decode-validating` = well-formed decode then `validate-instance`. Streaming content-model validator is later.
+Layer 2 is [`schema-protocol-xsd`](https://github.com/egao1980/schema-protocol-xsd) **0.1.4**. `decode-validating` does a well-formed decode and then calls `validate-instance`. A streaming content-model validator comes later.
 
 ```lisp
 (asdf:load-system "schema-protocol-xsd")
 (stack-schema-xsd:decode-validating "<person><msg>ok</msg></person>" schema)
 ```
 
-XXE-safe: no external subset / general entities. Predefined + numeric refs only. `continue` skips a bad decl.
+The parser is XXE-safe: no external subset and no general entities. Only predefined and numeric references are allowed. The `continue` restart skips a bad declaration.
 
 ## What not to do
 

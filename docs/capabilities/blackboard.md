@@ -1,11 +1,14 @@
 # blackboard-protocol (P2)
 
+A blackboard is a shared store of named sections. Code writes a section, watchers notice the write, and the scheduler runs the handlers that were waiting for it. This brief is the contract for that loop and for the copy-on-write (COW) workspaces that branch off the board.
+
 **Issues:** [#192](https://github.com/egao1980/cl-stack/issues/192) epic · [#193](https://github.com/egao1980/cl-stack/issues/193) protocol · [#194](https://github.com/egao1980/cl-stack/issues/194) capabilities · adapters [#195](https://github.com/egao1980/cl-stack/issues/195) llm · [#196](https://github.com/egao1980/cl-stack/issues/196) wire · product [#197](https://github.com/egao1980/cl-stack/issues/197)  
-**Status:** wave-1 **done** (`blackboard-protocol` **0.1.1** + colocated `capability-protocol` **0.2.1**). Current `blackboard-protocol` **0.2.3** + `capability-protocol` **0.2.3**: policy interceptors, decision interceptor; journal in [`blackboard-journal`](https://github.com/egao1980/blackboard-journal) **0.1.0**; MCP / A2A / AG-UI adapters in [`blackboard-wire`](https://github.com/egao1980/blackboard-wire) **0.1.0** · cookbook [blackboard.md](../cookbooks/blackboard.md)
+**Current (2026-12-06):** `blackboard-protocol` **0.3.1**, `capability-protocol` **0.3.0**.  
+**Status:** wave-1 is **done** (`blackboard-protocol` **0.1.1** with the colocated `capability-protocol` **0.2.1**). Current `blackboard-protocol` **0.2.3** and `capability-protocol` **0.2.3** add policy interceptors and a decision interceptor. The journal is in [`blackboard-journal`](https://github.com/egao1980/blackboard-journal) **0.1.0**. The MCP, A2A and AG-UI adapters are in [`blackboard-wire`](https://github.com/egao1980/blackboard-wire) **0.1.0**. The cookbook is [blackboard.md](../cookbooks/blackboard.md).
 
-Sibling: [capability.md](capability.md). **Not** agent-wire. MCP / A2A / AG-UI / `llm-protocol` are optional adapters that post to the board or implement capabilities. Core `.asd` must not depend on them.
+The sibling brief is [capability.md](capability.md). This is **not** agent-wire. MCP, A2A, AG-UI and `llm-protocol` are optional adapters that post to the board or implement capabilities. The core `.asd` must not depend on them.
 
-Conventions: [API.md](../API.md). Product that composes core + adapters: `egao1980/demiurge`.
+Conventions are in [API.md](../API.md). The product that composes the core and the adapters is `egao1980/demiurge`.
 
 ```text
 write-section → watchers → KSAR → priority agenda → bounded workers
@@ -19,33 +22,38 @@ write-section → watchers → KSAR → priority agenda → bounded workers
 
 | Decision | Choice |
 |----------|--------|
-| **Shape** | `blackboard-protocol` GFs + in-memory/BT2 default |
+| **Shape** | `blackboard-protocol` generic functions, with an in-memory/BT2 default. |
 | **Control** | Path A only: watcher → KSAR → agenda → handler. No eligible-KS scan. No LLM turn loop in core. |
-| **KS** | Named, versionable object. Activation is still watcher/KSAR. `ks-precondition` gates the handler; it does not scan the registry every tick. |
-| **Continue** | `requeue-ksar` — next step for the same workspace. No trigger-key flicker. |
-| **Concurrency** | **Serial-per-workspace** (≤1 running KSAR). Global `max-concurrency` caps parallel *workspaces*. |
-| **KSAR** | Carries workspace + handler. Root scheduler must not `get-watcher` on root and miss local watchers. |
-| **Workspace** | Named COW branch. Isolation is **sections**, not capabilities or the scheduler. Cap/KS registries shared by pointer (document). |
-| **Merge** | `:overwrite` / `:union` / `:fail-on-conflict` — implement all three. |
-| **Discard / cancel** | Reclaim overrides + local watchers; unregister. `cancel-workspace` stops further requeues. Optional `:max-steps`. |
-| **Nested COW** | `requires` checks use the **read path** (full parent chain). |
-| **AI deps** | **Forbidden** in core: `mcp-protocol`, `a2a-protocol`, `ag-ui-protocol`, `llm-protocol`. Allowed: BT2, alexandria, closer-mop, lparallel (or event-protocol later), optional log/schema. |
+| **KS** | A named, versionable object. Activation still goes through the watcher and the KSAR. `ks-precondition` gates the handler. It does not scan the registry every tick. |
+| **Continue** | `requeue-ksar` runs the next step for the same workspace. No trigger-key flicker. |
+| **Concurrency** | **Serial-per-workspace**: at most one KSAR (≤1) runs in a workspace. The global `max-concurrency` caps how many *workspaces* run in parallel. |
+| **KSAR** | Carries the workspace and the handler. The root scheduler must not call `get-watcher` on the root and miss local watchers. |
+| **Workspace** | A named COW branch. What is isolated is the **sections**, not the capabilities or the scheduler. The capability and KS registries are shared by pointer (document). |
+| **Merge** | `:overwrite`, `:union` and `:fail-on-conflict`. Implement all three. |
+| **Discard / cancel** | Reclaim the overrides and the local watchers, then unregister. `cancel-workspace` stops further requeues. `:max-steps` is optional. |
+| **Nested COW** | `requires` checks use the **read path**, which is the full parent chain. |
+| **AI deps** | **Forbidden** in core: `mcp-protocol`, `a2a-protocol`, `ag-ui-protocol`, `llm-protocol`. Allowed: BT2, alexandria, closer-mop, lparallel (or event-protocol later), and optional log/schema. |
 | **Portable** | No SBCL `invoke-operation` / eql-specializer. |
 
-Do **not** copy Demiurge bugs: `cow-all-requires-present-p` reads parent `blackboard-sections` (breaks nested watchers); agent loop registers watchers on root; `merge` ignores `:strategy`; `discard` is a status flag only.
+Do **not** copy these Demiurge bugs:
+
+- `cow-all-requires-present-p` reads the parent's `blackboard-sections`, which breaks nested watchers.
+- The agent loop registers watchers on the root.
+- `merge` ignores `:strategy`.
+- `discard` is only a status flag.
 
 ---
 
 ## Inner loop
 
-1. `write-section` commits under lock; `equal` change-detect; optional `merge-fn`.
-2. Watcher fires iff `triggered-key ∈ requires` **and** every required key is present (presence, not predicate).
-3. KSAR: id, watcher-id, workspace, handler, triggered-key, priority, context snapshot, status `:pending|:running|:completed|:failed`.
-4. Priority agenda, FIFO tiebreak. Scheduler claims a slot, runs handler; errors → `:failed` + `:errors` section; loop never dies.
-5. `watch` with already-satisfied `requires` immediately enqueues (`triggered-key :initial`). One-shot watchers removed when they fire.
-6. Handler may `requeue-ksar` to continue the same workspace.
+1. `write-section` commits under a lock. It detects changes with `equal` and takes an optional `merge-fn`.
+2. A watcher fires if and only if `triggered-key ∈ requires` **and** every required key is present. The test is presence, not a predicate.
+3. A KSAR has an id, a watcher-id, a workspace, a handler, a triggered-key, a priority, a context snapshot and a status `:pending|:running|:completed|:failed`.
+4. The agenda is ordered by priority, with FIFO as the tiebreak. The scheduler claims a slot and runs the handler. An error sets the status to `:failed` and is written to the `:errors` section. The loop never dies.
+5. A `watch` whose `requires` are already satisfied enqueues at once, with `triggered-key :initial`. One-shot watchers are removed when they fire.
+6. A handler may call `requeue-ksar` to continue the same workspace.
 
-Demiurge also has an unused sync KS scan (`find-eligible-ks`) and bootstrap `execute-steps`. **Do not ship those as the loop.**
+Demiurge also has an unused synchronous KS scan (`find-eligible-ks`) and a bootstrap `execute-steps`. **Do not ship those as the loop.**
 
 ---
 
@@ -53,36 +61,36 @@ Demiurge also has an unused sync KS scan (`find-eligible-ks`) and bootstrap `exe
 
 | Op | Semantics |
 |----|-----------|
-| `fork-workspace` | Empty overrides, empty local watchers, parent-chain reads, **shared root agenda**, shared cap/KS registries, registered on root. |
-| `read-section` | Override else parent (full COW chain). |
-| `write-section` | Override only; fire **local** watchers; enqueue KSAR on **root** with workspace+handler. |
-| `merge-workspace` | Publish overrides to parent (`write-section` retriggers parent watchers). |
-| `discard-workspace` | Drop overrides, unwatch locals, unregister. Idempotent. Parent unchanged. |
-| `cancel-workspace` | Status + stop requeues. Handler must see cancel before work. |
+| `fork-workspace` | Starts with empty overrides and empty local watchers. Reads go up the parent chain. It uses the **shared root agenda** and the shared capability and KS registries, and it is registered on the root. |
+| `read-section` | Returns the override if there is one, else the parent's value (full COW chain). |
+| `write-section` | Writes the override only. It fires the **local** watchers and enqueues the KSAR on the **root**, with the workspace and handler. |
+| `merge-workspace` | Publishes the overrides to the parent. `write-section` retriggers the parent's watchers. |
+| `discard-workspace` | Drops the overrides, unwatches the locals and unregisters. Idempotent. The parent is unchanged. |
+| `cancel-workspace` | Sets the status and stops requeues. A handler must see the cancel before it does any work. |
 | Status | `:active` `:completed` `:failed` `:discarded` |
 
-A blackboard workspace is **not** a git tree, MCP resource, or Autolith `workspace:` URI. A capability may take `workspace` to scope cwd/env.
+A blackboard workspace is **not** a git tree, an MCP resource or an Autolith `workspace:` URI. A capability may take `workspace` to scope cwd and env.
 
 ---
 
 ## Coding agent (wave-1 done-when)
 
-Core stays AI-agnostic. A **mock** coding-agent KS (no LLM, no MCP) must run a multi-step edit/test loop on this loop. If that test is awkward, fix the protocol — do not add `agent-protocol` in core.
+The core stays AI-agnostic. A **mock** coding-agent KS (no LLM, no MCP) must run a multi-step edit/test loop on this loop. If that test is awkward to write, fix the protocol. Do not add `agent-protocol` to the core.
 
 | Need | Lock |
 |------|------|
-| One step = one KSAR | Handler sees **workspace** BB |
+| One step = one KSAR | The handler sees the **workspace** blackboard |
 | Continue | `requeue-ksar` |
 | No overlapping steps | Serial-per-workspace |
-| Cancel / budget | `cancel-workspace` + optional `:max-steps` |
-| Child (reviewer / scout) | Nested `fork-workspace`; parent watches child status / `:ks-result` |
-| Tools | `invoke-operation` on `:code-editing` / `:compute` / `:version-control` (GFs only). Stub caps in tests. |
-| Ingress | KS watches `:pending-task`, forks, requeues first step |
-| Transcript | Allowed as COW sections; not required |
+| Cancel / budget | `cancel-workspace` and optional `:max-steps` |
+| Child (reviewer / scout) | A nested `fork-workspace`. The parent watches the child's status or `:ks-result` |
+| Tools | `invoke-operation` on `:code-editing`, `:compute` and `:version-control` (generic functions only). Stub capabilities in tests. |
+| Ingress | A KS watches `:pending-task`, forks, and requeues the first step |
+| Transcript | Allowed as COW sections. Not required |
 
-**Mock test:** stub `read-file`/`write-file`/`run-command` → fork → write → requeue → “test” → requeue → finish. Assert serial steps; a second workspace interleaves; cancel sticks; discard/merge; nested reviewer child.
+**Mock test:** stub `read-file`, `write-file` and `run-command`. Then fork → write → requeue → “test” → requeue → finish. Assert that the steps are serial, that a second workspace interleaves, that cancel sticks, that discard and merge work, and that a nested reviewer child works.
 
-LLM / MCP adapters sit on the same GFs ([`blackboard-wire`](https://github.com/egao1980/blackboard-wire)) (`:llm-generation` backend, MCP tool projection, A2A → `:pending-task`).
+LLM and MCP adapters sit on the same generic functions, in [`blackboard-wire`](https://github.com/egao1980/blackboard-wire): the `:llm-generation` backend, the MCP tool projection, and A2A → `:pending-task`.
 
 ---
 
@@ -90,15 +98,15 @@ LLM / MCP adapters sit on the same GFs ([`blackboard-wire`](https://github.com/e
 
 | System | Take | Leave |
 |--------|------|-------|
-| **BB1** (Hayes-Roth 1984) | **KSAR** name/role, agenda | Control blackboard, explain/learn |
-| **HEARSAY-II** | Data-directed KS, interrupt not poll | **Levels** / hypotheses / credibility |
+| **BB1** (Hayes-Roth 1984) | The **KSAR** name and role, the agenda | Control blackboard, explain/learn |
+| **HEARSAY-II** | Data-directed KS, interrupt not poll | **Levels**, hypotheses, credibility |
 | **HEARSAY-III** | Activation records | Scheduling blackboard |
-| **GBB / GBBopen** (Corkill; ANSI CL) | Event-on-write; *the* CL prior art | Do **not** import/fork. Spaces/units = P3 |
+| **GBB / GBBopen** (Corkill; ANSI CL) | Event-on-write. This is *the* CL prior art | Do **not** import or fork it. Spaces/units are P3 |
 | **Linda** | — | Tuple spaces |
-| **Autolith** | Isolation analogue: RLM frames / `task.run` | LLM tool loop is an **adapter**, not core |
+| **Autolith** | An analogue for isolation: RLM frames / `task.run` | The LLM tool loop is an **adapter**, not core |
 | **Demiurge core** | This extract | Bootstrap supervisor / `:MSG-N` / `cl-mcp-sdk` |
 
-Wave-1 = BB1-lite KSAR loop + GBB-lite event-on-write + COW workspaces. Flat keyword sections.
+Wave-1 is a BB1-lite KSAR loop, plus GBB-lite event-on-write, plus COW workspaces. Sections are flat and keyed by keyword.
 
 ---
 

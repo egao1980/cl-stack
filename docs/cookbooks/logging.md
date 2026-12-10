@@ -1,17 +1,17 @@
 # Cookbook: Logging (SLF4J / structlog)
 
-**Audience:** Java SLF4J/Logback or Python logging/structlog users who want one Lisp call site for text + structured logs.
+**Audience:** Java SLF4J/Logback or Python logging/structlog users who want one Lisp call site for text and structured logs.
 
 **Packages:**
 
 | Layer | Role |
 |-------|------|
-| [`log-protocol`](https://github.com/egao1980/log-protocol) (`stack-log`) | `info` / `with-context` / `configure` + stream sink |
-| [`log-backend-log4cl`](https://github.com/egao1980/log-backend-log4cl) | **default** (separate repo) |
-| [`log-backend-vom`](https://github.com/egao1980/log-backend-vom) | alternate (`use-vom-backend`; separate repo) |
-| [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) | structured encode |
-| `sexp-protocol` | `:sexp` structured format |
-| `json-protocol` + jzon | `:json` structured (register serdes `:json`) |
+| [`log-protocol`](https://github.com/egao1980/log-protocol) (`stack-log`) | `info` / `with-context` / `configure`, plus a stream sink |
+| [`log-backend-log4cl`](https://github.com/egao1980/log-backend-log4cl) | The **default** (separate repo) |
+| [`log-backend-vom`](https://github.com/egao1980/log-backend-vom) | The alternate (`use-vom-backend`; separate repo) |
+| [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) | Structured encoding |
+| `sexp-protocol` | The `:sexp` structured format |
+| `json-protocol` + jzon | The `:json` structured format (register serdes `:json`) |
 
 Brief: [logging.md](../capabilities/logging.md).
 
@@ -42,7 +42,7 @@ Brief: [logging.md](../capabilities/logging.md).
 ;; … handled request-id=abc status=200
 ```
 
-Levels: `trace` `debug` `info` `warn` `log-error` `fatal` (no export of `error` — clashes with `cl:error`).
+Levels: `trace` `debug` `info` `warn` `log-error` `fatal`. The name `error` is not exported, because it clashes with `cl:error`.
 
 ---
 
@@ -90,7 +90,7 @@ Load a JSON implementor that registers serdes `:json` (jzon backend after soft/h
 (stack-log:shutdown-async)
 ```
 
-Appenders / multi-sink / log4cl hierarchy = **backend config**, not protocol.
+Appenders, multiple sinks and the log4cl hierarchy are **backend configuration**. The protocol does not cover them.
 
 ---
 

@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **planned**, locked 2026-11-22. Track **L** (slices L0–L6) of [HARNESS-PLAN.md](https://github.com/egao1980/cl-workspace/blob/main/docs/HARNESS-PLAN.md). Repos are created the day their slice starts (`scripts/create-first-party-repo.sh`).
+**Status:** **published**: `logic-protocol` **0.8.0** + `logic-backend-datalog` **0.8.0** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.4.1**, `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|
@@ -41,7 +41,7 @@ Separately, cl-repository embeds a SAT solver (`src/client/solver.lisp`: formula
 
 ## Layering
 
-**SAT and logic are independent; only the bridge depends on both.**
+**SAT and logic are independent. Only the bridge depends on both.**
 
 ```
                  policy-protocol ──────────────┐ (analysis, L2)
@@ -54,7 +54,7 @@ Separately, cl-repository embeds a SAT solver (`src/client/solver.lisp`: formula
 ```
 
 - `sat-protocol` knows nothing about rules. `logic-protocol` knows nothing about SAT.
-- `logic-backend-asp` is the only backend that needs a SAT solver; it depends on sat-protocol, not on a SAT backend.
+- `logic-backend-asp` is the only backend that needs a SAT solver. It depends on sat-protocol, not on a SAT backend.
 - `policy-protocol` depends on `logic-protocol` (evaluation). Its analysis functions load `logic-protocol/sat` lazily: a policy evaluated at run time never loads a SAT solver.
 
 ---
@@ -65,7 +65,7 @@ Separately, cl-repository embeds a SAT solver (`src/client/solver.lisp`: formula
 |-----------|------|-------|
 | **Datalog** (Soufflé; Datomic / Datascript queries) | Horn rules over relations, stratified negation, semi-naive evaluation, queries as patterns with logic variables; Datascript's "facts in, query out" use in an application | Soufflé's compilation to C++; Datomic's time model (we use Dedalus time steps) |
 | **Dedalus** (Alvaro et al.) | Time as a rule argument: `next` rules derive state at t+1 from t, deductive rules within t | Asynchronous (`async`) rules and distribution |
-| **Cedar** (AWS) | permit / forbid, **forbid overrides permit**, default deny, policies as analysable data, SMT-verified analysis (subsumption, equivalence, conflicts) — closest to policy-protocol | Its own language and parser, entity type schemas in 0.1.0, SMT (we stay propositional over a finite grounding) |
+| **Cedar** (AWS) | permit / forbid, **forbid overrides permit**, default deny, policies as analysable data, SMT-verified analysis (subsumption, equivalence, conflicts). This is the closest to policy-protocol | Its own language and parser, entity type schemas in 0.1.0, SMT (we stay propositional over a finite grounding) |
 | **OPA / Rego** | Policy as code over a JSON context, decision + explanation trace | Full Datalog-with-functions generality: it makes analysis hard |
 | **Casbin** | The PERM model (Policy, Effect, Request, Matchers): the effect combiner is a parameter | Its string matcher DSL |
 | **XACML** | Combining algorithms (deny-overrides, permit-overrides, first-applicable) as an explicit layer property; obligations attached to decisions | XML, the PDP/PEP/PIP vocabulary |
@@ -84,14 +84,14 @@ Separately, cl-repository embeds a SAT solver (`src/client/solver.lisp`: formula
 | **Shape** | Usual cl-stack shape: protocol repos with no backend inside, backend repos, `*logic-backend*` / `*sat-backend*` specials plus a `:backend` argument | One model, several engines |
 | **Independence** | sat-protocol and logic-protocol do not depend on each other; the bridge `logic-protocol/sat` depends on both; logic-backend-asp depends on sat-protocol | Package resolution needs no rules; evaluating a policy needs no solver |
 | **Dependencies** | sat-protocol, sat-backend-dpll, logic-protocol, logic-backend-datalog: **no dependencies** (pure Lisp). policy-protocol: logic-protocol + serdes for settings data (`json-protocol`, `toml-protocol`) in a separate `policy-protocol/settings` system | Small, loadable anywhere, including a package manager's bootstrap if cl-repository migrates later |
-| **Terms** | Atoms are lists `(relation arg…)`; constants are strings, integers, keywords and symbols; logic variables are symbols starting with `?`. No function symbols in the Datalog backend | Plain data compared with `EQUAL`; no function symbols keeps evaluation finite |
-| **Rules** | `(rule HEAD :- BODY…)`; body literals are atoms, `(not ATOM)` and built-ins (`(= ?x ?y)`, `(< …)`, `(glob PATTERN ?s)`, `(prefix …)`). **Range restriction** is checked when a rule is added (`logic-unsafe-rule`) | Safe rules give finite answers |
+| **Terms** | Atoms are lists `(relation arg…)`; constants are strings, rationals (since 0.6.0; floats read exactly), keywords and symbols; logic variables are symbols starting with `?`. No function symbols in the Datalog backend | Plain data compared with `EQUAL`; no function symbols keeps evaluation finite |
+| **Rules** | `(rule HEAD :- BODY…)`; body literals are atoms, `(not ATOM)`, built-ins (`(= ?x ?y)`, `(< …)`, `(glob PATTERN ?s)`, `(prefix …)`) and, since 0.7.0, stratified aggregates (`(aggregate :min ?t ?d (free ?d) (> ?d ?h))`, also `:max`, `:sum`, `:count`). **Range restriction** is checked when a rule is added (`logic-unsafe-rule`) | Safe rules give finite answers |
 | **Negation** | Stratified. A cycle through `not` signals **`logic-unstratifiable`** with restarts **`drop-rule`** (add the program without the offending rule) and **`use-backend`** (retry on a backend that accepts it, e.g. ASP) | Unstratified negation needs stable models, which is ASP's job |
 | **Incremental update** | `update` takes asserted and retracted base facts and returns a **delta** (`added`, `removed` derived facts). Semi-naive for additions, delete-and-rederive (DRed) for retractions | Canvas forms and long-lived policies re-evaluate on every input; the delta is what to re-render |
 | **Budget** | Every query and update runs under a budget (derivation steps, wall time). Exceeding it signals **`logic-budget-exceeded`** with **`continue`** (raise the budget once) and **`use-value`** (return the partial result) | Total by default; agents write rules too |
 | **Proofs** | `explain` returns a proof tree (rule + the facts it used, down to base facts) for a derived fact, and a "why not" trace (the first failing body literal per candidate rule) for a fact that does not hold | Self-explaining decisions and form fields |
 | **Time-step rules** | Optional, Dedalus-style: `(rule (next (state ?s2)) :- (state ?s1) (event ?e) (step ?s1 ?e ?s2))`. `tick` moves facts derived by `next` into time t+1; base facts persist only through explicit persistence rules. A time-step program exports to Quint / TLA+ through spec-dsl (state = the relations at t, actions = events) | Wizards and plan / sandbox state machines are the same program the model checker sees |
-| **Analysable subset** | Stratified Datalog, no function symbols, built-ins limited to `=`, `/=`, comparison on finite constants, `glob`, `prefix`. policy-protocol only produces this subset | The bridge can ground it over a finite domain |
+| **Analysable subset** | Stratified Datalog, no function symbols, built-ins limited to `=`, `/=`, comparison on finite constants, `glob`, `prefix`, plus stratified aggregates (0.7.0; the bridge does not ground them yet). policy-protocol only produces this subset | The bridge can ground it over a finite domain |
 | **Bridge grounding** | Domain = the constants in the program and context, plus **one witness string per glob pattern and per non-empty pairwise pattern intersection**, plus one fresh constant ("anything else"). Ground atom = variable, rule = clause; derived atoms get Clark completion (their value is fixed by their rules) | Glob languages over `*` and `?` are regular; one witness per intersection cell is enough to decide overlap and subsumption. The fresh constant covers "no rule mentions it" |
 | **Bridge queries** | `can-hold-p` (is a goal ever true under any context), `conflicting` (contexts where a permit and a forbid both apply), `widens-p` (does program B allow a request A denies), each with a **witness** (the context and request that show it) | Answers with a counterexample are actionable |
 | **SAT model** | Formula constructors with constant folding (as cl-repository's) + `to-cnf` (Tseitin). `solve` → a model (alist) or NIL; `solve-all` → a lazy sequence of models, optionally projected on given variables; `minimize` → an optimal model for a linear objective over literals (iterated solving with a tightened bound); `unsat-core` → a subset of assumptions / named clauses | What cl-repository and ASP need |
@@ -183,15 +183,21 @@ A canvas form ([canvas.md](canvas.md), H4h) is **facts plus rules in the session
 ```
 
 - An `hx-post` from a field asserts its input fact (`(value :email "…")`) through `update`.
-- The returned **delta** names the derived facts that changed; the handler re-renders only the fragments that depend on them and returns them as htmx **out-of-band swaps** (`hx-swap-oob`). The request path is an ordinary [rpc-backend-htmx](canvas.md) handler (H4h-1b).
-- Result: server-driven reactive forms with no JS framework, fields that explain themselves (`explain` → "Submit is disabled because terms are not checked"), and static checks through the bridge (a field that can never be visible, a submit that can never be enabled).
+- The returned **delta** names the derived facts that changed. The handler re-renders only the fragments that depend on them and returns them as htmx out-of-band swaps (`hx-swap-oob`). The request path is an ordinary [rpc-backend-htmx](canvas.md) handler (H4h-1b).
+- The result is server-driven reactive forms with no JS framework. Fields explain themselves (`explain` → "Submit is disabled because terms are not checked"). The bridge gives static checks: a field that can never be visible, a submit that can never be enabled.
 - Wizards are **time-step rules**: the step is state, `next` rules move it, and the same program exports to Quint.
 
 ---
 
 ## Policy correctness (in L4)
 
-Plan-mode and sandbox invariants, for example **"bash never runs unconfined in plan mode without an approval"**, are checked by exporting the policy together with the plan / sandbox state machine (a time-step program) to Quint through spec-dsl / spec-backend-quint, model-checking the invariant, and replaying the generated ITF traces against cl-stack-code with spec-protocol's MBT driver (skills **spec-dsl**, **quint-modeling**, **spec-mbt-conformance**). The bridge's `widens-p` checks, in addition, that a project or local settings layer never loosens the user layer.
+Plan-mode and sandbox invariants are checked with a model checker. An example: **"bash never runs unconfined in plan mode without an approval"**. The check has three steps:
+
+1. Export the policy together with the plan / sandbox state machine (a time-step program) to Quint through spec-dsl / spec-backend-quint.
+2. Model-check the invariant.
+3. Replay the generated ITF traces against cl-stack-code with spec-protocol's MBT driver (skills **spec-dsl**, **quint-modeling**, **spec-mbt-conformance**).
+
+In addition, the bridge's `widens-p` checks that a project or local settings layer never loosens the user layer.
 
 ---
 
@@ -208,7 +214,15 @@ Plan-mode and sandbox invariants, for example **"bash never runs unconfined in p
 | **L5** (scheduled) | logic-backend-asp **0.1.0** | Grounding, completion + loop formulas, choice rules, integrity constraints, `count` / `sum`, `#minimize` / `#maximize`; first consumer: choosing a compute backend that satisfies a requirement set | L2 |
 | **L6** | logic-backend-prolog **0.1.0** + cl-stack-systems import | Evaluation of PAIP Prolog / Allegro Prolog / Screamer, one imported unmodified, wrapped as a logic backend | a consumer that needs full Prolog |
 
-Order: **L0 after R4d-4b**; L1 → L2; **L5 scheduled right after L2**; L2b-1 after L2, then L2b-2, with L2b-3 in parallel with L2b-2; L3 after L0 and H4h-1b; L4a → L4b first (after L2), the other L4 rows after them; L6 on demand.
+Order:
+
+- **L0 after R4d-4b**.
+- L1 → L2.
+- **L5 scheduled right after L2**.
+- L2b-1 after L2, then L2b-2, with L2b-3 in parallel with L2b-2.
+- L3 after L0 and H4h-1b.
+- L4a → L4b first (after L2), the other L4 rows after them.
+- L6 on demand.
 
 ### L4 — migrations (expected, not optional)
 
@@ -226,11 +240,11 @@ Checked against each repo's `origin/main` on 2026-11-22. Acceptance for every ro
 | **L4f** | cl-stack-oauth2 `src/oidc.lisp` | `%alg-allowed-p`: ID-token `alg` against an allowlist | policy-protocol (same policy shape as the Origin check) | A refused `alg` explained |
 | deferred | cl-repository `src/client/source-policy.lisp`, `src/client/solver.lisp` | Source policy (`*source-policy*`, ordered `*source-rules*`, `*default-source*`) and package resolution | policy-protocol and sat-protocol, **later** | — |
 
-The grep (hand-written rule tables, precedence / layering, allow / deny logic) also hit mcp-protocol `src/features.lisp`, schema-protocol `src/defschema.lisp`, sql-migrate `src/target.lisp` and diff-backend-lisp-source `src/align.lisp`; those are CLOS precedence lists and algorithm priorities, not rule logic, and stay as they are.
+The grep (hand-written rule tables, precedence / layering, allow / deny logic) also hit mcp-protocol `src/features.lisp`, schema-protocol `src/defschema.lisp`, sql-migrate `src/target.lisp` and diff-backend-lisp-source `src/align.lisp`. Those are CLOS precedence lists and algorithm priorities, not rule logic, and stay as they are.
 
 ### Tests per slice (Rove)
 
-**L0 — logic-protocol + logic-backend-datalog**
+**L0: logic-protocol + logic-backend-datalog**
 - `term-test`: variables, constants, `EQUAL` comparison; atoms with keywords, strings, integers.
 - `safety-test`: an unsafe head variable or a negated-only variable → `logic-unsafe-rule`.
 - `stratify-test`: a negative cycle → `logic-unstratifiable`; `drop-rule` adds the rest; `use-backend` retries.
@@ -241,7 +255,7 @@ The grep (hand-written rule tables, precedence / layering, allow / deny logic) a
 - `time-step-test`: a three-state wizard; `tick` sequences; persistence only through explicit rules.
 - `backend-test`: no backend → `logic-no-backend` with `use-backend`.
 
-**L1 — policy-protocol**
+**L1: policy-protocol**
 - `golden-permissions-test`: every case in ai-agent-protocol's permission tests, re-expressed as `:last-match` policies, gives the same effect and deciding rule (including "undecided resource + allow → no decision").
 - `combining-test`: forbid overrides permit and ask; first / last match; inner layer cannot loosen (permit inside, forbid outside → forbid; forbid inside, permit outside → forbid).
 - `glob-test`: `*` matches any run including `/`, `?` one character, whole-value match (the ai-agent-protocol glob contract).
@@ -250,7 +264,7 @@ The grep (hand-written rule tables, precedence / layering, allow / deny logic) a
 - `load-test`: the same policy from sexp, JSON and TOML evaluates identically; `#.` in a sexp source is refused; settings names are not interned.
 - `explain-test`: `policy-explain` names the deciding rule and its condition.
 
-**L2 — sat-protocol, sat-backend-dpll, bridge, policy analysis**
+**L2: sat-protocol, sat-backend-dpll, bridge, policy analysis**
 - `formula-test`: constant folding; Tseitin CNF is equisatisfiable (random formulas against truth tables).
 - `solve-test`: random 3-SAT near the threshold against brute force; `solve-all` enumerates exactly the models (projected); `:order` / `:phase` respected.
 - `minimize-test`: small weighted problems against brute force.
@@ -259,23 +273,23 @@ The grep (hand-written rule tables, precedence / layering, allow / deny logic) a
 - `bridge-test`: grounding of small programs against the Datalog backend's answers on every context; witness generation for glob intersections.
 - `analysis-test`: seeded conflicts, unreachable rules, subsumption and equivalence pairs, each with the expected witness; `widens-p` catches a project layer that permits what the user layer forbids.
 
-**L3 — canvas forms**
+**L3: canvas forms**
 - A sign-up form: asserting `(checked :terms)` returns exactly the submit button fragment with `hx-swap-oob`; unchanged fields are not re-rendered.
 - `explain` text for a disabled field; a field that can never be visible is reported by the bridge check.
 - A three-step wizard driven by time-step rules; frozen output has no `hx-*` attributes.
 
-**L4a–L4f — migrations**
+**L4a–L4f: migrations**
 - Each migrated repo's existing tests pass **untouched**; plus the explanation test in its row of the table above.
 - L4b: plan / sandbox settings matrix; the Quint plan-mode invariant holds in `quint run` / `quint verify`; ITF traces replay against cl-stack-code with no divergence.
 - L4d: the confinement suite gives the same results with the policy-based `confinement-decide` as the oracle.
 
-**L5 — logic-backend-asp**
+**L5: logic-backend-asp**
 - Graph colouring, n-queens, a small scheduling problem: stable models equal brute-force stable models on small instances.
 - Non-tight programs (positive loops) need loop formulas; tests with and without them.
 - `#minimize` returns an optimal model; integrity constraints prune.
 - Compute-backend choice: requirements (OS, network, confinement level) → the chosen backend, with an unsat core naming the conflicting requirements when none fits.
 
-**L6 — logic-backend-prolog**
+**L6: logic-backend-prolog**
 - The evaluation report (portability, licence, cut, assert) committed in the repo.
 - Classic Prolog programs (append, naive reverse, zebra) through the logic-protocol query surface; the Datalog backend's L0 suite on the subset both support.
 
@@ -442,14 +456,142 @@ No preprocessing or inprocessing in 0.1.0.
 - Statistics.
 - A `cl-stack-demos` benchmark on chains of about 500 soft literals, with timings committed, against the ≤ 5 s target.
 
+## check-model (logic-protocol 0.5.0)
+
+An independent checker in `logic-protocol/conformance` ([logic-protocol#13](https://github.com/egao1980/logic-protocol/issues/13), epic [#615](https://github.com/egao1980/cl-stack/issues/615), layer A). It shares no code with any backend. It reads the program through the front functions and evaluates bodies and built-ins with a naive nested loop.
+
+```lisp
+(check-model program &key model base rules proofs why-not) → T   ; or model-check-failure
+(check-proof proof &key model base rules)  (check-why-not why-not &key model rules)
+(check-delta delta before after)  (check-tick before-model after-base rules)
+(check-weak program rules instances &key groundings model)
+(checked program form) → delta              ; a write, then delta + check-model (+ check-tick)
+```
+
+- It checks that the model is closed and supported, stratum by stratum (order from `stratify`), so the model is the perfect model.
+- Every `explain` proof is checked: rule instance, premises in the model, negations false, built-ins true, finite, no fact below itself. Why-not reasons are checked on a sample of absent facts.
+- Every conformance test that builds a program ends with `check-model`. Incremental, delta and time-step writes go through `checked`. Planted errors (extra fact, missing fact, cyclic proof) are refused.
+- Planned for later ([logic-protocol#16](https://github.com/egao1980/logic-protocol/issues/16)): the ASP stable-model check and the `logic-protocol/sat` grounding check.
+
+## Real numbers (logic-protocol 0.6.0, policy-protocol 0.5.0)
+
+Probability thresholds and other non-integer cut-offs ([logic-protocol#18](https://github.com/egao1980/logic-protocol/issues/18)).
+
+- **Constants:** rationals are constants: integers and ratios (`9/10`). `<`, `<=`, `>`, `>=` compare any two rationals; `=` / `/=` stay `EQUAL`, which is numeric equality on rationals.
+- **Floats are read exactly:** every front function (facts, rules, patterns, `:assume`, `explain`) reads a float as `(rational x)`, through the exported `exact-form`. That is the value CL itself uses when it compares a float with a rational (CLHS 12.1.4.1). So `0.5d0` and `1/2` are one constant, and a comparison gives the answer the float comparison gives, also at the edges (`0.9d0` is a little above `9/10`). Answers hold the rational; `(float r 1d0)` gives back the same double.
+- **Refused:** NaN and infinities (`logic-syntax-error` with a reason). A float is never a constant on its own.
+- **Order:** rationals by value < strings < symbols.
+- **Datalog** (0.6.0) compares rationals. There is no ASP or Prolog backend yet; they share the protocol's terms when they land.
+- **policy-protocol 0.5.0:** in `(OP (REL ARG...) N)` both N and the context value may be any finite real, from the DSL, JSON or TOML. Explanations print a ratio a double holds exactly as that double (`0.9`). `policy-to-json` refuses a ratio no double holds (`1/3`), so a round trip never moves a threshold.
+- **First user:** capability-protocol 0.4.0's `decision-interceptor` (blackboard-protocol#18): deny / ask / allow p-cuts are a policy; `decision-evidence` explains the decision.
+
+```lisp
+(make-policy :rules '((forbid :id "deny" :when (>= (risk tool) 0.9d0))
+                      (ask :id "ask" :when (>= (risk tool) 1/3))
+                      (permit :id "allow")))
+(evaluate-policy p (make-policy-request :action "x" :context '((risk tool 0.95d0))))  ; forbid
+```
+
+## Aggregates (logic-protocol 0.7.0, logic-backend-datalog 0.7.0)
+
+"The first free day after D" without counters or day chains ([logic-protocol#7](https://github.com/egao1980/logic-protocol/issues/7), for the holiday-calendar migration, cl-stack-calendars#150).
+
+```lisp
+(rule (substitute ?h ?t) :- (arrive ?h)
+      (aggregate :min ?t ?d (free ?d) (> ?d ?h)))
+```
+
+- **Forms:** `(aggregate :min|:max|:sum RESULT TERM LIT…)`, `(aggregate :count RESULT LIT…)`. `aggregate` is a reserved name.
+- **Group by:** the aggregate's variables shared with the rest of the rule; they must be bound outside. The others are local and are left out of proof bindings and query answers.
+- **Empty groups:** `:min` / `:max` derive nothing; `:count` / `:sum` give 0, so `(aggregate :count 0 …)` reads "there is none".
+- **Stratification:** relations read inside an aggregate are in a lower stratum. Aggregating through recursion signals `logic-aggregate-cycle` (a `logic-unstratifiable`, same restarts) with the cycle.
+- **Proofs:** one `aggregate-step` per aggregate (value, count, up to 8 witnesses). A first-free-day step is one node: proof height 9 against 805 for the old queue walk.
+- **Feature:** `:aggregates`. Datalog 0.7.0 has it; a year of calendar rules (427 days, competing holidays over a year end) builds in about 2 ms. ASP and Prolog backends get it when they land.
+- **No successor built-in:** with `:min` and `:max`, first-in-first-out substitutes are three rules (logic-protocol README).
+
+## One rule set, many fact sets (logic-protocol 0.8.0, logic-backend-datalog 0.8.0)
+
+For callers that build many small models from one rule set, such as a holiday calendar's year models ([logic-backend-datalog#20](https://github.com/egao1980/logic-backend-datalog/issues/20), [logic-protocol#21](https://github.com/egao1980/logic-protocol/issues/21), cl-stack-calendars#150).
+
+```lisp
+(defvar *rules-only* (make-program :rules rules))          ; parse, check, compile once
+(query *rules-only* '(day-status ?d ?n) :assume year-facts) ; one read, nothing kept
+(copy-program *rules-only* :facts year-facts)              ; a full program per fact set
+```
+
+- **`copy-program`** (new): a program with another's backend, rules, base facts and model, then `:facts` asserted. Writes to either stay there. Copying is a read, so many threads may copy one program. Backends implement `backend-copy-state`; the default rebuilds through the backend GFs.
+- **Deltas** from `update`, `add-rules` and `tick` are sorted on first read; most callers never read them.
+- **Datalog fresh load:** an update that only asserts, into a model that is small next to it (rules-only, empty, a copy or an `:assume` overlay of one), rebuilds the reached relations from scratch with no incremental bookkeeping. Same model and delta. Positions are indexed on first lookup.
+- **Cost:** a calendar year model (43 rules with negation and aggregates, 1162 facts) takes 0.47 ms by `:assume`, 0.49 ms by `copy-program`, 0.77 ms by `make-program` (was 2.0 / — / 3.4 ms on 0.7.0; SBCL arm64).
+
+## DRed model (logic-backend-datalog 0.4.3)
+
+A Quint model of the incremental maintenance, replayed against the backend ([logic-backend-datalog#10](https://github.com/egao1980/logic-backend-datalog/issues/10), epic [#615](https://github.com/egao1980/cl-stack/issues/615), layer B). The model is a `defspec` in `tests/spec/dred.lisp` (system `logic-backend-datalog/spec`), emitted to `tests/spec/Dred.qnt`.
+
+- One program over 3 constants: closure with a cycle and a chord, mutual recursion, a fact with two derivations, negation over lower strata, two rule groups for `add-rules`, `:next` rules.
+- The actions are `update`, `add-rules` and `tick`. Each one is over-delete, re-derive, insert, stratum by stratum.
+- The invariants: the model is the least model from scratch and closed, the delta is the net change, every fact has a derivation, and a fact that keeps a second derivation survives.
+- TLC covers every reachable state locally (36,124). The test-op replays 12 frozen `--mbt` traces (240 steps) under `:reference` and `:auto`, and needs a trace of a broken model (no re-derive) to diverge.
+
+## Proofs (sat-protocol 0.4.0, 0.5.0)
+
+UNSAT answers come with a DRAT proof ([sat-protocol#11](https://github.com/egao1980/sat-protocol/issues/11), epic [#615](https://github.com/egao1980/cl-stack/issues/615), layer A). The checker lives in `sat-protocol/conformance`, written apart from every backend.
+
+```lisp
+(backend-features backend) → (:proof)          ; the backend logs DRAT lines
+(solve f :proof sink)  (minimize f obj :proof sink)  (unsat-core f … :proof sink)
+(make-sat-session :proof sink)                  ; every search of the session
+(make-proof-collector) (proof-records c)        ; one record per search
+(proof-record-cnf r) (proof-record-assumptions r) (proof-record-lines r) (proof-record-status r)
+(write-drat r stream) (read-drat text) (proof-record-problem r)   ; DIMACS / DRAT for drat-trim
+(check-unsat-proof cnf proof &key assumptions) → T | (values nil line reason)
+(check-model cnf literals &key assumptions)  (check-proof-record r)
+```
+
+- A record is one search: the CNF the backend saw (after `to-cnf`, cardinality encodings, `minimize` bounds), its assumptions, its lines, its answer.
+- Backends read `*proof-sink*` once per search and `proof-add` / `proof-delete` lemmas. Under assumptions the proof ends with the clause of negated assumptions.
+- Stateful sessions give cumulative records (every input and line so far), so kept learnt clauses must be RUP.
+- `check-unsat-proof` does forward RUP, and RAT on the first literal. The conformance proof checks skip on a backend without `:proof`. A backend without it signals `sat-proof-unsupported` (`continue`: no proof).
+- sat-backend-dpll **0.2.0** logs ([sat-backend-dpll#2](https://github.com/egao1980/sat-backend-dpll/issues/2)): one RUP clause per refuted branch (the negated path of assumptions and decision values), one RAT clause per pure literal, deletes a refuted subtree's clauses, ends with the negated assumptions. Every conformance proof check runs on it. Without a sink the search costs the same (PHP(10,9): 646 ms vs 603 ms on 0.1.0); a collector about 2.7x.
+- sat-backend-cdcl **0.3.0** logs ([sat-backend-cdcl#5](https://github.com/egao1980/sat-backend-cdcl/issues/5)): each learnt clause after minimisation, each clause a reduction deletes, the empty clause or the negated final-conflict clause. Stateful sessions check too. A sink changes no answer or statistic; without one the gate instances run as fast as on 0.2.0 (within noise). drat-trim verifies its proofs.
+
+### Certificates (sat-protocol 0.5.0)
+
+Optima and cores come with proofs too ([sat-protocol#12](https://github.com/egao1980/sat-protocol/issues/12)). This needs a backend with `:proof`.
+
+```lisp
+(minimize f obj :certificate t) → model cost optimal-p certificate   ; any strategy, plain or :lex
+(unsat-core f … :certificate t) → core t certificate
+(certify-optimum backend cnf objective literals &key assumptions encoding)   ; index level
+(certify-core backend cnf inputs core)
+(check-optimum-certificate c)  (check-core-certificate c &key inputs)       ; sat-protocol/conformance
+```
+
+- Optimum: the model, its cost per level, and per level of positive cost a proof that "earlier levels at their optimum, this level <= cost - 1" is UNSAT. The checker recomputes the costs and builds the bounds itself.
+- Core: a proof that the CNF under the core alone is UNSAT. Every core member must be an input.
+- Trusted: the cardinality encodings (exhaustive small-scope test in sat-protocol) and the formula-to-CNF mapping.
+- The conformance minimize, lex, strategy, core and final-conflict tests check certificates on every logging backend.
+
+### Quint models (sat-protocol 0.6.0, sat-backend-cdcl 0.4.0)
+
+Layer B of [#615](https://github.com/egao1980/cl-stack/issues/615): each model is one `defspec` (spec-protocol), emitted to Quint, checked by TLC on a small bound, and replayed against the code.
+
+- Sessions ([sat-protocol#13](https://github.com/egao1980/sat-protocol/issues/13)): `sat-protocol/spec`. Clause levels with push / pop, assumptions, answers, models, cores, all brute force over 3 variables. 12 frozen `quint run --mbt` traces in `sat-protocol/conformance`; `session-driver` replays them on `*sat-backend*`, so every backend's test-op runs them (CDCL native sessions, DPLL through the default path). Push / pop map to selector variables; models and cores are checked by evaluation.
+- CDCL search ([sat-backend-cdcl#6](https://github.com/egao1980/sat-backend-cdcl/issues/6)): `sat-backend-cdcl/spec`. Decide, propagate, conflict, 1UIP analysis, learn, backjump, restart, forget. `cdcl-backend :trace-hook` reports the solver's events; the tests replay traced runs on the model step by step and check the watch lists at each decision. Six frozen runs re-run on the solver with forced `:order` / `:phase`.
+
+```lisp
+(sat-protocol/conformance:replay-session-traces :backend b)       ; => 12, or a spec-conformance-divergence
+(make-instance 'cdcl-backend :trace-hook (lambda (event &rest args) …))
+```
+
 ---
 
 ## Non-goals
 
-- Our own WAM or Prolog compiler; SMT; first-order theorem proving.
+- Our own WAM or Prolog compiler, SMT, or first-order theorem proving.
 - Relationship-based access control (Zanzibar / SpiceDB) in 0.1.0. Relation tuples are facts, so a later backend or index can add it.
-- Probabilistic decisions: those are decision-protocol's; a policy may consume one as a fact.
-- Replacing confinement: `confinement-decide` stays compute-protocol's oracle; a policy decides *whether* to run confined, the backend enforces it.
+- Probabilistic decisions. Those are decision-protocol's. A policy may consume one as a fact.
+- Replacing confinement. `confinement-decide` stays compute-protocol's oracle. A policy decides *whether* to run confined, and the backend enforces it.
 
 ## Checklist
 

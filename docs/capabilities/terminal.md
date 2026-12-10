@@ -1,7 +1,16 @@
 # terminal-protocol (P2) — terminal emulation
 
 **Issues:** [#264](https://github.com/egao1980/cl-stack/issues/264)
-**Status:** brief **locked**. Cookbook [terminal.md](../cookbooks/terminal.md). Current: [`terminal-protocol`](https://github.com/egao1980/terminal-protocol) 0.2.0 (viewport search, selection text, Kitty graphics types), [`ghostty-vt`](https://github.com/egao1980/ghostty-vt) 0.3.1, [`terminal-backend-ghostty`](https://github.com/egao1980/terminal-backend-ghostty) 0.3.0, [`terminal-backend-lisp`](https://github.com/egao1980/terminal-backend-lisp) 0.2.0, [`terminal-parity`](https://github.com/egao1980/terminal-parity) 0.3.0 (adds OSC 8 and Kitty graphics fixtures). Wave 1 shipped at 0.1.0 with 98 parity fixtures, green on linux amd64/arm64, darwin arm64 and windows amd64.
+**Current (2026-12-06):** `terminal-protocol` **0.2.0**, `terminal-backend-ghostty` **0.3.0**, `ghostty-vt` **0.3.1**.  
+**Status:** the brief is **locked**. The cookbook is [terminal.md](../cookbooks/terminal.md). Current versions:
+
+- [`terminal-protocol`](https://github.com/egao1980/terminal-protocol) 0.2.0 (viewport search, selection text, Kitty graphics types)
+- [`ghostty-vt`](https://github.com/egao1980/ghostty-vt) 0.3.1
+- [`terminal-backend-ghostty`](https://github.com/egao1980/terminal-backend-ghostty) 0.3.0
+- [`terminal-backend-lisp`](https://github.com/egao1980/terminal-backend-lisp) 0.2.0
+- [`terminal-parity`](https://github.com/egao1980/terminal-parity) 0.3.0 (adds OSC 8 and Kitty graphics fixtures)
+
+Wave 1 shipped at 0.1.0 with 98 parity fixtures, green on linux amd64/arm64, darwin arm64 and windows amd64.
 
 A CLOS protocol for a **headless terminal emulator**. You feed it the bytes a program writes, and it keeps the screen state. You query cells, the cursor, modes and the title, and you encode user input (keys, mouse, focus, paste) into the bytes the program expects back.
 
@@ -9,7 +18,7 @@ It covers the emulator only. It does **not** open a PTY, spawn a shell, draw gly
 
 Default backend: **[libghostty-vt 1.0](https://mitchellh.com/writing/libghostty-1-0)** (tag `vt-1.0.0`, MIT), a portable C library extracted from Ghostty. Its C ABI is frozen under semver: opaque handles, enum-keyed get/set, size-prefixed structs, `GHOSTTY_UNSUPPORTED` when headers are newer than the library. On ELF the symbols are versioned. The second backend is pure Lisp.
 
-Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md).
+Conventions are in [API.md](../API.md). Errors are in [conditions.md](conditions.md).
 
 ---
 
@@ -18,7 +27,7 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md).
 | Consumer | Needs |
 |----------|-------|
 | Agents driving TUIs (`lisp-mcp`, ai-agent tools) | Run `htop` / `vim` / a REPL behind a PTY. Read the screen back as text. Send keys. |
-| TUI tests (`cl-stack-llm-tui`, `ag-ui-backend-tui/tuition`) | Feed the app's output and assert on cells and styles, not on escape-sequence soup. |
+| TUI tests (`cl-stack-llm-tui`, `ag-ui-backend-tui/tuition`) | Feed the app's output and assert on cells and styles. |
 | Terminal UIs written in Lisp | Frame and dirty rows for a renderer (any toolkit). |
 | Session recording and replay | Feed a recording, snapshot it as `:plain` / `:vt` / `:html`. |
 
@@ -52,8 +61,8 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md).
 | **Non-local exits** | Never through C frames | A condition in a host method is caught in the callback trampoline. The native call finishes, then the condition is re-signalled as `terminal-host-error` with `continue`. |
 | **Native shim** | **Struct-by-value calls only.** Everything else binds `ghostty/vt.h` directly, generated from `ghostty_type_json()`. | Five calls the backend needs pass `GhosttyString` / `GhosttyMousePosition` / `GhosttyTerminalScrollViewport` by value; their register classes differ across SysV, AAPCS64 and Win64, so `native/ghostty-vt-cl.c` flattens them. At load, every struct size is checked against the loaded library's own type JSON. |
 | **Wave-1 backends** | ghostty **and** pure Lisp ship together | Parity corpus gates both from day one |
-| **Overlays** | `linux/amd64` `linux/arm64` `darwin/arm64` `windows/amd64` — no `darwin/amd64` | Matches other cl-stack natives |
-| **Resources** | `with-terminal` / `terminal-close`; a finalizer as backstop only | [API.md](../API.md) rule |
+| **Overlays** | `linux/amd64` `linux/arm64` `darwin/arm64` `windows/amd64`. No `darwin/amd64`. | Matches other cl-stack natives |
+| **Resources** | `with-terminal` / `terminal-close`. A finalizer is a backstop only. | [API.md](../API.md) rule |
 
 ---
 
@@ -64,7 +73,7 @@ Each repo is its own `egao1980/<name>`, created the day its tree is created (`cr
 | Repo / system | Role |
 |---------------|------|
 | [`terminal-protocol`](https://github.com/egao1980/terminal-protocol) (`stack-terminal`) | GFs, value types, conditions, host protocol, reentrancy guard |
-| [`ghostty-vt`](https://github.com/egao1980/ghostty-vt) | CFFI bindings + OCI native overlays for libghostty-vt. Not the protocol; usable on its own (same split as `llama-cpp` / `llm-backend-llama-cpp`). |
+| [`ghostty-vt`](https://github.com/egao1980/ghostty-vt) | CFFI bindings + OCI native overlays for libghostty-vt. It is separate from the protocol and usable on its own (same split as `llama-cpp` / `llm-backend-llama-cpp`). |
 | [`terminal-backend-ghostty`](https://github.com/egao1980/terminal-backend-ghostty) | `defmethod`s over `ghostty-vt` |
 | [`terminal-backend-lisp`](https://github.com/egao1980/terminal-backend-lisp) | Pure-CL emulator for the VT core subset |
 | [`terminal-parity`](https://github.com/egao1980/terminal-parity) | Golden corpus (bytes → snapshot) run against every backend, filtered by `backend-supports-p` |
@@ -181,7 +190,7 @@ terminal-native-unavailable      ; overlay missing at ASDF load — restart use-
 
 ## Native libghostty-vt (`ghostty-vt`)
 
-- **Pin:** libghostty-vt **1.0.x**, built from the **signed source tarball + deps tarball**, not a git checkout (a checkout builds the app unless you pass `-Demit-lib-vt`). Needs **Zig 0.17.x**, matched exactly by major.minor. Verify the signatures in CI.
+- **Pin:** libghostty-vt **1.0.x**, built from the **signed source tarball + deps tarball**, not a git checkout (a checkout builds the app unless you pass `-Demit-lib-vt`). It needs **Zig 0.17.x**, matched exactly by major.minor. Verify the signatures in CI.
 - **Overlays:** `linux/amd64`, `linux/arm64`, `darwin/arm64`, `windows/amd64` shared libraries. The library builds with the GNU ABI on Windows, and that's fine for CFFI. The `.asd` `:cl-repo :overlays` is the inventory.
 - **Load:** `load-foreign-library` at ASDF load from the overlay's absolute path. `(asdf:load-system "terminal-backend-ghostty")` is enough.
 - **Version check:** at load, compare the `build_info.h` / `version.h` runtime version with the header version the bindings were written for. Refuse a major mismatch with `terminal-native-unavailable`.
@@ -233,18 +242,18 @@ It reports `nil` from `backend-supports-p` for `:kitty-keyboard`, `:osc-133` and
 ## Non-goals
 
 - **PTY / shell spawning.** `process-protocol` excludes PTYs in wave-1. That is [`pty-protocol`](pty.md) (forkpty / ConPTY); the cookbook shows the glue loop.
-- Glyph rendering, fonts, shaping, GPU
-- Kitty graphics, search and selection (P1; libghostty-vt has them)
-- A tmux-like multiplexer or session server
-- Locking inside the protocol
+- Glyph rendering, fonts, shaping, GPU.
+- Kitty graphics, search and selection (P1; libghostty-vt has them).
+- A tmux-like multiplexer or session server.
+- Locking inside the protocol.
 
 ---
 
 ## Implementation tasks
 
-- [x] Brief lock — this doc ([#264](https://github.com/egao1980/cl-stack/issues/264))
+- [x] Brief lock: this doc ([#264](https://github.com/egao1980/cl-stack/issues/264))
 - [x] `terminal-protocol` + Rove (host protocol, reentrancy guard, value types)
-- [x] `ghostty-vt` — CFFI + overlay build (Zig 0.17, signed tarballs) + `publish-oci.yml`
+- [x] `ghostty-vt`: CFFI + overlay build (Zig 0.17, signed tarballs) + `publish-oci.yml`
 - [x] `terminal-backend-ghostty` + Rove
 - [x] `terminal-parity` corpus (ghostty oracle)
 - [x] `terminal-backend-lisp` against the parity corpus

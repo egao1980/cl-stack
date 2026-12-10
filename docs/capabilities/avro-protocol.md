@@ -1,10 +1,14 @@
 # avro-protocol (P2)
 
-**Status:** **shipped** — [`egao1980/avro-protocol`](https://github.com/egao1980/avro-protocol) OCI **0.1.2** (`stack-avro`) + `schema-protocol-avro` **0.1.2**
+**Status:** shipped. [`egao1980/avro-protocol`](https://github.com/egao1980/avro-protocol) is on OCI at **0.1.2** (`stack-avro`), together with `schema-protocol-avro` **0.1.2**.
 
-Avro **binary** encoding. Writer schema required; optional reader schema (resolution + defaults). **Implements** [`serdes-protocol`](serdes.md) `:avro` (`application/avro`, `avro/binary`). `schema-protocol-avro` registers [`schema-protocol`](schema.md) `:avro` (`emit-schema` / `parse-schema`; `avro-schema` wraps emit). Soft-hooks `http-protocol` `:avro`.
+This library covers the Avro binary encoding. A writer schema is required. A reader schema is optional and brings schema resolution and defaults.
 
-Conventions: [API.md](../API.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md).
+- It implements [`serdes-protocol`](serdes.md) `:avro` (`application/avro`, `avro/binary`).
+- `schema-protocol-avro` registers [`schema-protocol`](schema.md) `:avro` (`emit-schema` / `parse-schema`; `avro-schema` wraps emit).
+- It soft-hooks `http-protocol` `:avro`.
+
+The conventions are in [API.md](../API.md). The gap row is in [STDLIB-GAP.md](../STDLIB-GAP.md).
 
 ---
 
@@ -12,10 +16,10 @@ Conventions: [API.md](../API.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md).
 
 | Decision | Choice |
 |----------|--------|
-| **Shape** | Format stack implements serdes; schema emit is a sibling system |
-| **Schema** | JSON string / hash-table / compiled `avro-schema` |
-| **Serdes** | bind `*avro-schema*` or pass `(:schema SCH :octets OCTETS)` |
-| **Mapping** | same as json-protocol; unions pick the first matching branch |
+| **Shape** | The format stack implements serdes. Schema emit is a sibling system |
+| **Schema** | A JSON string, a hash-table or a compiled `avro-schema` |
+| **Serdes** | Bind `*avro-schema*` or pass `(:schema SCH :octets OCTETS)` |
+| **Mapping** | Same as json-protocol. Unions pick the first matching branch |
 | **Floats** | SBCL in 0.1.0 |
 
 ## Non-goals

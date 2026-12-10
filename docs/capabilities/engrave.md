@@ -1,14 +1,14 @@
 # engrave-protocol (P2): scores to SVG pages, timemaps and PDF
 
-**Issues:** follow-ups in [Progress](#progress)
-**Status:** EN0 **contract**: [`engrave-protocol`](https://github.com/egao1980/engrave-protocol) 0.1.0, [draft PR #1](https://github.com/egao1980/engrave-protocol/pull/1) (`%en0-pending` stubs; a reference implementation passes all 2229 assertions). EN1 to EN3: decisions below, contracts written when each run starts. The Verovio backend is **feasible** ([EN1 feasibility](#en1-feasibility-verovio-through-a-native-overlay)); its repo is not created yet.
-**Repos:** `engrave-protocol` (nick `stack-engrave`) · planned `engrave-backend-verovio` (EN1) · optional `engrave-backend-lilypond` (EN3)
-**Builds on:** [score-protocol](score.md) 0.2.0 (model, ids, `condensed-view`, `unfold`), [music-theory](music-theory.md) 0.5.0 (tempo arithmetic), [xml-protocol](xml-protocol.md) + `xml-backend-native`, FSet; [canvas](canvas.md) 0.2.2 (`svg-fragment`, tests only); [browser](browser.md) (`print-pdf`, EN2); `asdf-native` and [platform overlays](../overlays.md) (EN1); compute-protocol (EN3)
+**Issues:** the follow-ups are listed in [Progress](#progress).
+**Status:** EN0 is **published**: [`engrave-protocol`](https://github.com/egao1980/engrave-protocol) OCI **0.1.0** (reference `null-engine`, conformance checks). For EN1 to EN3 the decisions are below, and each contract is written when its run starts. The Verovio backend is **feasible** ([EN1 feasibility](#en1-feasibility-verovio-through-a-native-overlay)). Its repo is not created yet.
+**Repos:** `engrave-protocol` (nick `stack-engrave`), the planned `engrave-backend-verovio` (EN1) and the optional `engrave-backend-lilypond` (EN3).
+**Builds on:** [score-protocol](score.md) 0.2.0 (model, ids, `condensed-view`, `unfold`), [music-theory](music-theory.md) 0.5.0 (tempo arithmetic), [xml-protocol](xml-protocol.md) with `xml-backend-native`, and FSet. [canvas](canvas.md) 0.2.2 (`svg-fragment`) is used in tests only. [browser](browser.md) (`print-pdf`) comes in with EN2, `asdf-native` and [platform overlays](../overlays.md) with EN1, and compute-protocol with EN3.
 
-Turns a [score-protocol](score.md) score, or one of its views, into engraved pages. The output is:
+engrave-protocol turns a [score-protocol](score.md) score, or one of its views, into engraved pages. The output is:
 
 - **SVG pages as xml-protocol trees**, whose element ids lead back to the score's ids through an **id map**;
-- a **timemap** (milliseconds → sounding event ids) for playback cursors;
+- a **timemap** (milliseconds to sounding event ids) for playback cursors;
 - **PDF**, through a printer.
 
 An engine behind the protocol does the rendering. The first native engine is Verovio (C++, LGPL-3) over CFFI. `null-engine`, the reference engine inside the protocol, draws deterministic placeholder SVG, so the protocol and its consumers can be tested without a native library. A pure-Lisp engraver can come later behind the same generics.
@@ -35,14 +35,14 @@ An engine behind the protocol does the rendering. The first native engine is Ver
 |----------|--------|-----------|
 | **Shape** | CLOS protocol plus engine backends. An engine is an instance of an `engrave-engine` subclass, and its options (font, spacing) are **slots of the instance**, never render keywords. `render-svg`, `render-timemap` and `render-pdf` take the engine first; NIL stands for `*engrave-engine*` | The protocol's keywords mean the same for every engine |
 | **One engine hook** | An engine implements `engine-render-pages engine view layout &key page`. The protocol's methods for `engrave-engine` do the rest: resolving the engine, checking options, computing the view, mapping ids back, selecting pages, the timemap and PDF | A backend writes only what differs between engines |
-| **Availability** | `ensure-engine`: NIL → `*engrave-engine*`. No engine, or one whose `engine-available-p` is false (its native library did not load), signals `engine-unavailable` inside `use-value`. The restart's value is checked again | A missing native library is a recoverable condition, not a load failure |
+| **Availability** | `ensure-engine` takes NIL to mean `*engrave-engine*`. When there is no engine, or the engine's `engine-available-p` is false (its native library did not load), it signals `engine-unavailable` inside `use-value`. The restart's value is checked again | A missing native library is a recoverable condition, not a load failure |
 | **Views** | `engrave-view score &key view parts`. `:choral` is the score as notated: every part on its own staves, which for an open choral score means one staff per part. `:condensed` is score-protocol's `condensed-view` (up to four voices on two staves). `:parts` first restricts the score to some parts and keeps the spanners inside them. The engine gets the view as a score | This settles the outline's open question: the view comes from score-protocol before rendering, so every engine draws it the same way |
 | **Pages** | `svg-page` values: number, an **xml-protocol document** (never a string), and `systems` (measure ids per system). The root is `svg` in the SVG namespace with `viewBox`, and `width` / `height` in millimetres. **Every element** is in the SVG namespace, because canvas-protocol's `svg-fragment` refuses others | Pages embed as they are and print at their real size |
 | **Id map** | An FSet map from the **score's** element ids to `((page . svg-id) …)`, the drawings of each element over the whole rendering (also with `:page`). `()` means not drawn. Elements a view made (the condensed part and staves) are not keys | Click-to-select, page lookup for an element, highlighting across systems |
 | **SVG ids** | ASCII XML NCNames, unique over all pages of a rendering. An element drawn once as an object of its own carries **its own id**. Slice ids (`m-3.v-8`) name staff and layer cells. Ids an engine makes up must be neither element ids nor slice ids: the null engine writes `system.<n>`, and Verovio's generated ids have no hyphen | Ids pass through verbatim: no translation table in the common case |
 | **Layout** | `make-layout`: page size (`:a4` … or millimetres), margins, scale (1–1000 %), system breaks (`:auto` or measure ids). Lengths are rationals in whole tenths of a millimetre, the unit engines draw in | Exact. A rendering's `systems` fed back as breaks reproduce its lines (the break plan round trip) |
 | **Timemap** | It comes **from the model**, not from an engine. `score-timemap`: events (notes, chords, rests; grace notes excluded) by `absolute-offset`, exact milliseconds over the tempo marks (the default is ♩ = 120, as in MIDI; text-only marks change nothing). `render-timemap` unfolds by default with score-protocol's `unfold` and maps copies back to source ids | Every engine reports the same timemap, consistent with `unfold` and the MIDI export. An engine that realises ornaments may specialize it |
-| **PDF** | `render-pdf` → octets, through a **printer** (`print-pages printer pages layout`, `*pdf-printer*`). No printer → `printer-unavailable` (`use-value`) **before** rendering. Output that does not start with `%PDF-` is an `engine-render-error`. An engine with its own PDF output (LilyPond) specializes `render-pdf` | PDF is a separate concern from engraving. The browser printer is EN2 |
+| **PDF** | `render-pdf` returns octets, through a **printer** (`print-pages printer pages layout`, `*pdf-printer*`). With no printer it signals `printer-unavailable` (`use-value`) **before** rendering. Output that does not start with `%PDF-` is an `engine-render-error`. An engine with its own PDF output (LilyPond) specializes `render-pdf` | PDF is a separate concern from engraving. The browser printer is EN2 |
 | **Embedding** | Pages embed into html-protocol / canvas trees through canvas-protocol's `svg-fragment` (the allowlist), so `neutralize` and the CSP scan apply. The protocol has no `svg-page-node`. There is no raw-markup escape hatch | The protocol depends on neither html nor canvas |
 | **Conformance** | `check-engraving` (10 issue kinds: page numbers, SVG root, namespaces, id syntax, duplicates, missing / unknown / undrawn elements, dangling refs, system coverage) and `check-timemap` (order, unknown ids, counts against `unfold`, off before on) | Engines are tested by these checks, not by golden SVG. A backend's suite runs them on its own output |
 | **Reference engine** | `null-engine` ships in the protocol. It draws one `<g id class>` per element, splits pages by documented arithmetic, and refuses classes listed in `:unsupported` | Consumers (editors, canvases, demos) test without a native library |
@@ -56,7 +56,7 @@ An engine behind the protocol does the rendering. The first native engine is Ver
 |---------------|------|
 | `engrave-protocol` | Engines, conditions, layout, views, `svg-page`, the render generics and their default methods, the timemap, the conformance checks, `null-engine` |
 | `engrave-backend-verovio` (EN1) | libverovio through CFFI as an `asdf-native` overlay, the MEI writer, the stylesheet and font assets |
-| `engrave-backend-lilypond` (EN3, optional) | LilyPond source writer; `lilypond` in a container; `render-pdf` and `render-svg` |
+| `engrave-backend-lilypond` (EN3, optional) | The LilyPond source writer, `lilypond` in a container, `render-pdf` and `render-svg` |
 | EN2 printer | A browser printer over `browser-protocol` (`engrave-protocol/pdf` or its own repo, decided in EN2) |
 
 ---
@@ -155,7 +155,7 @@ engrave-error (error)                  ; slots: engine, message
 
 ### EN3: LilyPond print backend (optional; engrave-backend-lilypond)
 
-- LilyPond (GPL) runs **out of process** in a podman container (compute-protocol); its output carries no license obligation. The backend writes LilyPond source from the model (prior art: cl-lilypond, Apache-2.0).
+- LilyPond (GPL) runs **out of process** in a podman container (compute-protocol). Its output carries no license obligation. The backend writes LilyPond source from the model (prior art: cl-lilypond, Apache-2.0).
 - `render-pdf` is specialized to LilyPond's own PDF.
 - `render-svg` uses its SVG backend, with each object's `output-attributes` set to the element id, and maps them back through the id map.
 - The timemap is the protocol's.
@@ -214,4 +214,4 @@ engrave-error (error)                  ; slots: engine, message
 
 ## Non-goals
 
-Editing UI; layout attributes in score-protocol; real-time rendering; non-SVG raster output (raster comes from the browser or image-protocol).
+Not planned here: an editing UI, layout attributes in score-protocol, real-time rendering, and non-SVG raster output (raster comes from the browser or image-protocol).

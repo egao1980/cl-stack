@@ -6,10 +6,10 @@
 
 | Layer | Role |
 |-------|------|
-| [`json-protocol`](https://github.com/egao1980/json-protocol) (`stack-json`) | encode / decode contract |
-| `json-backend-jzon` | **default** — [jzon](https://github.com/Zulu-Inuoe/jzon) |
-| `json-backend-yason` | alternate — [yason](https://github.com/phmarek/yason) |
-| [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) | `:json` / `response-json` (uses protocol) |
+| [`json-protocol`](https://github.com/egao1980/json-protocol) (`stack-json`) | The encode / decode contract |
+| `json-backend-jzon` | The **default**, on [jzon](https://github.com/Zulu-Inuoe/jzon) |
+| `json-backend-yason` | The alternate, on [yason](https://github.com/phmarek/yason) |
+| [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) | `:json` / `response-json` (uses the protocol) |
 
 Brief: [json-protocol.md](../capabilities/json-protocol.md).
 
@@ -29,7 +29,7 @@ Brief: [json-protocol.md](../capabilities/json-protocol.md).
 | `null` | `:null` |
 | `false` / `true` | `nil` / `t` |
 
-Encoding `nil` → JSON `false`. Pass `:null` for JSON null.
+Encoding `nil` gives JSON `false`. Pass `:null` for JSON null.
 
 ---
 
@@ -47,7 +47,7 @@ Encoding `nil` → JSON `false`. Pass `:null` for JSON null.
         (aref (gethash "xs" v) 0)))     ; => 1
 ```
 
-Octets (HTTP bodies):
+For octets, as in HTTP bodies:
 
 ```lisp
 (stack-json:encode-to-octets ht)
@@ -58,7 +58,7 @@ Octets (HTTP bodies):
 
 ## 2. HTTP JSON body
 
-With [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) **0.1.8+** (jzon via protocol):
+With [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) **0.1.8+**, which uses jzon through the protocol:
 
 ```lisp
 (cl-repo:load-system "cl-stack-http" :version "0.1.11")
@@ -68,7 +68,7 @@ With [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) **0.1.8+** (jz
     (stack-http:response-json res)))    ; hash-table; null → :null
 ```
 
-Escape hatch — bind yason instead:
+As an escape hatch you can bind yason:
 
 ```lisp
 (asdf:load-system "json-backend-yason")  ; sets *json-backend*

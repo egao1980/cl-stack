@@ -1,7 +1,10 @@
 # rpc-protocol (P1)
 
 **Issues:** [#170](https://github.com/egao1980/cl-stack/issues/170) · related [#106](https://github.com/egao1980/cl-stack/issues/106)  
-**Status:** wave-1 **done** — modes **0.2.0** + JSON-RPC codec **0.1.0** + in-process **0.1.0** + stdio/http/sse **0.1.1** · cookbook [rpc.md](../cookbooks/rpc.md)
+**Current (2026-12-06):** `rpc-protocol` **0.2.0**, `rpc-protocol-json` **0.1.2**, stdio **0.4.1**, http **0.1.2**, sse **0.1.3**.  
+**Status:** wave-1 **done**: modes **0.2.0**, JSON-RPC codec **0.1.0**, in-process **0.1.0**, stdio/http/sse **0.1.1**. Cookbook: [rpc.md](../cookbooks/rpc.md)
+
+`rpc-protocol` defines the shapes a remote call can take (its modes). Codecs and transports are separate packages:
 
 ```text
 rpc-protocol          modes: call-response / notify / call-stream / client-stream / bidi-stream
@@ -10,7 +13,7 @@ rpc-protocol          modes: call-response / notify / call-stream / client-strea
     └── rpc-backend-*         JSON-RPC transports (inprocess / stdio / http / sse)
 ```
 
-gRPC **wire** (channel / status / HTTP/2 / C-core) stays [`grpc-protocol`](grpc.md). Call it through `rpc-protocol-grpc`.
+The gRPC **wire** (channel / status / HTTP/2 / C-core) stays in [`grpc-protocol`](grpc.md). Call it through `rpc-protocol-grpc`.
 
 ---
 
@@ -18,17 +21,17 @@ gRPC **wire** (channel / status / HTTP/2 / C-core) stays [`grpc-protocol`](grpc.
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Separation** | Modes ≠ codec ≠ process ≠ gRPC wire | Process owns OS; protocol owns call shapes; encodings are format packages |
-| **Modes** | `:call-response` `:notify` `:call-stream` `:client-stream` `:bidi-stream` | AG-UI / A2A stream / gRPC map here. `rpc-invoke` dispatches |
-| **JSON-RPC** | [`rpc-protocol-json`](https://github.com/egao1980/rpc-protocol-json) | `{jsonrpc:"2.0",…}` only. Do not wrap AG-UI |
-| **gRPC** | [`rpc-protocol-grpc`](https://github.com/egao1980/rpc-protocol-grpc) | Adapter. Backends stay `grpc-backend-http2` / `grpc-backend-native` |
-| **Default transport (A)** | `rpc-backend-inprocess` — **done** | Tests + same-image unary |
-| **Transport (B)** | `rpc-backend-stdio` | MCP default; newline-delimited JSON-RPC over [process-protocol](process.md) |
-| **Transport (C)** | `rpc-backend-http` | POST `application/json`; client http-protocol, server Clack |
-| **Transport (D)** | `rpc-backend-sse` | JSON-RPC messages as SSE `data:` — MCP Streamable HTTP + A2A stream |
-| **Async** | Promises on event-protocol | Match http-protocol DX |
+| **Separation** | Modes ≠ codec ≠ process ≠ gRPC wire | Process owns the OS side. The protocol owns call shapes. Encodings are format packages. |
+| **Modes** | `:call-response` `:notify` `:call-stream` `:client-stream` `:bidi-stream` | AG-UI, A2A streams and gRPC map onto these. `rpc-invoke` dispatches. |
+| **JSON-RPC** | [`rpc-protocol-json`](https://github.com/egao1980/rpc-protocol-json) | `{jsonrpc:"2.0",…}` only. Do not wrap AG-UI. |
+| **gRPC** | [`rpc-protocol-grpc`](https://github.com/egao1980/rpc-protocol-grpc) | An adapter. The backends stay `grpc-backend-http2` / `grpc-backend-native`. |
+| **Default transport (A)** | `rpc-backend-inprocess` — **done** | Tests and same-image unary calls |
+| **Transport (B)** | `rpc-backend-stdio` | The MCP default: newline-delimited JSON-RPC over [process-protocol](process.md) |
+| **Transport (C)** | `rpc-backend-http` | POST `application/json`. The client uses http-protocol, the server uses Clack. |
+| **Transport (D)** | `rpc-backend-sse` | JSON-RPC messages as SSE `data:` lines, for MCP Streamable HTTP and A2A streams |
+| **Async** | Promises on event-protocol | Matches the http-protocol DX |
 
-Default stream methods on `rpc-transport` signal unimplemented — unary transports keep working.
+The default stream methods on `rpc-transport` signal unimplemented, so unary transports keep working.
 
 ## Repo layout
 
@@ -38,7 +41,7 @@ Default stream methods on `rpc-transport` signal unimplemented — unary transpo
 | JSON-RPC 2.0 codec | [`egao1980/rpc-protocol-json`](https://github.com/egao1980/rpc-protocol-json) **0.1.0** |
 | gRPC binding | [`egao1980/rpc-protocol-grpc`](https://github.com/egao1980/rpc-protocol-grpc) **0.2.0** |
 | In-process (A) | [`egao1980/rpc-backend-inprocess`](https://github.com/egao1980/rpc-backend-inprocess) **0.1.0** |
-| stdio (B) | [`egao1980/rpc-backend-stdio`](https://github.com/egao1980/rpc-backend-stdio) **0.1.2**; **0.2.0 locked** ([H3d](cl-stack-code.md#h3d--locked)): server answers parse errors, bad envelopes and batches and keeps serving; the client reads on a thread (responses by id, notifications, server requests, timeouts); `make-stdio-pipe` / `make-stdio-rpc-pair` for in-process round trips |
+| stdio (B) | [`egao1980/rpc-backend-stdio`](https://github.com/egao1980/rpc-backend-stdio) **0.1.2**. **0.2.0 locked** ([H3d](cl-stack-code.md#h3d--locked)): the server answers parse errors, bad envelopes and batches and keeps serving. The client reads on a thread (responses by id, notifications, server requests, timeouts). `make-stdio-pipe` / `make-stdio-rpc-pair` give in-process round trips. |
 | HTTP POST (C) | [`egao1980/rpc-backend-http`](https://github.com/egao1980/rpc-backend-http) **0.1.2** |
 | SSE (D) | [`egao1980/rpc-backend-sse`](https://github.com/egao1980/rpc-backend-sse) **0.1.2** |
 
@@ -75,7 +78,7 @@ Default stream methods on `rpc-transport` signal unimplemented — unary transpo
 (defun decode-message (source &key codec) …)
 ```
 
-Stdio framing (backend B): **newline-delimited** JSON-RPC (MCP). Length-prefix optional escape hatch.
+Stdio framing (backend B) is **newline-delimited** JSON-RPC, as in MCP. Length-prefix framing is an optional escape hatch.
 
 ## Non-goals
 
