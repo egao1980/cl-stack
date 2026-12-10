@@ -89,6 +89,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `l10n-backend-icu4j` | **0.1.2** | ICU4J l10n (auto-bind `#+abcl`) |
 | `cl-stack-idna` | **0.1.0** | `to-ascii` / `to-unicode` facade (`stack-idna`) |
 | `bordeaux-threads` | **0.9.4** | portable threads / bt2 ([concurrency](capabilities/concurrency.md)) |
+| `atomic-protocol` | **0.1.0** | atomic references, 64-bit counters, flags, lock-free push / pop-all, `cas` on places (`stack-atomic`); lock-free on SBCL, CCL, ECL, ABCL ([concurrency](capabilities/concurrency.md#atomics-atomic-protocol)) |
 | `cl-stack-config` | **0.3.1** | env + `.env` (python-dotenv syntax) + TOML + INI (read as Python's `configparser` reads it: whole-line comments, lowercased option names), typed settings (`load-into`) ([config](capabilities/config.md) · [cookbook](cookbooks/config.md)) |
 | `tomlet` | **0.1.0** | TOML parser (config pin) |
 | `toml-protocol` | **0.1.0** | TOML decode + emit |

@@ -32,6 +32,37 @@ The import lives in `cl-stack-systems/imports/bordeaux-threads` (plus `global-va
 
 ---
 
+## Atomics (atomic-protocol)
+
+**Repo:** [egao1980/atomic-protocol](https://github.com/egao1980/atomic-protocol) · **Status:** 0.1.0 · tracking [#748](https://github.com/egao1980/cl-stack/issues/748)
+
+Portable atomic operations with a real implementation per Lisp, ABCL included. It replaces the third-party `atomics` library (no ABCL) in first-party code.
+
+```lisp
+(defvar *queue* (stack-atomic:make-atomic-reference :value '()))
+(stack-atomic:atomic-push item *queue*)          ; any thread, finalizers too
+(stack-atomic:atomic-pop-all *queue*)            ; → the whole list, newest first
+```
+
+| API (package `atomic-protocol`, nickname `stack-atomic`) | |
+|--|--|
+| `make-atomic-reference` · `atomic-reference-value` (setf) · `-compare-and-set` (`eq`) · `-swap` · `-update` | any object |
+| `atomic-push` · `atomic-pop` · `atomic-pop-all` | lock-free stack on a reference |
+| `make-atomic-integer` · `atomic-integer-value` (setf) · `-incf` · `-decf` · `-compare-and-set` · `-swap` | signed 64-bit, wraps on every Lisp |
+| `make-atomic-flag` · `atomic-flag-test-and-set` · `atomic-flag-clear` · `atomic-flag-value` | boolean |
+| `(cas place old new)` · `atomic-place-supported-p` | car, cdr, svref, symbol-value / special variables, struct slots, where the Lisp has native CAS; `unsupported-place` otherwise |
+| `atomic-implementation` | `:sbcl` `:ccl` `:ecl` `:abcl` (lock-free) or `:locks` |
+
+| Lisp | Backed by | `cas` places |
+|------|-----------|--------------|
+| SBCL | `sb-ext:compare-and-swap`, `sb-ext:atomic-incf` on a word | all five |
+| CCL | `ccl::conditional-store`, `%rplaca-conditional` | all five |
+| ECL | `mp:compare-and-swap` | all five |
+| ABCL | `java.util.concurrent.atomic.AtomicReference` / `AtomicLong` (~90 ns read, ~170 ns CAS through `jcall`) | none |
+| other | one bordeaux-threads lock per object | none |
+
+---
+
 ## Futures and pmap (cl-stack-executors)
 
 **Issue:** [cl-stack-executors#2](https://github.com/egao1980/cl-stack-executors/issues/2) · epic [#587](https://github.com/egao1980/cl-stack/issues/587)  
