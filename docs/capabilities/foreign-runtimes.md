@@ -59,15 +59,37 @@ Demo: [`java-ldk-demo`](https://github.com/egao1980/java-ldk-demo) calls Commons
 
 ## Python
 
-The stack has no Python bridge for calling Python objects. Use one of these:
+Two backends call Python objects from Lisp. Both take the interpreter and the packages from [`asdf-python`](https://github.com/egao1980/asdf-python), so a system lists its Python packages in the `.asd` and needs no init code.
+
+```lisp
+(defsystem "music-analysis"
+  :defsystem-depends-on ("python-backend-cffi")
+  :components ((:python-requirements "python" :packages ("numpy>=2") :python-version "3.14")
+               (:cffi-python "python-cffi")
+               (:file "analysis")))
+```
 
 | Need | Route |
 |------|-------|
+| Call Python in-process: objects, callbacks, numpy without copies, asyncio | [`python-backend-cffi`](https://github.com/egao1980/python-backend-cffi) 0.1.1. CPython embedded in SBCL through CFFI, with no C compiler on the machine. See the table below. SBCL on x86-64 or arm64 only. |
+| Call Python from any Lisp, or keep Python in its own process | [`python-backend-py4cl2`](https://github.com/egao1980/python-backend-py4cl2) 0.1.0 over [py4cl2](https://github.com/digikar99/py4cl2) 2.10.0. Python runs as a subprocess; values cross as text (large numpy arrays as `.npy` files). `(:py4cl2-python "py4cl2")` in the `.asd`. |
+| Install the Python packages a system needs | [`asdf-python`](https://github.com/egao1980/asdf-python) 0.4.0: `(:python-requirements "python" :packages (…))`. Installs at ASDF load into a venv shared across systems (uv or pip). `:python-version "3.14"` or `"3.14t"` picks a uv-managed interpreter. `:lock "pylock.toml"` installs a lock file. Conflicts, version mismatches and concurrent installs are conditions with restarts. |
 | Run a Python script or tool and read its output | [`process-protocol`](process.md) (`uv run …` as a subprocess), with JSON over stdout via `json-protocol` |
 | Drive a live Python session: eval, debugger, inspector, trace | [`repl-backend-python`](https://github.com/egao1980/repl-backend-python) 0.1.1 ([repl.md](repl.md)). Values come back as printed text. Alpha. |
-| Call Python objects from Lisp | Third-party [py4cl2](https://github.com/digikar99/py4cl2), which runs Python as a subprocess, or [py4cl2-cffi](https://github.com/digikar99/py4cl2-cffi), which embeds CPython through CFFI. Neither is in cl-repo yet. A request for one goes through a `cl-stack-systems` import. |
-| Install the Python packages a system needs | [`asdf-python`](https://github.com/egao1980/asdf-python) 0.3.0: `(:python-requirements "python" :packages (…))` in the `.asd`. Installs them at ASDF load into a venv shared across systems (uv or pip). Wrappers take the interpreter from `venv-python` and libpython paths from `venv-python-info`. |
 | Exchange data with Python | `arrow-protocol` (Arrow IPC / Parquet), `messagepack-protocol`, `json-protocol`. `pickle` is not supported ([STDLIB-MODULES.md](../STDLIB-MODULES.md)). |
+
+### python-backend-cffi
+
+| | |
+|--|--|
+| Python versions | 3.13, 3.14, 3.15, free-threaded 3.14t and 3.15t. A detector reads the loaded library's version and picks a runtime class; each version has its own file. The interpreter comes from uv, and libpython is found from the venv. Tested on Linux for all five, on macOS and Windows for 3.14 |
+| Lisp calls Python | `py-call`, `py-eval`, `py-exec`, `py-import`, `py-attr`, `py-method`, `py-item`, `py-compare`, `py-operator` (`py+` …), `do-python`, `with-python-context`. Numbers, strings, bytes, lists, tuples and dicts convert; anything else is a `python-object` |
+| Python calls Lisp | A Lisp function passed to Python is a callable, from any Python thread. Lisp objects appear as `lisp.Object` proxies and come back as the same object. Module `lisp`: `lisp.eval`, `lisp.function`, `lisp.symbol_value` |
+| Errors | Python exception → `python-error`. Lisp error in a callback → `lisp.LispError`; back in Lisp the original condition is signalled again. `throw`, `return-from` and restarts cross Python frames (`lisp.LispUnwind`) |
+| Arrays | No copy in either direction, through [`buffer-protocol`](https://github.com/egao1980/buffer-protocol): `py-buffer` views Python memory (numpy, `array`, `bytearray`); `py-memoryview` shows a `:static` / `:foreign` buffer to Python and keeps it alive while Python holds a view |
+| Async | System `python-backend-cffi/async` on [event-protocol](event-protocol.md) promises: `py-await`, `py-promise` (works with `gather` and task groups), `py-async-function`, `do-python-async`, `with-python-async-context`. Cancellation and timeouts go both ways |
+| Modules and classes | `define-python-module` makes a Lisp package of functions from a module (arglists from `inspect.signature`); `define-python-class` subclasses Python classes with Lisp methods |
+| Limits | SBCL only. One interpreter per image, and `stop-python` is final. Wrapping a module the size of numpy costs about 1 s per start. Open gaps are listed in the repository README |
 
 Inside the stack, Python serves only as a test oracle. Gold vectors come from CPython libraries (`holidays`, `exchange_calendars`, `codecs`, `email`, `dateutil`), generated with `uv run` and frozen as fixtures. See [datetime.md](datetime.md) and the encoding-protocol and cl-stack-calendars test data.
 
