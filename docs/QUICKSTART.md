@@ -138,8 +138,8 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `mt19937` | **1.1** | fset |
 | `spec-protocol` | **0.1.2** | `defspec` = CLOS protocol + Quint/TLA+ spec (`stack-spec`). ITF + MBT |
 | `spec-backend-quint` | **0.1.1** | Quint emit + typecheck/run/test/verify/compile |
-| `logic-protocol` | **0.6.0** | facts, rules, queries, incremental update, proofs (Track L). 0.6.0: rational constants and comparisons, floats read exactly · [logic](capabilities/logic.md) |
-| `logic-backend-datalog` | **0.6.0** | pure-Lisp Datalog: semi-naive, incremental (DRed, Quint-checked), stratified negation |
+| `logic-protocol` | **0.8.0** | facts, rules, queries, incremental update, proofs (Track L). 0.7.0: stratified aggregates; 0.8.0: `copy-program`, deltas sorted on first read · [logic](capabilities/logic.md) |
+| `logic-backend-datalog` | **0.8.0** | pure-Lisp Datalog: semi-naive, incremental (DRed, Quint-checked), stratified negation, aggregates; 0.8.0: fast small models from one rule set |
 | `policy-protocol` | **0.5.0** | permit / forbid / ask, layers, obligations, explained decisions on logic-protocol. 0.5.0: real-number thresholds |
 | `sat-protocol` | **0.6.1** | formulas, CNF, cardinality and pseudo-Boolean constraints, solve / minimize, unsat cores, sessions, DIMACS, DRAT proofs, certificates for optima and cores |
 | `sat-backend-dpll` | **0.2.0** | DPLL SAT backend, DRAT proofs |
