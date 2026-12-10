@@ -50,8 +50,8 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `json-backend-yason` | **0.3.1** | alternate JSON backend (yason) |
 | `yaml-protocol` | **0.3.2** | YAML 1.2 native parser. Tag escapes decode as UTF-8 (0.3.2). JSON⊂YAML same Lisp mapping. Serdes `:yaml`. Block output without trailing blanks. A shared alist is an anchored mapping |
 | `openapi-protocol` | **0.3.0** | OpenAPI 3.1 emit + Clack `document-app` (`stack-openapi`). 0.3.0: problem `detail` is the message only (`problem-detail-text`), 413 says `Connection: close`, query strings via `query-params` (openapi-protocol#4). 0.2.1: components emitted as JSON Schema 2020-12 with percent-encoded `$ref`s. 0.2.0: `add-operation` binds path / query / body with schema-protocol on http-server-protocol routes, 422 problem+json, `make-document :router` (openapi-protocol#2) |
-| `xml-protocol` | **0.4.1** | well-formed XML 1.0 + NS Infoset / events / writer. 0.2.0: exported `xml-escape` (writers, prompt tags). 0.3.0: XPath 1.0 (`xpath-select` / `xpath-value` / `xpath-compile`; lxml 438/451, 13 = libxml2 spec deviations). 0.4.1: loads and passes XPath on ECL. Serdes `:xml`. Nick `stack-xml` · [cookbook](cookbooks/xml.md) |
-| `xml-backend-native` | **0.1.2** | default XML backend (XXE-safe Lisp parser) |
+| `xml-protocol` | **0.4.2** | well-formed XML 1.0 + NS Infoset / events / writer. 0.2.0: exported `xml-escape` (writers, prompt tags). 0.3.0: XPath 1.0 (`xpath-select` / `xpath-value` / `xpath-compile`; lxml 438/451, 13 = libxml2 spec deviations). 0.4.1: loads and passes XPath on ECL. 0.4.2: CCL and ABCL too (CI legs). Serdes `:xml`. Nick `stack-xml` · [cookbook](cookbooks/xml.md) |
+| `xml-backend-native` | **0.1.3** | default XML backend (XXE-safe Lisp parser). 0.1.3: char refs past #xFFFF on ABCL |
 | `html-protocol` | **0.1.3** | Lenient HTML parse/serialize + tiny CSS `select`. Comment data cannot close its comment. Nick `stack-html` · [html-protocol](capabilities/html-protocol.md) |
 | `html-backend-plump` | **0.1.3** | default HTML backend (plump). No empty text nodes |
 | `plump` | **2.0.0** | lenient HTML/XML parser (html pin) |
