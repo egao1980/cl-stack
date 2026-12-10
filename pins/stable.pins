@@ -27,6 +27,7 @@
   ("asdf-native" "0.3.3")            ; :native-library components (natives load at ASDF load)
   ("babel" "0.5.0")
   ("bordeaux-threads" "0.9.4")
+  ("atomic-protocol" "0.1.0")
   ("global-vars" "1.0.0")
   ("trivial-garbage" "0.21.1")
   ;; Identity / URI / MIME
