@@ -1,6 +1,6 @@
 # ui-protocol (U0–U5) — native cross-platform desktop UI
 
-**Issues:** none yet (filed when U0 starts)
+**Issues:** [ui-protocol#11](https://github.com/egao1980/ui-protocol/issues/11) (agent access, slice UA)
 **Research:** [native-ui.md](../research/native-ui.md): survey, five spikes, the user's decisions in [§9](../research/native-ui.md#9-decisions-2026-11-28)
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
 **Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. When the user approves it, the U0 contract is written and sealed through **team-solve**.
@@ -26,6 +26,7 @@ ui-protocol/headless   ui-backend-webview      ui-backend-iup          later: ui
 - **Tooling first.** Tool windows for a live image: inspectors, dashboards, agent views, test result browsers. They must open from the REPL or from an agent and keep the image's REPL and agents working.
 - **Apps second, same protocol.** The same program runs as a shippable desktop app with native widgets (U2) and a bundle (U3). Nothing in the program changes between backends.
 - **One vocabulary with canvas.** A canvas page and a ui window use the same component classes, so a view written for one is close to free on the other.
+- **Open to agents.** An agent reads the tree of a running window and drives it by key path, on any backend, under a policy. See [Agent access](#agent-access).
 - **Testable without a display.** The whole protocol, including event handling and the reconciler, is tested by recording operations on a headless backend on Linux, macOS and Windows.
 
 ## Non-goals
@@ -74,6 +75,7 @@ These go beyond the user's decisions. Each one is open until the brief is approv
 | **Main thread** | Import `trivial-main-thread` (zlib, now on Codeberg) into cl-stack-systems for SBCL, CCL and ECL, rather than writing our own | Third-party code that covers the need goes in as an import, not a private reimplementation |
 | **Float traps** | One macro, `with-toolkit-float-traps`, over the imported `float-features` | Every backend needs it ([§3.2](../research/native-ui.md#32-sbcl-specific-ffi-findings-spikes)); one definition |
 | **Accessibility lint** | `a11y-violations` scans a tree the way canvas's `csp-violations` does: an interactive node with no accessible name is a violation | Engine and native a11y depend on names the program gives; a lint is checkable in Rove, a screen reader is not |
+| **Agent access in the protocol** | `ui-tree`, `ui-find`, `ui-act`, `ui-wait-for`, `ui-watch` and `ui-runs` in ui-protocol, built on the mirror; access through policy-protocol; MCP tools in lisp-mcp ([Agent access](#agent-access)) | The mirror, key paths and data handlers already give a backend-independent tree; one implementation serves every backend, and no agent needs screen coordinates |
 | **Native package names** | `cl-stack-webview`, `cl-stack-iup`, `cl-stack-sdl3`, `cl-stack-impeller` | Same pattern as `cl-stack-zstd`, `cl-stack-icu`, `cl-stack-duckdb`: native overlays plus a thin CFFI layer |
 
 ---
@@ -276,6 +278,8 @@ Per the workspace rule, enabled, visible and required states, mode-dependent men
 (defgeneric backend-clipboard-read (backend))
 (defgeneric backend-clipboard-write (backend text))
 (defgeneric backend-focus (backend handle))
+(defgeneric backend-perform (backend handle action payload))   ; agent action; default: echo + ui-dispatch (slice UA)
+(defgeneric backend-capture (backend handle))       ; → image; only with the :capture capability (slice UA)
 
 ;; engine hooks (0.2.0)
 (defgeneric backend-clock (backend))                ; seconds a :tick / every message carries; default: real time
@@ -324,6 +328,9 @@ The two loop shapes:
 | `ui-wrong-thread` (`ui-error`) | operation, thread, expected | — |
 | `ui-not-main-thread` (`ui-wrong-thread`) | — | `run-on-main-thread` (hand the run to trivial-main-thread when thread 0 is serving) |
 | `ui-no-backend` (`ui-error`) | — | `use-value` |
+| `ui-not-actionable` (`ui-error`, slice UA) | key path, action, reason (`:missing` `:disabled` `:hidden` `:no-handler` `:denied`) | `skip-action`, `use-value` |
+| `ui-action-needs-approval` (slice UA) | run, key path, action, payload | `approve`, `deny` |
+| `ui-wait-timeout` (`ui-error`, slice UA) | spec, seconds | — |
 
 - `retry-message` and `retry-view` are what make the protocol fit a live image: fix the method in the REPL, pick the restart, and the window carries on.
 - `run-ui` always calls `backend-stop` in its `unwind-protect`.
@@ -363,6 +370,111 @@ The two loop shapes:
 | drawing view (U4) | one node with label and description; AccessKit later | none: a drawing view takes no text input | the backend applies the display scale (Impeller draws in physical pixels, spike 5.6) |
 
 Everywhere: sizes in the tree are logical pixels, and a scale change is an `app-event :scale`. Text is UTF-8 through every FFI layer. Translation stays in i18n-protocol and l10n-protocol.
+
+---
+
+## Agent access
+
+An agent can read the tree of a running program and drive it: list the windows, find a control, click, type, choose, then see what changed. This is part of ui-protocol, so it works the same on every backend.
+
+The pieces already exist. The mirror holds the mounted tree. Key paths are stable addresses. Handlers and props are readable data. Events enter through `ui-dispatch`. The headless backend's `ui-snapshot` and `ui-fire` use exactly these for tests. Agent access moves them into the core and adds roles, names and access rules.
+
+```text
+agent (MCP client, cl-stack-code, a REPL)
+        │ ui-runs · ui-tree · ui-find · ui-act · ui-wait-for · ui-watch
+ui-protocol: mirror → agent tree (role, name, state, actions)      policy-protocol: read / act / ask / deny
+        │ ui-act → backend-perform → ui-dispatch → message → update → view → commit
+any backend (headless, webview, IUP)
+```
+
+### The agent tree
+
+`(ui-tree &key run root depth)` returns the mounted tree as plain data. It is safe from any thread (it hops through `ui-call`).
+
+```lisp
+(:role :window :name "Inspector" :class stack-ui:window :path ("main")
+ :children ((:role :textbox :name "Name" :path ("main" "form" "name") :value "Ada" :actions (:change :focus))
+            (:role :button  :name "Save" :path ("main" "form" "save") :enabled nil :actions ())))
+```
+
+- **Role** comes from the class (`node-role`), the same mapping the a11y layer uses: `:button`, `:textbox`, `:checkbox`, `:combobox`, `:tab`, `:menuitem`, `:dialog`, `:alert`, `:window`, `:group`, `:text`, `:image`.
+- **Name** is the accessible name (`node-name`): the label, the title, or `:a11y :label`. A tree that passes `a11y-violations` has a name on every control an agent can use.
+- **State** is the mirror's current props, echoed values included: `:value`, `:checked`, `:open`, `:active`, `:enabled`, `:visible`, `:focused`. Defaults are left out.
+- **Actions** (`node-actions`) lists the events the node takes right now. An event with a NIL handler is absent. A disabled or hidden node has none.
+- **Layout containers** with no name and no handler stay in the tree (paths must match), marked `:role :group`.
+- **Secrets.** A password input's `:value` is `:redacted`. `:a11y (:hidden t)` hides a node from screen readers and from agents alike.
+- `(ui-tree-text tree)` prints the outline form models read best, one node per line:
+
+```text
+window "Inspector" [main]
+  textbox "Name" [main form name] = "Ada"
+  button "Save" [main form save] (disabled)
+```
+
+`(ui-find &key run role name class within)` returns the matching key paths. NAME is a string (exact) or a `(:contains "…")` form.
+
+### Acting
+
+`(ui-act key-path action &rest payload &key run)` does what a user would do to that control, then waits for the next commit.
+
+| Action | Payload | On |
+|--------|---------|----|
+| `:click` | — | button, menu-item, tray |
+| `:change` | value | text inputs, select, checkbox, slider |
+| `:toggle` | open-p | details, disclosure nodes |
+| `:select` | key or index | tabs, lists, tables |
+| `:submit` | — (fields are read from the mirror) | form, text-input |
+| `:focus` | — | any focusable node |
+| `:close` | — | window, dialog |
+| `:choose` / `:cancel` | paths | file-chooser |
+| `:dismiss` | button | alert |
+
+Rules:
+1. It goes through `(backend-perform backend handle action payload)`. The default method records the echo value and calls `ui-dispatch`, so the message, update and view run exactly as for a native event. A backend overrides it where native state must follow: IUP closes the open file dialog on `:choose`, the webview sets the DOM value before it posts.
+2. A node that is missing, disabled, hidden or without that handler signals `ui-not-actionable` (key path, action, reason). Restarts: `skip-action`, `use-value` (another key path).
+3. It returns `(:ops n :changed (key-path …) :closed (key-path …))`: what the commit touched. The agent re-reads only those subtrees.
+4. Native modals (alert, file-chooser) are nodes, so an agent answers them by key path. No screen coordinates, no OS automation.
+5. Agent actions run in the same queue as user events. Order is arrival order.
+
+`(ui-wait-for spec &key run timeout)` blocks until `ui-find` with SPEC matches or the timeout passes (`ui-wait-timeout`). On the headless backend the timeout runs on the virtual clock.
+
+`(ui-watch function &key run)` → token. FUNCTION gets the changed key paths after each commit, off the UI thread. `(ui-unwatch token)` stops it. An MCP server turns this into resource-updated notifications.
+
+`(ui-runs)` lists live runs: `(:name "inspector" :title "Inspector" :backend stack-ui-headless:headless :state :running :access :act)`. `run-ui` takes `:name`; the default is the program's class name plus a counter.
+
+### Access rules
+
+Who may read and act is a policy, written with `policy-protocol` (the workspace rule for allow / deny / ask).
+
+- `run-ui … :agent-access` is `:none`, `:read` or `:act`, or a policy object for finer rules (per role, per key path, per action).
+- Proposed default: `:read`. Acting is opt-in per run. Tool windows opened by an agent get `:act`.
+- A policy can answer `:ask` for an action. `ui-act` then signals `ui-action-needs-approval` with the restarts `approve` and `deny`. The harness or MCP server shows the question to the person.
+- Every agent action is logged through log-protocol with the run, key path, action and caller. Payloads of redacted nodes are not logged.
+- `*ui-event-origin*` is `:user` or `:agent` while `ui-update` handles a message, for programs that want to treat the two differently (an audit line, a confirm step before a destructive action).
+
+### Screenshots
+
+Optional, and never needed to act. `(ui-capture key-path &key run)` → an image-protocol image, where `backend-capabilities` has `:capture`. Headless has none. The webview captures through its engine. IUP reads the native drawable. Use it for visual checks and for vision models.
+
+### Where the tools live
+
+ui-protocol exports functions only. It gets no MCP dependency.
+
+- **lisp-mcp** (the `lisp-image` server): tools `ui-list`, `ui-tree`, `ui-find`, `ui-act`, `ui-wait`, `ui-capture`, and a subscribable resource `ui://{run}/tree`. They call the functions above in the connected image. Results are presentations, so a node from `ui-tree` can be passed back as the target of `ui-act`.
+- **cl-stack-code**: the same set as agent tools, for agents that live in the image.
+- **Shipped apps** with no REPL: a small MCP server system on mcp-protocol that an app loads on purpose (open question 13).
+- **browser-protocol** still works on a webview window (CDP against the page). It is one backend's view. `ui-tree` is the one that holds for all of them.
+
+### Tests (slice UA, headless)
+
+| Suite | Checks |
+|-------|--------|
+| `agent-tree-test` | roles, names and actions for every gallery node; state follows echoes; redaction; `:a11y :hidden`; `ui-tree-text` goldens; `ui-find` |
+| `agent-act-test` | each action in the table gives the same messages and ops as the matching `ui-fire`; `ui-not-actionable` for missing, disabled, hidden and handler-less nodes; the returned `:changed` paths; alert and file-chooser answered by key path |
+| `agent-policy-test` | `:none` / `:read` / `:act`; a policy with `:ask`, `approve` and `deny`; the log line; `*ui-event-origin*` |
+| `agent-watch-test` | `ui-watch` after each commit; `ui-wait-for` on the virtual clock; `ui-wait-timeout`; `ui-runs` |
+
+`ui-snapshot` and `ui-fire` stay in `ui-protocol/headless` as test helpers. `ui-fire` remains the raw form (no policy, no actionability check) for tests of the protocol itself.
 
 ---
 
@@ -440,6 +552,12 @@ ui-node node-key node-enabled-p node-visible-p node-a11y (node-props node) (node
 (a11y-violations tree)
 ;; reconciler
 (reconcile mirror tree) → (values ops mirror)
+;; agent access (slice UA)
+(ui-runs) (ui-tree &key run root depth) (ui-tree-text tree) (ui-find &key run role name class within)
+(ui-act key-path action &rest payload &key run) (ui-wait-for spec &key run timeout)
+(ui-watch function &key run) (ui-unwatch token) (ui-capture key-path &key run)
+(node-role node) (node-name node) (node-actions node)   *ui-event-origin*
+(run-ui program &key … name agent-access)
 ;; backend: the GFs above, plus the run engine (make-ui-run, ui-run-start, ui-run-step, ui-run-wait,
 ;;   ui-run-enqueue-call, ui-run-live-p, ui-run-state, ui-run-ui-thread, check-ui-thread, ui-handle-key)
 ;; FFI and threads
@@ -456,13 +574,14 @@ Efforts are for one senior developer, from [§4.2](../research/native-ui.md#42-b
 | Slice | Delivers | Repos | Needs | Effort |
 |-------|----------|-------|-------|--------|
 | **U0** | ui-protocol 0.1.0: program GFs, commands, subscriptions, nodes, reconciler, run loop, `ui-call`, conditions, `ui-protocol/headless`, `ui-protocol/gallery`, the sealed tests above | new `egao1980/ui-protocol`; canvas-protocol 0.4.0 (export-only); cl-stack-systems imports: `trivial-main-thread` and its dependencies | canvas-protocol 0.4.0 published | 2–3 weeks |
+| **UA** | ui-protocol 0.3.0: [agent access](#agent-access): the agent tree, `ui-act` and `backend-perform`, `ui-wait-for`, `ui-watch`, `ui-runs`, access policy, the four headless suites. Then the lisp-mcp tools and the `ui://` resource | `egao1980/ui-protocol`; `egao1980/lisp-mcp` (no new repo) | U0; policy-protocol | 1–2 weeks |
 | **U1** | ui-backend-webview 0.1.0: tree → canvas HTML; DOM events → htmx POST → `ui-dispatch`; ops → out-of-band swaps over SSE; rpc-backend-htmx on `127.0.0.1:0` with the token gate and strict CSP; `:in-process`, `:helper` and `:browser` modes | new `egao1980/cl-stack-webview` (webview/webview natives for 4 targets, a thin CFFI layer, the helper executable); new `egao1980/ui-backend-webview` | U0; rpc-backend-htmx; WebView2 SDK headers on the Windows builder | 3–4 weeks + overlay CI |
 | **U2** | ui-backend-iup 0.1.0: ops → `IupCreate` / `IupSetStrAttribute` / `IupAppend` + `IupMap` / `IupDetach` / `IupDestroy`; one callback per signature dispatching by handle; the probes | new `egao1980/cl-stack-iup` (a CFFI binding generated from the IUP 4.0.0 headers, generated output committed; IUP built from iup-go's C sources with CMake per target: Cocoa, Win32, GTK3; WinUI and GTK4 variants later); new `egao1980/ui-backend-iup` | U0; the manual a11y check | 5–8 weeks |
 | **U3** | `cl-repo bundle`: `save-lisp-and-die` plus the overlay natives into a `.app` (`Contents/Frameworks`, `@rpath`, codesign, notarization), a Windows installer and a Linux package; a toplevel that runs `run-ui` on thread 0 | `egao1980/cl-repository` (no new repo) | U1 or U2; an entitlements spike for SBCL under the hardened runtime | 3–5 weeks |
 | **U4** | GPU drawing: a canvas-protocol draw-list model (rect, path, text run, image, clip, transform), `canvas-backend-impeller` (charts and draw lists), the `drawing-view` node in a native window or embedded in an IUP or webview window | new `egao1980/cl-stack-sdl3` (zlib), `egao1980/cl-stack-impeller` (BSD-3, pinned per engine SHA), `egao1980/canvas-backend-impeller`; canvas-protocol and ui-protocol minors | U0; a GPU or lavapipe in CI (opt-in) | 4–6 weeks |
 | **U5** | ui-backend-rfw: tree → rfw library blobs plus data; a prebuilt Flutter shell with a local widget library ([§6.1](../research/native-ui.md#61-design-canvas--rfw-backend-ui-backend-rfw)) | decided after the separate rfw spike | the spike's result; Flutter and Xcode in CI | 4–6 weeks |
 
-U1 and U2 are independent once U0 is published. U4 does not need U1 or U2 for a standalone SDL3 window.
+U1 and U2 are independent once U0 is published. UA needs only U0, and comes before U1 so each backend's probes can drive the gallery through `ui-act`. U4 does not need U1 or U2 for a standalone SDL3 window.
 
 ---
 
@@ -475,6 +594,7 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 3. **Two ways to render canvas components.** Canvas pages stay hypermedia, while ui windows are message-driven ([§4.1](../research/native-ui.md#41-layers), "one vocabulary, two event models"). A canvas minor that changes markup changes the webview backend's DOM. U1's probes catch it.
 4. **Native modal loops** (IUP file dialogs) are the one place where a toolkit runs its own nested loop. The no-re-entry rule must hold, or the reconciler corrupts its mirror.
 5. **webview/webview's slow releases** (risk 4). The HTTP transport keeps Saucer, or the `:browser` mode, as fallbacks without a protocol change.
+6. **An agent acting in a window a person is using.** Both feed one queue, so the model stays consistent, but the person can be surprised. The default is read-only, `:ask` exists for risky actions, and every agent action is logged.
 
 ---
 
@@ -491,3 +611,7 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 9. **IUP drivers:** GTK3 or GTK4 as the Linux default, and Win32 or WinUI 3 on Windows? The research lists both.
 10. **Big tables in inspectors:** is a virtualised table (100k rows, rows fetched on scroll) needed for U1 tooling? canvas's `table` pages, but it does not virtualise.
 11. **U3 packaging choices:** whether to ship the WebView2 Evergreen bootstrapper, which Windows installer (WiX, Inno or MSIX), and whether to use AppImage or Flatpak. See [§3.5](../research/native-ui.md#35-delivery).
+12. **Default agent access:** `:read` for every run, with `:act` opted in? Or `:act` by default in a development image?
+13. **MCP for shipped apps:** a `ui-protocol/mcp` system in this repo, or its own repo, or leave it to lisp-mcp only?
+14. **Agent-driven probes:** should U1 and U2 probes drive the gallery through `ui-act` (one script per program, every backend), replacing per-backend event injection?
+15. **Coordinates in the agent tree:** include node bounds (from `backend-capture` backends) for vision models, or keep the tree free of geometry?
