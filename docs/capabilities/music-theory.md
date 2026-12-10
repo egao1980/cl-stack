@@ -33,8 +33,8 @@ The library does no I/O and holds no rules or style decisions. It answers questi
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
 | **Values** | Immutable structs, comparable with `equalp`, printable readably. No CLOS state. | They get hashed, interned in FSet maps, and used as Datalog terms by consumers |
-| **Pitch** | `spelled-pitch` = `letter` (0–6, C…B) + `alter` (integer −2…+2; rational microtones reserved) + `octave` (scientific: C4 = MIDI 60). `pitch-midi` is derived; `pitch-class` is unspelled 0–11. | Spelling is information (F♯ ≠ G♭), and MIDI loses it |
-| **Interval** | `interval` = `steps` (diatonic, signed, compound kept) + `semitones`. The quality (P M m A d, AA dd) is derived. `simple-interval` reduces to within an octave; `interval-between` and `transpose-pitch` are exact. | P12 ≠ P5 for spacing rules. Quality is never stored twice |
+| **Pitch** | `spelled-pitch` = `letter` (0–6, C…B) + `alter` (integer −2…+2; rational microtones reserved) + `octave` (scientific: C4 = MIDI 60; one byte, −128…127, since 0.7.0). A value-protocol record since 0.7.0. `pitch-midi` is derived; `pitch-class` is unspelled 0–11. | Spelling is information (F♯ ≠ G♭), and MIDI loses it |
+| **Interval** | `interval` = `steps` (diatonic, signed, compound kept) + `semitones`, each −32767…32767 since 0.7.0; a value-protocol record. The quality (P M m A d, AA dd) is derived. `simple-interval` reduces to within an octave; `interval-between` and `transpose-pitch` are exact. | P12 ≠ P5 for spacing rules. Quality is never stored twice |
 | **Line of fifths** | Every spelled pitch class has an integer `fifths` position (C 0, G 1, F −1, F♯ 6, B♭ −2). Keys, spelling and enharmonic choice are all measured on it. | One metric for spelling, key distance and transposition |
 | **Time** | Durations and positions are CL rationals in whole notes (1/4 = a quarter). Never floats. Tuplets are a rational ratio. Dots are derived (`duration-dots`, `split-duration` into notatable tied pieces). | Exact sums for measure fill and ties |
 | **Meter** | `meter`: numerator(s) (additive: `(2 3)/8`) and denominator; `beat-unit` and `beats` (compound 6/8 = 2 dotted quarters); `metric-weight meter offset` gives an integer level (0 = downbeat; higher = weaker). | Rules ask "strong beat?". Quantisers and spellers need beat grids |
@@ -64,9 +64,9 @@ The library does no I/O and holds no rules or style decisions. It answers questi
 ## Protocol surface
 
 ```lisp
-(defstruct spelled-pitch letter alter octave)         ; (make-spelled-pitch :letter 3 :alter 1 :octave 4) = F♯4
-(defstruct pitch-class-name letter alter)             ; spelled, octave-free
-(defstruct interval steps semitones)
+(define-value-record spelled-pitch letter alter octave) ; (make-spelled-pitch :letter 3 :alter 1 :octave 4) = F♯4
+(define-value-record pitch-class-name letter alter)   ; spelled, octave-free
+(define-value-record interval steps semitones)        ; value-protocol records since 0.7.0
 (defstruct meter numerators denominator)
 (defstruct tempo bpm beat-unit)
 (defstruct key tonic mode)

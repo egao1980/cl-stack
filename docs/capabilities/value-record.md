@@ -272,7 +272,7 @@ Searched on 2026-12-09. No Common Lisp library was found that combines an immuta
 
 1. **V1, records:** done in 0.1.0. `define-value-record`, `value=`, `value-hash`, `with`, `with-value`, printing, load forms, interning.
 2. **V2, flat storage:** done in 0.1.0. Typed value vectors, fused field reads and writes, nested flat records.
-3. **V3, proof** ([value-protocol#5](https://github.com/egao1980/value-protocol/issues/5)): demo done (`harness/value-records`). Still open: move one stack type to it (candidates: a `datetime` timestamp, an `ip-protocol` address, a `music-theory` pitch) and record the numbers.
+3. **V3, proof** ([value-protocol#5](https://github.com/egao1980/value-protocol/issues/5)): done. Demo `harness/value-records`. music-theory 0.7.0 keeps `spelled-pitch`, `pitch-class-name` and `interval` as value records, with bounded fields (octave one byte, interval sizes ±32767). Numbers for SBCL, CCL, ECL and ABCL: [value-protocol bench/RESULTS.md](https://github.com/egao1980/value-protocol/blob/main/bench/RESULTS.md). On SBCL and CCL fills and updates are 9 to 60 times faster with no allocation, a full GC 5 to 7 times faster, reads level or a little slower. On ABCL flat storage is slower ([value-protocol#11](https://github.com/egao1980/value-protocol/issues/11)). The move needed one library change, 0.2.3: `with-value` and `do-value-vector` take field names from any package.
 4. **V4, backends:** closed as findings for SBCL ([#2](https://github.com/egao1980/value-protocol/issues/2)) and ABCL ([#3](https://github.com/egao1980/value-protocol/issues/3)) (see Backends, Outcome). Decide then whether to raise `eql` and array work upstream.
 
 ## Tests
