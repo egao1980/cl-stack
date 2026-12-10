@@ -87,7 +87,7 @@
   ("cl-stack-pathlib" "0.14.0")
   ("datetime-protocol" "0.6.0")
   ("cl-stack-tzdata" "2026.6.0.1")
-  ("cl-stack-calendars" "0.62.0")
+  ("cl-stack-calendars" "0.65.0")
   ("cl-stack-calendar-l10n" "0.1.3")
   ;; Unicode / i18n / l10n
   ("unicode-protocol" "0.1.2")
