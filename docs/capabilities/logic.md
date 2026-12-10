@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **published**: `logic-protocol` **0.7.0** + `logic-backend-datalog` **0.7.0** (stratified aggregates), `policy-protocol` **0.4.1**, `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+**Status:** **published**: `logic-protocol` **0.8.0** + `logic-backend-datalog` **0.8.0** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.4.1**, `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|
@@ -508,6 +508,21 @@ Probability thresholds and other non-integer cut-offs ([logic-protocol#18](https
 - **Proofs:** one `aggregate-step` per aggregate (value, count, up to 8 witnesses). A first-free-day step is one node: proof height 9 against 805 for the old queue walk.
 - **Feature:** `:aggregates`. Datalog 0.7.0 has it; a year of calendar rules (427 days, competing holidays over a year end) builds in about 2 ms. ASP and Prolog backends get it when they land.
 - **No successor built-in:** with `:min` and `:max`, first-in-first-out substitutes are three rules (logic-protocol README).
+
+## One rule set, many fact sets (logic-protocol 0.8.0, logic-backend-datalog 0.8.0)
+
+For callers that build many small models from one rule set, such as a holiday calendar's year models ([logic-backend-datalog#20](https://github.com/egao1980/logic-backend-datalog/issues/20), [logic-protocol#21](https://github.com/egao1980/logic-protocol/issues/21), cl-stack-calendars#150).
+
+```lisp
+(defvar *rules-only* (make-program :rules rules))          ; parse, check, compile once
+(query *rules-only* '(day-status ?d ?n) :assume year-facts) ; one read, nothing kept
+(copy-program *rules-only* :facts year-facts)              ; a full program per fact set
+```
+
+- **`copy-program`** (new): a program with another's backend, rules, base facts and model, then `:facts` asserted. Writes to either stay there. Copying is a read, so many threads may copy one program. Backends implement `backend-copy-state`; the default rebuilds through the backend GFs.
+- **Deltas** from `update`, `add-rules` and `tick` are sorted on first read; most callers never read them.
+- **Datalog fresh load:** an update that only asserts, into a model that is small next to it (rules-only, empty, a copy or an `:assume` overlay of one), rebuilds the reached relations from scratch with no incremental bookkeeping. Same model and delta. Positions are indexed on first lookup.
+- **Cost:** a calendar year model (43 rules with negation and aggregates, 1162 facts) takes 0.47 ms by `:assume`, 0.49 ms by `copy-program`, 0.77 ms by `make-program` (was 2.0 / — / 3.4 ms on 0.7.0; SBCL arm64).
 
 ## DRed model (logic-backend-datalog 0.4.3)
 
