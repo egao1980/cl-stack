@@ -62,12 +62,14 @@ source-outline {"path": "src/stats.lisp"}
      L1  defpackage stats  [path:0]
      L4  defun average (list)  [path:2] "Mean of LIST."
 
-source-read {"path": "src/stats.lisp", "locator": "defun average"}
+source-read {"path": "src/stats.lisp", "locator": "(defun average ___)"}
 → src/stats.lisp path:2 lines 4-6 (file hash 609d73583a2b33f1)
   (defun average (list) …)
 ```
 
-A locator names a form. The kinds are: `defun average`, `defmethod print-object (point t)`, `defclass point`, `path:2.3.1` (top-level index, then child indices), `line:12` or `line:12:4`, `offset:120`, `hash:<form hash>`. An ambiguous locator lists the candidates as `path:` locators.
+A locator names a form. Since lisp-mcp 0.11.0 the main form is a pattern: an S-expression with holes, read without evaluation. `_` is one form, `__` one or more, `___` zero or more; symbols match by name in any package. `(defun average ___)` is the definition, `(setf total _)` any such `setf`, `(defun average ___ (:deep (:target (let ___))))` the `let` inside it: `(:target P)` marks the node to return, `(:deep P)` matches at any depth. Roles `(:args)`, `(:doc)`, `(:decls)` and `(:body)` stand for those forms of a definition or a `&body` macro, so `(defun average (:args) (:target (:body)))` with `where: last` appends to the body. Context and pick: `(:in C P)` looks for P only inside the one node C finds, `(:near LINE P)` takes the match nearest LINE (still right after earlier edits moved lines), `(:nth N P)` the Nth (negative from the end). They nest inside out: `(:in (defun average ___) (:nth 2 (let ___)))`, `(:near 40 (:in (defun average ___) (setf total _)))`. A definition inside a wrapper macro such as ASDF's `with-upgradability` is found as is: `(defun upgrade-asdf ___)`. A miss says how far the closest form matched and lists close matches; an ambiguity lists the candidates. Results print each node's shortest pattern next to its `path:`; copy it as the next locator.
+
+Shorthand, still accepted: `defun average`, `defmethod print-object (point t)`, `path:2.3.1` (top-level index, then child indices), `line:12` or `line:12:4`, `offset:120`, `hash:<form hash>`, and string selectors such as `defun average//let` or `//defun upgrade-asdf` (`/` child, `//` any depth). Selectors have no `[n]` or `~L` since 0.11.0: wrap a pattern in `(:nth N …)` or `(:near LINE …)`.
 
 `source-check` reads the whole file without evaluating it. It reports reader errors, paren imbalances with a suggested fix position, and lint: unused variables, missing `in-package`, exports never defined, public definitions without a docstring, missing ASDF components, and `#.` forms. `rules` narrows the lint (`"unused-variable,undefined-export"`, or `"none"`).
 
@@ -96,7 +98,7 @@ Outside MCP, the same reader backs the workspace script: `ros scripts/static-ecl
 
 ```text
 edit {"path": "src/stats.lisp", "dry_run": true,
-      "edits": [{"op": "replace", "locator": "defun average", "expected_hash": "609d73583a2b33f1",
+      "edits": [{"op": "replace", "locator": "(defun average ___)", "expected_hash": "609d73583a2b33f1",
                  "code": "(defun average (list)\n\"Mean of LIST; 0 when empty.\"\n(if (null list)\n0\n(/ (reduce #'+ list) (length list))))"}]}
 → Dry run …
   +(defun average (list)
@@ -112,16 +114,16 @@ edit {"path": "src/stats.lisp", "dry_run": true,
 - `expected_hash` (from `source-read` / `source-outline`, on an item) refuses the call if the file changed since you read it. The error shows the form as it is now and the hash to retry with.
 - `dry_run` shows one unified diff per file without writing.
 
-Since lisp-mcp 0.10.0 one tool, `edit`, does every change. It takes `edits`, a list of `{"op": …}` items, and `path` as the items' default. The items run in order, each on the text the ones before it left, so a later item can address a form an earlier one inserted. Every file is verified before the first write, and one failing item writes nothing: its error names it (`edits[2] replace "defun nope": No form matches …`) with the usual retry information.
+Since lisp-mcp 0.10.0 one tool, `edit`, does every change. It takes `edits`, a list of `{"op": …}` items, and `path` as the items' default. The items run in order, each on the text the ones before it left, so a later item can address a form an earlier one inserted. Every file is verified before the first write, and one failing item writes nothing: its error names it (`edits[2] replace "(defun nope ___)": No form matches …`) with the usual retry information.
 
 ```text
 edit {"path": "src/stats.lisp",
-      "edits": [{"op": "insert", "locator": "defun average", "code": "(defun median (list) (nth (floor (length list) 2) (sort (copy-list list) #'<)))"},
+      "edits": [{"op": "insert", "locator": "(defun average ___)", "code": "(defun median (list) (nth (floor (length list) 2) (sort (copy-list list) #'<)))"},
                 {"op": "add-export", "package": "stats", "symbol": "median"},
-                {"op": "delete", "path": "src/old.lisp", "locator": "defun median"}]}
-→ 0 insert "defun average" src/stats.lisp
+                {"op": "delete", "path": "src/old.lisp", "locator": "(defun median ___)"}]}
+→ 0 insert "(defun average ___)" src/stats.lisp
   1 add-export median src/stats.lisp
-  2 delete "defun median" src/old.lisp
+  2 delete "(defun median ___)" src/old.lisp
   Wrote src/stats.lisp; new file hash … (+a -b lines)
   Wrote src/old.lisp; new file hash … (+0 -b lines)
 ```
@@ -129,7 +131,7 @@ edit {"path": "src/stats.lisp",
 | Op | Does |
 |----|------|
 | `replace` (`locator`, `code`) | Replaces a form or a comment block |
-| `insert` (`locator`, `code`, `where` before/after), `delete` (`locator`) | Adds or removes a sibling, together with the separating whitespace |
+| `insert` (`locator`, `code`, `where` before/after, or first/last inside the target), `delete` (`locator`) | Adds or removes a sibling, together with the separating whitespace. `where: last` on `(defun f (:args) (:target (:body)))` appends a body form; on a plain list, `first` goes right after its head |
 | `wrap` (`head` e.g. `"when (ready-p)"`), `splice`, `raise` | The paredit wrap / splice / raise operations |
 | `slurp`, `barf` (`direction` `forward` / `backward`) | Grows or shrinks a list |
 | `transpose`, `move` (`target_locator`, optional `target_path`, `where`) | Reorders forms, or moves a form across files |
@@ -154,7 +156,7 @@ repl-spawn {}                                       ; or {"backend": "slynk"}, o
 
 repl-compile {"path": "src/stats.lisp"}            ; whole file: compile-file + load
 → src/stats.lisp ok (0 notes), loaded
-repl-compile {"path": "src/stats.lisp", "locator": "defun average"}
+repl-compile {"path": "src/stats.lisp", "locator": "(defun average ___)"}
 → notes point at file positions: "warning at src/stats.lisp:5:7: undefined variable: LIZT"
 
 repl-eval {"code": "(stats:average '(1 2 3 4))"}
