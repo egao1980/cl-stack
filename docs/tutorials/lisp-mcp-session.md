@@ -83,9 +83,9 @@ source-read {"path": "src/stats.lisp", "locator": "defun average"}
     (/ (reduce #'+ xs) (length xs)))
   hash 609d73583a2b33f1 · path:1
 
-edit-replace {"path": "src/stats.lisp", "locator": "defun average",
-              "expected_hash": "609d73583a2b33f1", "compile": true,
-              "code": "(defun average (xs)\n  (if (null xs) 0 (/ (reduce #'+ xs) (length xs))))"}
+edit {"path": "src/stats.lisp", "compile": true,
+      "edits": [{"op": "replace", "locator": "defun average", "expected_hash": "609d73583a2b33f1",
+                 "code": "(defun average (xs)\n  (if (null xs) 0 (/ (reduce #'+ xs) (length xs))))"}]}
 → wrote src/stats.lisp (+1 -1 lines) · hash 1be0…
   compiled 1 form: no notes
 ```

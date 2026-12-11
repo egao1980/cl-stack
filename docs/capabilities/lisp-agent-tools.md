@@ -90,7 +90,7 @@ tool-permission-resources
 | `repl-eval`, `debug-eval-in-frame`, `debug-return-from-frame` | `form-resources` of `code`, in the call's `package`, else the source's `:package` |
 | `inspect` | With `code`: as above. With `result` N: `("inspect:N")` |
 | `repl-compile` | `path:<rel>`, then `form-resources` of the located form's text in the package in effect at it (`src:package-at`), or of the whole file. A path that does not resolve, or a locator that misses → `("path:<arg>" "lisp:*")` |
-| `edit-*` | `path:<rel>` for `path` (and `target_path`). With `compile: true`, the `form-resources` of `code` follow |
+| `edit` | `path:<rel>` for each item's `path` (default: the call's) and `target_path`; `*` for an item with none (a project-wide `rename-symbol`). With `compile: true`, the `form-resources` of `code` follow |
 | `source-*` | `path:<rel>` when there is a `path`, else `("*")` |
 | `repl-load-system`, `repl-run-tests` | `("system:<name>")`, downcased |
 | `debug-invoke-restart` | `("restart:<name>")`: the restart at that index in the connection's current debugger state (`repl:repl-debugger-state`, `restart-info-name`), downcased, with a leading `*` and any package prefix dropped (`*ABORT` → `restart:abort`). Not in the debugger, or the index is out of range → `("*")` |
@@ -243,7 +243,7 @@ No throwaway prototype was run, so the implementation may find test bugs. Those 
 | Slice | Content | Depends on |
 |-------|---------|------------|
 | **H4b** | **Locked**: see [the H4b section](#h4b--locked). Debugger → agent inbox bridge in lisp-mcp/agent 0.7.0, product wiring in cl-stack-code 0.6.0. The MCP `--observe` flag moves to H4d, the tool-source instructions hook is dropped, and `shell-timeout` restarts go to agent-tools | H3 (inbox), repl-protocol events |
-| **H4c** | **Image ↔ source drift + promote to source.** Compare definitions in the image (xref / `find-definitions`, function source forms) with the files (`source-outline` + hashes). **Three-way drift** (2026-11-22): each image definition records the source-form hash it shadows, so drift reads as changed in the image, moved in the source, or both. Drift blocks a commit (an H6 revision hook). "Promote" writes the image's version of a form to its file with `edit-replace` | revision-protocol, H4a |
+| **H4c** | **Image ↔ source drift + promote to source.** Compare definitions in the image (xref / `find-definitions`, function source forms) with the files (`source-outline` + hashes). **Three-way drift** (2026-11-22): each image definition records the source-form hash it shadows, so drift reads as changed in the image, moved in the source, or both. Drift blocks a commit (an H6 revision hook). "Promote" writes the image's version of a form to its file with `edit` (op `replace`) | revision-protocol, H4a |
 | **H4d** | **Remote and confined images.** SSH port forward, Swank secret, Podman via `agent-runtime-backend-podman`, observe mode as the default for production attaches, the MCP server's `--observe` flag (from H4b), `image:` resources with host names | agent-runtime-protocol |
 | **H4e** | **Suspend / resume and versioned session images**, plus trace and profile (below) | H4f, revision-protocol, object-store-protocol, diff-protocol, repl-protocol 0.3 |
 | **H4f** | **Named live sessions and the workbench** (below). First in the H4 order | supervisor-protocol, R4d confinement |
