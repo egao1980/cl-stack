@@ -78,13 +78,13 @@ The same text is at the resources `lisp-output://o3`, `…/lines/{start}-{end}` 
 ## 3. Read the form, then edit it with compile
 
 ```text
-source-read {"path": "src/stats.lisp", "locator": "defun average"}
+source-read {"path": "src/stats.lisp", "locator": "(defun average ___)"}
 → (defun average (xs)
     (/ (reduce #'+ xs) (length xs)))
   hash 609d73583a2b33f1 · path:1
 
 edit {"path": "src/stats.lisp", "compile": true,
-      "edits": [{"op": "replace", "locator": "defun average", "expected_hash": "609d73583a2b33f1",
+      "edits": [{"op": "replace", "locator": "(defun average ___)", "expected_hash": "609d73583a2b33f1",
                  "code": "(defun average (xs)\n  (if (null xs) 0 (/ (reduce #'+ xs) (length xs))))"}]}
 → wrote src/stats.lisp (+1 -1 lines) · hash 1be0…
   compiled 1 form: no notes
@@ -92,7 +92,8 @@ edit {"path": "src/stats.lisp", "compile": true,
 
 - **Terse edits.** A written edit reports `(+a -b lines)` instead of the diff. Pass `"dry_run": true` to see the diff first, or `"verbose": true` to get it after writing.
 - **Compile on write.** `compile: true` compiles the changed top-level forms in the live image and appends the compiler notes, mapped to file positions.
-- **Misses say what to do.** A locator that misses lists the closest definitions. A stale hash shows the current form and the hash to retry with. Every write is re-read and refused if it would unbalance the file.
+- **Patterns reach any subform.** `(defun average ___ (:deep (:target (let ___))))`, `(:in (defun average ___) (:nth 2 (setf total _)))`, `(defun helper ___)` inside a wrapper macro, `(defun average (:args) (:target (:body)))` with `where: last`, `(:near 40 (log _))` among duplicates (lisp-mcp 0.11.0). Results print patterns to copy.
+- **Misses say what to do.** A locator that misses lists the closest definitions, or for a pattern how far the closest form matched and its close matches. A stale hash shows the current form and the hash to retry with. Every write is re-read and refused if it would unbalance the file.
 
 ## 4. When it breaks: the debugger is a value
 
