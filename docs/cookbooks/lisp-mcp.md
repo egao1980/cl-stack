@@ -15,8 +15,8 @@ Since 0.4.0 `repl-protocol` also has backends for Python, JavaScript, shells and
 
 | If you know | Here |
 |-------------|------|
-| Jedi / rope / a language server (outline, references, rename) | The `source-*` tools and `edit-rename-symbol`. They are static and never load the code |
-| paredit / parinfer | The `edit-*` tools. Every write is re-read and refused if it is unbalanced |
+| Jedi / rope / a language server (outline, references, rename) | The `source-*` tools and the `edit` op `rename-symbol`. They are static and never load the code |
+| paredit / parinfer | The `edit` tool and its ops. Every step is re-read and refused if it is unbalanced |
 | `pdb` / a debugger attached to a process | `repl-*`, `debug-*` and `inspect-*` against a Swank/Slynk image |
 | IPython kernels | Slynk channels (`repl-channel-open`) with `#v` value history |
 
@@ -83,7 +83,7 @@ One missing `)` would usually swallow every form after it. Here the damage stays
 source-check {"path": "src/broken.lisp", "rules": "none"}
 → imbalance missing-close: 1 closing parenthesis missing — suggested fix at 3:13 (confidence high)
 
-edit-structure {"path": "src/broken.lisp", "op": "repair"}   ; fixes imbalance 0 ("index" picks another); refused unless problems drop
+edit {"path": "src/broken.lisp", "edits": [{"op": "repair"}]}   ; fixes imbalance 0 ("index" picks another); refused unless problems drop
 source-check {"path": "src/broken.lisp", "rules": "none"}
 → … clean
 ```
@@ -95,9 +95,9 @@ Outside MCP, the same reader backs the workspace script: `ros scripts/static-ecl
 ## 4. Structural edits
 
 ```text
-edit-replace {"path": "src/stats.lisp", "locator": "defun average",
-              "code": "(defun average (list)\n\"Mean of LIST; 0 when empty.\"\n(if (null list)\n0\n(/ (reduce #'+ list) (length list))))",
-              "expected_hash": "609d73583a2b33f1", "dry_run": true}
+edit {"path": "src/stats.lisp", "dry_run": true,
+      "edits": [{"op": "replace", "locator": "defun average", "expected_hash": "609d73583a2b33f1",
+                 "code": "(defun average (list)\n\"Mean of LIST; 0 when empty.\"\n(if (null list)\n0\n(/ (reduce #'+ list) (length list))))"}]}
 → Dry run …
   +(defun average (list)
   +  "Mean of LIST; 0 when empty."
@@ -108,21 +108,39 @@ edit-replace {"path": "src/stats.lisp", "locator": "defun average",
 
 - The input must read as balanced Lisp, or it is refused before the file is touched: `Edit input does not read as balanced Lisp: While reading list, expected the character )…`.
 - Inserted code keeps its comments where they were written, and is re-indented in Emacs/SLIME style as part of the forms around it: a replaced `labels` binding indents as a local function, `cond` clauses go 2 in, and a form inserted first or last next to siblings on their own lines gets its own line. The rules come from the standard table, from the indentation hints a connected image sends, and from the `&body` of each `defmacro` in the project. So `(define-widget w (:size 1) …)` indents its body like the macro says.
-- A comment block between forms (own-line `;` or `#| |#` lines, no blank line between) is addressed by `comment:N` (the block starting on line N; `comment:N-M` stops at line M), or by `line:N` on a top-level comment. `edit-replace` writes comments or forms in its place and `edit-delete` removes it, with the same balance check and `expected_hash` guard as form edits. `source-outline` lists top-level comment blocks as `comment … [comment:N]` (lisp-mcp ≥ 0.7.4).
-- `expected_hash` (from `source-read` / `source-outline`) refuses the edit if the file changed since you read it. Re-read and try again.
-- `dry_run` shows the unified diff without writing.
+- A comment block between forms (own-line `;` or `#| |#` lines, no blank line between) is addressed by `comment:N` (the block starting on line N; `comment:N-M` stops at line M), or by `line:N` on a top-level comment. Op `replace` writes comments or forms in its place and `delete` removes it, with the same balance check and `expected_hash` guard as form edits. `source-outline` lists top-level comment blocks as `comment … [comment:N]` (lisp-mcp ≥ 0.7.4).
+- `expected_hash` (from `source-read` / `source-outline`, on an item) refuses the call if the file changed since you read it. The error shows the form as it is now and the hash to retry with.
+- `dry_run` shows one unified diff per file without writing.
 
-| Tool | Does |
-|------|------|
-| `edit-insert` (`where` before/after), `edit-delete` | Adds or removes a sibling, together with the separating whitespace |
-| `edit-structure` `op` `wrap` (`head` e.g. `"when (ready-p)"`), `splice`, `raise` | The paredit wrap / splice / raise operations |
-| `edit-structure` `op` `slurp`, `barf` (`direction` `forward` / `backward`) | Grows or shrinks a list |
-| `edit-structure` `op` `transpose`, `move` (`target_locator`, optional `target_path`, `where`) | Reorders forms, or moves a form across files. Both files are verified before either is written |
-| `edit-rename-symbol` (`symbol` `pkg:name`, `new_name`, optional `path`) | Renames every reference that resolves to the symbol, keeping prefixes and case. It verifies all files first |
-| `edit-add-export` | Appends to the `defpackage` `:export` in its designator style |
-| `edit-new-file` | Creates a new file whose content reads clean. It never overwrites |
+Since lisp-mcp 0.10.0 one tool, `edit`, does every change. It takes `edits`, a list of `{"op": …}` items, and `path` as the items' default. The items run in order, each on the text the ones before it left, so a later item can address a form an earlier one inserted. Every file is verified before the first write, and one failing item writes nothing: its error names it (`edits[2] replace "defun nope": No form matches …`) with the usual retry information.
 
-Before 0.5.0 each `edit-structure` op was its own tool (`edit-wrap`, `edit-splice`, `edit-raise`, `edit-slurp`, `edit-barf`, `edit-transpose`, `edit-move`, `edit-repair`). The arguments are unchanged; add `op`.
+```text
+edit {"path": "src/stats.lisp",
+      "edits": [{"op": "insert", "locator": "defun average", "code": "(defun median (list) (nth (floor (length list) 2) (sort (copy-list list) #'<)))"},
+                {"op": "add-export", "package": "stats", "symbol": "median"},
+                {"op": "delete", "path": "src/old.lisp", "locator": "defun median"}]}
+→ 0 insert "defun average" src/stats.lisp
+  1 add-export median src/stats.lisp
+  2 delete "defun median" src/old.lisp
+  Wrote src/stats.lisp; new file hash … (+a -b lines)
+  Wrote src/old.lisp; new file hash … (+0 -b lines)
+```
+
+| Op | Does |
+|----|------|
+| `replace` (`locator`, `code`) | Replaces a form or a comment block |
+| `insert` (`locator`, `code`, `where` before/after), `delete` (`locator`) | Adds or removes a sibling, together with the separating whitespace |
+| `wrap` (`head` e.g. `"when (ready-p)"`), `splice`, `raise` | The paredit wrap / splice / raise operations |
+| `slurp`, `barf` (`direction` `forward` / `backward`) | Grows or shrinks a list |
+| `transpose`, `move` (`target_locator`, optional `target_path`, `where`) | Reorders forms, or moves a form across files |
+| `repair` (`index`) | Applies `source-check`'s fix for an imbalance |
+| `rename-symbol` (`symbol` `pkg:name`, `new_name`, optional `path`) | Renames every reference that resolves to the symbol, keeping prefixes and case |
+| `add-export` (`package`, `symbol`) | Appends to the `defpackage` `:export` in its designator style |
+| `new-file` (`path`, `code`) | Creates a new file whose content reads clean. It never overwrites |
+
+Each file is written atomically. Across files the call checks every file against the disk before the first write, but it is not a transaction: a disk failure between two writes keeps the files already written.
+
+Before 0.10.0 these were seven tools (`edit-replace`, `edit-insert`, `edit-delete`, `edit-structure` with an `op`, `edit-rename-symbol`, `edit-add-export`, `edit-new-file`); before 0.5.0 each `edit-structure` op was its own tool too. Put one item per old call in `edits`, with `op` set to the old name without `edit-`.
 
 These are refused, with a reason: sibling edits under `#+`/`#-`, quote or backquote prefixes, the consing dot, dotted lists, and forms rebuilt by recovery (repair the file first).
 
