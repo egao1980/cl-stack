@@ -51,7 +51,7 @@ The full five-minute path and the current versions are in **[docs/QUICKSTART.md]
 | Logic | [Datalog, ASP, Prolog](docs/capabilities/logic.md) · SAT ([sat-protocol](https://github.com/egao1980/sat-protocol)) |
 | AI | [LLM](docs/capabilities/llm.md) (cloud providers, local llama.cpp) · [agent loop](docs/capabilities/ai-agent.md) · [MCP](docs/capabilities/mcp.md) · [A2A](docs/capabilities/a2a.md) · [ACP](docs/capabilities/acp.md) · [RAG](docs/capabilities/rag.md) · [cl-stack-code](docs/capabilities/cl-stack-code.md) (a coding agent) |
 | Live Lisp | [REPL sessions](docs/capabilities/repl.md) · [lisp-mcp](https://github.com/egao1980/lisp-mcp) (structural edits and a live image for agents) |
-| UI and media | [canvas](docs/capabilities/canvas.md) · [TUI](docs/capabilities/tui.md) · [images](docs/capabilities/image.md) · [music scores](docs/capabilities/score.md) |
+| UI and media | [canvas](docs/capabilities/canvas.md) · [TUI](docs/capabilities/tui.md) · [desktop UI](docs/capabilities/ui.md) (draft) · [images](docs/capabilities/image.md) · [music scores](docs/capabilities/score.md) |
 
 All briefs: [docs/capabilities/](docs/capabilities/). Task recipes: [docs/cookbooks/](docs/cookbooks/README.md). Walkthroughs: [docs/tutorials/](docs/tutorials/README.md).
 

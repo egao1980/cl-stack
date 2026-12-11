@@ -1,6 +1,6 @@
 # Native desktop UI survey: lessons for a `ui-protocol`
 
-**Target:** no brief yet. This doc is the input for one: a cross-platform desktop UI capability next to [canvas](../capabilities/canvas.md) (htmx views of a live image) and [tui](../capabilities/tui.md) (Elm-style terminal programs).
+**Target:** the [ui-protocol brief](../capabilities/ui.md) (draft). This doc is its input: a cross-platform desktop UI capability next to [canvas](../capabilities/canvas.md) (htmx views of a live image) and [tui](../capabilities/tui.md) (Elm-style terminal programs).
 **Question (user):** "We have our canvas support; shall we explore native cross-platform UI (McCLIM, bindings to existing libs, etc.)?", weighed against LispWorks CAPI (one API, native widgets on Windows, macOS and Linux, plus delivery). Follow-ups: is Flutter alive and can we integrate it; Google's low-level UI stack (Skia, Impeller, Dawn); an rfw backend for canvas.
 **Date:** 2026-11-27
 **Method:**
