@@ -548,6 +548,8 @@ Decision 21. A dropped link is expected, on both sides, and neither side loses w
 
 **There are no local-first apps.** A program on the same machine as its view is the same protocol with a link that is unlikely to drop. There is no separate local mode, no model on the view, and no model replication in ui-protocol.
 
+**Client-side logic is a local worker.** Logic that must run next to a widget (instant validation, a computed preview, anything that should not wait for a far-away program) is allowed. Conceptually it is not code inside the view: it is a worker on the view's side with its own UI connection, that is, a small program with a model, `ui-update` and `ui-view`, whose link to the view happens to be local. The view stays thin. How such a worker's subtree sits inside the main program's tree is the recombination question (the `remote` node, open question 16).
+
 **Tests.** The headless backend scripts it: drop a view, fire events into its outbox, change the tree meanwhile, bring it back, and check the ops sent, the events applied, the events refused and that none is applied twice.
 
 ## Several views
