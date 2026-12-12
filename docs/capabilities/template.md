@@ -1,8 +1,8 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**.  
-**Status:** **T0, IR 0.2, T1 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (HTML) is next. Open questions are listed at the end.
-**Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · planned: `egao1980/template-backend-<name>` (§ Backends).
+**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.1.0**.  
+**Status:** **T0, IR 0.2, T1, T2 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (template-backend-html 0.1.0): markup and html-protocol nodes emitters and the `:jinja-html` mode; the example below renders through text, markup and nodes emitters. Open questions are listed at the end.
+**Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · `egao1980/template-backend-html` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
 **Consumers:** [llm](llm.md) (`llm-backend-llama-cpp`, GGUF chat templates, [llama-cpp#16](https://github.com/egao1980/llama-cpp/issues/16)) · rpc-backend-htmx / [http-server](http-server.md) · [mcp](mcp.md) prompts · apps.
 **Gap page:** python-to-cl `jinja2.org`.
@@ -217,7 +217,7 @@ Options a front end selects; defaults keep 0.6.0's behaviour except `super()` wi
 
 - `emitter-result`: an `html-document` whose children are the top-level nodes.
 - Elements: `make-html-element` with the attribute alist (canonical names, values as computed).
-- `emit-text`: an `html-text` node when the text has neither `&` nor `<`; otherwise a `safe-html` node (verbatim), so literal markup such as `&amp;` or `<!-- … -->` serializes once.
+- `emit-text`: an `html-text` node when the text has none of `&` `<` `>`; otherwise a `safe-html` node (verbatim), so literal markup such as `&amp;` or `<!-- … -->` serializes once (`>` too: the serializer escapes it in text, the markup emitter writes literal text as is).
 - `emit-value`: a `safe-html` value at `:text` or `:raw` becomes a child as is; any other value an `html-text` node of its string (html-protocol escapes it on output).
 - Text-only IR: `template-unsupported-emitter` (`builder-emitter`).
 - Captures go to a `markup-emitter`; the value is `safe-html`.
@@ -423,7 +423,7 @@ The markup emitter takes the same structural IR and writes `x` through `html-pro
 
 **Context data model.** json-protocol's model is canonical. Hash tables are mappings (keyword keys match by downcased name). Vectors and lists are sequences. `:null`, `nil`, `t` are null, false and true. Plists and alists count as mappings only when wrapped (`(template-dict plist)`), because `is mapping` and `tojson` must know. CLOS objects take part through methods on the data-model generic functions (0.2.3): `template-get` (access), `template-string` (output), `template-items` (what a loop walks), `template-length`, `template-truthy-p`, `template-contains-p` (`in`), `template-equal` (`==`) and `template-compare` (ordering). The default methods give the rules above; a backend value such as a Jinja tuple acts as a sequence or mapping by defining them for its class.
 
-**Safe values.** `safe-html` and exported `escape-text` / `escape-attribute` live in html-protocol (a minor release), shared with canvas-protocol.
+**Safe values.** `safe-html` and exported `escape-text` / `escape-attribute` live in html-protocol 0.2.0, shared with canvas-protocol.
 
 **Undefined.** `:lenient` (renders empty; access into it stays undefined), `:shallow` (0.2.0, Jinja's default `Undefined`: renders empty, but `missing.attr` signals `template-undefined-error`; used for chat templates), `:chainable` or `:strict` (signals `template-undefined-error`).
 
@@ -453,7 +453,7 @@ Each backend is its own repo and may provide a parser, an emitter, or both.
 |---------|:------:|:-------:|-----------|-------|
 | template-protocol (core) | Lisp sexp (`deftemplate`) | text; later sexp data, Lisp forms | T0 | No third-party deps |
 | `template-backend-jinja` | Jinja (plain text) | none | T1 | Jinja 3.1 statements, filters, tests; `:hf-chat` preset; json-protocol for `tojson` |
-| `template-backend-html` | `:jinja-html` (HTML-aware Jinja) | markup (HTML/XML), html-protocol nodes | T2 | Depends on html-protocol and template-backend-jinja |
+| `template-backend-html` | `:jinja-html` (HTML-aware Jinja) | markup (HTML/XML), html-protocol nodes | T2 (done, 0.1.0) | Depends on html-protocol 0.2.0 and template-backend-jinja |
 | `template-backend-mustache` | Mustache | none | T3 (done, 0.1.0) | mustache/spec v1.4.3 incl. optional modules; lambdas = Lisp functions in the data; partials via the environment loader. Text emitter from core; markup emitter from the html backend |
 | `template-backend-canvas` | none | canvas components | T4 | Depends on canvas-protocol; `template-component`; obeys canvas's CSP refusals |
 | `template-backend-handlebars` | Handlebars | none | Later | Reuses the Mustache tokenizer; helpers as registered filters |
@@ -510,7 +510,7 @@ Rove via `cl-repo test`. Expected outputs are frozen files, noting the tool vers
 | **T0** (done, 0.1.0) | `template-protocol` repo: IR spec and validator; emitter GFs and the text emitter; Lisp front end and `deftemplate`; code generator and interpreter; conditions; `:untrusted` sandbox profile | Rove contract and sandbox suite green |
 | **IR 0.2** (done, 0.2.0) | template-protocol 0.2.0: scoped `:set` with lexical frames, namespaces and `:set-attr`, `:capture`, `:call-expr`, caller parameters, recursive loops, `:shallow` undefined, `template-variable` for `(:lisp …)` (decided 2026-12-03, before T1 lands) | Sealed contract egao1980/template-protocol#4 green |
 | **T1** (done, 0.1.0) | `template-backend-jinja`: parser with positions, chat-template subset first, `:hf-chat` preset with Python value rules and `tojson`; then the rest of Jinja | HF chat-template corpus exact, compiled and interpreted; then the Jinja corpus |
-| **T2** | `template-backend-html`: markup and nodes emitters, `:jinja-html` mode; `safe-html` and escape functions in html-protocol | Example above green through all three emitters |
+| **T2** (done, 0.1.0) | `template-backend-html`: markup and nodes emitters, `:jinja-html` mode; `safe-html` and escape functions in html-protocol | Example above green through all three emitters |
 | **T3** (done, 0.1.0) | `template-backend-mustache` | mustache/spec green, optional modules too (v1.4.3, compiled and interpreted, trusted and untrusted) |
 | **T4** | `template-backend-canvas`; rpc-backend-htmx / http-server integration; llm-backend-llama-cpp `:chat-template :gguf` | One canvas demo, one htmx demo, a live cl-stack-demos run against a GGUF |
 | Later | Handlebars, Liquid, Django backends; sexp data and Lisp forms emitters; binary | Their suites |
