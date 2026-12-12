@@ -1,6 +1,6 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.6.0**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.1.0**.  
+**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.6.0**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.2.0**.  
 **Status:** **T0, IR 0.2, T1, T2 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (template-backend-html 0.1.0): markup and html-protocol nodes emitters and the `:jinja-html` mode; the example below renders through text, markup and nodes emitters. Open questions are listed at the end.
 **Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · `egao1980/template-backend-html` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
@@ -198,7 +198,7 @@ template-backend-jinja 0.6.0 uses these lowerings (template-backend-jinja#17). N
 
 ## template-backend-html (T2)
 
-`egao1980/template-backend-html` (package `template-backend-html`, nickname `stack-template-html`): the markup and nodes emitters and the `:jinja-html` front end. Depends on html-protocol 0.2.0 (`escape-text`, `escape-attribute`, `safe-html`), template-protocol 0.5.0 and template-backend-jinja 0.4.0. Normative for 0.1.0; tests: the repo's `tests/`.
+`egao1980/template-backend-html` (package `template-backend-html`, nickname `stack-template-html`): the markup and nodes emitters and the `:jinja-html` front end. Depends on html-protocol 0.2.0 (`escape-text`, `escape-attribute`, `safe-html`), template-protocol 0.5.0 and template-backend-jinja 0.4.0. Normative for 0.1.0; tests: the repo's `tests/`. 0.2.0: html-protocol 0.3.0 (`safe-url`), template-protocol 0.7.0, template-backend-jinja 0.5.0, policy-protocol 0.5.0 + logic-backend-datalog 0.8.0 (URL policy).
 
 **Registered at load.** Syntax `:jinja-html` (`jinja-html-syntax`, a `jinja-syntax` subclass with Jinja's defaults; file extensions `html`, `htm`). Emitters `:html-markup` (`markup-emitter`), `:xml-markup` (`xml-markup-emitter`, a `markup-emitter` subclass) and `:html-nodes` (`html-node-emitter`, a `builder-emitter`). `(make-jinja-html-environment &rest args)` is `make-jinja-environment` (untrusted, `:shallow` undefined, Jinja's limits) with syntax `:jinja-html`, emitter `:html-markup` and the HTML filters below.
 
@@ -261,8 +261,26 @@ The source is parsed by the Jinja parser (`jinja-syntax`), then every op list (b
 | `safe` | `safe-html` of the value's string; a `safe-html` value unchanged |
 | `escape`, `e` | `safe-html` of the escaped string (`escape-text`); a `safe-html` value unchanged |
 | `tojson` | Jinja's (HTML-safe JSON) as `safe-html` |
+| `safe_url` (0.2.0) | html-protocol `safe-url` of the value's string: a URL trusted as is |
 
-All marked safe for `:untrusted`. Other filters are Jinja's; mixing `safe-html` with string operators (`~`, `+`) is not covered in 0.1.0.
+All marked safe for `:untrusted`. Other filters are Jinja's. 0.2.0: `~` follows Jinja's `Markup` (the lowering writes `(:filter "html_concat" a b)`: with `safe-html` on either side the other side is escaped and the result is `safe-html`). `+` with `safe-html` is not covered (needs an operator hook, template-protocol#36).
+
+### URL attributes (0.2.0)
+
+As Go html/template: in `:jinja-html`, a quoted value of a URL attribute whose scheme a `{{ }}` part can decide is lowered to `(:filter "html_url" (:list PART...) KINDS ATTRIBUTE ELEMENT)` (KINDS: `l` literal / `d` value per part). The filter joins the parts and checks each URL as a browser reads it (character references decoded, leading/trailing C0 and spaces stripped, tab/LF/CR removed, `ALPHA *(ALPHA/DIGIT/+/-/.) ":"`, any case).
+
+- URL attributes: `action archive background cite classid codebase data formaction href icon longdesc manifest ping poster profile src srcset imagesrcset usemap`, after dropping `data-` and a namespace prefix (`xlink:href`), `xmlns:*`, and any name containing `src` / `uri` / `url`. `srcset` / `imagesrcset`: each candidate's URL; `ping` / `archive`: each space-separated URL.
+- Not checked: the template's literal URLs, and values after literal text that settles the scheme (a colon, or a character no scheme has: `/u/{{ id }}`, `#{{ a }}`).
+- Allowed: no scheme (relative), or a scheme the URL policy permits. Refused: `+unsafe-url+` (`"#unsafe-url"`).
+- Policy (policy-protocol): request action `"url"`, resource the scheme (lower case), context `(attribute NAME)` `(element NAME)`; only `:permit` allows. `(make-url-policy :schemes '("http" "https" "mailto"))` is the default `*url-policy*` (read at render time); `(make-jinja-html-environment :url-policy P)` registers the environment's own `html_url`.
+- Trusted: an html-protocol `safe-url` value (0.3.0) in every value part. `safe-html` is not trusted (captures and macro output are `safe-html`).
+- A refusal signals `unsafe-url` (a `condition`, not an error; readers `unsafe-url-url` / `-scheme` / `-attribute` / `-element` / `-decision`) with `use-value`. `url-decision` gives `(values allowed-p scheme decision)`; `check-url`, `check-url-attribute`, `url-scheme`, `url-attribute-kind`, `url-filter` for other front ends.
+- IR from other front ends reaches the emitter as joined strings and is not checked unless it calls `html_url` (template-protocol#37).
+
+### Attributes (0.2.0)
+
+- Duplicate attribute names: the first wins in the markup and nodes emitters (HTML parsers keep the first); names compared after canonicalisation (XML: as given).
+- `{{ m() }}` inside a quoted value: `(:value (:call-expr "m" ARGS) :as :attr)`, the macro's output escaped once as attribute text.
 
 ## Roles and registration
 
@@ -455,7 +473,7 @@ Each backend is its own repo and may provide a parser, an emitter, or both.
 |---------|:------:|:-------:|-----------|-------|
 | template-protocol (core) | Lisp sexp (`deftemplate`) | text; later sexp data, Lisp forms | T0 | No third-party deps |
 | `template-backend-jinja` | Jinja (plain text) | none | T1 | Jinja 3.1 statements, filters, tests; `:hf-chat` preset; json-protocol for `tojson` |
-| `template-backend-html` | `:jinja-html` (HTML-aware Jinja) | markup (HTML/XML), html-protocol nodes | T2 (done, 0.1.0) | Depends on html-protocol 0.2.0 and template-backend-jinja |
+| `template-backend-html` | `:jinja-html` (HTML-aware Jinja) | markup (HTML/XML), html-protocol nodes | T2 (done, 0.2.0) | Depends on html-protocol 0.2.0 and template-backend-jinja |
 | `template-backend-mustache` | Mustache | none | T3 (done, 0.1.0) | mustache/spec v1.4.3 incl. optional modules; lambdas = Lisp functions in the data; partials via the environment loader. Text emitter from core; markup emitter from the html backend |
 | `template-backend-canvas` | none | canvas components | T4 | Depends on canvas-protocol; `template-component`; obeys canvas's CSP refusals |
 | `template-backend-handlebars` | Handlebars | none | Later | Reuses the Mustache tokenizer; helpers as registered filters |
