@@ -275,7 +275,7 @@
   ("tui-backend-terminal" "0.1.0")
   ("tui-backend-tty" "0.1.1")
   ("tui-markdown" "0.2.1")
-  ("lisp-source-protocol" "0.4.3")
+  ("lisp-source-protocol" "0.4.4")
   ("repl-protocol" "0.6.0")
   ("repl-backend-swank" "0.3.0")
   ("repl-backend-slynk" "0.3.0")
@@ -283,7 +283,7 @@
   ("repl-backend-shell" "0.3.0")
   ("repl-backend-cdp" "0.2.1")
   ("repl-backend-powershell" "0.2.0")
-  ("lisp-mcp" "0.15.1")
+  ("lisp-mcp" "0.15.2")
   ("agent-tools" "0.4.3")
   ("cl-stack-code" "0.21.0")
   ;; Messaging / cache / directory / object store / config
