@@ -80,7 +80,7 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 | 20 | Memoized subtrees (`cached`, M9): when a measured need appears. The `presentation` node (M3): to be looked into, not decided | open question 8 |
 | 21 | **Offline capable.** A view keeps working when its link drops, and there is a robust way to wait for the reconnect and to handle drops. Defaults: queue value changes, drop pointer noise, block destructive commands. Away is for ever. No local-first apps: a local app is one whose link is unlikely to drop | [Offline and reconnect](#offline-and-reconnect) |
 | 22 | **Models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombined apps, local workers and distribution are composition, of models, of UIs, or of both | [Composed models](#composed-models-and-uis) |
-| 23 | **The Flutter read-through's proposals F1–F16 are accepted.** For F12, which alternative a view shows is decided by **logic-protocol matching**, not by fixed width classes | [From the Flutter read-through](#from-the-flutter-read-through) |
+| 23 | **The Flutter read-through's proposals F1–F16 are accepted.** For F12, which alternative a view shows is decided by **logic-protocol matching**, not by fixed width classes. Rules are revalidated spreadsheet-style: a fact-change (dirty) event revalidates only the rules that depend on that fact | [From the Flutter read-through](#from-the-flutter-read-through) |
 
 ## Proposed decisions (this brief, for review)
 
@@ -718,7 +718,10 @@ Decision 23. Each item is in [flutter.md](../research/flutter.md) with its sourc
 - One tree serves views that differ; the choice is per view and is not in the shared mirror.
 - Rules are data (the workspace rule on rules and logic), so they can be analysed, shown to agents and tested headless.
 - Fixed width classes are not built in. A program that wants them writes them as rules.
-- Open: where a rule is evaluated (open question 19).
+- **Revalidation is spreadsheet-style** (user, 2026-12-12). Facts are cells. Each rule depends on the facts it reads; that set comes from the rule itself, since rules are data. A fact that changes raises a **fact-change (dirty) event**; only the rules that depend on it are revalidated; only a rule whose result changed causes ops, and only for the views it concerns.
+  - Fact changes are ordinary events: a view reports its own (a resize, an input device appearing, a link state), the program raises its own from `ui-update`. They queue in the outbox while a view is away and coalesce to the last value per fact.
+  - The same mechanism serves every rule in the protocol, not only `choose`: command availability, and enabled, visible and required states ([Rules and enabling logic](#rules-and-enabling-logic)). Nothing is re-evaluated "once per commit" across the board.
+  - Open: whether a view may also revalidate locally while away (open question 19).
 
 **Location per view (F13):** a serializable location that a view reports (back, deep link, URL bar) and the run can set. A view with its own navigation attaches to a facade of the model that holds its location ([Composed models and UIs](#composed-models-and-uis)).
 
@@ -902,6 +905,6 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 16. **Composition** (decision 22): where do facade, overlay, proxy and aggregate live, for models and for UIs: helper classes in ui-protocol, or a model-composition protocol of its own (shared with tui-protocol, blackboard, session)? And for proxies across images: how runs and models are named and found, and what transport carries their messages.
 17. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
 18. **Outbox cap:** should a program be able to cap a view's outbox (count or age)? Uncapped by default.
-19. **Where `choose` rules are evaluated.** By the run, per view, from the facts the view reports (simple; while a view is away its last choice stays). Or also in the view, for logic-protocol's analysable subset, so a view can re-choose when it is resized while away (needs a small evaluator in every view implementation).
+19. **Local revalidation while away.** Rules are revalidated on fact-change events (decided). The run does it. Should a view also be able to revalidate the rules that depend only on its own facts, so it re-chooses when resized while away? That needs a small evaluator for logic-protocol's analysable subset in every view implementation.
 20. **Wire contract (F15):** part of ui-protocol, or a layer of its own between the protocol and the backends?
 21. **A2UI bridge (F16):** which direction first: our tree out to A2UI renderers, or agent-made A2UI surfaces in as UI parts?
