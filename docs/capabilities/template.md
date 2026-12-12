@@ -30,7 +30,7 @@ Every template, whatever its syntax, becomes one small sexp **IR**. A **front en
 ## Non-goals
 
 - Running Python, JS or Ruby engines at render or test time.
-- Looking inside CSS or JS in templates. Async rendering. i18n tags (later, on i18n-protocol).
+- Looking inside CSS or JS in templates. Async rendering. An i18n IR node: Jinja's i18n lowers to registered globals ("i18n for Jinja" below); a front end that needs more files a template-protocol issue.
 
 ---
 
@@ -194,6 +194,20 @@ template-backend-jinja 0.6.0 uses these lowerings (template-backend-jinja#17). N
 ### Text positions (template-backend-jinja 0.7.0)
 
 Jinja merges adjacent literal text (around comments, raw blocks, whitespace control) into one `(:text S (:at …))`. `parse-template` on a Jinja syntax returns a second value, the text map; `(text-segments map op)` gives `((OFFSET LINE COLUMN) …)`, one entry per merged source run (template-backend-jinja#19). The IR is unchanged. Front ends that read the text (`:jinja-html`) use it for positions past a merge point.
+
+### i18n for Jinja (template-backend-jinja 0.8.0)
+
+`jinja2.ext.i18n` with newstyle gettext, on i18n-protocol 0.2.0 catalogs (template-backend-jinja#21). Normative: this section and the repo's `tests/i18n-test.lisp` with `tests/corpus/i18n/cases.sexp` (Jinja 3.1.6, `tools/gen_corpus.py i18n`).
+
+**Opt-in.** `(make-jinja-environment :i18n t [:catalog C])`. Off by default; `make-hf-chat-environment` never has it. `jinja-syntax` gets slot `i18n` (`:i18n`, reader `jinja-syntax-i18n`, default NIL): with it off `{% trans %}` is an unknown tag. An `:i18n t` environment's default syntax is a `jinja-syntax` with `:i18n t`; a `:syntax` given is kept. The registered `:jinja` and `:hf-chat` stay as they are.
+
+**Tags.** `{% trans [CONTEXT-STRING] [trimmed|notrimmed] [name[=expr], …] %}…[{% pluralize [name] %}…]{% endtrans %}`, as Jinja: only `{{ name }}` in the body; `%` in body text doubles to `%%` in the msgid; the first variable (or the one `pluralize` names) is the count; a call as count is evaluated once; `trimmed` collapses whitespace. Syntax errors on Jinja's line (control structures, nesting, unclosed, `pluralize` without variables or with an unknown name, a variable twice).
+
+**Globals** (registered in the environment when `:i18n t`): `_` and `gettext(s, **vars)`, `ngettext(s, p, n, **vars)` (`num` defaults to n), `pgettext(c, s, **vars)` (`context` defaults to c), `npgettext(c, s, p, n, **vars)`. Newstyle: the translation is always `%`-formatted with the variables (`%(name)s`, `%(num)d`, `%%`). A trans tag lowers to a call of these globals, as Jinja's newstyle does (`Output(Call(gettext…))`): no template-protocol change, no IR node.
+
+**Catalog.** The environment's `:catalog` (an i18n-protocol `message-catalog`), else `i18n-protocol:*message-catalog*` at render time, so one compiled template renders in several locales (`with-catalog`). Lookup: `catalog-message catalog msgid :context c :count n`. A missing entry renders the msgid (plural: singular when n = 1, else plural), as gettext. No catalog at all: `i18n-catalog-error`, which reaches the caller as `template-render-error` (`template-error-cause` the i18n error) with the render's USE-VALUE / CONTINUE.
+
+**Escaping.** As newstyle gettext under autoescape (`Markup(rv) % variables`): the result is built in a capture emitter of the environment's emitter (`emitter-capture-emitter`): translation text through `emit-text`, each formatted variable through `emit-value … :text`; the value is `emitter-capture-result`. The text emitter gives a plain string; an escaping emitter escapes the variables and keeps the translation as written, and its safe value is not escaped again. `{{ _(…) }}` output under `:jinja-html` is template-backend-html's lowering.
 
 ## Backend hooks (0.8.0)
 

@@ -98,7 +98,7 @@
   ("cl-stack-icu" "79.1.2")
   ("cl-stack-icu4j" "79.1.1")
   ("cl-stack-idna" "0.1.0")
-  ("i18n-protocol" "0.1.0")
+  ("i18n-protocol" "0.2.0")
   ("i18n-backend-icu" "0.1.1")
   ("i18n-backend-icu4j" "0.1.1")
   ("l10n-protocol" "0.1.0")
