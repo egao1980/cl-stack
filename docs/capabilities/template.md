@@ -1,6 +1,6 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.1.0**.  
+**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.6.0**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.1.0**.  
 **Status:** **T0, IR 0.2, T1, T2 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (template-backend-html 0.1.0): markup and html-protocol nodes emitters and the `:jinja-html` mode; the example below renders through text, markup and nodes emitters. Open questions are listed at the end.
 **Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · `egao1980/template-backend-html` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
@@ -187,6 +187,8 @@ Options a front end selects; defaults keep 0.6.0's behaviour except `super()` wi
 | `{% for x in xs %}{% include 'i' %}{% endfor %}` | `(:for … ((:include "i" :inherit-blocks nil :hide ("loop"))))` |
 | `{{ m() }}` with `m` not a local or macro of the template | `(:call-name "m" ())` in place of `(:global "m")` |
 | `super()` in a template without `extends` | `(:call-super)` (no front-end workaround needed) |
+
+template-backend-jinja 0.6.0 uses these lowerings (template-backend-jinja#17). Names it knows as globals (`range`, `dict`, `namespace`, `tuple`, `raise_exception`, `strftime_now`, `lipsum`, `cycler`, `joiner`) stay `(:global …)`; a call block on an unknown name is `(:call (:var "m") …)`. `:hide ("loop")` applies inside a `for` with no macro or block between (inside a `scoped` block Jinja does pass the loop). An include with context binds only the macros no visible local shadows (a loop target, a parameter, a `set` / `import` / `from` target after the macro), so the local wins as in Jinja. Jinja 3.1.6 corpus: no gaps.
 
 ## Front ends decide structure
 
@@ -471,7 +473,7 @@ Hugging Face transformers runs chat templates in `ImmutableSandboxedEnvironment(
 
 **Survey (2026-12-02):** 24 templates from 23 instruct models (Qwen, Llama, Gemma, Mistral, Phi, DeepSeek, SmolLM, Granite, gpt-oss, OLMo, Hermes, GLM, Kimi, Falcon). All use `for`, `if`, subscripts and comparisons. Most use `set`, whitespace control, `tojson`, `is defined`, `loop.first` / `last`. About a third use slicing, `namespace()` and macros. A few use `raise_exception`, `strftime_now`, string methods and transformers' `{% generation %}` tag (a plain scope). None uses inheritance, includes or loop controls.
 
-**Inheritance and include (template-backend-jinja 0.3.0).** `{% extends "p" %}` lowers to the child's top-level `set`s and then `(:include "p" :blocks …)`, so text before the tag and child sets behave as in Jinja. `block` → `:block`, `super()` → `(:call-super)`, `include` → `:include` (`:ignore-missing`, a list = first found). Computed `extends` and `import` came with template-protocol 0.5.0 (#20). template-backend-jinja 0.5.0 uses the 0.6.0 lowerings of "Blocks, includes and modules for Jinja" (#21–#24): `:scoped nil` blocks, `self.b()` → `(:block-ref "b")`, `:inherit-blocks nil`, `:with-context nil`, includer macros through `:let`. `super()` in a template without `extends` (the own body is the last definition) lowers to a call of an undefined named after the block, so it signals `template-undefined-error` as Jinja's UndefinedError. Left: an included template calling an includer's macro lowers to a global (template-protocol#31).
+**Inheritance and include (template-backend-jinja 0.3.0).** `{% extends "p" %}` lowers to the child's top-level `set`s and then `(:include "p" :blocks …)`, so text before the tag and child sets behave as in Jinja. `block` → `:block`, `super()` → `(:call-super)`, `include` → `:include` (`:ignore-missing`, a list = first found). Computed `extends` and `import` came with template-protocol 0.5.0 (#20). template-backend-jinja 0.5.0 uses the 0.6.0 lowerings of "Blocks, includes and modules for Jinja" (#21–#24): `:scoped nil` blocks, `self.b()` → `(:block-ref "b")`, `:inherit-blocks nil`, `:with-context nil`, includer macros through `:let`. Since 0.6.0 (template-protocol 0.7.0) `super()` is always `(:call-super)` and the core signals the missing parent; unknown calls are `(:call-name …)`, so an included template reaches the includer's macros; see "Name lookup for Jinja (0.7.0)".
 
 Exact output needs Python's value rules: `True`/`False`/`None`, float `repr`, negative-step slices, `json.dumps` spacing and key order. They live in the Jinja runtime functions. Edge-case references (not dependencies): llama.cpp's `common/jinja` and google/minja, both MIT.
 
