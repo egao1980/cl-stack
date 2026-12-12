@@ -1,6 +1,6 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-12):** `template-protocol` **0.8.0**, `template-backend-jinja` **0.7.0**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.3.0**.  
+**Current (2026-12-12):** `template-protocol` **0.9.0**, `template-backend-jinja` **0.8.1**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.3.0**.  
 **Status:** **T0, IR 0.2, T1, T2 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (template-backend-html 0.1.0): markup and html-protocol nodes emitters and the `:jinja-html` mode; the example below renders through text, markup and nodes emitters. Open questions are listed at the end.
 **Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · `egao1980/template-backend-html` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
@@ -180,8 +180,9 @@ Options a front end selects; defaults keep 0.6.0's behaviour except `super()` wi
 | `(:call-name NAME (ARG…))` | NAME bound as a variable (frames, then data): called as a `:call-expr` callee (a `template-macro`: its captured output). Unbound: the global NAME. Neither: `template-undefined-error` naming NAME, every undefined mode. The validator checks NAME as a global only when one is registered, so `:untrusted` accepts an unknown name. | `m()`: context first, then globals |
 | `(:call-super)` with no next definition | `template-undefined-error`: variable = the block name, message `there is no parent block called 'b'.` (`use-value` writes a value, `continue` nothing). `template-undefined-error` gains a `message` slot. | `super()`: UndefinedError, root and child templates |
 | `… :hide (…) :hide-scope :inner` (0.8.0) | Only bindings inside the template's top-level frame are hidden: the lookup goes on at the top-level frame (its `set`s, then the view it was given), then the data. Default `:all` (above). Only with `:hide`. | a top-level `{% set loop %}` still reaches an include inside a `for` |
+| `… :hide (…) :hide-scope :loop` (0.9.0) | Only the bindings a `:for` makes (its targets and `loop`) are hidden: the lookup passes over them to a `:let`, `:set` or macro parameter around the loop, then the view the template was given, then the data. Both modes. | `{% with loop = 'W' %}{% for %}{% import … with context %}` sees `W` |
 
-0.8.0 closes the old gap (a top-level `loop` set) with `:hide-scope :inner` (template-protocol#35); template-backend-jinja adopts it by emitting `:hide ("loop") :hide-scope :inner`.
+0.8.0 closes the old gap (a top-level `loop` set) with `:hide-scope :inner` (template-protocol#35). 0.9.0 adds `:hide-scope :loop` (template-protocol#39): a `with` or macro parameter named `loop` around the `for` reaches includes and imports too. template-backend-jinja 0.8.1 emits `:hide ("loop") :hide-scope :loop`.
 
 | Jinja | IR |
 |-------|----|
@@ -208,6 +209,10 @@ Jinja merges adjacent literal text (around comments, raw blocks, whitespace cont
 **Catalog.** The environment's `:catalog` (an i18n-protocol `message-catalog`), else `i18n-protocol:*message-catalog*` at render time, so one compiled template renders in several locales (`with-catalog`). Lookup: `catalog-message catalog msgid :context c :count n`. A missing entry renders the msgid (plural: singular when n = 1, else plural), as gettext. No catalog at all: `i18n-catalog-error`, which reaches the caller as `template-render-error` (`template-error-cause` the i18n error) with the render's USE-VALUE / CONTINUE.
 
 **Escaping.** As newstyle gettext under autoescape (`Markup(rv) % variables`): the result is built in a capture emitter of the environment's emitter (`emitter-capture-emitter`): translation text through `emit-text`, each formatted variable through `emit-value … :text`; the value is `emitter-capture-result`. The text emitter gives a plain string; an escaping emitter escapes the variables and keeps the translation as written, and its safe value is not escaped again. `{{ _(…) }}` output under `:jinja-html` is template-backend-html's lowering.
+
+## Operand type errors (0.9.0)
+
+`+ - * / // % **` and unary `-` on values of the wrong type (no `template-add` method either, for `+`) signal `template-render-error` worded as Jinja's, by type name, never a printed object: `unsupported operand type(s) for +: 'str' and 'int'`, `bad operand type for unary -: 'str'`. Its cause is a `type-error`. Type names: `int`, `float`, `str`, `bool`, `NoneType`, `list`, `dict`, `Undefined`, else the class name in lower case (template-protocol#40).
 
 ## Backend hooks (0.8.0)
 
