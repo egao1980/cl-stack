@@ -70,7 +70,7 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 | 12 | Webview backend: bulk first paint and bulk subtrees (C3), one frame per commit (C4), fixed event payloads from one static script (C5), helper executable rules (C6) | [Webview backend rules](#webview-backend-rules-u1) |
 | 13 | Third-party JavaScript widgets (code editor, terminal, plots) are wrapped as canvas-protocol components served through the HTTP stack. ui-protocol gets no `web-component` node | [Non-goals](#non-goals) |
 | 14 | A redefinition is a message. No separate `ui-refresh` call | [Subscriptions](#subscriptions) |
-| 15 | **A file chooser is not UI per se.** It is a higher-level component built on the protocol, not a protocol node. The same goes for how window roots map to surfaces: below the protocol | [Higher-level components](#higher-level-components), [Several views](#several-views) |
+| 15 | **File chooser: the UI part is in ui-protocol, file discovery is not.** The node shows and picks; what exists to pick comes from a path source outside the protocol. Likewise, how window roots map to surfaces is below the protocol | [File discovery](#file-discovery), [Several views](#several-views) |
 
 ## Proposed decisions (this brief, for review)
 
@@ -219,7 +219,7 @@ Not in the ui vocabulary:
 | `menu-separator` | — | — | |
 | `dialog` | title, modal (default T); children | `:on-close` | A child of `window`. Shown while it is in the tree; the program removes it. Never a nested modal loop |
 | `alert` | text, title, kind (`:info` `:warning` `:error` `:question`), buttons: an alist of label → handler | `:on-close` | Native message box where the backend has one |
-| `file-chooser` (**leaving the protocol**, decision 15; in 0.1.0 until [Higher-level components](#higher-level-components) replaces it) | mode (`:open` `:save` `:directory`), title, filters (an alist of name → patterns), multiple, initial directory | `:on-choose` (list of pathnames), `:on-cancel` | Shown while in the tree, like `dialog` |
+| `file-chooser` | source (a path source, see [File discovery](#file-discovery); default: the display's local file system), mode (`:open` `:save` `:directory`), title, filters (an alist of name → patterns), multiple, initial directory | `:on-choose` (list of pathnames), `:on-cancel` | Shown while in the tree, like `dialog` |
 | `tray` | icon (an asset name), tooltip, menu | `:on-click` | A root, beside windows. `:tray` in `backend-capabilities` |
 | `drawing-view` | reserved for U4; pointer-rate (events per second, default 60) | `:on-pointer` (kind x y buttons modifiers), `:on-key` (kind chord): the only node with raw input. Moves are coalesced in the view to the declared rate | A GPU drawing surface; one a11y node (label and description) |
 
@@ -526,17 +526,14 @@ From the CLOG read-through (decision 12):
 4. **Fixed event payloads.** One static script (CSP `script-src 'self'`) holds a table from event kind to the fields sent. There is no generated script per node and no `eval`.
 5. **Helper executable.** It gets title, size and the loopback URL. The token comes on stdin or in the environment, never in `argv`. It binds no functions into the page. It exits when its stdin closes or its last window closes.
 
-## Higher-level components
+## File discovery
 
-Decision 15. The protocol holds what every UI needs: windows, widgets, menus, dialogs, alerts. A component that is built from those and brings its own data source sits above it, in a system that depends on ui-protocol. The test: can it be written as a function returning a subtree plus an update mixin? Then it is not a protocol node.
+Decision 15. `file-chooser` stays a protocol node: showing a place, its entries, filters and the pick is UI. Finding files is not. ui-protocol never lists a directory itself.
 
-- **File chooser.** A `dialog` subtree that lists, filters and picks paths through pathlib-protocol. The path source is an argument, so one component covers a local disk, a remote image's disk and other pathlib backends: this is what makes it fit both local and distributed systems. The result is the pathlib path, which already knows where it lives.
-  - A backend may offer the platform's own file dialog as an optional service. The component uses it when the source is the display's local file system and the backend lists `:native-file-dialog` in `backend-capabilities`.
-  - ui-protocol 0.1.0 ships a `file-chooser` node. It stays, deprecated, until the component exists, then goes in the next minor ([ui-protocol#12](https://github.com/egao1980/ui-protocol/issues/12)).
-- **Form dialog and field binding:** [Forms](#forms).
-- **Restart window and tool windows:** [Live-image tooling](#live-image-tooling).
-
-Home: `ui-protocol/components` for the file chooser, unless it grows enough for its own repo.
+- **Path source.** The node's `source` slot names where entries come from: a pathlib-protocol root (a local disk, a remote image's disk, any other pathlib backend). Listing, filtering by pattern and metadata are pathlib-protocol calls made by the run, off the UI thread.
+- **Result.** `:on-choose` delivers pathlib paths from that source, so a path always says where it lives. This is what covers both local and distributed systems.
+- **Native dialogs.** The platform's own file dialog does its own discovery, on the display's machine only. A backend uses it when the source is the display's local file system and it lists `:native-file-dialog` in `backend-capabilities`. For any other source the backend draws the chooser from the entries the run hands it.
+- **Change from 0.1.0:** the node gains `source`; its payload becomes pathlib paths ([ui-protocol#12](https://github.com/egao1980/ui-protocol/issues/12)).
 
 ## Forms
 
