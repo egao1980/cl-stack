@@ -1,8 +1,8 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**.  
-**Status:** **T0, IR 0.2, T1 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (HTML) is next. Open questions are listed at the end.
-**Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · planned: `egao1980/template-backend-<name>` (§ Backends).
+**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.1.0**.  
+**Status:** **T0, IR 0.2, T1, T2 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (template-backend-html 0.1.0): markup and html-protocol nodes emitters and the `:jinja-html` mode; the example below renders through text, markup and nodes emitters. Open questions are listed at the end.
+**Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · `egao1980/template-backend-html` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
 **Consumers:** [llm](llm.md) (`llm-backend-llama-cpp`, GGUF chat templates, [llama-cpp#16](https://github.com/egao1980/llama-cpp/issues/16)) · rpc-backend-htmx / [http-server](http-server.md) · [mcp](mcp.md) prompts · apps.
 **Gap page:** python-to-cl `jinja2.org`.
@@ -194,6 +194,74 @@ Options a front end selects; defaults keep 0.6.0's behaviour except `super()` wi
 - **The Lisp-native syntax** emits `:element` directly.
 - **The HTML-aware Jinja mode** (`:jinja-html`) tokenizes literal text as HTML while it parses Jinja, as Vue, Svelte and Go's `html/template` do. Tags become `:element`, attributes become `:attr`, and each `{{ … }}` gets its position (`:text` or `:attr`) from where it stands. One rule: an element opened inside a control block must close inside the same block. Otherwise the parser signals `template-syntax-error` at compile time, naming the line of the open tag.
 
+## template-backend-html (T2)
+
+`egao1980/template-backend-html` (package `template-backend-html`, nickname `stack-template-html`): the markup and nodes emitters and the `:jinja-html` front end. Depends on html-protocol 0.2.0 (`escape-text`, `escape-attribute`, `safe-html`), template-protocol 0.5.0 and template-backend-jinja 0.4.0. Normative for 0.1.0; tests: the repo's `tests/`.
+
+**Registered at load.** Syntax `:jinja-html` (`jinja-html-syntax`, a `jinja-syntax` subclass with Jinja's defaults; file extensions `html`, `htm`). Emitters `:html-markup` (`markup-emitter`), `:xml-markup` (`xml-markup-emitter`, a `markup-emitter` subclass) and `:html-nodes` (`html-node-emitter`, a `builder-emitter`). `(make-jinja-html-environment &rest args)` is `make-jinja-environment` (untrusted, `:shallow` undefined, Jinja's limits) with syntax `:jinja-html`, emitter `:html-markup` and the HTML filters below.
+
+### Markup emitters
+
+- Made with `:stream`: write there, `emitter-result` is `nil`. Without: write to an own string and return it.
+- `begin-element`: `<tag name="value" …>`. Tag and attribute names go through html-protocol's `canonical-element-name` / `canonical-attribute-name` (HTML lowercase, SVG camelCase kept); attribute values through `escape-attribute`, in order, always double-quoted (`checked=""` for an empty value).
+- `end-element`: `</tag>`; nothing for a void element (html-protocol's `void-element-p`).
+- `emit-text` (literal template text): written as is. Template text is markup source.
+- `emit-value` by position: `:text` → a `safe-html` value as is, anything else through `escape-text`; `:attr` → `escape-attribute` (a `safe-html` value's string too); `:raw` → a `safe-html` value as is, anything else through `escape-text` (fails closed). Values are stringified as the text emitter does (`template-write-string`: the template's syntax decides).
+- Text-only IR (plain Jinja, Mustache) is accepted: Jinja with autoescaping.
+- Captures: the capture emitter is a fresh emitter of the same class; `emitter-capture-result` is `(safe-html string)`, so `{% set %}` blocks and macro values are not escaped twice.
+- The text emitter's inline code must not leak in: escaping holds in `:compile` and `:interpret` modes.
+- `xml-markup-emitter`: names as given (a keyword downcased), no void-element table, an element with no content written `<tag …/>`.
+- `safe-html` values in attributes: the backend defines `template-string` on `safe-html` (its string), so attribute expressions stringify it and then escape it.
+
+### Nodes emitter
+
+- `emitter-result`: an `html-document` whose children are the top-level nodes.
+- Elements: `make-html-element` with the attribute alist (canonical names, values as computed).
+- `emit-text`: an `html-text` node when the text has none of `&` `<` `>`; otherwise a `safe-html` node (verbatim), so literal markup such as `&amp;` or `<!-- … -->` serializes once (`>` too: the serializer escapes it in text, the markup emitter writes literal text as is).
+- `emit-value`: a `safe-html` value at `:text` or `:raw` becomes a child as is; any other value an `html-text` node of its string (html-protocol escapes it on output).
+- Text-only IR: `template-unsupported-emitter` (`builder-emitter`).
+- Captures go to a `markup-emitter`; the value is `safe-html`.
+- `(serialize document)` equals the markup emitter's output for the same IR and data.
+
+### `:jinja-html` lowering
+
+The source is parsed by the Jinja parser (`jinja-syntax`), then every op list (body, macro bodies, `:if` branches, `:for` body and `:else`, `:let`, `:block`, caller bodies, `:capture`) is rebuilt by reading its `:text` ops as HTML:
+
+| Source | IR |
+|--------|----|
+| `<tag a="v" b='w' c=x d>` … `</tag>` | `(:element "tag" ((:attr "a" "v") (:attr "b" "w") (:attr "c" "x") (:attr "d" "")) …)`; names lowercased except SVG camelCase (html-protocol's canonical names); end tags match case-insensitively |
+| `a="x{{ E }}y"` (quoted values only) | `(:attr "a" ((:text "x") (:value E' :as :attr) (:text "y")))` |
+| `{{ E }}` in content | `(:value E' :as :text)`: Jinja's `(:value (:filter "string" E'))` unwrapped; value strings follow Python's `str()` (the syntax's `template-value-string`), so `safe-html` values reach the emitter |
+| `<input{% if c %} checked{% else %} a="b"{% endif %}>` | `(:element "input" ((:if C ((:attr "checked" "")) ((:attr "a" "b")))))`: an `if` between attributes holding only whole attributes |
+| `<br>` `<img …/>` | void elements take no end tag |
+| `<path d="M0"/>` | `/>` closes any element at once (SVG) |
+| `<!DOCTYPE …>`, `<!-- … -->`, `<![CDATA[…]]>`, a `<` not followed by a letter, `/` or `!` | literal `:text` |
+| `<script>`, `<style>` | content up to the end tag is one `:text` |
+| `{% macro %}`, `{{ m() }}` | macro bodies lowered the same way; `(:call …)` unchanged |
+
+- Literal text stays as written (`&amp;` included). Literal attribute text has its character references decoded (`&amp; &lt; &gt; &quot; &apos; &nbsp;`, `&#N;`, `&#xH;`) because the emitter escapes attribute values again; any other named reference there is a syntax error.
+- No empty `:text`. Every `:element` carries `(:at line column)` of its `<`.
+- Header `:syntax :jinja-html`. The IR passes the `:untrusted` profile.
+
+**Syntax errors** (`template-syntax-error` at parse, so at compile time, with name, line, column):
+- An element opened inside a control block (or macro, call or set body) that does not close inside it, or an end tag that closes an element opened outside it: the error names the open tag (`<p>`) and carries the line and column of its `<`.
+- An end tag that does not match the innermost open element (names the open one and its line); an element still open at the end (same); an end tag with nothing open; an end tag of a void element.
+- `{{ }}` inside a tag but outside a quoted attribute value, or in an unquoted value; a block tag inside an attribute value; a block tag other than `if` / `elif` / `else` between attributes, or an `if` there holding anything but whole attributes.
+- `{{ }}` or a block tag inside `<script>`, `<style>` or a comment (no JS or CSS escaping; put data in a `data-` attribute).
+- An unterminated tag or attribute value.
+
+**Open question 3, decided (2026-12-12).** `:jinja-html` accepts void elements without an end tag and `/>` on any element. It does **not** infer optional end tags: `<li>a<li>b</ul>` is a syntax error. Inference across control blocks would make the block rule ambiguous, and explicit closing keeps the IR the same for every emitter.
+
+### HTML filters (`make-jinja-html-environment`)
+
+| Filter | Result |
+|--------|--------|
+| `safe` | `safe-html` of the value's string; a `safe-html` value unchanged |
+| `escape`, `e` | `safe-html` of the escaped string (`escape-text`); a `safe-html` value unchanged |
+| `tojson` | Jinja's (HTML-safe JSON) as `safe-html` |
+
+All marked safe for `:untrusted`. Other filters are Jinja's; mixing `safe-html` with string operators (`~`, `+`) is not covered in 0.1.0.
+
 ## Roles and registration
 
 The protocol has two roles. A `template-backend-<name>` system may provide a parser, an emitter, or both. Loading the system registers what it provides.
@@ -239,8 +307,8 @@ Builders need element events. Text-only IR given to a builder is refused before 
 (deftemplate people-list (:emitter :html-markup)
   (:element :ul ()
     (:for ("p" (:var "people"))
-      (:element :li ((:attr :data-id (:get (:var "p") "id")))
-        (:value (:get (:var "p") "name"))))))
+      ((:element :li ((:attr :data-id (:get (:var "p") "id")))
+         (:value (:get (:var "p") "name")))))))
 ```
 
 **(b) Run time.** Parser → IR → validator → `(compile nil (generate-code ir emitter-class))`, cached.
@@ -278,9 +346,9 @@ Generated for the text emitter:
 The HTML-aware mode (`:jinja-html`) parses the same source into structural IR:
 
 ```lisp
-((:element :ul ()
+((:element "ul" ()
    (:for ("x" (:var "xs"))
-     ((:element :li () (:value (:var "x") :as :text))))))
+     ((:element "li" () (:value (:var "x") :as :text))))))
 ```
 
 Generated for the html-node emitter:
@@ -355,7 +423,7 @@ The markup emitter takes the same structural IR and writes `x` through `html-pro
 
 **Context data model.** json-protocol's model is canonical. Hash tables are mappings (keyword keys match by downcased name). Vectors and lists are sequences. `:null`, `nil`, `t` are null, false and true. Plists and alists count as mappings only when wrapped (`(template-dict plist)`), because `is mapping` and `tojson` must know. CLOS objects take part through methods on the data-model generic functions (0.2.3): `template-get` (access), `template-string` (output), `template-items` (what a loop walks), `template-length`, `template-truthy-p`, `template-contains-p` (`in`), `template-equal` (`==`) and `template-compare` (ordering). The default methods give the rules above; a backend value such as a Jinja tuple acts as a sequence or mapping by defining them for its class.
 
-**Safe values.** `safe-html` and exported `escape-text` / `escape-attribute` live in html-protocol (a minor release), shared with canvas-protocol.
+**Safe values.** `safe-html` and exported `escape-text` / `escape-attribute` live in html-protocol 0.2.0, shared with canvas-protocol.
 
 **Undefined.** `:lenient` (renders empty; access into it stays undefined), `:shallow` (0.2.0, Jinja's default `Undefined`: renders empty, but `missing.attr` signals `template-undefined-error`; used for chat templates), `:chainable` or `:strict` (signals `template-undefined-error`).
 
@@ -385,7 +453,7 @@ Each backend is its own repo and may provide a parser, an emitter, or both.
 |---------|:------:|:-------:|-----------|-------|
 | template-protocol (core) | Lisp sexp (`deftemplate`) | text; later sexp data, Lisp forms | T0 | No third-party deps |
 | `template-backend-jinja` | Jinja (plain text) | none | T1 | Jinja 3.1 statements, filters, tests; `:hf-chat` preset; json-protocol for `tojson` |
-| `template-backend-html` | `:jinja-html` (HTML-aware Jinja) | markup (HTML/XML), html-protocol nodes | T2 | Depends on html-protocol and template-backend-jinja |
+| `template-backend-html` | `:jinja-html` (HTML-aware Jinja) | markup (HTML/XML), html-protocol nodes | T2 (done, 0.1.0) | Depends on html-protocol 0.2.0 and template-backend-jinja |
 | `template-backend-mustache` | Mustache | none | T3 (done, 0.1.0) | mustache/spec v1.4.3 incl. optional modules; lambdas = Lisp functions in the data; partials via the environment loader. Text emitter from core; markup emitter from the html backend |
 | `template-backend-canvas` | none | canvas components | T4 | Depends on canvas-protocol; `template-component`; obeys canvas's CSP refusals |
 | `template-backend-handlebars` | Handlebars | none | Later | Reuses the Mustache tokenizer; helpers as registered filters |
@@ -442,7 +510,7 @@ Rove via `cl-repo test`. Expected outputs are frozen files, noting the tool vers
 | **T0** (done, 0.1.0) | `template-protocol` repo: IR spec and validator; emitter GFs and the text emitter; Lisp front end and `deftemplate`; code generator and interpreter; conditions; `:untrusted` sandbox profile | Rove contract and sandbox suite green |
 | **IR 0.2** (done, 0.2.0) | template-protocol 0.2.0: scoped `:set` with lexical frames, namespaces and `:set-attr`, `:capture`, `:call-expr`, caller parameters, recursive loops, `:shallow` undefined, `template-variable` for `(:lisp …)` (decided 2026-12-03, before T1 lands) | Sealed contract egao1980/template-protocol#4 green |
 | **T1** (done, 0.1.0) | `template-backend-jinja`: parser with positions, chat-template subset first, `:hf-chat` preset with Python value rules and `tojson`; then the rest of Jinja | HF chat-template corpus exact, compiled and interpreted; then the Jinja corpus |
-| **T2** | `template-backend-html`: markup and nodes emitters, `:jinja-html` mode; `safe-html` and escape functions in html-protocol | Example above green through all three emitters |
+| **T2** (done, 0.1.0) | `template-backend-html`: markup and nodes emitters, `:jinja-html` mode; `safe-html` and escape functions in html-protocol | Example above green through all three emitters |
 | **T3** (done, 0.1.0) | `template-backend-mustache` | mustache/spec green, optional modules too (v1.4.3, compiled and interpreted, trusted and untrusted) |
 | **T4** | `template-backend-canvas`; rpc-backend-htmx / http-server integration; llm-backend-llama-cpp `:chat-template :gguf` | One canvas demo, one htmx demo, a live cl-stack-demos run against a GGUF |
 | Later | Handlebars, Liquid, Django backends; sexp data and Lisp forms emitters; binary | Their suites |
@@ -455,5 +523,5 @@ Each slice runs through team-solve with its Rove contract as the spec.
 
 1. ~~How `ns.x = …` (Jinja `namespace`) lowers.~~ Settled 2026-12-03: `(:set-attr target "attr" expr)` on a first-class namespace value (IR 0.2.0).
 2. How much of Python's string-method surface goes into the `:untrusted` method whitelist beyond what the survey shows.
-3. Whether `:jinja-html` should accept void elements and optional end tags (`<li>` without `</li>`) as HTML parsers do, or require explicit closing.
+3. ~~Whether `:jinja-html` should accept void elements and optional end tags.~~ Settled 2026-12-12: void elements and `/>` yes, optional end tags no (see template-backend-html (T2)).
 4. Default limit values for the `:untrusted` profile (iterations, recursion, output size).

@@ -1,6 +1,6 @@
 # html-protocol (P1)
 
-**Current (2026-12-08):** `html-protocol` **0.1.3**, `html-backend-plump` **0.1.3**.  
+**Current (2026-12-12):** `html-protocol` **0.2.0**, `html-backend-plump` **0.1.3**.  
 **Status:** shipped. [`egao1980/html-protocol`](https://github.com/egao1980/html-protocol) is on OCI at **0.1.1** (`stack-html`), with `html-backend-plump` **0.1.1** (plump **2.0.0**).
 
 This protocol parses lenient HTML, serializes it and queries the tree. It does not cover the XML Infoset. That is the job of [`xml-protocol`](xml-protocol.md).
@@ -17,3 +17,5 @@ This protocol parses lenient HTML, serializes it and queries the tree. It does n
 `select` supports a subset of selectors: `tag`, `#id`, `.class`, descendant and `>`.
 
 `serialize` escapes text and attributes by construction. Comment data is written so it cannot end the comment early (0.1.3): a space between adjacent dashes, before a leading `>` / `->`, after a trailing `-`. `element-text` returns text in document order (0.1.3). The plump backend drops empty text nodes, so `<script src="x.js"></script>` has no children (0.1.3).
+
+**Escaping and safe markup (0.2.0).** `(escape-text s [stream])` escapes `&` `<` `>`; `(escape-attribute s [stream])` escapes `&` `"` `<` (the serializer's rules). With a stream they write there and return `nil`. `(safe-html string)` marks trusted markup: a `safe-html` value is an `html-node`, so it can be an element's child, and `serialize` writes it verbatim; `element-text` skips it. `safe-html-p`, `safe-html-string`. Used by template-backend-html's emitters ([template](template.md)) and meant for canvas-protocol.
