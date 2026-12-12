@@ -1,6 +1,6 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-06):** `template-protocol` **0.2.4**, `template-backend-jinja` **0.2.2**.  
+**Current (2026-12-12):** `template-protocol` **0.3.0**, `template-backend-jinja` **0.2.2**.  
 **Status:** **T0, IR 0.2 and T1 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. T2 (HTML) is next. Open questions are listed at the end.
 **Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
@@ -61,6 +61,9 @@ A template is `(:template (&key params extends macros syntax source) . body)`.
 | `(:call name (args…) &key caller caller-params)` | Call a macro from the `:macros` header, or another template (`include`, `import`). `:caller` is the body of a `{% call %}` block; `:caller-params` (0.2.0) its parameters, `{% call(x) m() %}`. |
 | `(:block name . body)` | Overridable block. A template with `:extends` replaces its parent's blocks by name; `(:call-super)` renders the parent's version. |
 | `(:raise expr)` | Signal `template-render-error` with the message (Jinja `raise_exception`). |
+| `(:include name &key ignore-missing blocks)` | 0.3.0. Render another template from the environment's loader; `name` is an expression (dynamic partials). It sees the variables visible here. `:blocks ((name . ops) …)` override its blocks; the caller's overrides win over its callee's. `(:block …)`, `(:call-super)` and `:extends` use the same layers. |
+| `(:indent prefix . body)` | 0.3.0. Write `prefix` at the start of every output line of `body` (Mustache standalone indentation; newlines inside values get none). |
+| `(:render-source source &key syntax)` | 0.3.0. Compile `source` at render time (cached) and render it here, seeing the current variables (Mustache lambdas). |
 
 ### Expressions
 
@@ -80,6 +83,7 @@ Expressions are their own small sexp language, separate from ops.
 | `(:capture . body)` | 0.2.0. Render `body` (a scope) into the emitter's capture emitter and return the result: a string for text emitters, a safe value for escaping ones |
 | `(:call-expr name (args…) &key caller caller-params)` | 0.2.0. A macro's output as a value, evaluated where it stands, so `and` / `or` / `if-else` short-circuit it. Jinja `m(args)` and `caller(args)` in expressions |
 | `(:recurse iter)` | 0.2.0. Inside a `:recursive` loop: the loop's output one level deeper |
+| `(:data)` | 0.3.0. The render data itself; it may be any value (a string, a number) |
 | `(:lisp form)` | Any Lisp form. `deftemplate` only; the validator refuses it in every other profile. It sees template variables only through `(template-variable "x")`, in both compile modes |
 
 Keyword arguments to filters, methods and globals are `(:kw "name" expr)` in the argument list. The global `namespace` (marked safe) makes a namespace from mapping arguments; front ends pass `namespace(a=1)` as `(:global "namespace" (:dict ("a" 1)))`.
