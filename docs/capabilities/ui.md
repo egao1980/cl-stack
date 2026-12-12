@@ -77,6 +77,7 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 | 18 | **Argument types are schema-protocol.** No CLIM-style presentation-type system | [Declared commands](#declared-commands) |
 | 19 | **View classes are logical.** One UI can have several view classes on the same backend and the same device. A view class is not derived from the device or the backend | [Several views](#several-views) |
 | 20 | Memoized subtrees (`cached`, M9): when a measured need appears. The `presentation` node (M3): to be looked into, not decided | open question 8 |
+| 21 | **Offline capable.** A view keeps working when its link drops, and there is a robust way to wait for the reconnect and to handle drops | [Offline and reconnect](#offline-and-reconnect) |
 
 ## Proposed decisions (this brief, for review)
 
@@ -511,7 +512,7 @@ ui-protocol exports functions only. It gets no MCP dependency.
 Decision 16. The protocol assumes from the start that the program, its views and the people or agents using them may be in different processes and on different machines, and that any link can drop.
 
 1. **Nothing blocks on a view.** No call waits for a person, a device or the network inside the run loop. Whatever needs an answer (`query`, an alert, a picked argument) is a message that arrives later, or never.
-2. **Every request can go unanswered.** A view may leave before it answers. Requests carry the view id; when that view detaches the run delivers a cancel form of the message (`(… :cancelled :detached)`), so the model never waits for ever.
+2. **Every request can go unanswered.** A view may leave before it answers. Requests carry the view id; when that view is given up on (after its away period, see [Offline and reconnect](#offline-and-reconnect)) the run delivers a cancel form of the message (`(… :cancelled :detached)`), so the model never waits for ever.
 3. **Attach, detach and resync are ordinary events.** Commits are numbered; a view that falls behind gets the whole tree. A subscription `(view-event message)` delivers attach and detach with the view id and class.
 4. **A run outlives its views.** Zero views is a valid state. Whether closing the last window quits is the program's choice (`:on-close`), not a rule of the run.
 5. **Events can be late or duplicated.** Each event names the commit it was made against. An event for a node that no longer exists is dropped (already the rule); one made against an old commit is delivered only if its node and handler are unchanged.
@@ -519,6 +520,35 @@ Decision 16. The protocol assumes from the start that the program, its views and
 7. **Blocking helpers are edge conveniences.** `ui-ask` and the `*query-io*` stream block the *calling worker thread* only, with a timeout, and return a cancel value on detach.
 
 The headless backend tests all of this without a network: views attach, detach, answer late and answer twice under script.
+
+## Offline and reconnect
+
+Decision 21. A dropped link is expected, on both sides, and neither side loses work because of it. What follows is a proposal for review. It states guarantees; timings, backoff and transport details are the backend's.
+
+**Link states.** A view's link is `:connected`, `:away` (dropped, expected back) or `:detached` (given up on, or closed on purpose). Both ends know the state:
+- the run: `(view-event message)` delivers `:attach`, `:away`, `:back` and `:detach` with the view id and class;
+- the view: it shows the state itself (a banner, a greyed tree), with no help from the run, because the run cannot reach it.
+
+**While a view is away:**
+1. **It keeps its last tree** and stays usable. Nothing is blanked.
+2. **Input goes to an outbox.** Each event gets an id and the commit it was made against, and waits in order. The outbox survives a reload of the view where the platform allows (a page reload, a helper restart).
+3. **Local state stays local.** Typed text, scroll, focus and selection never needed the run; they keep working.
+4. **Each handler says what offline means for it**, through its command's or node's offline rule: `:queue` (send on reconnect; the default for value changes), `:drop` (meaningless later: pointer moves, hover), `:block` (greyed while away; the default for commands whose effect is `:destructive`). The view applies the rule itself.
+5. **The run keeps the view's place.** Pending requests to it are not cancelled yet. The program decides how long "away" may last (`:away-timeout` on the run, default: for ever for a tool window, since an image restart is a normal way to be away).
+
+**On reconnect:**
+1. The view says which commit it has. The run sends the ops since then if it still has them, else the whole tree. Either way the view ends on the current commit.
+2. The view sends its outbox in order. Ids make delivery **at most once**: a retried send is not applied twice.
+3. Each queued event is checked against the current tree (rule 5 of [Async and distributed](#async-and-distributed)): node and handler unchanged → delivered; otherwise it is reported back to the view as not applied, and the view shows that. Nothing is dropped silently.
+4. Requests the run made while the view was away (`query`, alerts) are sent again.
+
+**When the run is gone** (the image stopped or restarted):
+- The view goes `:away` and keeps trying. A run that comes back under the same name accepts the view again: full tree, then the outbox, with rule 3 deciding what still applies.
+- State lives in the model, so a program that wants to survive restarts saves its model; the protocol does not.
+
+**Working fully offline.** A view cannot run `ui-update` by itself: it has no model. An app that must keep *computing* offline runs its program on the device (a local image and a local run) and syncs models with its peers. That is model replication between runs, not view reconnect, and it belongs with recombined apps (open question 16).
+
+**Tests.** The headless backend scripts it: drop a view, fire events into its outbox, change the tree meanwhile, bring it back, and check the ops sent, the events applied, the events refused and that none is applied twice.
 
 ## Several views
 
@@ -732,7 +762,7 @@ Added 2026-12-12 (no efforts estimated yet):
 | **UV** | several views per run: view ids, join and resync, per-view echo suppression, subtree views, the `remote` node | U1 |
 | **UF** | `ui-protocol/forms` | U1; schema-protocol |
 | **UC** | `command-protocol` 0.1.0: declarations, groups, enabling, parse and unparse, pending-argument state. Then `:command` on `menu-item` and `button`, the command palette, and command actions in the agent tree | schema-protocol, policy-protocol; U0. Before UT, which uses it |
-| **UD** | the async and distributed rules in the run engine: view ids on requests, cancel on detach, `view-event`, commit-stamped events, the headless scripts for them. Lands with UV | U0 |
+| **UD** | the async, distributed and offline rules in the run engine: view ids on requests, link states (`:away`, `:back`), the outbox contract with event ids, resync by commit, cancel after the away period, `view-event`, the headless scripts for them. Lands with UV | U0 |
 
 The webview backend rules are part of U1. Raw input on `drawing-view` is part of U4.
 
@@ -772,3 +802,6 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 15. **Coordinates in the agent tree:** include node bounds (from `backend-capture` backends) for vision models, or keep the tree free of geometry?
 16. **Recombined apps across images.** How runs are named and found from another image, what transport carries a `remote` subtree's ops and events, and whether the host or the owner applies access rules.
 17. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
+18. **Offline defaults:** is `:queue` for value changes, `:drop` for pointer noise and `:block` for destructive commands the right default set? Should a program be able to cap the outbox (count or age)?
+19. **Away for ever by default?** Proposed for tool windows. For a shared app, should a view that stays away past a limit lose its pending requests and its outbox?
+20. **Local-first apps** (the program runs on the device and syncs models): in scope for ui-protocol's roadmap, or a separate capability beside the blackboard and session work?
