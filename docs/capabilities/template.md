@@ -316,6 +316,8 @@ Hugging Face transformers runs chat templates in `ImmutableSandboxedEnvironment(
 
 **Survey (2026-12-02):** 24 templates from 23 instruct models (Qwen, Llama, Gemma, Mistral, Phi, DeepSeek, SmolLM, Granite, gpt-oss, OLMo, Hermes, GLM, Kimi, Falcon). All use `for`, `if`, subscripts and comparisons. Most use `set`, whitespace control, `tojson`, `is defined`, `loop.first` / `last`. About a third use slicing, `namespace()` and macros. A few use `raise_exception`, `strftime_now`, string methods and transformers' `{% generation %}` tag (a plain scope). None uses inheritance, includes or loop controls.
 
+**Inheritance and include (template-backend-jinja 0.3.0).** `{% extends "p" %}` lowers to the child's top-level `set`s and then `(:include "p" :blocks …)`, so text before the tag and child sets behave as in Jinja. `block` → `:block`, `super()` → `(:call-super)`, `self.b()` → `(:block "b" . own-body)`, `include` → `:include` (`:ignore-missing`, a list = first found). Open: computed `extends` and `import` (template-protocol#20), `include … without context` (#24), unscoped blocks (#22), `self.b()` of an ancestor-only block (#23), includes inside an override of the same block (#21).
+
 Exact output needs Python's value rules: `True`/`False`/`None`, float `repr`, negative-step slices, `json.dumps` spacing and key order. They live in the Jinja runtime functions. Edge-case references (not dependencies): llama.cpp's `common/jinja` and google/minja, both MIT.
 
 ---
