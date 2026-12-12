@@ -2,6 +2,7 @@
 
 **Issues:** [ui-protocol#11](https://github.com/egao1980/ui-protocol/issues/11) (agent access, slice UA)
 **Research:** [native-ui.md](../research/native-ui.md): survey, five spikes, the user's decisions in [§9](../research/native-ui.md#9-decisions-2026-11-28)
+**Research (CLOG):** [clog.md](../research/clog.md): source read-through, proposals C1–C16; the user's picks are in [Decisions (user, 2026-12-12)](#decisions-user-2026-12-12)
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
 **Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. When the user approves it, the U0 contract is written and sealed through **team-solve**.
 
@@ -31,6 +32,8 @@ ui-protocol/headless   ui-backend-webview      ui-backend-iup          later: ui
 
 ## Non-goals
 
+- **No `web-component` node.** Third-party JavaScript widgets (code editor, terminal, plots) are wrapped as canvas-protocol components and served through the HTTP stack (user, 2026-12-12). A backend that cannot show one reports it through `ui-unsupported-node`.
+
 - A widget toolkit drawn by us. Self-drawn widgets need layout, focus, text editing, IME and AccessKit: about a year of work for a non-native look ([§7](../research/native-ui.md#7-googles-low-level-stack-a-gpu-canvas-backend)). U4 adds GPU **drawing surfaces**, not widgets.
 - A CAPI-compatible facade (`define-interface`). Not now; revisit after U2 (decision 7).
 - A binding as the product. `cl-stack-iup` and `cl-stack-webview` exist to serve backends. Apps do not call them.
@@ -54,6 +57,22 @@ From [native-ui.md §9](../research/native-ui.md#9-decisions-2026-11-28):
 | 5 | An rfw spike happens separately; U5 waits for its result |
 | 6 | Delivery comes later, as a `cl-repo bundle` command |
 | 7 | No CAPI facade for now |
+
+## Decisions (user, 2026-12-12)
+
+From the [CLOG read-through](../research/clog.md). C-numbers are that note's proposals.
+
+| # | Decision | Where in this brief |
+|---|----------|---------------------|
+| 8 | **Several views of one run.** The aim is a multi-view, multi-device interface for the same app, or for an app recombined from parts | [Several views](#several-views) |
+| 9 | Restart chooser and `*query-io*` in a window (C14); tool windows as gallery programs (C15) | [Live-image tooling](#live-image-tooling) |
+| 10 | `query` command (C7), raw pointer and key events on `drawing-view` only (C8), `notify` (C9), more `window` slots (C10) | [Commands](#commands), [New nodes](#new-nodes) |
+| 11 | Field binding (C12) and form dialogs from a schema (C13) | [Forms](#forms) |
+| 12 | Webview backend: bulk first paint and bulk subtrees (C3), one frame per commit (C4), fixed event payloads from one static script (C5), helper executable rules (C6) | [Webview backend rules](#webview-backend-rules-u1) |
+| 13 | Third-party JavaScript widgets (code editor, terminal, plots) are wrapped as canvas-protocol components served through the HTTP stack. ui-protocol gets no `web-component` node | [Non-goals](#non-goals) |
+| 14 | A redefinition is a message. No separate `ui-refresh` call | [Subscriptions](#subscriptions) |
+
+Not decided: where a file chooser browses (C11), because both local and distributed systems are planned (open question 17); windows in `:browser` and `:helper` modes (open question 16).
 
 ## Proposed decisions (this brief, for review)
 
@@ -111,6 +130,10 @@ These go beyond the user's decisions. Each one is open until the brief is approv
 | `(focus key-path)` | `(:focus path)` | Give keyboard focus to the node at KEY-PATH |
 | `(clipboard-write text)` | `(:clipboard-write text)` | Put TEXT on the clipboard |
 | `(clipboard-read handler)` | `(:clipboard-read h)` | Deliver the clipboard text (or NIL) appended to H |
+| `(query key-path what handler)` | `(:query path what h)` | Ask the view for a fact only it knows. WHAT is one of `:bounds` (x y width height, logical pixels), `:scroll` (x y), `:selection` (start end, or selected keys). The answer is delivered appended to H; NIL when the node is gone. With several views, the view that caused the current message answers, or the first attached one |
+| `(notify text &key kind seconds)` | `(:notify text …)` | A message that goes away by itself (default 5 s). An in-window toast on the webview; a native notification where the backend has one. KIND as for `alert` |
+
+`query` never blocks: there is no synchronous read of view state (CLOG's blocking property reads are what this replaces). The headless backend answers from values set with `ui-set-fact`.
 
 The first four have the same list shapes as tui-protocol's commands, so a later shared `program-protocol` can take them over unchanged.
 
@@ -123,6 +146,7 @@ A subscription is a value. After each batch the run diffs the new list against t
 | `(every seconds message)` | MESSAGE with the clock time appended, every SECONDS |
 | `(app-event kind message)` | KIND is one of `:appearance` (light or dark, appended), `:scale` (display scale), `:activate`, `:deactivate`, `:reopen` (macOS dock click), `:open-files` (pathnames) |
 | `(shortcut chord message)` | MESSAGE when CHORD is pressed in any window of the app. Chords use canvas-protocol's `key-chord` names |
+| `(redefined message)` | MESSAGE with the list of redefined names appended, when tooling reports a redefinition that touches the program (`ui-notify-redefined names`, called by lisp-mcp's `repl-compile` and editor hooks). Any delivered message causes a new `ui-view`, so the window updates without a `ui-refresh` call. A program that does not subscribe still re-renders: the run then delivers nothing to `ui-update` and only re-runs the view |
 
 Timers go through `backend-schedule`, so the headless backend runs them on a virtual clock (`ui-advance`).
 
@@ -190,7 +214,7 @@ Not in the ui vocabulary:
 |------|-------|--------------------|-------|
 | `button` | label | `:on-click` | Not tied to a form |
 | `text` | string | — | Bare strings in children |
-| `window` | title, width, height, min-width, min-height, resizable; children | `:on-close` (none), `:on-resize` (width height), `:on-focus` (focused-p), `:on-drop` (pathnames) | A root. With no `:on-close`, closing the last window runs `:quit`. Sizes are logical pixels |
+| `window` | title, width, height, min-width, min-height, resizable, state (`:normal` `:maximized` `:minimized` `:fullscreen`; echo-suppressed like input values), always-on-top, x, y (optional; NIL lets the platform place it); children | `:on-close` (none), `:on-resize` (width height), `:on-state` (state), `:on-focus` (focused-p), `:on-drop` (pathnames) | A root. With no `:on-close`, closing the last window runs `:quit`. Sizes are logical pixels |
 | `menu-bar` | menus | — | A child of `window`. On macOS the key window's bar is the app menu |
 | `menu` | label, items | — | Items are `menu-item`, `menu-separator` or nested `menu` |
 | `menu-item` | label, shortcut (a key chord), checked | `:on-click` | Shortcuts are shown and bound by the backend |
@@ -199,7 +223,7 @@ Not in the ui vocabulary:
 | `alert` | text, title, kind (`:info` `:warning` `:error` `:question`), buttons: an alist of label → handler | `:on-close` | Native message box where the backend has one |
 | `file-chooser` | mode (`:open` `:save` `:directory`), title, filters (an alist of name → patterns), multiple, initial directory | `:on-choose` (list of pathnames), `:on-cancel` | Shown while in the tree, like `dialog` |
 | `tray` | icon (an asset name), tooltip, menu | `:on-click` | A root, beside windows. `:tray` in `backend-capabilities` |
-| `drawing-view` | reserved for U4 | — | A GPU drawing surface; one a11y node (label and description) |
+| `drawing-view` | reserved for U4; pointer-rate (events per second, default 60) | `:on-pointer` (kind x y buttons modifiers), `:on-key` (kind chord): the only node with raw input. Moves are coalesced in the view to the declared rate | A GPU drawing surface; one a11y node (label and description) |
 
 `presentation` (McCLIM's idea, [§4.3](../research/native-ui.md#43-what-to-do-with-the-other-candidates)) is not in U0 (open question 8).
 
@@ -478,6 +502,63 @@ ui-protocol exports functions only. It gets no MCP dependency.
 
 ---
 
+## Several views
+
+Decision 8: one run can be shown in several views at once, on several devices, and an interface can be recombined from parts of apps. CLOG gives each browser tab its own session and state; ui-protocol keeps **one model and one mirror per run** and lets many views attach to it. What follows is a proposal for review.
+
+- **View.** An attached client of a run: a native window set, a webview, a browser tab on another device, an agent (slice UA). Each has a view id. `*ui-event-origin*` (slice UA) carries it for every event.
+- **Join.** A view that attaches gets the whole current tree in one frame, then ops. Every commit has a sequence number. A view that reconnects with an old number gets the whole tree again (C1). Nothing is replayed op by op.
+- **Shared and local state.** The model and the tree are shared. Focus, scroll position, text selection, caret, window size and position are local to a view and are never in the mirror. `query` asks one view.
+- **Echo suppression** is per view: the view that reported a value gets no `set` for it, the others do.
+- **What a view shows.** By default all `window` roots. A view can attach to a subset: one window, or one subtree by key path (a phone showing one panel of a desktop app).
+- **Recombined apps.** A host program places a subtree of another run in its own tree with a `remote` node (run name, key path). Events go to the owning run; each run keeps its own model. The naming and discovery of runs across images is not designed yet (open question 18).
+- **Access.** Attaching, and each event, goes through the same policy-protocol rules as agent access: a view may be read-only.
+- **Backends.** The webview backend serves many views from one run by construction (each is an SSE stream). A native backend is one view. Mixing them (an IUP window plus a browser tab on the same run) needs a run with several backends attached: `backend-apply` is called once per view.
+
+Slice **UV**, after U1. U0's mirror and op log do not change; the run engine gains a list of views.
+
+## Webview backend rules (U1)
+
+From the CLOG read-through (decision 12):
+
+1. **Bulk first paint.** The first commit is one canvas-rendered document. It is not sent as ops.
+2. **Bulk subtrees.** The backend folds the `create` and `insert` ops of a new subtree (reconciler rule 2) into one HTML fragment and one swap.
+3. **One frame per commit.** All swaps of one reconcile go out as one SSE event with the commit's sequence number. A view never shows half a commit.
+4. **Fixed event payloads.** One static script (CSP `script-src 'self'`) holds a table from event kind to the fields sent. There is no generated script per node and no `eval`.
+5. **Helper executable.** It gets title, size and the loopback URL. The token comes on stdin or in the environment, never in `argv`. It binds no functions into the page. It exits when its stdin closes or its last window closes.
+
+## Forms
+
+`ui-protocol/forms`, after U1 (decision 11). CLOG's two-way slot binding, in the Elm shape:
+
+- `(field model slot &key schema)` returns the plist `:value (slot-value model slot) :on-change (:set slot)` for an input node.
+- A mixin, `form-model`, whose `ui-update` handles `(:set slot value)`: coerce and validate through schema-protocol, set the slot, keep the error per slot for the view to show.
+- `(form-dialog schema &key title value on-submit on-cancel)` returns a `dialog` subtree built from a schema-protocol schema. The validated value is delivered appended to ON-SUBMIT.
+- Required, enabled and visible states still come from policy-protocol or logic-protocol ([Rules and enabling logic](#rules-and-enabling-logic)).
+
+## Live-image tooling
+
+Decision 9. This is the tooling-first goal made concrete. CLOG's `with-clog-debugger`, dialog streams, probe and Builder panels are the model.
+
+**`ui-protocol/debugger`:**
+- A condition in `ui-update`, `ui-view` or a `task` opens a restart window: the condition report, and one button per restart (`retry-message`, `skip-message`, `retry-view`, `use-previous-view`, and whatever else is active). It uses the restarts in the table above and adds no conditions.
+- Interactive restarts read their arguments through a Gray stream bound to `*query-io*`: output collects as the prompt, a read opens an input dialog.
+- `(ui-ask alert-spec &key run timeout)` is a blocking call for worker threads: it shows an `alert` through the queue and returns the chosen handler. It signals `ui-wrong-thread` on the UI thread.
+- The restart window is an ordinary tree, so the agent tree (slice UA) shows the report and the restarts, and an agent can pick one under the access rules.
+- It is opt-in: `(run-ui program :debugger t)`, or `with-ui-debugger`. Without it conditions reach the Lisp debugger as today.
+
+**Tool windows** live in `ui-protocol/gallery`, so every backend probe runs real tools:
+
+| Program | Shows |
+|---------|-------|
+| `threads` | Threads of the image, refreshed by `every` |
+| `inspector` | An object's slots; follows references |
+| `probe` | A place watched over time; a typed new value is evaluated only when policy-protocol allows it |
+| `systems` | Loaded ASDF systems and their components |
+| `restarts` | The restart window above, run standalone against a scripted condition |
+
+---
+
 ## Testing
 
 ### U0: headless
@@ -533,7 +614,8 @@ Each backend repo gets its own sealed tests when its slice starts. They run the 
 ;; commands and subscriptions
 :quit (tick seconds &key message) (batch &rest commands) (task function &key message error-message)
 (effect function) (focus key-path) (clipboard-write text) (clipboard-read handler)
-(every seconds message) (app-event kind message) (shortcut chord message)
+(query key-path what handler) (notify text &key kind seconds)                 ; 2026-12-12, after U0
+(every seconds message) (app-event kind message) (shortcut chord message) (redefined message)
 ;; run
 (run-ui program &key backend on-main-thread) → model     *ui*     *ui-backend*
 (ui-send message &optional run)  (ui-call function &key run wait)  (ui-stop &optional run)
@@ -581,6 +663,17 @@ Efforts are for one senior developer, from [§4.2](../research/native-ui.md#42-b
 | **U4** | GPU drawing: a canvas-protocol draw-list model (rect, path, text run, image, clip, transform), `canvas-backend-impeller` (charts and draw lists), the `drawing-view` node in a native window or embedded in an IUP or webview window | new `egao1980/cl-stack-sdl3` (zlib), `egao1980/cl-stack-impeller` (BSD-3, pinned per engine SHA), `egao1980/canvas-backend-impeller`; canvas-protocol and ui-protocol minors | U0; a GPU or lavapipe in CI (opt-in) | 4–6 weeks |
 | **U5** | ui-backend-rfw: tree → rfw library blobs plus data; a prebuilt Flutter shell with a local widget library ([§6.1](../research/native-ui.md#61-design-canvas--rfw-backend-ui-backend-rfw)) | decided after the separate rfw spike | the spike's result; Flutter and Xcode in CI | 4–6 weeks |
 
+Added 2026-12-12 (no efforts estimated yet):
+
+| Slice | Delivers | Needs |
+|-------|----------|-------|
+| **U0.x** | ui-protocol minor: `query`, `notify`, the `redefined` subscription, the new `window` slots | U0 |
+| **UT** | `ui-protocol/debugger` and the gallery tool windows | U0; UA for the agent side |
+| **UV** | several views per run: view ids, join and resync, per-view echo suppression, subtree views, the `remote` node | U1 |
+| **UF** | `ui-protocol/forms` | U1; schema-protocol |
+
+The webview backend rules are part of U1. Raw input on `drawing-view` is part of U4.
+
 U1 and U2 are independent once U0 is published. UA needs only U0, and comes before U1 so each backend's probes can drive the gallery through `ui-act`. U4 does not need U1 or U2 for a standalone SDL3 window.
 
 ---
@@ -615,3 +708,7 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 13. **MCP for shipped apps:** a `ui-protocol/mcp` system in this repo, or its own repo, or leave it to lisp-mcp only?
 14. **Agent-driven probes:** should U1 and U2 probes drive the gallery through `ui-act` (one script per program, every backend), replacing per-backend event injection?
 15. **Coordinates in the agent tree:** include node bounds (from `backend-capture` backends) for vision models, or keep the tree free of geometry?
+16. **Windows in `:browser` and `:helper` modes.** A program may return several `window` roots, a `menu-bar`, `dialog`s and a `tray`. A browser tab is one surface with no native windows. Options: (a) one tab or helper window per `window` root; (b) one page with a window manager drawn inside it (what CLOG's clog-gui does); (c) one page showing a chosen window, the others reachable from a switcher. `dialog` can be an HTML `<dialog>`, `menu-bar` a bar drawn in the page, `tray` unsupported. With several views (decision 8), "a view shows a subset of roots" may make (a) and (c) the same thing.
+17. **Where a file chooser browses.** A native dialog returns paths on the device that shows the window. With a remote image, or a second device, those paths mean nothing to the image. Both local and distributed systems are planned, so the result needs an owner: a `:where` of `:image` or `:display` on `file-chooser`, a path tagged with its host, or upload of the chosen file's content. Which?
+18. **Recombined apps across images.** How runs are named and found from another image, what transport carries a `remote` subtree's ops and events, and whether the host or the owner applies access rules.
+19. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
