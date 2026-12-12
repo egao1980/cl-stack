@@ -76,11 +76,13 @@ Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). Locali
 
 Parsing and printing:
 
-- `parse-rfc3339` returns a `zoned-moment`.
+- `parse-rfc3339` returns a `zoned-moment` and the RFC 9557 suffix tags, `((key value critical-p) …)`. `:strict t` is the RFC 3339 grammar only (T separator, `+HH:MM`). A `[Zone/Name]` suffix gives a named zone; an unknown one signals `zone-suffix-not-found` with restart `use-offset-zone`. A critical zone must agree with a numeric offset.
+- `parse-rfc3339-time` reads a full-time: `(values time-of-day offset-seconds)`. `:leap-seconds nil` refuses `:60`.
+- `parse-iso-duration` returns `(values period duration)`: Y M W D into the period, H M S into the exact duration. `:strict t` is RFC 3339 Appendix A (JSON Schema `duration`).
 - `parse-moment` is zone-naive.
 - `parse-http-date` / `print-http-date` work with an `instant` (IMF-fixdate).
 
-Conditions: `datetime-error` is the parent of `datetime-parse-error`, `datetime-arithmetic-error`, `zone-not-found`, `nonexistent-local-time` (signalled with `:on-gap :strict`) and `ambiguous-local-time` (signalled with `:on-overlap :strict`).
+Conditions: `datetime-error` is the parent of `datetime-parse-error` (and `zone-suffix-not-found`, also a `zone-not-found`), `datetime-arithmetic-error`, `zone-not-found`, `nonexistent-local-time` (signalled with `:on-gap :strict`) and `ambiguous-local-time` (signalled with `:on-overlap :strict`).
 
 ---
 
