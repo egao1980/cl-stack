@@ -1,6 +1,6 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-12):** `template-protocol` **0.9.0**, `template-backend-jinja` **0.8.1**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.3.0**.  
+**Current (2026-12-12):** `template-protocol` **0.10.0**, `template-backend-jinja` **0.9.0**, `template-backend-mustache` **0.2.0**, `template-backend-html` **0.4.0**.  
 **Status:** **T0, IR 0.2, T1, T2 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (template-backend-html 0.1.0): markup and html-protocol nodes emitters and the `:jinja-html` mode; the example below renders through text, markup and nodes emitters. Open questions are listed at the end.
 **Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · `egao1980/template-backend-html` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
@@ -88,6 +88,30 @@ Expressions are their own small sexp language, separate from ops.
 | `(:lisp form)` | Any Lisp form. `deftemplate` only; the validator refuses it in every other profile. It sees template variables only through `(template-variable "x")`, in both compile modes |
 
 Keyword arguments to filters, methods and globals are `(:kw "name" expr)` in the argument list. The global `namespace` (marked safe) makes a namespace from mapping arguments; front ends pass `namespace(a=1)` as `(:global "namespace" (:dict ("a" 1)))`.
+
+#### Arbitrary keyword arguments (0.10.0)
+
+By default a `(:kw "name" expr)` reaches the entry as the existing keyword symbol `(find-symbol (string-upcase name) :keyword)`, never interned: a name with no such keyword is a `template-render-error`, and case is lost. Python's `**kwargs` (newstyle `gettext('%(user)s', user=u)`, `dict(**kw)`) needs any name (template-protocol#41).
+
+**Entry option `:rest-keywords`**, on `register-template-filter` / `-test` / `-global` / `-method`, the `define-template-*` macros (options evaluated, like `:safe`) and environment entry lists (`(NAME FN :safe t :rest-keywords t)`):
+
+| Value | Calling convention |
+|-------|--------------------|
+| `nil` (default) | unchanged |
+| `t` | every `(:kw …)` pair goes into one fresh `EQUAL` hash table, key the name string as written (case kept), value the evaluated expression; passed as keyword argument `:rest-keywords TABLE` after the positional arguments, always (an empty table when there are no pairs) |
+| a list of strings | a pair whose name is in the list (`string=`) is passed as a keyword, as by default; the others go into the table, as with `t` |
+
+- A name given twice: the later value. Order of evaluation unchanged (source order).
+- Anything else as the option (`5`, a list of keywords): `type-error` at registration; nothing is registered.
+- `find-template-filter` / `-test` / `-global` / `-method` return the option as a third value: `(values function safe-p rest-keywords)`.
+- Both compile modes, every path to an entry (`:filter`, `:test`, `:method`, `:global`, a global reached by `:call-name`). The validator and profiles do not change.
+- `namespace` keeps refusing keyword arguments; front ends still pass it a mapping.
+
+```lisp
+(define-template-global ("gettext" :safe t :rest-keywords t) (s &key rest-keywords)
+  (py-format (translate s) rest-keywords))
+;; (:global "gettext" "Hi %(User)s" (:kw "User" (:var "u")))  →  (fn "Hi %(User)s" :rest-keywords {"User" → u})
+```
 
 ### Scopes (0.2.0)
 
@@ -200,15 +224,15 @@ Jinja merges adjacent literal text (around comments, raw blocks, whitespace cont
 
 `jinja2.ext.i18n` with newstyle gettext, on i18n-protocol 0.2.0 catalogs (template-backend-jinja#21). Normative: this section and the repo's `tests/i18n-test.lisp` with `tests/corpus/i18n/cases.sexp` (Jinja 3.1.6, `tools/gen_corpus.py i18n`).
 
-**Opt-in.** `(make-jinja-environment :i18n t [:catalog C])`. Off by default; `make-hf-chat-environment` never has it. `jinja-syntax` gets slot `i18n` (`:i18n`, reader `jinja-syntax-i18n`, default NIL): with it off `{% trans %}` is an unknown tag. An `:i18n t` environment's default syntax is a `jinja-syntax` with `:i18n t`; a `:syntax` given is kept. The registered `:jinja` and `:hf-chat` stay as they are.
+**Opt-in.** `(make-jinja-environment :i18n t [:catalog C])`; 0.9.0: `:catalog C` alone turns it on too, `:catalog` with `:i18n nil` signals an error (template-backend-jinja#26). Off by default; `make-hf-chat-environment` never has it. `jinja-syntax` gets slot `i18n` (`:i18n`, reader `jinja-syntax-i18n`, default NIL): with it off `{% trans %}` is an unknown tag. An `:i18n t` environment's default syntax is a `jinja-syntax` with `:i18n t`; a `:syntax` given is kept. The registered `:jinja` and `:hf-chat` stay as they are.
 
 **Tags.** `{% trans [CONTEXT-STRING] [trimmed|notrimmed] [name[=expr], …] %}…[{% pluralize [name] %}…]{% endtrans %}`, as Jinja: only `{{ name }}` in the body; `%` in body text doubles to `%%` in the msgid; the first variable (or the one `pluralize` names) is the count; a call as count is evaluated once; `trimmed` collapses whitespace. Syntax errors on Jinja's line (control structures, nesting, unclosed, `pluralize` without variables or with an unknown name, a variable twice).
 
-**Globals** (registered in the environment when `:i18n t`): `_` and `gettext(s, **vars)`, `ngettext(s, p, n, **vars)` (`num` defaults to n), `pgettext(c, s, **vars)` (`context` defaults to c), `npgettext(c, s, p, n, **vars)`. Newstyle: the translation is always `%`-formatted with the variables (`%(name)s`, `%(num)d`, `%%`). A trans tag lowers to a call of these globals, as Jinja's newstyle does (`Output(Call(gettext…))`): no template-protocol change, no IR node.
+**Globals** (registered in the environment when `:i18n t`): `_` and `gettext(s, **vars)`, `ngettext(s, p, n, **vars)` (`num` defaults to n), `pgettext(c, s, **vars)` (`context` defaults to c), `npgettext(c, s, p, n, **vars)`. Newstyle: the translation is always `%`-formatted with the variables (`%(name)s`, `%(num)d`, `%%`). A trans tag lowers to a call of these globals, as Jinja's newstyle does (`Output(Call(gettext…))`): no IR node. 0.9.0 (template-backend-jinja#26): calls and trans tags lower to `(:call-name NAME (ARGS … (:kw "var" E) …))` and the globals are registered with template-protocol 0.10.0 `:rest-keywords t` (the 0.8.0 leading `(:dict …)` is gone), so a template variable named `_`, `gettext`, … (render data, `set`, `import`, an includer's variables) is what the call calls, as in Jinja; a value that is not a macro is a `template-render-error` (Python's TypeError).
 
 **Catalog.** The environment's `:catalog` (an i18n-protocol `message-catalog`), else `i18n-protocol:*message-catalog*` at render time, so one compiled template renders in several locales (`with-catalog`). Lookup: `catalog-message catalog msgid :context c :count n`. A missing entry renders the msgid (plural: singular when n = 1, else plural), as gettext. No catalog at all: `i18n-catalog-error`, which reaches the caller as `template-render-error` (`template-error-cause` the i18n error) with the render's USE-VALUE / CONTINUE.
 
-**Escaping.** As newstyle gettext under autoescape (`Markup(rv) % variables`): the result is built in a capture emitter of the environment's emitter (`emitter-capture-emitter`): translation text through `emit-text`, each formatted variable through `emit-value … :text`; the value is `emitter-capture-result`. The text emitter gives a plain string; an escaping emitter escapes the variables and keeps the translation as written, and its safe value is not escaped again. `{{ _(…) }}` output under `:jinja-html` is template-backend-html's lowering.
+**Escaping.** As newstyle gettext under autoescape (`Markup(rv) % variables`): the result is built in a capture emitter of the environment's emitter (`emitter-capture-emitter`): translation text through `emit-text`, each formatted variable through `emit-value … :text`; the value is `emitter-capture-result`. The text emitter gives a plain string; an escaping emitter escapes the variables and keeps the translation as written, and its safe value is not escaped again. Under `:jinja-html` (template-backend-html 0.4.0, #11): `make-jinja-html-environment :i18n t` / `:catalog C` uses a `jinja-html-syntax` with `:i18n t`; `{{ _(…) }}` and `{% trans %}` give `safe-html` through the `:html-markup` capture, so text output matches Jinja 3.1.6 with autoescape (76 of 76 renders, `tests/fixtures/jinja-i18n.sexp`). In an attribute value the `safe-html` is escaped again by position, unlike Jinja (template-backend-html#13).
 
 ## Operand type errors (0.9.0)
 
