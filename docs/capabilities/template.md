@@ -1,8 +1,8 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-06):** `template-protocol` **0.2.4**, `template-backend-jinja` **0.2.2**.  
-**Status:** **T0, IR 0.2 and T1 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. T2 (HTML) is next. Open questions are listed at the end.
-**Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · planned: `egao1980/template-backend-<name>` (§ Backends).
+**Current (2026-12-12):** `template-protocol` **0.4.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**.  
+**Status:** **T0, IR 0.2, T1 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (HTML) is next. Open questions are listed at the end.
+**Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
 **Consumers:** [llm](llm.md) (`llm-backend-llama-cpp`, GGUF chat templates, [llama-cpp#16](https://github.com/egao1980/llama-cpp/issues/16)) · rpc-backend-htmx / [http-server](http-server.md) · [mcp](mcp.md) prompts · apps.
 **Gap page:** python-to-cl `jinja2.org`.
@@ -61,6 +61,9 @@ A template is `(:template (&key params extends macros syntax source) . body)`.
 | `(:call name (args…) &key caller caller-params)` | Call a macro from the `:macros` header, or another template (`include`, `import`). `:caller` is the body of a `{% call %}` block; `:caller-params` (0.2.0) its parameters, `{% call(x) m() %}`. |
 | `(:block name . body)` | Overridable block. A template with `:extends` replaces its parent's blocks by name; `(:call-super)` renders the parent's version. |
 | `(:raise expr)` | Signal `template-render-error` with the message (Jinja `raise_exception`). |
+| `(:include name &key ignore-missing blocks)` | 0.3.0. Render another template from the environment's loader; `name` is an expression (dynamic partials). It sees the variables visible here. `:blocks ((name . ops) …)` override its blocks; the caller's overrides win over its callee's. `(:block …)`, `(:call-super)` and `:extends` use the same layers. |
+| `(:indent prefix . body)` | 0.3.0. Write `prefix` at the start of every output line of `body` (Mustache standalone indentation; newlines inside values get none). |
+| `(:render-source source &key syntax)` | 0.3.0. Compile `source` at render time (cached) and render it here, seeing the current variables (Mustache lambdas). |
 
 ### Expressions
 
@@ -80,6 +83,8 @@ Expressions are their own small sexp language, separate from ops.
 | `(:capture . body)` | 0.2.0. Render `body` (a scope) into the emitter's capture emitter and return the result: a string for text emitters, a safe value for escaping ones |
 | `(:call-expr name (args…) &key caller caller-params)` | 0.2.0. A macro's output as a value, evaluated where it stands, so `and` / `or` / `if-else` short-circuit it. Jinja `m(args)` and `caller(args)` in expressions |
 | `(:recurse iter)` | 0.2.0. Inside a `:recursive` loop: the loop's output one level deeper |
+| `(:var "n" :default expr)` | 0.4.0. `n`'s value when bound (frames or render data, `:null` included), else `expr`'s. No undefined handling for `n` in any `:undefined` mode, so `:strict` does not signal; `expr` is evaluated only then. Front ends' hidden variables (Mustache's context stack) |
+| `(:data)` | 0.3.0. The render data itself; it may be any value (a string, a number) |
 | `(:lisp form)` | Any Lisp form. `deftemplate` only; the validator refuses it in every other profile. It sees template variables only through `(template-variable "x")`, in both compile modes |
 
 Keyword arguments to filters, methods and globals are `(:kw "name" expr)` in the argument list. The global `namespace` (marked safe) makes a namespace from mapping arguments; front ends pass `namespace(a=1)` as `(:global "namespace" (:dict ("a" 1)))`.
@@ -128,6 +133,8 @@ Emitters receive events, like SAX:
 ```
 
 **Stream emitters** write as events arrive. The **text** emitter treats every position the same. The **markup** emitter escapes by position: `:text` through html-protocol's `escape-text`, `:attr` through `escape-attribute`, `:raw` only for `safe-html` values. It never builds markup by joining strings. The **binary** emitter writes octets through a declared encoding.
+
+**Value strings** (0.4.0). The output of `(:value …)` goes through the generic `(template-value-string syntax value)`, called with the rendering template's syntax object (its header `:syntax` through `find-syntax`; `nil` for IR without one). The default method is `template-string`. A front end specialises it on its syntax class, e.g. `(defmethod template-value-string ((s mustache-syntax) (v (eql t))) "true")`. Included templates and `:render-source` use their own syntax; block overrides the syntax of the template that wrote them. The text emitter writes through it (`template-write-string`); emitters that stringify values themselves call `template-write-string` or `template-value-string`.
 
 **Builder emitters** keep a stack of open elements and build objects: html-protocol nodes, canvas components, sexp data or Lisp forms.
 
@@ -292,7 +299,7 @@ Each backend is its own repo and may provide a parser, an emitter, or both.
 | template-protocol (core) | Lisp sexp (`deftemplate`) | text; later sexp data, Lisp forms | T0 | No third-party deps |
 | `template-backend-jinja` | Jinja (plain text) | none | T1 | Jinja 3.1 statements, filters, tests; `:hf-chat` preset; json-protocol for `tojson` |
 | `template-backend-html` | `:jinja-html` (HTML-aware Jinja) | markup (HTML/XML), html-protocol nodes | T2 | Depends on html-protocol and template-backend-jinja |
-| `template-backend-mustache` | Mustache | none | T3 | Text emitter from core; markup emitter from the html backend |
+| `template-backend-mustache` | Mustache | none | T3 (done, 0.1.0) | mustache/spec v1.4.3 incl. optional modules; lambdas = Lisp functions in the data; partials via the environment loader. Text emitter from core; markup emitter from the html backend |
 | `template-backend-canvas` | none | canvas components | T4 | Depends on canvas-protocol; `template-component`; obeys canvas's CSP refusals |
 | `template-backend-handlebars` | Handlebars | none | Later | Reuses the Mustache tokenizer; helpers as registered filters |
 | `template-backend-liquid` | Liquid | none | Later | For user-edited templates |
@@ -347,7 +354,7 @@ Rove via `cl-repo test`. Expected outputs are frozen files, noting the tool vers
 | **IR 0.2** (done, 0.2.0) | template-protocol 0.2.0: scoped `:set` with lexical frames, namespaces and `:set-attr`, `:capture`, `:call-expr`, caller parameters, recursive loops, `:shallow` undefined, `template-variable` for `(:lisp …)` (decided 2026-12-03, before T1 lands) | Sealed contract egao1980/template-protocol#4 green |
 | **T1** (done, 0.1.0) | `template-backend-jinja`: parser with positions, chat-template subset first, `:hf-chat` preset with Python value rules and `tojson`; then the rest of Jinja | HF chat-template corpus exact, compiled and interpreted; then the Jinja corpus |
 | **T2** | `template-backend-html`: markup and nodes emitters, `:jinja-html` mode; `safe-html` and escape functions in html-protocol | Example above green through all three emitters |
-| **T3** | `template-backend-mustache` | mustache/spec green, optional modules too |
+| **T3** (done, 0.1.0) | `template-backend-mustache` | mustache/spec green, optional modules too (v1.4.3, compiled and interpreted, trusted and untrusted) |
 | **T4** | `template-backend-canvas`; rpc-backend-htmx / http-server integration; llm-backend-llama-cpp `:chat-template :gguf` | One canvas demo, one htmx demo, a live cl-stack-demos run against a GGUF |
 | Later | Handlebars, Liquid, Django backends; sexp data and Lisp forms emitters; binary | Their suites |
 
