@@ -140,7 +140,35 @@ Jinja `import`, `from … import`, `with context`, macros passed around as value
 | `{% set m = local_macro %}` | `(:set "m" (:macro "local_macro"))` |
 | `{% extends layout %}` · `{% extends ['a', 'b'] %}` | header `:extends (:var "layout")` · `:extends (:list "a" "b")` |
 
-**Locked decisions.** Only `template-macro` values are callable from templates: no Lisp functions from the render data. No module cache across renders is promised. `with context` follows `:include`'s scope rule.
+**Locked decisions.** Only `template-macro` values are callable from templates: no Lisp functions from the render data. `with context` follows `:include`'s scope rule. (0.6.0 adds a module cache for imports without context; see below.)
+
+---
+
+## Blocks, includes and modules for Jinja (0.6.0)
+
+Options a front end selects; the defaults keep 0.5.0's behaviour (template-protocol#21–#24, #26–#28). Normative for 0.6.0: the "0.6.0 ADDITIONS" section of `src/ir.lisp`; tests `tests/block-scope-test.lisp` (Jinja 3.1 reference outputs) and `tests/module-test.lisp`.
+
+| IR | Meaning | Jinja |
+|----|---------|-------|
+| `(:include NAME … :inherit-blocks nil)` | The included render starts with no override layers (only its own `:blocks`). Default `t`: the active layers pass through (Mustache partials). | `include`: an included template's blocks are its own |
+| `(:include NAME … :with-context nil)` | No variables, no render data, no override layers; globals only. Takes no `:blocks`. | `include … without context` |
+| `(:let (("m" (:macro "m"))) (:include …))` | No new IR: how a front end passes the includer's macros. | `include` with context sees top-level macros |
+| `(:block NAME :scoped nil . BODY)` | BODY sees the template's top level (values when the block renders) and the data, not loop targets, `:let`s, inner `set`s or macro parameters. Overrides render with that same view. A loop and recursion boundary. Default `:scoped t`. | `{% block %}` (unscoped) · `{% block scoped %}` |
+| `(:block-ref NAME)` | Block NAME's active definition: override layers, then the own body of the root of the extends chain. Sees the top level. No definition: `template-render-error` (`continue`: nothing). | `self.NAME()` |
+| `(:call-super)` with no next definition | `template-render-error` (`continue`: nothing). 0.5.0 rendered nothing. | `super()`: no parent block |
+
+**Limits.** An `:untrusted` environment whose limits do not name `:include-depth` gets 64. A limit lifted with `continue` inside a module or an include without context stays lifted for the whole render.
+
+**Modules.** `(:value module)` writes the module's capture result, so an escaping emitter does not escape it twice. In a caching environment (`:cache t`, the default) a module imported without context is cached by (template, capture emitter class); the template comes from the compile cache (loader, name, syntax, profile, emitter class, source), so a new source is a new module. Its body runs once per environment; its macros count against the limits of the render that calls them. With context, or `:cache nil`: a new module per import. `template-module-name` is exported.
+
+**Callees.** An undefined callee (a missing name or export) signals `template-undefined-error` naming it, in every undefined mode; any other non-macro is `template-render-error` with the message `Not a macro: …`.
+
+| Jinja | IR |
+|-------|----|
+| `{% block b %}` · `{% block b scoped %}` | `(:block "b" :scoped nil …)` · `(:block "b" …)` |
+| `{{ self.b() }}` | `(:block-ref "b")` |
+| `{% include 'i' %}` | `(:let (("m" (:macro "m")) …) (:include "i" :inherit-blocks nil))` for the template's macros `m` … |
+| `{% include 'i' without context %}` | `(:include "i" :with-context nil)` |
 
 ## Front ends decide structure
 
@@ -357,7 +385,7 @@ Hugging Face transformers runs chat templates in `ImmutableSandboxedEnvironment(
 
 **Survey (2026-12-02):** 24 templates from 23 instruct models (Qwen, Llama, Gemma, Mistral, Phi, DeepSeek, SmolLM, Granite, gpt-oss, OLMo, Hermes, GLM, Kimi, Falcon). All use `for`, `if`, subscripts and comparisons. Most use `set`, whitespace control, `tojson`, `is defined`, `loop.first` / `last`. About a third use slicing, `namespace()` and macros. A few use `raise_exception`, `strftime_now`, string methods and transformers' `{% generation %}` tag (a plain scope). None uses inheritance, includes or loop controls.
 
-**Inheritance and include (template-backend-jinja 0.3.0).** `{% extends "p" %}` lowers to the child's top-level `set`s and then `(:include "p" :blocks …)`, so text before the tag and child sets behave as in Jinja. `block` → `:block`, `super()` → `(:call-super)`, `self.b()` → `(:block "b" . own-body)`, `include` → `:include` (`:ignore-missing`, a list = first found). Open: computed `extends` and `import` (template-protocol#20), `include … without context` (#24), unscoped blocks (#22), `self.b()` of an ancestor-only block (#23), includes inside an override of the same block (#21).
+**Inheritance and include (template-backend-jinja 0.3.0).** `{% extends "p" %}` lowers to the child's top-level `set`s and then `(:include "p" :blocks …)`, so text before the tag and child sets behave as in Jinja. `block` → `:block`, `super()` → `(:call-super)`, `self.b()` → `(:block "b" . own-body)`, `include` → `:include` (`:ignore-missing`, a list = first found). Computed `extends` and `import` came with template-protocol 0.5.0 (#20); `include … without context`, unscoped blocks, `self.b()` of an ancestor-only block and includes inside an override of the same block with 0.6.0 (#21–#24, see "Blocks, includes and modules for Jinja").
 
 Exact output needs Python's value rules: `True`/`False`/`None`, float `repr`, negative-step slices, `json.dumps` spacing and key order. They live in the Jinja runtime functions. Edge-case references (not dependencies): llama.cpp's `common/jinja` and google/minja, both MIT.
 
