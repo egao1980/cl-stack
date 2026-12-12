@@ -78,7 +78,7 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 | 19 | **View classes are logical.** One UI can have several view classes on the same backend and the same device. A view class is not derived from the device or the backend | [Several views](#several-views) |
 | 20 | Memoized subtrees (`cached`, M9): when a measured need appears. The `presentation` node (M3): to be looked into, not decided | open question 8 |
 | 21 | **Offline capable.** A view keeps working when its link drops, and there is a robust way to wait for the reconnect and to handle drops. Defaults: queue value changes, drop pointer noise, block destructive commands. Away is for ever. No local-first apps: a local app is one whose link is unlikely to drop | [Offline and reconnect](#offline-and-reconnect) |
-| 22 | **Models can be facaded, overlaid, proxied and aggregated.** Recombined apps, local workers and distribution are model composition; the view layer stays the same | [Composed models](#composed-models) |
+| 22 | **Models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombined apps, local workers and distribution are composition, of models, of UIs, or of both | [Composed models](#composed-models-and-uis) |
 
 ## Proposed decisions (this brief, for review)
 
@@ -549,13 +549,13 @@ Decision 21. A dropped link is expected, on both sides, and neither side loses w
 
 **There are no local-first apps.** A program on the same machine as its view is the same protocol with a link that is unlikely to drop. There is no separate local mode, no model on the view, and no model replication in ui-protocol.
 
-**Client-side logic is a local worker.** Logic that must run next to a widget (instant validation, a computed preview, anything that should not wait for a far-away program) is allowed. Conceptually it is not code inside the view: it is a worker on the view's side with its own UI connection, that is, a small program with a model, `ui-update` and `ui-view`, whose link to the view happens to be local. The view stays thin. Its model is usually an overlay or a proxy of the main one ([Composed models](#composed-models)).
+**Client-side logic is a local worker.** Logic that must run next to a widget (instant validation, a computed preview, anything that should not wait for a far-away program) is allowed. Conceptually it is not code inside the view: it is a worker on the view's side with its own UI connection, that is, a small program with a model, `ui-update` and `ui-view`, whose link to the view happens to be local. The view stays thin. Its model is usually an overlay or a proxy of the main one ([Composed models](#composed-models-and-uis)).
 
 **Tests.** The headless backend scripts it: drop a view, fire events into its outbox, change the tree meanwhile, bring it back, and check the ops sent, the events applied, the events refused and that none is applied twice.
 
-## Composed models
+## Composed models and UIs
 
-Decision 22 (user, 2026-12-12): **models can be facaded, overlaid, proxied and aggregated.** Recombining apps, local workers and distribution are all the same move: a program's model stands in front of other models. The view layer does not change; `ui-view` renders whatever model it is given. What follows is a proposal for review.
+Decision 22 (user, 2026-12-12): **models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombining apps, local workers and distribution are all the same move: one thing stands in front of others. What follows is a proposal for review. Models first.
 
 | Form | The model is | Use |
 |------|--------------|-----|
@@ -570,7 +570,21 @@ What the protocol has to say, and no more:
 - **Changes come back as messages.** A model that fronts another learns of the other's changes as ordinary messages (a subscription on the underlying model), so the run re-renders by the normal path.
 - **Links follow the offline rules.** A proxy's link has the same states as a view's link (`:connected`, `:away`, `:detached`), queues while away and resyncs on return. An overlay holds what was done meanwhile.
 - **Access** is checked where the model lives: the owner applies its policy to what arrives through a proxy or facade.
-- **No `remote` node.** An earlier sketch spliced another run's subtree into a tree. Composition at the model level replaces it: one tree, one mirror, one reconciler per run, whatever the model fronts.
+
+**The same goes for UIs** (user, 2026-12-12). A UI, meaning a run's tree as some view class shows it, composes in the same four forms:
+
+| Form | The UI is | Use |
+|------|-----------|-----|
+| **Facade** | a narrower or reshaped face of another UI | a compact view class of a full window; a read-only face for an observer |
+| **Overlay** | nodes laid over another UI without changing it | the "away" banner; an agent's highlight of what it is about to act on; annotations in a shared session |
+| **Proxy** | a stand-in for a UI that is rendered by another run or image | a panel of that program shown inside this window; its events go back to the owner |
+| **Aggregate** | several UIs placed side by side in one | a dashboard assembled from panels of several apps, without touching their models |
+
+- Model composition and UI composition are independent choices. Sharing data calls for the first; reusing a finished panel as it is calls for the second.
+- A composed UI is still one tree to its views: keys are namespaced by the part they come from, and an event is routed to the run that owns the node.
+- A proxied or aggregated part has a link, with the same states and offline rules as any other. While its owner is away the part shows its last tree, marked away.
+- An overlay never writes into the UI under it; removing the overlay leaves that UI as it was.
+- Access is checked by the owner of each part.
 
 Where the four forms are implemented (helpers in ui-protocol, or a small model-composition protocol of its own, shared with tui-protocol and the blackboard and session work) is open question 16.
 
@@ -586,7 +600,7 @@ Decision 8: one run can be shown in several views at once, on several devices, a
 - **Shared and local state.** The model and the tree are shared. Focus, scroll position, text selection, caret, window size and position are local to a view and are never in the mirror. `query` asks one view.
 - **Echo suppression** is per view: the view that reported a value gets no `set` for it, the others do.
 - **What a view shows.** By default all `window` roots. A view can attach to a subset: one window, or one subtree by key path (a phone showing one panel of a desktop app).
-- **Recombined apps** are built by composing models, not by splicing trees: see [Composed models](#composed-models). The view tree of a recombined app comes from an ordinary `ui-view` over the composed model.
+- **Recombined apps** are built by composing models, UIs or both: see [Composed models](#composed-models-and-uis).
 - **Access.** Attaching, and each event, goes through the same policy-protocol rules as agent access: a view may be read-only.
 - **Surfaces are the backend's business.** The protocol defines roots (`window`, `tray`) and views. How a backend or mode maps them to what the platform has (OS windows, helper windows, browser tabs, a switcher inside one page) is below the protocol (user, 2026-12-12). A backend states what it cannot show through `backend-capabilities` and `ui-unsupported-node`.
 - **Backends.** The webview backend serves many views from one run by construction (each is an SSE stream). A native backend is one view. Mixing them (an IUP window plus a browser tab on the same run) needs a run with several backends attached: `backend-apply` is called once per view.
@@ -824,6 +838,6 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 13. **MCP for shipped apps:** a `ui-protocol/mcp` system in this repo, or its own repo, or leave it to lisp-mcp only?
 14. **Agent-driven probes:** should U1 and U2 probes drive the gallery through `ui-act` (one script per program, every backend), replacing per-backend event injection?
 15. **Coordinates in the agent tree:** include node bounds (from `backend-capture` backends) for vision models, or keep the tree free of geometry?
-16. **Composed models** (decision 22): where do facade, overlay, proxy and aggregate live: helper classes in ui-protocol, or a model-composition protocol of its own (shared with tui-protocol, blackboard, session)? And for proxies across images: how runs and models are named and found, and what transport carries their messages.
+16. **Composition** (decision 22): where do facade, overlay, proxy and aggregate live, for models and for UIs: helper classes in ui-protocol, or a model-composition protocol of its own (shared with tui-protocol, blackboard, session)? And for proxies across images: how runs and models are named and found, and what transport carries their messages.
 17. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
 18. **Outbox cap:** should a program be able to cap a view's outbox (count or age)? Uncapped by default.
