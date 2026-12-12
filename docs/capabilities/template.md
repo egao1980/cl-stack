@@ -1,6 +1,6 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-12):** `template-protocol` **0.3.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**.  
+**Current (2026-12-12):** `template-protocol` **0.4.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**.  
 **Status:** **T0, IR 0.2, T1 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (HTML) is next. Open questions are listed at the end.
 **Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
@@ -83,6 +83,7 @@ Expressions are their own small sexp language, separate from ops.
 | `(:capture . body)` | 0.2.0. Render `body` (a scope) into the emitter's capture emitter and return the result: a string for text emitters, a safe value for escaping ones |
 | `(:call-expr name (args…) &key caller caller-params)` | 0.2.0. A macro's output as a value, evaluated where it stands, so `and` / `or` / `if-else` short-circuit it. Jinja `m(args)` and `caller(args)` in expressions |
 | `(:recurse iter)` | 0.2.0. Inside a `:recursive` loop: the loop's output one level deeper |
+| `(:var "n" :default expr)` | 0.4.0. `n`'s value when bound (frames or render data, `:null` included), else `expr`'s. No undefined handling for `n` in any `:undefined` mode, so `:strict` does not signal; `expr` is evaluated only then. Front ends' hidden variables (Mustache's context stack) |
 | `(:data)` | 0.3.0. The render data itself; it may be any value (a string, a number) |
 | `(:lisp form)` | Any Lisp form. `deftemplate` only; the validator refuses it in every other profile. It sees template variables only through `(template-variable "x")`, in both compile modes |
 
@@ -132,6 +133,8 @@ Emitters receive events, like SAX:
 ```
 
 **Stream emitters** write as events arrive. The **text** emitter treats every position the same. The **markup** emitter escapes by position: `:text` through html-protocol's `escape-text`, `:attr` through `escape-attribute`, `:raw` only for `safe-html` values. It never builds markup by joining strings. The **binary** emitter writes octets through a declared encoding.
+
+**Value strings** (0.4.0). The output of `(:value …)` goes through the generic `(template-value-string syntax value)`, called with the rendering template's syntax object (its header `:syntax` through `find-syntax`; `nil` for IR without one). The default method is `template-string`. A front end specialises it on its syntax class, e.g. `(defmethod template-value-string ((s mustache-syntax) (v (eql t))) "true")`. Included templates and `:render-source` use their own syntax; block overrides the syntax of the template that wrote them. The text emitter writes through it (`template-write-string`); emitters that stringify values themselves call `template-write-string` or `template-value-string`.
 
 **Builder emitters** keep a stack of open elements and build objects: html-protocol nodes, canvas components, sexp data or Lisp forms.
 
