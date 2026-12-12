@@ -89,6 +89,30 @@ Expressions are their own small sexp language, separate from ops.
 
 Keyword arguments to filters, methods and globals are `(:kw "name" expr)` in the argument list. The global `namespace` (marked safe) makes a namespace from mapping arguments; front ends pass `namespace(a=1)` as `(:global "namespace" (:dict ("a" 1)))`.
 
+#### Arbitrary keyword arguments (0.10.0)
+
+By default a `(:kw "name" expr)` reaches the entry as the existing keyword symbol `(find-symbol (string-upcase name) :keyword)`, never interned: a name with no such keyword is a `template-render-error`, and case is lost. Python's `**kwargs` (newstyle `gettext('%(user)s', user=u)`, `dict(**kw)`) needs any name (template-protocol#41).
+
+**Entry option `:rest-keywords`**, on `register-template-filter` / `-test` / `-global` / `-method`, the `define-template-*` macros (options evaluated, like `:safe`) and environment entry lists (`(NAME FN :safe t :rest-keywords t)`):
+
+| Value | Calling convention |
+|-------|--------------------|
+| `nil` (default) | unchanged |
+| `t` | every `(:kw …)` pair goes into one fresh `EQUAL` hash table, key the name string as written (case kept), value the evaluated expression; passed as keyword argument `:rest-keywords TABLE` after the positional arguments, always (an empty table when there are no pairs) |
+| a list of strings | a pair whose name is in the list (`string=`) is passed as a keyword, as by default; the others go into the table, as with `t` |
+
+- A name given twice: the later value. Order of evaluation unchanged (source order).
+- Anything else as the option (`5`, a list of keywords): `type-error` at registration; nothing is registered.
+- `find-template-filter` / `-test` / `-global` / `-method` return the option as a third value: `(values function safe-p rest-keywords)`.
+- Both compile modes, every path to an entry (`:filter`, `:test`, `:method`, `:global`, a global reached by `:call-name`). The validator and profiles do not change.
+- `namespace` keeps refusing keyword arguments; front ends still pass it a mapping.
+
+```lisp
+(define-template-global ("gettext" :safe t :rest-keywords t) (s &key rest-keywords)
+  (py-format (translate s) rest-keywords))
+;; (:global "gettext" "Hi %(User)s" (:kw "User" (:var "u")))  →  (fn "Hi %(User)s" :rest-keywords {"User" → u})
+```
+
 ### Scopes (0.2.0)
 
 Scopes are a chain of frames. The template body, each `:for` iteration (and its `:else`), a macro body, a caller body, a `:capture` body, a `:let` body and a `:block` body open a frame. `:if` branches and `:element` bodies do not.
