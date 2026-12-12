@@ -1,6 +1,6 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-12):** `template-protocol` **0.4.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**.  
+**Current (2026-12-12):** `template-protocol` **0.5.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**.  
 **Status:** **T0, IR 0.2, T1 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (HTML) is next. Open questions are listed at the end.
 **Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
@@ -38,7 +38,7 @@ Every template, whatever its syntax, becomes one small sexp **IR**. A **front en
 
 Plain lists with keyword heads, compared with `EQUAL`. Names from templates stay strings and are never interned. Nodes may carry `(:at line column)`. Front ends resolve whitespace control while parsing, so the IR holds final text.
 
-A template is `(:template (&key params extends macros syntax source) . body)`.
+A template is `(:template (&key params extends macros syntax source) . body)`. `extends` is a string or (0.5.0) an expression; see Imports and macro values.
 
 ### Content ops
 
@@ -58,7 +58,7 @@ A template is `(:template (&key params extends macros syntax source) . body)`.
 | `(:let ((name expr) …) . body)` | Bind names for `body` (its own scope frame). Front ends lower `{% with %}` to `:let`. |
 | `(:set name expr)` | 0.2.0. Assign in the innermost scope frame (see Scopes). Jinja `{% set x = E %}`; block set is `(:set name (:capture …))`, with a filter `(:set name (:filter "f" (:capture …)))`. |
 | `(:set-attr target "attr" expr)` | 0.2.0. Assign an attribute of a namespace (`template-namespace`, a mutable mapping). Any other target signals `template-render-error`. Jinja `{% set ns.a = E %}`. |
-| `(:call name (args…) &key caller caller-params)` | Call a macro from the `:macros` header, or another template (`include`, `import`). `:caller` is the body of a `{% call %}` block; `:caller-params` (0.2.0) its parameters, `{% call(x) m() %}`. |
+| `(:call name (args…) &key caller caller-params)` | Call a macro from the `:macros` header, or (0.5.0) a macro value: `name` is then an expression form (`forms.input(…)`). `:caller` is the body of a `{% call %}` block; `:caller-params` (0.2.0) its parameters, `{% call(x) m() %}`. |
 | `(:block name . body)` | Overridable block. A template with `:extends` replaces its parent's blocks by name; `(:call-super)` renders the parent's version. |
 | `(:raise expr)` | Signal `template-render-error` with the message (Jinja `raise_exception`). |
 | `(:include name &key ignore-missing blocks)` | 0.3.0. Render another template from the environment's loader; `name` is an expression (dynamic partials). It sees the variables visible here. `:blocks ((name . ops) …)` override its blocks; the caller's overrides win over its callee's. `(:block …)`, `(:call-super)` and `:extends` use the same layers. |
@@ -100,6 +100,47 @@ Scopes are a chain of frames. The template body, each `:for` iteration (and its 
 - **Compile mode resolves names statically.** Every name the template binds becomes a Lisp lexical variable: a `let` per frame, `setq` for `:set`, and a loop body starts with `(let ((x x)) …)` for each name it sets. Only names the template never binds fall back to a render-data lookup. Interpret mode runs the same rules on a real frame chain, and both modes agree on the scoping table.
 
 ---
+
+## Imports and macro values (0.5.0)
+
+Jinja `import`, `from … import`, `with context`, macros passed around as values, and `{% extends expr %}` (template-protocol#20). Normative for 0.5.0; tests: `tests/import-test.lisp`.
+
+**New expression forms**
+
+| Form | Meaning |
+|------|---------|
+| `(:import name &key with-context)` | A **module**: the template `name` from the render's loader, its body run once. `name` is evaluated as `:include`'s (a string, or a sequence: the first the loader has). Compiled in the render's environment and validated with its profile, so an `:untrusted` template reaches only what the loader offers. Value: a `template-module`. |
+| `(:macro "name")` | The macro `name` of this template's `:macros` header as a value (a `template-macro`). It closes over the template's top-level frame, as `(:call "name" …)` does. Unknown name: `template-render-error` when evaluated. |
+
+**Callee expressions.** In `(:call name (args…) &key caller caller-params)` and `(:call-expr …)`, `name` is a string (a macro of this template, or `"caller"`, unchanged) or an expression form (a list) evaluated at render time. Its value must be a `template-macro`; the call then works as a static one: positional and `(:kw …)` arguments, defaults, `:caller` / `:caller-params`, output to the active emitter (`:call`) or captured (`:call-expr`), `:recursion` counted. Any other value, an undefined one included: `template-render-error` (`continue`: nothing / undefined). `:call-expr` evaluates its callee only when the form is evaluated, so `:and` / `:or` / `:cond` short-circuit it.
+
+**Modules.**
+- The imported body renders into a capture emitter of the active emitter. Nothing reaches the importer's output. The module's `template-string` is that captured output (Jinja `{{ forms }}`).
+- `template-get` on a module gives its exports: every macro of its `:macros` header (as `template-macro` values) and every name `:set` in its body's top-level frame (values at the end of the body). Names starting with `_` are private and not exported. A missing name reads as for any mapping (undefined).
+- A module's macros close over the module's top-level frame. Errors inside them name the imported template.
+- **Without context** (default): the body and macros see no render data and none of the importer's variables. **`:with-context t`**: they see the variables visible at the `:import` (values then), then the render data, as an `:include` does.
+- `:include-depth` counts nested imports. Not found: `template-not-found` (`use-value`: a source; `continue`: the value is undefined).
+
+**`:extends` expression.** The header's `:extends` is a string or an expression form, evaluated at render time against the render data (top-level `:set` names are not visible to it). A sequence: the first name the loader has (Jinja `select_template`). The template renders as `(:include EXTENDS :blocks …)` as before, so a missing parent is `template-not-found`.
+
+**Data model.** `template-macro` (reader `template-macro-name`) and `template-module` are exported classes. Both are truthy. Macro values and modules are heap values: `:set`, macro arguments and loop variables carry them.
+
+**Validation.** `(:import …)` needs one name expression and takes only `:with-context` (`t` or `nil`). `(:macro …)` takes one string. A callee is a string or an expression form; numbers and keywords there are `template-syntax-error`. `:extends` is a string or an expression form. The profile is asked kind `"op"` with `"import"` and `"macro"`; the callee and `:extends` expressions are checked like any expression. The built-in profiles permit both. `template-text-only-p` counts imports and callee calls as text.
+
+**Lowering (Jinja front end).**
+
+| Jinja | IR |
+|-------|----|
+| `{% import 'forms.html' as forms %}` | `(:set "forms" (:import "forms.html"))` |
+| `… with context` | `(:import "forms.html" :with-context t)` |
+| `{% from 'forms.html' import input as i, textarea %}` | `(:set " m1" (:import "forms.html"))` `(:set "i" (:get (:var " m1") "input"))` `(:set "textarea" (:get (:var " m1") "textarea"))` |
+| `{{ forms.input('user') }}` | `(:value (:call-expr (:get (:var "forms") "input") ("user")))` |
+| `{% call forms.dialog('t') %}…{% endcall %}` | `(:call (:get (:var "forms") "dialog") ("t") :caller (…))` |
+| `{{ i('x') }}` (a name bound to a macro value) | `(:value (:call-expr (:var "i") ("x")))` |
+| `{% set m = local_macro %}` | `(:set "m" (:macro "local_macro"))` |
+| `{% extends layout %}` · `{% extends ['a', 'b'] %}` | header `:extends (:var "layout")` · `:extends (:list "a" "b")` |
+
+**Locked decisions.** Only `template-macro` values are callable from templates: no Lisp functions from the render data. No module cache across renders is promised. `with context` follows `:include`'s scope rule.
 
 ## Front ends decide structure
 
@@ -315,6 +356,8 @@ Not used: TEN (cannot be sandboxed; `deftemplate` covers it) and cl-mustache.
 Hugging Face transformers runs chat templates in `ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True)` with `loopcontrols`, globals `raise_exception` and `strftime_now`, and its own `tojson` (`ensure_ascii=False`, keys unsorted). The `:hf-chat` preset copies this. Context: `messages`, `tools`, `add_generation_prompt`, `bos_token`, `eos_token`, plus model extras (`enable_thinking`, …). Tests fix the clock behind `strftime_now`.
 
 **Survey (2026-12-02):** 24 templates from 23 instruct models (Qwen, Llama, Gemma, Mistral, Phi, DeepSeek, SmolLM, Granite, gpt-oss, OLMo, Hermes, GLM, Kimi, Falcon). All use `for`, `if`, subscripts and comparisons. Most use `set`, whitespace control, `tojson`, `is defined`, `loop.first` / `last`. About a third use slicing, `namespace()` and macros. A few use `raise_exception`, `strftime_now`, string methods and transformers' `{% generation %}` tag (a plain scope). None uses inheritance, includes or loop controls.
+
+**Inheritance and include (template-backend-jinja 0.3.0).** `{% extends "p" %}` lowers to the child's top-level `set`s and then `(:include "p" :blocks …)`, so text before the tag and child sets behave as in Jinja. `block` → `:block`, `super()` → `(:call-super)`, `self.b()` → `(:block "b" . own-body)`, `include` → `:include` (`:ignore-missing`, a list = first found). Open: computed `extends` and `import` (template-protocol#20), `include … without context` (#24), unscoped blocks (#22), `self.b()` of an ancestor-only block (#23), includes inside an override of the same block (#21).
 
 Exact output needs Python's value rules: `True`/`False`/`None`, float `repr`, negative-step slices, `json.dumps` spacing and key order. They live in the Jinja runtime functions. Edge-case references (not dependencies): llama.cpp's `common/jinja` and google/minja, both MIT.
 
