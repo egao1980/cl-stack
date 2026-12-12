@@ -70,8 +70,7 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 | 12 | Webview backend: bulk first paint and bulk subtrees (C3), one frame per commit (C4), fixed event payloads from one static script (C5), helper executable rules (C6) | [Webview backend rules](#webview-backend-rules-u1) |
 | 13 | Third-party JavaScript widgets (code editor, terminal, plots) are wrapped as canvas-protocol components served through the HTTP stack. ui-protocol gets no `web-component` node | [Non-goals](#non-goals) |
 | 14 | A redefinition is a message. No separate `ui-refresh` call | [Subscriptions](#subscriptions) |
-
-Not decided: where a file chooser browses (C11), because both local and distributed systems are planned (open question 16).
+| 15 | **A file chooser is not UI per se.** It is a higher-level component built on the protocol, not a protocol node. The same goes for how window roots map to surfaces: below the protocol | [Higher-level components](#higher-level-components), [Several views](#several-views) |
 
 ## Proposed decisions (this brief, for review)
 
@@ -220,7 +219,7 @@ Not in the ui vocabulary:
 | `menu-separator` | — | — | |
 | `dialog` | title, modal (default T); children | `:on-close` | A child of `window`. Shown while it is in the tree; the program removes it. Never a nested modal loop |
 | `alert` | text, title, kind (`:info` `:warning` `:error` `:question`), buttons: an alist of label → handler | `:on-close` | Native message box where the backend has one |
-| `file-chooser` | mode (`:open` `:save` `:directory`), title, filters (an alist of name → patterns), multiple, initial directory | `:on-choose` (list of pathnames), `:on-cancel` | Shown while in the tree, like `dialog` |
+| `file-chooser` (**leaving the protocol**, decision 15; in 0.1.0 until [Higher-level components](#higher-level-components) replaces it) | mode (`:open` `:save` `:directory`), title, filters (an alist of name → patterns), multiple, initial directory | `:on-choose` (list of pathnames), `:on-cancel` | Shown while in the tree, like `dialog` |
 | `tray` | icon (an asset name), tooltip, menu | `:on-click` | A root, beside windows. `:tray` in `backend-capabilities` |
 | `drawing-view` | reserved for U4; pointer-rate (events per second, default 60) | `:on-pointer` (kind x y buttons modifiers), `:on-key` (kind chord): the only node with raw input. Moves are coalesced in the view to the declared rate | A GPU drawing surface; one a11y node (label and description) |
 
@@ -510,7 +509,7 @@ Decision 8: one run can be shown in several views at once, on several devices, a
 - **Shared and local state.** The model and the tree are shared. Focus, scroll position, text selection, caret, window size and position are local to a view and are never in the mirror. `query` asks one view.
 - **Echo suppression** is per view: the view that reported a value gets no `set` for it, the others do.
 - **What a view shows.** By default all `window` roots. A view can attach to a subset: one window, or one subtree by key path (a phone showing one panel of a desktop app).
-- **Recombined apps.** A host program places a subtree of another run in its own tree with a `remote` node (run name, key path). Events go to the owning run; each run keeps its own model. The naming and discovery of runs across images is not designed yet (open question 17).
+- **Recombined apps.** A host program places a subtree of another run in its own tree with a `remote` node (run name, key path). Events go to the owning run; each run keeps its own model. The naming and discovery of runs across images is not designed yet (open question 16).
 - **Access.** Attaching, and each event, goes through the same policy-protocol rules as agent access: a view may be read-only.
 - **Surfaces are the backend's business.** The protocol defines roots (`window`, `tray`) and views. How a backend or mode maps them to what the platform has (OS windows, helper windows, browser tabs, a switcher inside one page) is below the protocol (user, 2026-12-12). A backend states what it cannot show through `backend-capabilities` and `ui-unsupported-node`.
 - **Backends.** The webview backend serves many views from one run by construction (each is an SSE stream). A native backend is one view. Mixing them (an IUP window plus a browser tab on the same run) needs a run with several backends attached: `backend-apply` is called once per view.
@@ -526,6 +525,18 @@ From the CLOG read-through (decision 12):
 3. **One frame per commit.** All swaps of one reconcile go out as one SSE event with the commit's sequence number. A view never shows half a commit.
 4. **Fixed event payloads.** One static script (CSP `script-src 'self'`) holds a table from event kind to the fields sent. There is no generated script per node and no `eval`.
 5. **Helper executable.** It gets title, size and the loopback URL. The token comes on stdin or in the environment, never in `argv`. It binds no functions into the page. It exits when its stdin closes or its last window closes.
+
+## Higher-level components
+
+Decision 15. The protocol holds what every UI needs: windows, widgets, menus, dialogs, alerts. A component that is built from those and brings its own data source sits above it, in a system that depends on ui-protocol. The test: can it be written as a function returning a subtree plus an update mixin? Then it is not a protocol node.
+
+- **File chooser.** A `dialog` subtree that lists, filters and picks paths through pathlib-protocol. The path source is an argument, so one component covers a local disk, a remote image's disk and other pathlib backends: this is what makes it fit both local and distributed systems. The result is the pathlib path, which already knows where it lives.
+  - A backend may offer the platform's own file dialog as an optional service. The component uses it when the source is the display's local file system and the backend lists `:native-file-dialog` in `backend-capabilities`.
+  - ui-protocol 0.1.0 ships a `file-chooser` node. It stays, deprecated, until the component exists, then goes in the next minor ([ui-protocol#12](https://github.com/egao1980/ui-protocol/issues/12)).
+- **Form dialog and field binding:** [Forms](#forms).
+- **Restart window and tool windows:** [Live-image tooling](#live-image-tooling).
+
+Home: `ui-protocol/components` for the file chooser, unless it grows enough for its own repo.
 
 ## Forms
 
@@ -708,6 +719,5 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 13. **MCP for shipped apps:** a `ui-protocol/mcp` system in this repo, or its own repo, or leave it to lisp-mcp only?
 14. **Agent-driven probes:** should U1 and U2 probes drive the gallery through `ui-act` (one script per program, every backend), replacing per-backend event injection?
 15. **Coordinates in the agent tree:** include node bounds (from `backend-capture` backends) for vision models, or keep the tree free of geometry?
-16. **Where a file chooser browses.** A native dialog returns paths on the device that shows the window. With a remote image, or a second device, those paths mean nothing to the image. Both local and distributed systems are planned, so the result needs an owner: a `:where` of `:image` or `:display` on `file-chooser`, a path tagged with its host, or upload of the chosen file's content. Which?
-17. **Recombined apps across images.** How runs are named and found from another image, what transport carries a `remote` subtree's ops and events, and whether the host or the owner applies access rules.
-18. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
+16. **Recombined apps across images.** How runs are named and found from another image, what transport carries a `remote` subtree's ops and events, and whether the host or the owner applies access rules.
+17. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
