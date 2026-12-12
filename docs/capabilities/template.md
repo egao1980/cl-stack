@@ -1,6 +1,6 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.6.0**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.2.0**.  
+**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.7.0**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.2.0**.  
 **Status:** **T0, IR 0.2, T1, T2 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (template-backend-html 0.1.0): markup and html-protocol nodes emitters and the `:jinja-html` mode; the example below renders through text, markup and nodes emitters. Open questions are listed at the end.
 **Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · `egao1980/template-backend-html` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
@@ -189,6 +189,10 @@ Options a front end selects; defaults keep 0.6.0's behaviour except `super()` wi
 | `super()` in a template without `extends` | `(:call-super)` (no front-end workaround needed) |
 
 template-backend-jinja 0.6.0 uses these lowerings (template-backend-jinja#17). Names it knows as globals (`range`, `dict`, `namespace`, `tuple`, `raise_exception`, `strftime_now`, `lipsum`, `cycler`, `joiner`) stay `(:global …)`; a call block on an unknown name is `(:call (:var "m") …)`. `:hide ("loop")` applies inside a `for` with no macro or block between (inside a `scoped` block Jinja does pass the loop). An include with context binds only the macros no visible local shadows (a loop target, a parameter, a `set` / `import` / `from` target after the macro), so the local wins as in Jinja. Jinja 3.1.6 corpus: no gaps.
+
+### Text positions (template-backend-jinja 0.7.0)
+
+Jinja merges adjacent literal text (around comments, raw blocks, whitespace control) into one `(:text S (:at …))`. `parse-template` on a Jinja syntax returns a second value, the text map; `(text-segments map op)` gives `((OFFSET LINE COLUMN) …)`, one entry per merged source run (template-backend-jinja#19). The IR is unchanged. Front ends that read the text (`:jinja-html`) use it for positions past a merge point.
 
 ## Front ends decide structure
 
