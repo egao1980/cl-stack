@@ -1,6 +1,6 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-12):** `template-protocol` **0.5.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**.  
+**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.2.2**, `template-backend-mustache` **0.1.0**.  
 **Status:** **T0, IR 0.2, T1 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (HTML) is next. Open questions are listed at the end.
 **Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
@@ -155,7 +155,7 @@ Options a front end selects; the defaults keep 0.5.0's behaviour (template-proto
 | `(:let (("m" (:macro "m"))) (:include …))` | No new IR: how a front end passes the includer's macros. | `include` with context sees top-level macros |
 | `(:block NAME :scoped nil . BODY)` | BODY sees the template's top level (values when the block renders) and the data, not loop targets, `:let`s, inner `set`s or macro parameters. Overrides render with that same view. A loop and recursion boundary. Default `:scoped t`. | `{% block %}` (unscoped) · `{% block scoped %}` |
 | `(:block-ref NAME)` | Block NAME's active definition: override layers, then the own body of the root of the extends chain. Sees the top level. No definition: `template-render-error` (`continue`: nothing). | `self.NAME()` |
-| `(:call-super)` with no next definition | `template-render-error` (`continue`: nothing). 0.5.0 rendered nothing. | `super()`: no parent block |
+| `(:call-super)` with no next definition | `template-render-error` (`continue`: nothing). 0.5.0 rendered nothing. 0.7.0: `template-undefined-error` (below). | `super()`: no parent block |
 
 **Limits.** An `:untrusted` environment whose limits do not name `:include-depth` gets 64. A limit lifted with `continue` inside a module or an include without context stays lifted for the whole render.
 
@@ -169,6 +169,24 @@ Options a front end selects; the defaults keep 0.5.0's behaviour (template-proto
 | `{{ self.b() }}` | `(:block-ref "b")` |
 | `{% include 'i' %}` | `(:let (("m" (:macro "m")) …) (:include "i" :inherit-blocks nil))` for the template's macros `m` … |
 | `{% include 'i' without context %}` | `(:include "i" :with-context nil)` |
+
+## Name lookup for Jinja (0.7.0)
+
+Options a front end selects; defaults keep 0.6.0's behaviour except `super()` without a parent (template-protocol#30–#32). Normative: the "0.7.0 ADDITIONS" section of `src/ir.lisp`; tests `tests/name-lookup-test.lisp` (Jinja 3.1.6 reference outputs).
+
+| IR | Meaning | Jinja |
+|----|---------|-------|
+| `(:include NAME … :hide ("loop"))` · `(:import NAME :with-context t :hide (…))` | The included template (module) does not see these names in the frames at the op; it reads them from the render data, so an unbound one is undefined (`template-undefined-error` under `:strict`). Only with context. | `include` / `import … with context` never pass the `loop` of an enclosing `for` |
+| `(:call-name NAME (ARG…))` | NAME bound as a variable (frames, then data): called as a `:call-expr` callee (a `template-macro`: its captured output). Unbound: the global NAME. Neither: `template-undefined-error` naming NAME, every undefined mode. The validator checks NAME as a global only when one is registered, so `:untrusted` accepts an unknown name. | `m()`: context first, then globals |
+| `(:call-super)` with no next definition | `template-undefined-error`: variable = the block name, message `there is no parent block called 'b'.` (`use-value` writes a value, `continue` nothing). `template-undefined-error` gains a `message` slot. | `super()`: UndefinedError, root and child templates |
+
+**Known gap.** Jinja still passes a `loop` set at a template's top level to an include; `:hide` reads the render data only.
+
+| Jinja | IR |
+|-------|----|
+| `{% for x in xs %}{% include 'i' %}{% endfor %}` | `(:for … ((:include "i" :inherit-blocks nil :hide ("loop"))))` |
+| `{{ m() }}` with `m` not a local or macro of the template | `(:call-name "m" ())` in place of `(:global "m")` |
+| `super()` in a template without `extends` | `(:call-super)` (no front-end workaround needed) |
 
 ## Front ends decide structure
 
