@@ -1,7 +1,7 @@
 # json-protocol (wave-2 data)
 
 **Issues:** [#91](https://github.com/egao1980/cl-stack/issues/91) · [#96](https://github.com/egao1980/cl-stack/issues/96) · [#97](https://github.com/egao1980/cl-stack/issues/97)  
-**Current (2026-12-06):** `json-protocol` **0.3.0**, `json-backend-jzon` / `json-backend-yason` **0.3.1**.  
+**Current (2026-12-12):** `json-protocol` **0.3.0**, `json-backend-jzon` **0.3.2**, `json-backend-yason` **0.3.1**.  
 **Status:** **done**. [`egao1980/json-protocol`](https://github.com/egao1980/json-protocol) `0.2.1` and the backends are on GHCR. [`yaml-protocol`](https://github.com/egao1980/yaml-protocol) is a **separate repo** that **extends** JSON (`yaml-backend` ⊆ `json-backend`). YAML is emitted in **block** style by default, and `:style :json` is optional. JSON backends are optional for YAML. The cookbook is [json.md](../cookbooks/json.md). `cl-stack-http` **0.1.11** uses jzon through the protocol.
 
 `json-protocol` is the CLOS contract for encoding and decoding JSON (RFC 8259). Applications get one interface, and the backends are swappable. YAML is `yaml-protocol`. XML is [`xml-protocol`](xml-protocol.md). CSV is [`csv-protocol`](csv-protocol.md).
@@ -17,7 +17,7 @@ Conventions are in [API.md](../API.md). Pins: [pins.md](../pins.md). The gap row
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
 | **DX target** | The shape of Python `json` / httpx `r.json()` | `encode` / `decode`. The cookbooks teach one API |
-| **Default pin (backend A)** | **[com.inuoe.jzon](https://github.com/Zulu-Inuoe/jzon)** (ASDF `com.inuoe.jzon`), OCI `1.1.4` through [`cl-stack-systems`](https://github.com/egao1980/cl-stack-systems) | It puts RFC 8259 first, is MIT, takes its options at the call site (no ambient specials), has parse depth limits, and scores well on JSONTestSuite and in reviews |
+| **Default pin (backend A)** | **[com.inuoe.jzon](https://github.com/Zulu-Inuoe/jzon)** (ASDF `com.inuoe.jzon`), OCI `1.1.4.1` through [`cl-stack-systems`](https://github.com/egao1980/cl-stack-systems): fork [`egao1980/jzon`](https://github.com/egao1980/jzon) branch `cl-stack` = v1.1.4 + surrogate pair fix ([json-protocol#37](https://github.com/egao1980/json-protocol/issues/37)); back to upstream once it takes the fix | It puts RFC 8259 first, is MIT, takes its options at the call site (no ambient specials), has parse depth limits, and scores well on JSONTestSuite and in reviews |
 | **Alternate (backend B)** | **[yason](https://github.com/phmarek/yason)** | Already wired into [`cl-stack-http`](https://github.com/egao1980/cl-stack-http). Kept as an escape hatch and a migration path |
 | **Not default** | **jonathan** | Fast on tiny payloads, but weak on large JSON and with a safety-0 history. Unsuitable as the stack default |
 | **Also considered** | **shasht** | A strong modern contender (symmetry). Revisit it if the jzon pin causes friction. It is not a second default for wave-2 |
