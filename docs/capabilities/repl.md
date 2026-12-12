@@ -47,7 +47,7 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md). Subpro
 
 ## Capability model
 
-- `(repl-capabilities conn)` gives a list of keywords. `repl-capability-p conn :step` asks for one. `(known-capabilities)` lists all 40.
+- `(repl-capabilities conn)` gives a list of keywords. `repl-capability-p conn :step` asks for one. `(known-capabilities)` lists all 41.
 - Capabilities belong to a **connection**. Two sessions of one backend can differ: bash 5 and dash, Node and a browser page, PowerShell 7 and 5.1.
 - `operation-capability` says which capability a protocol function needs. `capability-operations` goes the other way.
 - Every protocol function has a default method that signals `repl-not-supported`. A backend defines methods only for what its runtime can do.
@@ -60,11 +60,18 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md). Subpro
 | Load | `:load-unit` `:reload-unit` |
 | Redefine | `:compile-string` `:compile-file` `:compiler-notes` `:redefine-function` `:redefine-class-in-place` `:patch-live-frame` |
 | Debug | `:break-on-error` `:backtrace` `:frame-locals` `:frame-source` `:eval-in-frame` `:step` |
-| Resume | `:restarts` `:restart-frame` `:return-from-frame` |
+| Resume | `:restarts` `:restart-arguments` `:restart-frame` `:return-from-frame` |
 | Inspect | `:inspect` `:inspect-actions` `:inspect-frame-var` `:inspect-condition` |
 | Look-up | `:describe` `:documentation` `:arglist` `:completions` `:apropos` `:find-definitions` `:xref` `:macroexpand` |
 | Trace | `:trace-function` `:trace-all` `:trace-values` |
 | Runtime | `:threads` `:kill-thread` `:channels` |
+
+Also new in 0.9.0 (Swank, Slynk):
+
+- **Restarts with arguments.** `(repl-invoke-restart conn i :arguments '("(+ 40 2)") :package "CL-USER")` evaluates the forms in the debugger's thread and calls the restart with their values. No interactive prompt. A failing form opens a deeper level. Needs `:restart-arguments`; other backends signal `repl-not-supported`.
+- **`restart-info-arguments`**: `:none`, `:some` or `:unknown`. SBCL reads the lambda list; elsewhere an `:interactive` reader or the CLHS standard restarts decide.
+- **Resumed requests.** `repl-restart-frame` and `repl-return-from-frame` return what the interrupted request gives next, like `repl-invoke-restart`. So does frame code (`repl-eval-in-frame`, or `repl-eval` with a debugger's `:thread`) that restarts or returns from a frame.
+- **`repl-debugger-states conn`**: every pending level, innermost first.
 
 Also new in 0.4.x:
 
