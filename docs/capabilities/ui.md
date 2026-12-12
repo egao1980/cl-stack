@@ -4,6 +4,7 @@
 **Research:** [native-ui.md](../research/native-ui.md): survey, five spikes, the user's decisions in [§9](../research/native-ui.md#9-decisions-2026-11-28)
 **Research (CLOG):** [clog.md](../research/clog.md): source read-through, proposals C1–C16; the user's picks are in [Decisions (user, 2026-12-12)](#decisions-user-2026-12-12)
 **Research (CLIM, McCLIM):** [clim.md](../research/clim.md): architecture, applicability, proposals M1–M14; the user's picks are decisions 16–20
+**Research (Flutter, Flet, A2UI):** [flutter.md](../research/flutter.md): design lessons, proposals F1–F16; all accepted (decision 23)
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
 **Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. When the user approves it, the U0 contract is written and sealed through **team-solve**.
 
@@ -79,6 +80,7 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 | 20 | Memoized subtrees (`cached`, M9): when a measured need appears. The `presentation` node (M3): to be looked into, not decided | open question 8 |
 | 21 | **Offline capable.** A view keeps working when its link drops, and there is a robust way to wait for the reconnect and to handle drops. Defaults: queue value changes, drop pointer noise, block destructive commands. Away is for ever. No local-first apps: a local app is one whose link is unlikely to drop | [Offline and reconnect](#offline-and-reconnect) |
 | 22 | **Models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombined apps, local workers and distribution are composition, of models, of UIs, or of both | [Composed models](#composed-models-and-uis) |
+| 23 | **The Flutter read-through's proposals F1–F16 are accepted.** For F12, which alternative a view shows is decided by **logic-protocol matching**, not by fixed width classes | [From the Flutter read-through](#from-the-flutter-read-through) |
 
 ## Proposed decisions (this brief, for review)
 
@@ -687,6 +689,62 @@ Decision 9. This is the tooling-first goal made concrete. CLOG's `with-clog-debu
 
 ---
 
+## From the Flutter read-through
+
+Decision 23. Each item is in [flutter.md](../research/flutter.md) with its source; here is what it changes in this brief. The details are proposals until the slices' contracts are written.
+
+**Reconciler** (added to the rules in [The reconciler](#the-reconciler)):
+- **F3.** Each child list is reconciled alone, in O(N): the common start and end are matched first, then the middle by key. Unkeyed children match by class and position.
+- **F2.** A child that is the same object (`eq`) as in the previous tree is not walked.
+- **F1.** A key marked unique in the run (`:run-key`) lets a node move to another parent: `remove`, then `insert` under the new parent, with no `destroy`. Its native state (scroll, focus, typed text) is kept. Without such a key a cross-parent move is still destroy and create.
+
+**View-local state:**
+- **F4. A resync is not a reset.** A view keeps scroll, focus, selection, expansion and window geometry by key path and reapplies them after a full tree.
+- **F5. Restoration record.** A small per-view record (key path → local state; identifiers, not content). The view reports it when it changes; the run stores it per view. A reloaded view gets it back, and the program may give it to another view: hand-off between devices.
+
+**Agent tree and accessibility** (slice UA):
+- **F8.** Role and action names follow existing vocabularies (ARIA roles; the standard actions are command-protocol's standard commands). No new names where one exists.
+- **F9.** `:a11y :merge` makes a subtree one node for agents and assistive technology.
+- **F10.** The agent tree is computed only while something reads or watches it.
+
+**Windowed collections (F11; this answers open question 10):**
+- A list or table declares its total count. The run sends a window of children; the view asks for ranges as it scrolls, by message, so a request can go unanswered.
+- Items are keyed and survive re-windowing; an item can be marked keep-alive.
+- The agent tree reports the total and each item's index without materializing the rest.
+- While away, the view shows what it has and placeholders.
+
+**Alternatives chosen by matching (F12):**
+- A `choose` node holds alternatives, each with a rule. Which one a view shows is decided by **logic-protocol matching** over facts about that view: its size, its view class, the input kinds it has, the services it offers, its link state, and whatever facts the program adds.
+- One tree serves views that differ; the choice is per view and is not in the shared mirror.
+- Rules are data (the workspace rule on rules and logic), so they can be analysed, shown to agents and tested headless.
+- Fixed width classes are not built in. A program that wants them writes them as rules.
+- Open: where a rule is evaluated (open question 19).
+
+**Location per view (F13):** a serializable location that a view reports (back, deep link, URL bar) and the run can set. A view with its own navigation attaches to a facade of the model that holds its location ([Composed models and UIs](#composed-models-and-uis)).
+
+**View services (F14):** one mechanism for everything the program asks of a view's device.
+- A view lists its services when it attaches: bounds and scroll queries, clipboard, notification, native file dialog; later camera, share sheet and the like.
+- The program calls a service by name with schema-typed arguments, addressed to a view or to "any view that offers it". The reply is a message; detach cancels it ([Async and distributed](#async-and-distributed), rule 2).
+- `query`, `clipboard-read`, `clipboard-write` and `notify` in the [Commands](#commands) table become calls to standard services and keep their short forms. The native file dialog is the `:native-file-dialog` service ([File discovery](#file-discovery)).
+- Service declarations are command-protocol declarations pointing the other way.
+
+**Wire contract (F15):** a versioned, backend-neutral contract between a run and a view, so a web page, a native helper, a Flutter shell or an agent can each implement it.
+- Attach: protocol version, view class, the node classes the view knows (its catalog), its services, its last commit.
+- Then: numbered commits of ops; events with id, commit, node, name and payload; service calls and replies; link states; resync; a side channel for bulk data.
+- A view that lacks a node class is handled by `ui-unsupported-node` on the run's side, per view.
+- Whether the contract is part of ui-protocol or a layer of its own is open question 20.
+
+**A2UI bridge (F16):**
+- Out: a ui-protocol tree rendered as A2UI v1.0 messages, so A2UI renderers (Flutter, Lit, Angular, React, SwiftUI) can be views, within their catalog. The node-class registry exports as an A2UI custom catalog through schema-protocol-json.
+- In: an A2UI surface from an agent is a UI part: a proxy in an aggregate.
+- The direction to build first is open question 21.
+
+**Outbox coalescing:** queued value changes collapse to the last value per node and property. Commands never collapse.
+
+**Previews:** `(define-preview name view-form &key model view-class facts)` renders a view function with a sample model through the headless backend and the SVG export.
+
+---
+
 ## Testing
 
 ### U0: headless
@@ -801,6 +859,9 @@ Added 2026-12-12 (no efforts estimated yet):
 | **UF** | `ui-protocol/forms` | U1; schema-protocol |
 | **UC** | `command-protocol` 0.1.0: declarations, groups, enabling, parse and unparse, pending-argument state. Then `:command` on `menu-item` and `button`, the command palette, and command actions in the agent tree | schema-protocol, policy-protocol; U0. Before UT, which uses it |
 | **UD** | the async, distributed and offline rules in the run engine: view ids on requests, link states (`:away`, `:back`), the outbox contract with event ids, resync by commit, cancel after the away period, `view-event`, the headless scripts for them. Lands with UV | U0 |
+| **UW** | the wire contract (F15) as a written, versioned spec with a conformance suite any view implementation runs; view services (F14) | UD |
+| **UL** | windowed collections (F11), `choose` with logic-protocol matching (F12), restoration records and hand-off (F5), `:run-key` re-parenting (F1) | U0; logic-protocol; UV for the per-view parts |
+| **UX** | A2UI bridge (F16) | UW; ag-ui-protocol, schema-protocol-json |
 
 The webview backend rules are part of U1. Raw input on `drawing-view` is part of U4.
 
@@ -832,7 +893,7 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 7. **`button` and `text`**: keep them in ui-protocol, or add `button` to canvas-protocol (an `hx-post` button) so canvas pages get it too?
 8. **`presentation` node** (an object with its type's commands as a context menu, from McCLIM). To be looked into (user, 2026-12-12). The sketch: a node that names an object by id, a per-run object table that keeps the object only while the node is on screen, actions computed from the declared commands whose argument schema the object fits ([clim.md, M3](../research/clim.md)). Open: the id and lifetime rules across images, and whether it belongs to ui-protocol or command-protocol.
 9. **IUP drivers:** GTK3 or GTK4 as the Linux default, and Win32 or WinUI 3 on Windows? The research lists both.
-10. **Big tables in inspectors:** is a virtualised table (100k rows, rows fetched on scroll) needed for U1 tooling? canvas's `table` pages, but it does not virtualise.
+10. **Big tables in inspectors:** answered by windowed collections (decision 23, F11).
 11. **U3 packaging choices:** whether to ship the WebView2 Evergreen bootstrapper, which Windows installer (WiX, Inno or MSIX), and whether to use AppImage or Flatpak. See [§3.5](../research/native-ui.md#35-delivery).
 12. **Default agent access:** `:read` for every run, with `:act` opted in? Or `:act` by default in a development image?
 13. **MCP for shipped apps:** a `ui-protocol/mcp` system in this repo, or its own repo, or leave it to lisp-mcp only?
@@ -841,3 +902,6 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 16. **Composition** (decision 22): where do facade, overlay, proxy and aggregate live, for models and for UIs: helper classes in ui-protocol, or a model-composition protocol of its own (shared with tui-protocol, blackboard, session)? And for proxies across images: how runs and models are named and found, and what transport carries their messages.
 17. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
 18. **Outbox cap:** should a program be able to cap a view's outbox (count or age)? Uncapped by default.
+19. **Where `choose` rules are evaluated.** By the run, per view, from the facts the view reports (simple; while a view is away its last choice stays). Or also in the view, for logic-protocol's analysable subset, so a view can re-choose when it is resized while away (needs a small evaluator in every view implementation).
+20. **Wire contract (F15):** part of ui-protocol, or a layer of its own between the protocol and the backends?
+21. **A2UI bridge (F16):** which direction first: our tree out to A2UI renderers, or agent-made A2UI surfaces in as UI parts?
