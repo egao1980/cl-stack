@@ -181,7 +181,7 @@
   ("diff-backend-lisp-source" "0.2.2")
   ;; Process / RPC / SSE
   ("process-protocol" "0.6.0")
-  ("process-backend-uiop" "0.3.6")
+  ("process-backend-uiop" "0.3.7")
   ("named-readtables" "0.9")
   ("fset" "2.4.4")
   ("misc-extensions" "4.3.2")
@@ -285,7 +285,7 @@
   ("repl-backend-shell" "0.3.0")
   ("repl-backend-cdp" "0.2.1")
   ("repl-backend-powershell" "0.2.0")
-  ("lisp-mcp" "0.15.0")
+  ("lisp-mcp" "0.15.1")
   ("agent-tools" "0.4.3")
   ("cl-stack-code" "0.21.0")
   ;; Messaging / cache / directory / object store / config
