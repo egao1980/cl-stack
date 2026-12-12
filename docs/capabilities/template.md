@@ -1,6 +1,6 @@
 # template-protocol: templates as a structural IR, compiled to Lisp, written through emitters
 
-**Current (2026-12-12):** `template-protocol` **0.7.0**, `template-backend-jinja` **0.7.0**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.2.0**.  
+**Current (2026-12-12):** `template-protocol` **0.8.0**, `template-backend-jinja` **0.7.0**, `template-backend-mustache` **0.1.0**, `template-backend-html` **0.2.0**.  
 **Status:** **T0, IR 0.2, T1, T2 and T3 done.** template-protocol 0.2.3 and template-backend-jinja 0.1.0 are on GHCR. Jinja 3.1 syntax works, and HF chat templates render byte for byte as transformers renders them. Mustache (T3, 0.1.0) passes mustache/spec v1.4.3 with the optional modules. T2 (template-backend-html 0.1.0): markup and html-protocol nodes emitters and the `:jinja-html` mode; the example below renders through text, markup and nodes emitters. Open questions are listed at the end.
 **Repos:** `egao1980/template-protocol` (nickname `stack-template`) · `egao1980/template-backend-jinja` · `egao1980/template-backend-mustache` · `egao1980/template-backend-html` · planned: `egao1980/template-backend-<name>` (§ Backends).
 **Builds on:** [html-protocol](html-protocol.md) · [json-protocol](json-protocol.md) · [canvas-protocol](canvas.md) · policy-protocol ([logic.md](logic.md)).
@@ -179,8 +179,9 @@ Options a front end selects; defaults keep 0.6.0's behaviour except `super()` wi
 | `(:include NAME … :hide ("loop"))` · `(:import NAME :with-context t :hide (…))` | The included template (module) does not see these names in the frames at the op; it reads them from the render data, so an unbound one is undefined (`template-undefined-error` under `:strict`). Only with context. | `include` / `import … with context` never pass the `loop` of an enclosing `for` |
 | `(:call-name NAME (ARG…))` | NAME bound as a variable (frames, then data): called as a `:call-expr` callee (a `template-macro`: its captured output). Unbound: the global NAME. Neither: `template-undefined-error` naming NAME, every undefined mode. The validator checks NAME as a global only when one is registered, so `:untrusted` accepts an unknown name. | `m()`: context first, then globals |
 | `(:call-super)` with no next definition | `template-undefined-error`: variable = the block name, message `there is no parent block called 'b'.` (`use-value` writes a value, `continue` nothing). `template-undefined-error` gains a `message` slot. | `super()`: UndefinedError, root and child templates |
+| `… :hide (…) :hide-scope :inner` (0.8.0) | Only bindings inside the template's top-level frame are hidden: the lookup goes on at the top-level frame (its `set`s, then the view it was given), then the data. Default `:all` (above). Only with `:hide`. | a top-level `{% set loop %}` still reaches an include inside a `for` |
 
-**Known gap.** Jinja still passes a `loop` set at a template's top level to an include; `:hide` reads the render data only.
+0.8.0 closes the old gap (a top-level `loop` set) with `:hide-scope :inner` (template-protocol#35); template-backend-jinja adopts it by emitting `:hide ("loop") :hide-scope :inner`.
 
 | Jinja | IR |
 |-------|----|
@@ -193,6 +194,24 @@ template-backend-jinja 0.6.0 uses these lowerings (template-backend-jinja#17). N
 ### Text positions (template-backend-jinja 0.7.0)
 
 Jinja merges adjacent literal text (around comments, raw blocks, whitespace control) into one `(:text S (:at …))`. `parse-template` on a Jinja syntax returns a second value, the text map; `(text-segments map op)` gives `((OFFSET LINE COLUMN) …)`, one entry per merged source run (template-backend-jinja#19). The IR is unchanged. Front ends that read the text (`:jinja-html`) use it for positions past a merge point.
+
+## Backend hooks (0.8.0)
+
+Generic functions a backend specialises for its own values and emitters; the default methods keep 0.7.0's output (template-protocol#36, #37). Normative: the "0.8.0 ADDITIONS" section of `src/ir.lisp`; tests `tests/hooks-test.lisp`.
+
+| GF | Called for | Default |
+|----|-----------|---------|
+| `(template-add a b)` | `(:op "+" a b)`, both modes | numbers add, strings / sequences concatenate (`:value-size`), else `template-render-error` |
+| `(template-concat a b)` | `(:op "~" a b)`, both modes | `template-string` of both, joined (`:value-size`) |
+| `(emitter-attribute-value emitter tag name parts)` | every `(:attr NAME VALUE)` whose VALUE is not a literal string | the string 0.7.0 put in the `begin-element` alist |
+
+`parts` keeps literal text apart from values and values unconverted: `(:text . "lit")` and `(:value . object)` for an attribute made of parts, `((:expr . object))` for one expression. The return value goes in the alist. `line-prefix-emitter` (`:indent`) forwards it.
+
+```lisp
+(defmethod tp:template-add ((a html:safe-html) b) (html-concat a b))   ; Markup + str
+(defmethod tp:emitter-attribute-value ((e markup-emitter) tag name parts)
+  (if (url-attribute-kind name) (check-parts …) (call-next-method)))   ; URL check for any front end
+```
 
 ## Front ends decide structure
 
@@ -267,7 +286,7 @@ The source is parsed by the Jinja parser (`jinja-syntax`), then every op list (b
 | `tojson` | Jinja's (HTML-safe JSON) as `safe-html` |
 | `safe_url` (0.2.0) | html-protocol `safe-url` of the value's string: a URL trusted as is |
 
-All marked safe for `:untrusted`. Other filters are Jinja's. 0.2.0: `~` follows Jinja's `Markup` (the lowering writes `(:filter "html_concat" a b)`: with `safe-html` on either side the other side is escaped and the result is `safe-html`). `+` with `safe-html` is not covered (needs an operator hook, template-protocol#36).
+All marked safe for `:untrusted`. Other filters are Jinja's. 0.2.0: `~` follows Jinja's `Markup` (the lowering writes `(:filter "html_concat" a b)`: with `safe-html` on either side the other side is escaped and the result is `safe-html`). `+` with `safe-html` is not covered yet: template-protocol 0.8.0 has the hook (`template-add`, § Backend hooks), the backend does not use it yet.
 
 ### URL attributes (0.2.0)
 
@@ -279,7 +298,7 @@ As Go html/template: in `:jinja-html`, a quoted value of a URL attribute whose s
 - Policy (policy-protocol): request action `"url"`, resource the scheme (lower case), context `(attribute NAME)` `(element NAME)`; only `:permit` allows. `(make-url-policy :schemes '("http" "https" "mailto"))` is the default `*url-policy*` (read at render time); `(make-jinja-html-environment :url-policy P)` registers the environment's own `html_url`.
 - Trusted: an html-protocol `safe-url` value (0.3.0) in every value part. `safe-html` is not trusted (captures and macro output are `safe-html`).
 - A refusal signals `unsafe-url` (a `condition`, not an error; readers `unsafe-url-url` / `-scheme` / `-attribute` / `-element` / `-decision`) with `use-value`. `url-decision` gives `(values allowed-p scheme decision)`; `check-url`, `check-url-attribute`, `url-scheme`, `url-attribute-kind`, `url-filter` for other front ends.
-- IR from other front ends reaches the emitter as joined strings and is not checked unless it calls `html_url` (template-protocol#37).
+- IR from other front ends is not checked unless it calls `html_url`. template-protocol 0.8.0 gives emitters the parts (`emitter-attribute-value`, § Backend hooks), so the check can move into the markup and nodes emitters (template-protocol#37); not done in 0.2.0.
 
 ### Attributes (0.2.0)
 
