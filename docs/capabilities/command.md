@@ -103,7 +103,7 @@ palette                    (JSON schema) (argv)
 
 - The policy sees the context's facts plus `(command NAME)`, `(effect E)` and one `(argument NAME VALUE)` per supplied argument.
 - A command with no `:when` is `:permit`.
-- Consumers call it once per commit or per request and reuse the answer for every place the command shows.
+- **Revalidation is spreadsheet-style** (ui.md decision 23). `(command-dependencies command)` returns the facts a command's rule reads, taken from the rule itself. A consumer keeps each answer and asks again only when one of those facts changes (a fact-change event), then reuses the answer for every place the command shows.
 
 ### Running
 
@@ -199,6 +199,7 @@ Fixtures: one small command set (an item list with rename, delete, move, search)
 ;; availability and running
 (context-facts context) (context-groups context)
 (command-availability invocation-or-name context) (available-commands context &key groups effect)
+(command-dependencies command)            ; the facts its rule reads
 (run-command invocation context)
 ;; conditions: the table above
 ```
