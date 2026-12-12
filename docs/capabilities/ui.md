@@ -33,7 +33,6 @@ ui-protocol/headless   ui-backend-webview      ui-backend-iup          later: ui
 ## Non-goals
 
 - **No `web-component` node.** Third-party JavaScript widgets (code editor, terminal, plots) are wrapped as canvas-protocol components and served through the HTTP stack (user, 2026-12-12). A backend that cannot show one reports it through `ui-unsupported-node`.
-
 - A widget toolkit drawn by us. Self-drawn widgets need layout, focus, text editing, IME and AccessKit: about a year of work for a non-native look ([§7](../research/native-ui.md#7-googles-low-level-stack-a-gpu-canvas-backend)). U4 adds GPU **drawing surfaces**, not widgets.
 - A CAPI-compatible facade (`define-interface`). Not now; revisit after U2 (decision 7).
 - A binding as the product. `cl-stack-iup` and `cl-stack-webview` exist to serve backends. Apps do not call them.
