@@ -3,6 +3,7 @@
 **Issues:** [ui-protocol#11](https://github.com/egao1980/ui-protocol/issues/11) (agent access, slice UA)
 **Research:** [native-ui.md](../research/native-ui.md): survey, five spikes, the user's decisions in [§9](../research/native-ui.md#9-decisions-2026-11-28)
 **Research (CLOG):** [clog.md](../research/clog.md): source read-through, proposals C1–C16; the user's picks are in [Decisions (user, 2026-12-12)](#decisions-user-2026-12-12)
+**Research (CLIM, McCLIM):** [clim.md](../research/clim.md): architecture, applicability, proposals M1–M14; the user's picks are decisions 16–20
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
 **Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. When the user approves it, the U0 contract is written and sealed through **team-solve**.
 
@@ -71,6 +72,11 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 | 13 | Third-party JavaScript widgets (code editor, terminal, plots) are wrapped as canvas-protocol components served through the HTTP stack. ui-protocol gets no `web-component` node | [Non-goals](#non-goals) |
 | 14 | A redefinition is a message. No separate `ui-refresh` call | [Subscriptions](#subscriptions) |
 | 15 | **File chooser: the UI part is in ui-protocol, file discovery is not.** The node shows and picks; what exists to pick comes from a path source outside the protocol. Likewise, how window roots map to surfaces is below the protocol | [File discovery](#file-discovery), [Several views](#several-views) |
+| 16 | **Async and distributed from the start.** Every interaction is non-blocking, views attach and detach, and a disconnect is a normal event. This is a rule for the whole protocol, not a later slice | [Async and distributed](#async-and-distributed) |
+| 17 | **Declared commands** (M1, M2): a declaration per message (name, typed arguments, documentation, group); enabling is one rule per command | [Declared commands](#declared-commands) |
+| 18 | **Argument types are schema-protocol.** No CLIM-style presentation-type system | [Declared commands](#declared-commands) |
+| 19 | **View classes are logical.** One UI can have several view classes on the same backend and the same device. A view class is not derived from the device or the backend | [Several views](#several-views) |
+| 20 | Memoized subtrees (`cached`, M9): when a measured need appears. The `presentation` node (M3): to be looked into, not decided | open question 8 |
 
 ## Proposed decisions (this brief, for review)
 
@@ -223,7 +229,7 @@ Not in the ui vocabulary:
 | `tray` | icon (an asset name), tooltip, menu | `:on-click` | A root, beside windows. `:tray` in `backend-capabilities` |
 | `drawing-view` | reserved for U4; pointer-rate (events per second, default 60) | `:on-pointer` (kind x y buttons modifiers), `:on-key` (kind chord): the only node with raw input. Moves are coalesced in the view to the declared rate | A GPU drawing surface; one a11y node (label and description) |
 
-`presentation` (McCLIM's idea, [§4.3](../research/native-ui.md#43-what-to-do-with-the-other-candidates)) is not in U0 (open question 8).
+`presentation` (McCLIM's idea, [§4.3](../research/native-ui.md#43-what-to-do-with-the-other-candidates)) is not in U0. A design for it is sketched in [clim.md, M3](../research/clim.md#presentations-answers-open-question-8); it is still to be looked into (open question 8).
 
 ### Accessibility fields
 
@@ -500,11 +506,28 @@ ui-protocol exports functions only. It gets no MCP dependency.
 
 ---
 
+## Async and distributed
+
+Decision 16. The protocol assumes from the start that the program, its views and the people or agents using them may be in different processes and on different machines, and that any link can drop.
+
+1. **Nothing blocks on a view.** No call waits for a person, a device or the network inside the run loop. Whatever needs an answer (`query`, an alert, a picked argument) is a message that arrives later, or never.
+2. **Every request can go unanswered.** A view may leave before it answers. Requests carry the view id; when that view detaches the run delivers a cancel form of the message (`(… :cancelled :detached)`), so the model never waits for ever.
+3. **Attach, detach and resync are ordinary events.** Commits are numbered; a view that falls behind gets the whole tree. A subscription `(view-event message)` delivers attach and detach with the view id and class.
+4. **A run outlives its views.** Zero views is a valid state. Whether closing the last window quits is the program's choice (`:on-close`), not a rule of the run.
+5. **Events can be late or duplicated.** Each event names the commit it was made against. An event for a node that no longer exists is dropped (already the rule); one made against an old commit is delivered only if its node and handler are unchanged.
+6. **Pending input is model state.** "This command still wants an argument of type T" lives in the run and shows in every view; it survives the view that started it. This is CLIM's input context without the nested loop (M8).
+7. **Blocking helpers are edge conveniences.** `ui-ask` and the `*query-io*` stream block the *calling worker thread* only, with a timeout, and return a cancel value on detach.
+
+The headless backend tests all of this without a network: views attach, detach, answer late and answer twice under script.
+
 ## Several views
 
 Decision 8: one run can be shown in several views at once, on several devices, and an interface can be recombined from parts of apps. CLOG gives each browser tab its own session and state; ui-protocol keeps **one model and one mirror per run** and lets many views attach to it. What follows is a proposal for review.
 
 - **View.** An attached client of a run: a native window set, a webview, a browser tab on another device, an agent (slice UA). Each has a view id. `*ui-event-origin*` (slice UA) carries it for every event.
+- **View class** (decision 19). A logical name for a way of showing the UI: `:full`, `:compact`, `:monitor`, `:text`, or whatever the program defines. A view states its class when it attaches. Two views of different classes can sit on the same backend and the same device (a full window and a compact always-on-top monitor of the same run). Nothing derives the class from the device or the backend; a device may suggest a default.
+  - `ui-view` gets the view class and may return a different tree per class. The run keeps one mirror per view class in use, and views of the same class share it.
+  - A `present` method, if `presentation` is taken, dispatches on the view class too.
 - **Join.** A view that attaches gets the whole current tree in one frame, then ops. Every commit has a sequence number. A view that reconnects with an old number gets the whole tree again (C1). Nothing is replayed op by op.
 - **Shared and local state.** The model and the tree are shared. Focus, scroll position, text selection, caret, window size and position are local to a view and are never in the mirror. `query` asks one view.
 - **Echo suppression** is per view: the view that reported a value gets no `set` for it, the others do.
@@ -534,6 +557,35 @@ Decision 15. `file-chooser` stays a protocol node: showing a place, its entries,
 - **Result.** `:on-choose` delivers pathlib paths from that source, so a path always says where it lives. This is what covers both local and distributed systems.
 - **Native dialogs.** The platform's own file dialog does its own discovery, on the display's machine only. A backend uses it when the source is the display's local file system and it lists `:native-file-dialog` in `backend-capabilities`. For any other source the backend draws the chooser from the entries the run hands it.
 - **Change from 0.1.0:** the node gains `source`; its payload becomes pathlib paths ([ui-protocol#12](https://github.com/egao1980/ui-protocol/issues/12)).
+
+## Declared commands
+
+Decisions 17 and 18, from CLIM's `define-command` and command tables. A message stays what it is, a list `(name arg…)`. A declaration says what the list means:
+
+```lisp
+(define-command rename-item (item name)
+  (:arguments (item (:schema item-ref)) (name (:schema (string :min-length 1))))
+  (:documentation "Rename an item")
+  (:group edit) (:shortcut "F2")
+  (:enabled-when (policy can-edit)))        ; a policy-protocol or logic-protocol rule over the model
+```
+
+One declaration feeds every place a command shows up:
+
+| Consumer | Gets |
+|----------|------|
+| `menu-item`, `button`, shortcuts | label, chord and enabled state by naming the command: `(menu-item :command 'rename-item)` |
+| Command palette | every enabled command with its documentation |
+| Agent access (slice UA) | an action list with argument schemas, in place of per-node guesses |
+| Text form | parse and unparse of `(name arg…)` through the argument schemas: logs, replay, a command line, agents |
+| Missing arguments | a `form-dialog` built from the schemas of the arguments not yet supplied; or picking, rule 6 of [Async and distributed](#async-and-distributed) |
+
+- **Types** are schema-protocol schemas. Subtype questions ("does this object fit that argument?") are schema validation, not a type lattice.
+- **Enabling** is evaluated once per commit, per command, and every node that names the command follows it. No `cond` chains per widget.
+- **Groups** replace CLIM's command tables: a named set, with inheritance, that a program, a window or a view class includes.
+- **Not taken from CLIM:** blocking argument reads, closures as testers, nested command loops.
+
+**Home: a first-party `command-protocol`**, with ui-protocol, tui-protocol and the MCP tools as consumers. Nothing in it is about windows, and the workspace's lisp-presentations skill already asks that pointer, keyboard and agent share one definition. It depends on schema-protocol and policy-protocol. New protocol, so it is built with team-solve; its repo is created the day its contract is written. (The user said yes to declared commands; the shared protocol is this brief's reading of that answer.)
 
 ## Forms
 
@@ -679,6 +731,8 @@ Added 2026-12-12 (no efforts estimated yet):
 | **UT** | `ui-protocol/debugger` and the gallery tool windows | U0; UA for the agent side |
 | **UV** | several views per run: view ids, join and resync, per-view echo suppression, subtree views, the `remote` node | U1 |
 | **UF** | `ui-protocol/forms` | U1; schema-protocol |
+| **UC** | `command-protocol` 0.1.0: declarations, groups, enabling, parse and unparse, pending-argument state. Then `:command` on `menu-item` and `button`, the command palette, and command actions in the agent tree | schema-protocol, policy-protocol; U0. Before UT, which uses it |
+| **UD** | the async and distributed rules in the run engine: view ids on requests, cancel on detach, `view-event`, commit-stamped events, the headless scripts for them. Lands with UV | U0 |
 
 The webview backend rules are part of U1. Raw input on `drawing-view` is part of U4.
 
@@ -708,7 +762,7 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 5. **`program-protocol`.** Extract the shared program, command and subscription core from tui-protocol and ui-protocol right after U0, or wait until tui-protocol needs subscriptions?
 6. **Launchers that serve thread 0** (lisp-mcp's `repl-spawn`, cl-stack-code's session images, the demo harness): file follow-up issues when U0 is sealed, or keep in-process UI out of live images until U3?
 7. **`button` and `text`**: keep them in ui-protocol, or add `button` to canvas-protocol (an `hx-post` button) so canvas pages get it too?
-8. **`presentation` node** (an object with its type's commands as a context menu, from McCLIM): in U1 for tooling, or later?
+8. **`presentation` node** (an object with its type's commands as a context menu, from McCLIM). To be looked into (user, 2026-12-12). The sketch: a node that names an object by id, a per-run object table that keeps the object only while the node is on screen, actions computed from the declared commands whose argument schema the object fits ([clim.md, M3](../research/clim.md)). Open: the id and lifetime rules across images, and whether it belongs to ui-protocol or command-protocol.
 9. **IUP drivers:** GTK3 or GTK4 as the Linux default, and Win32 or WinUI 3 on Windows? The research lists both.
 10. **Big tables in inspectors:** is a virtualised table (100k rows, rows fetched on scroll) needed for U1 tooling? canvas's `table` pages, but it does not virtualise.
 11. **U3 packaging choices:** whether to ship the WebView2 Evergreen bootstrapper, which Windows installer (WiX, Inno or MSIX), and whether to use AppImage or Flatpak. See [§3.5](../research/native-ui.md#35-delivery).
