@@ -71,7 +71,7 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 | 13 | Third-party JavaScript widgets (code editor, terminal, plots) are wrapped as canvas-protocol components served through the HTTP stack. ui-protocol gets no `web-component` node | [Non-goals](#non-goals) |
 | 14 | A redefinition is a message. No separate `ui-refresh` call | [Subscriptions](#subscriptions) |
 
-Not decided: where a file chooser browses (C11), because both local and distributed systems are planned (open question 17); windows in `:browser` and `:helper` modes (open question 16).
+Not decided: where a file chooser browses (C11), because both local and distributed systems are planned (open question 16).
 
 ## Proposed decisions (this brief, for review)
 
@@ -510,8 +510,9 @@ Decision 8: one run can be shown in several views at once, on several devices, a
 - **Shared and local state.** The model and the tree are shared. Focus, scroll position, text selection, caret, window size and position are local to a view and are never in the mirror. `query` asks one view.
 - **Echo suppression** is per view: the view that reported a value gets no `set` for it, the others do.
 - **What a view shows.** By default all `window` roots. A view can attach to a subset: one window, or one subtree by key path (a phone showing one panel of a desktop app).
-- **Recombined apps.** A host program places a subtree of another run in its own tree with a `remote` node (run name, key path). Events go to the owning run; each run keeps its own model. The naming and discovery of runs across images is not designed yet (open question 18).
+- **Recombined apps.** A host program places a subtree of another run in its own tree with a `remote` node (run name, key path). Events go to the owning run; each run keeps its own model. The naming and discovery of runs across images is not designed yet (open question 17).
 - **Access.** Attaching, and each event, goes through the same policy-protocol rules as agent access: a view may be read-only.
+- **Surfaces are the backend's business.** The protocol defines roots (`window`, `tray`) and views. How a backend or mode maps them to what the platform has (OS windows, helper windows, browser tabs, a switcher inside one page) is below the protocol (user, 2026-12-12). A backend states what it cannot show through `backend-capabilities` and `ui-unsupported-node`.
 - **Backends.** The webview backend serves many views from one run by construction (each is an SSE stream). A native backend is one view. Mixing them (an IUP window plus a browser tab on the same run) needs a run with several backends attached: `backend-apply` is called once per view.
 
 Slice **UV**, after U1. U0's mirror and op log do not change; the run engine gains a list of views.
@@ -707,7 +708,6 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 13. **MCP for shipped apps:** a `ui-protocol/mcp` system in this repo, or its own repo, or leave it to lisp-mcp only?
 14. **Agent-driven probes:** should U1 and U2 probes drive the gallery through `ui-act` (one script per program, every backend), replacing per-backend event injection?
 15. **Coordinates in the agent tree:** include node bounds (from `backend-capture` backends) for vision models, or keep the tree free of geometry?
-16. **Windows in `:browser` and `:helper` modes.** A program may return several `window` roots, a `menu-bar`, `dialog`s and a `tray`. A browser tab is one surface with no native windows. Options: (a) one tab or helper window per `window` root; (b) one page with a window manager drawn inside it (what CLOG's clog-gui does); (c) one page showing a chosen window, the others reachable from a switcher. `dialog` can be an HTML `<dialog>`, `menu-bar` a bar drawn in the page, `tray` unsupported. With several views (decision 8), "a view shows a subset of roots" may make (a) and (c) the same thing.
-17. **Where a file chooser browses.** A native dialog returns paths on the device that shows the window. With a remote image, or a second device, those paths mean nothing to the image. Both local and distributed systems are planned, so the result needs an owner: a `:where` of `:image` or `:display` on `file-chooser`, a path tagged with its host, or upload of the chosen file's content. Which?
-18. **Recombined apps across images.** How runs are named and found from another image, what transport carries a `remote` subtree's ops and events, and whether the host or the owner applies access rules.
-19. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
+16. **Where a file chooser browses.** A native dialog returns paths on the device that shows the window. With a remote image, or a second device, those paths mean nothing to the image. Both local and distributed systems are planned, so the result needs an owner: a `:where` of `:image` or `:display` on `file-chooser`, a path tagged with its host, or upload of the chosen file's content. Which?
+17. **Recombined apps across images.** How runs are named and found from another image, what transport carries a `remote` subtree's ops and events, and whether the host or the owner applies access rules.
+18. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
