@@ -66,6 +66,12 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md). Subpro
 | Trace | `:trace-function` `:trace-all` `:trace-values` |
 | Runtime | `:threads` `:kill-thread` `:channels` |
 
+Also new in 0.10.0 (Swank, Slynk):
+
+- **`restart-info-interactive-p`**: `t`, `nil` or `:unknown`, whether a restart has its own `:interactive` reader. A plain `repl-invoke-restart` runs it, and it asks with the restart's own prompt (`:read-from-minibuffer`, answered by `wire-prompt-function`). A restart with required arguments and no reader needs `:arguments`.
+- **`restart-info-arguments`** is `:some` only for a required parameter or a reader; `&optional` / `&rest` only (Slynk's ABORT) is `:none`.
+- **Re-sent levels.** Slynk sends a level again after an ABORT back to it. It keeps its `debugger-state`, so a value given there comes back.
+
 Also new in 0.9.0 (Swank, Slynk):
 
 - **Restarts with arguments.** `(repl-invoke-restart conn i :arguments '("(+ 40 2)") :package "CL-USER")` evaluates the forms in the debugger's thread and calls the restart with their values. No interactive prompt. A failing form opens a deeper level. Needs `:restart-arguments`; other backends signal `repl-not-supported`.
