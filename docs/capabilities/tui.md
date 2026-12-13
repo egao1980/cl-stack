@@ -182,6 +182,23 @@ This is the interface a later markdown / diff renderer emits. There is no markdo
 - Sticky goal column, undo, kill ring, mouse in `text-input`, grapheme clusters beyond combining marks (ZWJ emoji).
 - Layout helpers.
 
+## Control characters (tui-protocol 0.4.0, #4)
+
+A control in a cell makes the terminal act instead of draw: screen and canvas disagree, and text can inject escape sequences. Since 0.4.0 no control reaches the terminal.
+
+- Tab: blank cells up to the next tab stop, a multiple of `canvas-tab-width` (`make-canvas … :tab-width`, default 8) from the canvas's left edge; a sub-canvas keeps the width.
+- Other C0, DEL, C1 (ESC, CR, BS, NEL, CSI, …): `+control-replacement+` (U+FFFD), one narrow cell. Combining marks after it join it.
+- Applied in `draw-text`, `fill-rect` (tab → blank cell), `(setf canvas-cell)`, and again by the renderer on cell text and OSC 8 targets.
+- The class → action table is the policy-protocol policy `*control-char-policy*` (action `"draw"`, resource the class; fails closed). `control-char-class`, `control-char-action`, `control-class-decision` (for `policy-explain`).
+
+```lisp
+(let ((c (stack-tui:make-canvas 20 1)))
+  (stack-tui:draw-text c 0 0 (format nil "a~Cb~C[31m" #\Tab #\Esc))
+  (stack-tui:canvas-lines c))   ; → ("a       b�[31m")
+```
+
+Demo: [cl-stack-demos `harness/tui-controls/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/tui-controls).
+
 ---
 
 ## Protocol surface (sketch)
@@ -194,7 +211,7 @@ This is the interface a later markdown / diff renderer emits. There is no markdo
 (defun run-tui (program &key backend alt-screen mouse)) ; → final model
 
 ;;; Canvas
-(defun make-canvas (cols rows))
+(defun make-canvas (cols rows &key tab-width))
 (defun draw-text (canvas x y string &key style clip))  ; → x after the text (wide chars count 2)
 (defun fill-rect (canvas x y w h &key char style))
 (defun draw-box (canvas x y w h &key style title))
