@@ -88,8 +88,8 @@ path-resolver (make-path-resolver &key prefix asset-prefix)  freeze-resolver (ma
 (sse-connect link) (sse-swap event &key swap target) (sse-close event)
 (fragment-event event tree &key id) → stack-sse:sse-event
 ;; page, csp, freeze
-(page body &key title lang stylesheet htmx) → html-document   +htmx-config+
-(csp-violations tree) → list of (:kind k :element name :attribute a)
+(page body &key title lang stylesheet htmx keys scripts csp) → html-document   +htmx-config+
+(csp-violations tree &key policy) → list of (:kind k :element name :attribute a)
 (neutralize tree) (freeze fn &key args title) → string
 ;; assets
 +htmx-version+ +htmx-sse-version+ (asset-names) (asset-bytes name) (asset-content-type name)
@@ -142,6 +142,13 @@ Tests (`canvas-protocol/tests`, Rove; crypto-backend-ironclad only for checksums
 | `chart-test` | valid charts of each kind, each `invalid-chart` field, defaults, palette, `render-chart` on NIL → `chart-backend-missing`, `use-value` with a test backend, `render` of a chart → `use-placeholder` figure |
 
 105 tests (render 8, layout 11, table 15, form 19, htmx 15, sse 3, page 5, csp 5, freeze 9, assets 8, chart 7). Locally (macOS, SBCL 2.4.11, stubs), 2 pass on given code (constants) and 103 fail. Every failure is on `%h4h0-pending` or on validation not yet written. The system loads with no warnings of its own (only ironclad's `BLOCK-LENGTH` redefinition and ASDF's recursive-operate notice). The implementation must not leak these html-protocol 0.1.0 quirks: [html-protocol#3](https://github.com/egao1980/html-protocol/issues/3) (document-level text unescaped, attributes printed in reverse order).
+
+### canvas-protocol 0.7.0 — style-src (canvas-protocol#8)
+
+- `csp-violations` reports a `<style>` element (any namespace, empty too) as `:inline-style-element`. `style-src 'self'` blocks it, so engine SVG whose drawing needs its `<style>` (Verovio) is caught before the browser drops the rules. `page` refuses it; `strip-violations` removes it.
+- `(csp-violations tree :policy header)` and `(page body :csp header)` take the server's CSP header text and decide `<style>` and `style=` as CSP Level 3 does: `style-src-elem` / `style-src-attr` → `style-src` → `default-src`; `'nonce-…'` (elements only); `sha256/384/512` hashes, base64 or base64url, padding optional; hashes on attributes only with `'unsafe-hashes'`; `'unsafe-inline'` ignored next to a nonce or hash; comma-separated policies all enforced. Default `+canvas-csp+` (`script-src 'self'; style-src 'self'`).
+- The decision is the policy-protocol policy `*style-src-policy*`. Script kinds do not read the policy.
+- Reference: headless Chrome's `securitypolicyviolation` events on 31 frozen cases (`tests/fixtures/csp-style`, generator included): 31 of 31 agree.
 
 ## H4h-0b — theme (locked; contract when the run starts)
 
