@@ -232,7 +232,7 @@ Jinja merges adjacent literal text (around comments, raw blocks, whitespace cont
 
 **Catalog.** The environment's `:catalog` (an i18n-protocol `message-catalog`), else `i18n-protocol:*message-catalog*` at render time, so one compiled template renders in several locales (`with-catalog`). Lookup: `catalog-message catalog msgid :context c :count n`. A missing entry renders the msgid (plural: singular when n = 1, else plural), as gettext. No catalog at all: `i18n-catalog-error`, which reaches the caller as `template-render-error` (`template-error-cause` the i18n error) with the render's USE-VALUE / CONTINUE.
 
-**Escaping.** As newstyle gettext under autoescape (`Markup(rv) % variables`): the result is built in a capture emitter of the environment's emitter (`emitter-capture-emitter`): translation text through `emit-text`, each formatted variable through `emit-value … :text`; the value is `emitter-capture-result`. The text emitter gives a plain string; an escaping emitter escapes the variables and keeps the translation as written, and its safe value is not escaped again. Under `:jinja-html` (template-backend-html 0.4.0, #11): `make-jinja-html-environment :i18n t` / `:catalog C` uses a `jinja-html-syntax` with `:i18n t`; `{{ _(…) }}` and `{% trans %}` give `safe-html` through the `:html-markup` capture, so text output matches Jinja 3.1.6 with autoescape (76 of 76 renders, `tests/fixtures/jinja-i18n.sexp`). In an attribute value the `safe-html` is escaped again by position, unlike Jinja (template-backend-html#13).
+**Escaping.** As newstyle gettext under autoescape (`Markup(rv) % variables`): the result is built in a capture emitter of the environment's emitter (`emitter-capture-emitter`): translation text through `emit-text`, each formatted variable through `emit-value … :text`; the value is `emitter-capture-result`. The text emitter gives a plain string; an escaping emitter escapes the variables and keeps the translation as written, and its safe value is not escaped again. Under `:jinja-html` (template-backend-html 0.4.0, #11): `make-jinja-html-environment :i18n t` / `:catalog C` uses a `jinja-html-syntax` with `:i18n t`; `{{ _(…) }}` and `{% trans %}` give `safe-html` through the `:html-markup` capture, so text output matches Jinja 3.1.6 with autoescape (76 of 76 renders, `tests/fixtures/jinja-i18n.sexp`). 0.5.0 (#13): variables are escaped by markupsafe rules (quotes too) and the result is html-protocol `safe-markup`, written as is in an attribute value as Jinja does; a translation with a raw `"`, or a text-only variable, gives text-only `safe-html` instead (§ Safe values by context (0.5.0)).
 
 ## Operand type errors (0.9.0)
 
@@ -264,29 +264,29 @@ Generic functions a backend specialises for its own values and emitters; the def
 
 ## template-backend-html (T2)
 
-`egao1980/template-backend-html` (package `template-backend-html`, nickname `stack-template-html`): the markup and nodes emitters and the `:jinja-html` front end. Depends on html-protocol 0.2.0 (`escape-text`, `escape-attribute`, `safe-html`), template-protocol 0.5.0 and template-backend-jinja 0.4.0. Normative for 0.1.0; tests: the repo's `tests/`. 0.2.0: html-protocol 0.3.0 (`safe-url`), template-protocol 0.7.0, template-backend-jinja 0.5.0, policy-protocol 0.5.0 + logic-backend-datalog 0.8.0 (URL policy).
+`egao1980/template-backend-html` (package `template-backend-html`, nickname `stack-template-html`): the markup and nodes emitters and the `:jinja-html` front end. Depends on html-protocol 0.2.0 (`escape-text`, `escape-attribute`, `safe-html`), template-protocol 0.5.0 and template-backend-jinja 0.4.0. Normative for 0.1.0; tests: the repo's `tests/`. 0.2.0: html-protocol 0.3.0 (`safe-url`), template-protocol 0.7.0, template-backend-jinja 0.5.0, policy-protocol 0.5.0 + logic-backend-datalog 0.8.0 (URL policy). 0.5.0: html-protocol 0.6.0 (safe values by context, § Safe values by context (0.5.0)).
 
 **Registered at load.** Syntax `:jinja-html` (`jinja-html-syntax`, a `jinja-syntax` subclass with Jinja's defaults; file extensions `html`, `htm`). Emitters `:html-markup` (`markup-emitter`), `:xml-markup` (`xml-markup-emitter`, a `markup-emitter` subclass) and `:html-nodes` (`html-node-emitter`, a `builder-emitter`). `(make-jinja-html-environment &rest args)` is `make-jinja-environment` (untrusted, `:shallow` undefined, Jinja's limits) with syntax `:jinja-html`, emitter `:html-markup` and the HTML filters below.
 
 ### Markup emitters
 
 - Made with `:stream`: write there, `emitter-result` is `nil`. Without: write to an own string and return it.
-- `begin-element`: `<tag name="value" …>`. Tag and attribute names go through html-protocol's `canonical-element-name` / `canonical-attribute-name` (HTML lowercase, SVG camelCase kept); attribute values through `escape-attribute`, in order, always double-quoted (`checked=""` for an empty value).
+- `begin-element`: `<tag name="value" …>`. Tag and attribute names go through html-protocol's `canonical-element-name` / `canonical-attribute-name` (HTML lowercase, SVG camelCase kept); attribute values in order, always double-quoted (`checked=""` for an empty value): 0.5.0, a value safe for `:attribute` (`html:safe-in-context-p`) as is, any other value's string through `escape-attribute`.
 - `end-element`: `</tag>`; nothing for a void element (html-protocol's `void-element-p`).
 - `emit-text` (literal template text): written as is. Template text is markup source.
-- `emit-value` by position: `:text` → a `safe-html` value as is, anything else through `escape-text`; `:attr` → `escape-attribute` (a `safe-html` value's string too); `:raw` → a `safe-html` value as is, anything else through `escape-text` (fails closed). Values are stringified as the text emitter does (`template-write-string`: the template's syntax decides).
+- `emit-value` by position (0.5.0: decided by `html:safe-in-context-p` only): `:text` and `:raw` → a value safe for `:text` as is, anything else through `escape-text` (`:raw` fails closed); `:attr` → a value safe for `:attribute` as is, anything else through `escape-attribute`. A safe value's string is `html:safe-value-string`. Values are stringified as the text emitter does (`template-write-string`: the template's syntax decides).
 - Text-only IR (plain Jinja, Mustache) is accepted: Jinja with autoescaping.
-- Captures: the capture emitter is a fresh emitter of the same class; `emitter-capture-result` is `(safe-html string)`, so `{% set %}` blocks and macro values are not escaped twice.
+- Captures: the capture emitter is a fresh emitter of the same class; `emitter-capture-result` is `(safe-html string)`, so `{% set %}` blocks and macro values are not escaped twice. It is text-only (0.5.0): escaped in an attribute value.
 - The text emitter's inline code must not leak in: escaping holds in `:compile` and `:interpret` modes.
 - `xml-markup-emitter`: names as given (a keyword downcased), no void-element table, an element with no content written `<tag …/>`.
-- `safe-html` values in attributes: the backend defines `template-string` on `safe-html` (its string), so attribute expressions stringify it and then escape it.
+- Safe values in attributes (0.5.0): written as is when safe for `:attribute`; a text-only `safe-html` (and any value not safe there) is stringified (`template-string` on `safe-html`: its string) and escaped. Dynamic attributes: § Safe values by context (0.5.0).
 
 ### Nodes emitter
 
 - `emitter-result`: an `html-document` whose children are the top-level nodes.
-- Elements: `make-html-element` with the attribute alist (canonical names, values as computed).
+- Elements: `make-html-element` with the attribute alist (canonical names, values as computed). 0.5.0: a value safe for `:attribute` stays a safe value (html-protocol 0.6.0 `serialize` writes it as is); any other value becomes its string.
 - `emit-text`: an `html-text` node when the text has none of `&` `<` `>`; otherwise a `safe-html` node (verbatim), so literal markup such as `&amp;` or `<!-- … -->` serializes once (`>` too: the serializer escapes it in text, the markup emitter writes literal text as is).
-- `emit-value`: a `safe-html` value at `:text` or `:raw` becomes a child as is; any other value an `html-text` node of its string (html-protocol escapes it on output).
+- `emit-value` (0.5.0, by `html:safe-in-context-p`): a value safe for `:text` at `:text` or `:raw`, or safe for `:attribute` at `:attr`, becomes a verbatim child (the value itself when it is a `safe-html`, else a `safe-html` of its `safe-value-string`); any other value an `html-text` node of its string (html-protocol escapes it on output).
 - Text-only IR: `template-unsupported-emitter` (`builder-emitter`).
 - Captures go to a `markup-emitter`; the value is `safe-html`.
 - `(serialize document)` equals the markup emitter's output for the same IR and data.
@@ -324,14 +324,14 @@ The source is parsed by the Jinja parser (`jinja-syntax`), then every op list (b
 
 | Filter | Result |
 |--------|--------|
-| `safe` | `safe-html` of the value's string; a `safe-html` value unchanged |
-| `escape`, `e` | `safe-html` of the escaped string (`escape-text`); a `safe-html` value unchanged |
-| `tojson` | Jinja's (HTML-safe JSON) as `safe-html` |
+| `safe` | `safe-html` of the value's string (text-only); a `safe-html` value unchanged |
+| `escape`, `e` | 0.5.0: `html:escape-markup` (markupsafe's escape: `&#34;` / `&#39;` too; `safe-markup`, safe in text and attributes) of the value's string; a value safe for `:text` unchanged (a text-only value stays text-only) |
+| `tojson` | Jinja's (HTML-safe JSON) as `safe-html` (text-only: its output has raw `"`) |
 | `safe_url` (0.2.0) | html-protocol `safe-url` of the value's string: a URL trusted as is |
 
 All marked safe for `:untrusted`. Other filters are Jinja's; 0.3.0: `string` keeps `safe-html` (Jinja's `soft_str` keeps `Markup`).
 
-`+` and `~` with `safe-html` (0.3.0) follow Jinja's `Markup`: `template-add` / `template-concat` methods (§ Backend hooks), so any front end gets them. With `safe-html` on either side the other side is escaped and the result is `safe-html`; `+` takes a string or `safe-html` on the other side (`safe-html + 1` is a `template-render-error`, as in Jinja). Checked against Jinja 3.1.6 with autoescape (92 of 92 renders). The 0.2.0 `html_concat` lowering is gone; the filter stays for IR that names it.
+`+` and `~` with `safe-html` (0.3.0) follow Jinja's `Markup`: `template-add` / `template-concat` methods (§ Backend hooks), so any front end gets them. With `safe-html` on either side the other side is escaped and the result is `safe-html` (0.5.0: `html:markup-concat`, contexts intersect, § Safe values by context (0.5.0)); `+` takes a string or `safe-html` on the other side (`safe-html + 1` is a `template-render-error`, as in Jinja). Checked against Jinja 3.1.6 with autoescape (92 of 92 renders). The 0.2.0 `html_concat` lowering is gone; the filter stays for IR that names it.
 
 Positions (0.3.0): text Jinja merges across a comment, a raw block or whitespace control takes its line and column from template-backend-jinja's `text-segments`, so errors and `:element` positions after the merge point are right.
 
@@ -351,6 +351,44 @@ As Go html/template: a URL attribute value whose scheme a value part can decide 
 
 - Duplicate attribute names: the first wins in the markup and nodes emitters (HTML parsers keep the first); names compared after canonicalisation (XML: as given).
 - `{{ m() }}` inside a quoted value: `(:value (:call-expr "m" ARGS) :as :attr)`, the macro's output escaped once as attribute text.
+
+### Safe values by context (0.5.0)
+
+template-backend-html#13, on html-protocol 0.6.0 (`html-protocol.md` § Safe values by context (0.6.0): `safe-in-context-p`, `safe-markup`, `safe-attribute`, `safe-value-string`, `escape-markup`, `markup-concat`). A safe value is written as is only at a position it is safe for; producers that escape quotes tag their result as safe in attributes too, so `title="{{ x|e }}"` and `title="{{ _('…', n=x) }}"` match Jinja 3.1.6. Normative tests: `tests/context-test.lisp`, the Jinja 3.1.6 attribute corpus `tests/fixtures/jinja-attr.sexp` (generator `gen-jinja-attr.py`: 37 rows, 10 of them intended divergences that carry our output, the reason and Jinja's output), and the changed rows of `i18n-test.lisp` and `url-test.lisp`.
+
+**Emitters** (markup, XML markup, nodes). Position → context: `:text` and `:raw` → `:text`; `:attr` and every value part of an attribute → `:attribute`.
+
+| Where | Safe for the context (`html:safe-in-context-p`) | Otherwise |
+|-------|-----------------------------------------------|-----------|
+| `(:value V)` at `:text` / `:raw` | `(safe-value-string V)` as is | its string through `escape-text` |
+| `(:value V :as :attr)` | as is | its string through `escape-attribute` |
+| `(:attr NAME EXPR)` | as is | its string (`template-string`) through `escape-attribute` |
+| `(:attr NAME (PART…))` | see below | |
+
+A safe value's string is always `html:safe-value-string`, never its printed form. The decision is the GF's answer only: no class tests (a `safe-markup` subclass whose method says `nil` for `:text` is escaped in text).
+
+**Dynamic attributes** (`emitter-attribute-value` PARTS). Literal `(:text . S)` parts are escaped (`escape-attribute`, as before); a value part safe for `:attribute` is written as is; any other value part's string is escaped. The markup emitters write the result; the nodes emitter puts a value in the alist that html-protocol 0.6.0 `serialize`s to the same markup (e.g. an `html:safe-attribute` of the joined, escaped parts when some part is attribute-safe; the plain string as before when none is). The URL attribute check (§ URL attributes) runs first and is unchanged: only `safe-url` skips it; a `safe-markup` or `safe-attribute` value is checked like any other (`javascript:` → `#unsafe-url`).
+
+**Producers.**
+
+| Producer | Result | In an attribute |
+|----------|--------|-----------------|
+| `escape`, `e` | `html:escape-markup`: `safe-markup` (Jinja-exact, `&#34;` `&#39;`, also in text output); a value safe for `:text` unchanged | as is (a text-only input stays text-only) |
+| `+`, `~` with a safe value (`template-add` / `template-concat`) | `html:markup-concat`: a string side (or a value's string) escaped by markupsafe rules; contexts intersect (`safe-markup` with `safe-markup` or strings → `safe-markup`; any text-only part → text-only `safe-html`) | as is only when `safe-markup` |
+| `_`, `gettext`, `ngettext`, `pgettext`, `npgettext`, `{% trans %}` under `:jinja-html` | variables escaped by markupsafe rules (as Jinja), translation text as written; `safe-markup` | as is |
+| … when the translation text has a raw `"`, or a variable is text-only (a hand-built `safe-html`, the `safe` filter's output, a capture) | text-only `safe-html` (written as is in text) | escaped |
+| `safe`, `tojson`, captures (`{% set %}` blocks, macro output, call results), a hand-built `html:safe-html` from data | text-only `safe-html` | escaped |
+
+**Extension.** A user subclass of `html:safe-html` (or `safe-attribute`) with a method `(html:safe-in-context-p v (eql :attribute))` → true is written as is in attribute values by both emitters; a method narrowing a context makes the emitters escape there.
+
+**Locked decisions.**
+
+1. Both emitters (markup and nodes, HTML and XML) decide only through `html:safe-in-context-p`: a value at `:text` / `:raw` is written as is when safe for `:text`; a value at `:attr` (and value parts of a dynamic attribute) when safe for `:attribute`; otherwise escaped as before from its string (`safe-value-string` for safe values). No class tests for the as-is decision.
+2. Dynamic attributes: literal text parts escaped, attribute-safe value parts as is, other value parts escaped; the nodes emitter's attribute value serializes (html-protocol 0.6.0) to the markup emitter's output. The URL check runs first, unchanged: only `safe-url` skips it.
+3. `escape` / `e` return `html:escape-markup` (Jinja-exact, so text output changes to `&#34;` / `&#39;` too). The i18n globals and `{% trans %}` escape variables by markupsafe rules and give `safe-markup`, except a translation with a raw `"` (or a text-only variable): text-only `safe-html`, a documented fail-safe divergence. `+` / `~` with safe values use `html:markup-concat`.
+4. Text-only (escaped in attributes; documented, fail-safe divergence from Jinja): `|safe`, `|tojson`, captures (`{% set %}` blocks, macro output, call results), any hand-built `html:safe-html`. Plain strings in attributes keep html-protocol's `escape-attribute` (`&quot;`; decodes to the same value as markupsafe's `&#34;`).
+5. A user `safe-html` subclass with a `safe-in-context-p` method for `:attribute` is written as is in an attribute by both emitters.
+6. Depends on html-protocol 0.6.0; template-backend-html 0.5.0 (minor). No new template-protocol hook: the emitters' existing methods (`emit-value`, `begin-element`, `emitter-attribute-value`, `emitter-capture-emitter` / `-result`) and the environment's globals suffice.
 
 ## Roles and registration
 
@@ -377,7 +415,7 @@ Emitters receive events, like SAX:
 (emitter-result emitter)                 ; what render-template returns
 ```
 
-**Stream emitters** write as events arrive. The **text** emitter treats every position the same. The **markup** emitter escapes by position: `:text` through html-protocol's `escape-text`, `:attr` through `escape-attribute`, `:raw` only for `safe-html` values. It never builds markup by joining strings. The **binary** emitter writes octets through a declared encoding.
+**Stream emitters** write as events arrive. The **text** emitter treats every position the same. The **markup** emitter escapes by position: `:text` through html-protocol's `escape-text`, `:attr` through `escape-attribute`, `:raw` only for values safe in text; a value is written as is only where `html:safe-in-context-p` says it is safe (template-backend-html 0.5.0). It never builds markup by joining strings. The **binary** emitter writes octets through a declared encoding.
 
 **Value strings** (0.4.0). The output of `(:value …)` goes through the generic `(template-value-string syntax value)`, called with the rendering template's syntax object (its header `:syntax` through `find-syntax`; `nil` for IR without one). The default method is `template-string`. A front end specialises it on its syntax class, e.g. `(defmethod template-value-string ((s mustache-syntax) (v (eql t))) "true")`. Included templates and `:render-source` use their own syntax; block overrides the syntax of the template that wrote them. The text emitter writes through it (`template-write-string`); emitters that stringify values themselves call `template-write-string` or `template-value-string`.
 
