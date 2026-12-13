@@ -150,6 +150,12 @@ Tests (`canvas-protocol/tests`, Rove; crypto-backend-ironclad only for checksums
 - The decision is the policy-protocol policy `*style-src-policy*`. Script kinds do not read the policy.
 - Reference: headless Chrome's `securitypolicyviolation` events on 31 frozen cases (`tests/fixtures/csp-style`, generator included): 31 of 31 agree.
 
+### canvas-protocol 0.8.0 — `el` and `<style>` (canvas-protocol#30, #31)
+
+- `(el :style nil css)` signals `canvas-csp-error` (`:inline-style-element`) at construction, as `style=` does. No restart, same as the other `el` refusals.
+- `*canvas-csp*`: the server's CSP header text (NIL = `+canvas-csp+`). `el`, component `:attrs`, `csp-violations` (default `:policy`) and `page` (default `:csp`) decide both style kinds by it, through `*style-src-policy*`. Bind it to build a nonced or hashed `<style>`: `(let ((*canvas-csp* "style-src 'self' 'nonce-n1'")) (el :style '(:nonce "n1") css))`. Script kinds stay fixed.
+- `(with-app-assets () body)` runs BODY with an empty app asset table; `(app-asset-names)` lists registered app assets in order.
+
 ## H4h-0b — theme (locked; contract when the run starts)
 
 | Decision | Choice |
