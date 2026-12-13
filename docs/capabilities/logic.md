@@ -162,7 +162,7 @@ Names are locked; argument details are settled in each slice's contract.
 (evaluate-policy policy request) → decision ; decision-effect decision-obligations
                                             ; decision-feedback decision-trace
 (policy-explain decision) → text
-(load-policy source &key format)            ; :json | :toml | :sexp, *read-eval* NIL
+(load-policy source &key format)            ; :json | :toml | :sexp (sexp-protocol safe-read-sexp since 0.6.0)
 ;; analysis (L2, via logic-protocol/sat)
 (policy-conflicts policy) → list of (permit-rule forbid-rule witness)
 (policy-unreachable-rules policy) → rules
