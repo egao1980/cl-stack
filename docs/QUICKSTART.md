@@ -141,7 +141,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `logic-protocol` | **0.8.0** | facts, rules, queries, incremental update, proofs (Track L). 0.7.0: stratified aggregates; 0.8.0: `copy-program`, deltas sorted on first read · [logic](capabilities/logic.md) |
 | `logic-backend-datalog` | **0.8.0** | pure-Lisp Datalog: semi-naive, incremental (DRed, Quint-checked), stratified negation, aggregates; 0.8.0: fast small models from one rule set |
 | `policy-protocol` | **0.6.0** | permit / forbid / ask, layers, obligations, explained decisions on logic-protocol. 0.5.0: real-number thresholds. 0.6.0: sexp policies read with `safe-read-sexp` (nothing interned) |
-| `sat-protocol` | **0.6.1** | formulas, CNF, cardinality and pseudo-Boolean constraints, solve / minimize, unsat cores, sessions, DIMACS, DRAT proofs, certificates for optima and cores |
+| `sat-protocol` | **0.7.1** | formulas, CNF, cardinality and pseudo-Boolean constraints, solve / minimize, unsat cores, sessions, DIMACS, DRAT proofs, certificates for optima and cores |
 | `sat-backend-dpll` | **0.2.0** | DPLL SAT backend, DRAT proofs |
 | `sat-backend-cdcl` | **0.5.0** | CDCL SAT backend: watched literals, clause learning, VSIDS, restarts, incremental sessions, DRAT proofs |
 | `http2-spec` | **0.1.0** | RFC 9113 stream states + flow control `defspec`. MBT driver + frozen regression traces for `http2` ≥ 2.1.2 |
