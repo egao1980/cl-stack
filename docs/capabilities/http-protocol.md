@@ -278,6 +278,7 @@ Stock dexador auto-decodes gzip/deflate via `http-encoding-chipz` (`compression-
 |--------|------|
 | `*http-backend*` | Current backend |
 | `*http-client*` | Optional default client for facade one-shots |
+| `*default-user-agent*` | `"http-protocol/<version>"`, added by `send` / `send-async` `:before` unless the client or request names User-Agent; NIL = none. A User-Agent header with a NIL value sends none (requests' `None`). 0.6.0, #54 |
 
 ### Generics (minimum)
 
