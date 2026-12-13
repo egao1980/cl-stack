@@ -27,7 +27,7 @@ A **CLOS** Unicode protocol shaped after ICU. It covers character properties, No
 | Property names | Keywords close to the PropertyAliases long names (`:alphabetic`, `:general-category`) |
 | Normalize forms | `:nfc` `:nfd` `:nfkc` `:nfkd`, plus optional `:nfkc-casefold` |
 | Case | Locale-**independent** here. Locale-aware case belongs to `l10n-protocol`. |
-| IDNA | Full UTS#46 / IDNA2008 in the protocol. The stack facade is [`cl-stack-idna`](https://github.com/egao1980/cl-stack-idna). **Do not** mutate the Ultralisp [`cl-idna`](https://github.com/egao1980/cl-idna). |
+| IDNA | UTS #46 mapping in the protocol (`idna-map`). The checks (hyphens, Bidi, ContextJ, A-labels, DNS length, opt-in CONTEXTO) live in [`cl-stack-idna`](https://github.com/egao1980/cl-stack-idna). **Do not** mutate the Ultralisp [`cl-idna`](https://github.com/egao1980/cl-idna). |
 | Breaks | `:grapheme` `:word` `:line` `:sentence` |
 | Octets↔string | **Out**. That is Babel (#94). |
 | MF2 / locale / collate / numfmt | **Out**. Those are the i18n / l10n protocols. |
@@ -69,3 +69,12 @@ The shared conformance suite is `unicode-protocol/conformance` (Rove). A backend
 (asdf:load-system "cl-stack-idna")
 (stack-idna:to-ascii "bücher.de")
 ```
+
+### cl-stack-idna 0.2.0
+
+UTS #46 ToASCII / ToUnicode as ICU `nameToASCII` / `nameToUnicode` do, on `idna-map`, `normalize`, `general-category`, `bidi-class`, `combining-class` and `script`.
+
+- Options: `:transitional-processing-p`, `:use-std3-ascii-rules-p`, `:check-hyphens-p`, `:check-bidi-p`, `:check-joiners-p` (on), `:verify-dns-length-p` (on, `to-ascii`), `:check-contexto-p` (off, ICU `CHECK_CONTEXTO`).
+- Errors: `idna-error` with `idna-error-code` (IdnaTestV2 status: `:v2`, `:b1`, `:c1`, `:a4-2`, …, `:contexto`) and `idna-error-label`. Restarts `continue` (record and go on) and `use-value`.
+- Conformance: IdnaTestV2 13.0.0 and ICU4J 67.1 in its tests. Gap: no Joining_Type in the protocol yet (unicode-protocol#9), so a ZWNJ outside a virama is rejected.
+- Not IDNA2008 strict: RFC 5892 DISALLOWED code points that UTS #46 allows pass (cl-stack-idna#7).
