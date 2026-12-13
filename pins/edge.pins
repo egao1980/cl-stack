@@ -126,7 +126,7 @@
   ("http-encoding-zstd" "0.1.2")
   ("http-encoding-snappy" "0.1.1")
   ("http-backend-dexador" "0.2.10")
-  ("http-backend-async" "0.5.4")
+  ("http-backend-async" "0.6.0")
   ("http2" "2.1.17")
   ("http-backend-winhttp" "0.1.5" :platforms (:windows))
   ("http-backend-java" "0.1.1")
