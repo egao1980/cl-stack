@@ -87,7 +87,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `l10n-protocol` | **0.1.0** | collate / numfmt / date / locale case (`stack-l10n`) |
 | `l10n-backend-icu` | **0.1.1** | ICU4C l10n |
 | `l10n-backend-icu4j` | **0.1.2** | ICU4J l10n (auto-bind `#+abcl`) |
-| `cl-stack-idna` | **0.1.0** | `to-ascii` / `to-unicode` facade (`stack-idna`) |
+| `cl-stack-idna` | **0.2.0** | `to-ascii` / `to-unicode` (`stack-idna`): UTS #46 like ICU (bidi, joiners, A-labels, DNS length, opt-in CONTEXTO); `idna-error-code`, restarts `continue` / `use-value` (0.2.0) |
 | `bordeaux-threads` | **0.9.4** | portable threads / bt2 ([concurrency](capabilities/concurrency.md)) |
 | `atomic-protocol` | **0.1.2** | atomic references, 64-bit counters, flags, lock-free push / pop-all, `cas` on places (`stack-atomic`); lock-free on SBCL, CCL, ECL, ABCL. 0.1.2: fences around ECL's relaxed CAS, so pushes are safe on arm64 (python-backend-cffi#51) ([concurrency](capabilities/concurrency.md#atomics-atomic-protocol)) |
 | `cl-stack-config` | **0.3.1** | env + `.env` (python-dotenv syntax) + TOML + INI (read as Python's `configparser` reads it: whole-line comments, lowercased option names), typed settings (`load-into`) ([config](capabilities/config.md) · [cookbook](cookbooks/config.md)) |
