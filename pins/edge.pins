@@ -271,7 +271,7 @@
   ("doc-extract-render-ooxml" "0.4.0")
   ;; Coding agent / dev tools
   ("markdown-protocol" "0.4.0")
-  ("tui-protocol" "0.3.0")
+  ("tui-protocol" "0.4.0")
   ("tui-backend-terminal" "0.1.0")
   ("tui-backend-tty" "0.1.1")
   ("tui-markdown" "0.2.1")
