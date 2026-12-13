@@ -279,6 +279,7 @@ Stock dexador auto-decodes gzip/deflate via `http-encoding-chipz` (`compression-
 | `*http-backend*` | Current backend |
 | `*http-client*` | Optional default client for facade one-shots |
 | `*default-user-agent*` | `"http-protocol/<version>"`, added by `send` / `send-async` `:before` unless the client or request names User-Agent; NIL = none. A User-Agent header with a NIL value sends none (requests' `None`). 0.6.0, #54 |
+| `merge-headers` | `(merge-headers client-headers request-headers &key keep-removed)` → one alist, names downcased: client first, a request header replaces the client header of the same name, a NIL value removes the name (requests' session/request merge). SECRETs kept. `:keep-removed t` keeps `(name)` for a library that adds its own default. Backends call it. 0.7.0, #82 |
 
 ### Generics (minimum)
 
