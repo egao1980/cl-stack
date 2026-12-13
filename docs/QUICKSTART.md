@@ -140,7 +140,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `spec-backend-quint` | **0.1.1** | Quint emit + typecheck/run/test/verify/compile |
 | `logic-protocol` | **0.8.0** | facts, rules, queries, incremental update, proofs (Track L). 0.7.0: stratified aggregates; 0.8.0: `copy-program`, deltas sorted on first read · [logic](capabilities/logic.md) |
 | `logic-backend-datalog` | **0.8.0** | pure-Lisp Datalog: semi-naive, incremental (DRed, Quint-checked), stratified negation, aggregates; 0.8.0: fast small models from one rule set |
-| `policy-protocol` | **0.5.0** | permit / forbid / ask, layers, obligations, explained decisions on logic-protocol. 0.5.0: real-number thresholds |
+| `policy-protocol` | **0.6.0** | permit / forbid / ask, layers, obligations, explained decisions on logic-protocol. 0.5.0: real-number thresholds. 0.6.0: sexp policies read with `safe-read-sexp` (nothing interned) |
 | `sat-protocol` | **0.6.1** | formulas, CNF, cardinality and pseudo-Boolean constraints, solve / minimize, unsat cores, sessions, DIMACS, DRAT proofs, certificates for optima and cores |
 | `sat-backend-dpll` | **0.2.0** | DPLL SAT backend, DRAT proofs |
 | `sat-backend-cdcl` | **0.5.0** | CDCL SAT backend: watched literals, clause learning, VSIDS, restarts, incremental sessions, DRAT proofs |
@@ -284,7 +284,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `cli-backend-clingon` | **0.3.0** | default CLI backend |
 | `cli-backend-adopt` | **0.2.0** | alternate CLI backend |
 | `serdes-protocol` | **0.4.0** | format encode/decode + Gray/JSONL/events + media types · [cookbook](cookbooks/serdes.md) |
-| `sexp-protocol` | **0.4.0** | serdes `:sexp` implementor; safe read for untrusted text |
+| `sexp-protocol` | **0.5.0** | serdes `:sexp` implementor; safe read for untrusted text. 0.5.0: `:unknown-symbol` takes a function `(name keywordp)` |
 | `csv-protocol` | **0.1.0** | serdes `:csv` / `:tsv` (RFC 4180 dialects) · [cookbook](cookbooks/csv.md) |
 | `encoding-protocol` | **0.10.0** | RFC 4648 / QP / RLE. HTML character references: `:html` / `:html-attribute` on `encode` / `decode` (WHATWG decoding, escaping), `decode-html` / `encode-html` (0.10.0). Fast Base16, `encode-base16 :case :lower` / `decode-base16` with `:start` / `:end` (0.9.0). RFC 3986 `percent-encode` / `percent-decode`. Strict UTF-8 decode (`stack-encoding`). Lenient and incremental UTF-8 decode, one U+FFFD per maximal subpart (`decode-utf-8-lenient`, `make-utf-8-decoder`, 0.8.0; 0.8.1 loads on ABCL). MIME/IANA charset names (`find-encoding` resolves one without interning it, for untrusted input). windows-125x, cp866, mac-roman, tis-620 / cp874 in core. iso-2022-jp, big5, euc-kr + cp949, gb18030 (Python-exact) in per-charset systems loaded on first use (`*auto-load-charsets*`; `load-charsets` before `save-lisp-and-die`; `/cjk` loads all). Serdes via `/serdes` · [encoding-protocol](capabilities/encoding-protocol.md) |
 | `binary-protocol` | **0.1.1** | Python `struct` pack/unpack (`stack-binary`). IEEE infinity / NaN as Python. No RFC 4648 · [binary-protocol](capabilities/binary-protocol.md) |

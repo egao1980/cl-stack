@@ -1,7 +1,7 @@
 # serdes-protocol (P2)
 
 **Issues:** [#132](https://github.com/egao1980/cl-stack/issues/132) · impl [#133](https://github.com/egao1980/cl-stack/issues/133)  
-**Current (2026-12-06):** `serdes-protocol` **0.4.0**, `sexp-protocol` **0.4.0** (safe read), `json-protocol` **0.3.0**, `yaml-protocol` **0.3.0**.  
+**Current (2026-12-06):** `serdes-protocol` **0.4.0**, `sexp-protocol` **0.5.0** (safe read), `json-protocol` **0.3.0**, `yaml-protocol` **0.3.0**.  
 **Status:** wave-1 has **shipped**. It was `serdes-protocol` OCI **0.2.2** (media-type registry) and `sexp-protocol` **0.2.2**. The implementors at that point:
 
 - `json-protocol` OCI **0.2.1** implements `:json` (JSONL + event pull).
@@ -225,7 +225,7 @@ The binary Gray classes ship in the protocol even though json and sexp only use 
 (serdes:register-format :sexp …)
 ```
 
-### SEXP safe read (`sexp-protocol` 0.4.0, serdes-protocol#10)
+### SEXP safe read (`sexp-protocol` 0.4.0, serdes-protocol#10; 0.5.0 #20)
 
 Plain `:sexp` decode is `read` with `*read-eval*` NIL. That is fine for trusted text only: `pkg::x` interns, `#S(...)` runs constructors, `#+`/`#-` consult `*features*`, other dispatch macros run reader code. The safe mode is for untrusted text (settings files, policies, request bodies).
 
@@ -247,7 +247,7 @@ Plain `:sexp` decode is `read` with `*read-eval*` NIL. That is fine for trusted 
 | Data that reads as usual | Integers, ratios, floats, strings, characters (`#\a`, `#\Space`), proper and dotted lists, `'x` as `(quote x)`, vectors `#(...)`, bit vectors `#*`, radix `#x #b #o #nR`, comments `;` and `#\| \|#`. |
 | `T`, `NIL`, `()` | Always `T` and `NIL`. |
 | Symbols | Never interned, in any package. A token is compared, after standard case conversion, with the `:symbols` allowlist (a list of symbols): a keyword token (`:foo`) matches only a keyword entry of that name; an unqualified token (`foo`) matches only a non-keyword entry of that name (first in the list wins). A match reads as that symbol. |
-| Unknown symbols | `:unknown-symbol :string` (default): the token reads as a string, its name as the standard reader would make it (`foo` and `:foo` → `"FOO"`, `\|Foo\|` → `"Foo"`). `:error`: `sexp-unsafe-syntax`, reason `:unknown-symbol`. |
+| Unknown symbols | `:unknown-symbol :string` (default): the token reads as a string, its name as the standard reader would make it (`foo` and `:foo` → `"FOO"`, `\|Foo\|` → `"Foo"`). `:error`: `sexp-unsafe-syntax`, reason `:unknown-symbol`. A function (0.5.0, serdes-protocol#20): called as `(funcall f name keywordp)` with the converted name and `t` for `:foo`; its value is the datum (`(lambda (n k) (declare (ignore k)) (string-downcase n))` reads `plan-mode` as `"plan-mode"` and leaves the string `"MyPolicy"` alone). An error in it is a `serdes-decode-error`. Same key on the backend. |
 | Refused | `sexp-unsafe-syntax` with a reason: `pkg:x` / `pkg::x` (package existing or not) `:qualified-symbol`; `#.` `:read-eval`; `#S` `:structure`; `#+` / `#-` `:feature-expression`; `#:` `:uninterned-symbol`; `#n=` / `#n#` `:label`; any other dispatch macro (`#'`, `#P`, `#C`, `#A`, …) and backquote / comma `:dispatch-macro`; lists or vectors nested deeper than `:max-depth` `:depth`. Nothing is evaluated and no constructor runs before the condition is signalled. |
 | Depth | The number of enclosing open lists, vectors and `'` quotes (so `'(1)` needs 2). `:max-depth 3` accepts `(((1)))` and refuses `((((1))))`. Checked when a list opens, so deep input never exhausts the stack. |
 | Condition | `sexp-protocol:sexp-unsafe-syntax`, a subclass of `serdes-decode-error`, so `decode` passes it through untranslated. Reader: `sexp-unsafe-syntax-reason` (a keyword above). |
