@@ -116,7 +116,7 @@
   ("cl-plus-ssl" "d7a92f9ed0cbae10f07b1b9a9c3c5cc179798748")
   ("chipz" "0.8.3")
   ("salza2" "2.1")
-  ("cl-stack-brotli" "1.2.1.4")
+  ("cl-stack-brotli" "1.2.1.5")
   ("cl-stack-zstd" "1.5.7.5")
   ("cl-stack-snappy" "1.3.1.4")
   ;; HTTP
