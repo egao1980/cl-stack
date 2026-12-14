@@ -106,7 +106,7 @@
   ("l10n-backend-icu4j" "0.1.2")
   ;; Event
   ("event-protocol" "0.7.0")
-  ("event-backend-libuv" "0.2.9")
+  ("event-backend-libuv" "0.2.10")
   ("event-backend-libev" "0.2.5" :platforms (:unix))
   ("event-backend-nio" "0.1.2")
   ("cl-stack-executors" "0.2.0")
