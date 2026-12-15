@@ -74,7 +74,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `trivial-macroexpand-all` | **0.1.0** | serapeum dep |
 | `parse-declarations-1.0` | **1.0** | serapeum dep |
 | `unicode-protocol` | **0.1.2** | UCD/normalize/case/IDNA/breaks/uset (`stack-unicode`) · [cookbook](cookbooks/unicode.md) |
-| `unicode-backend-cl-unicode` | **0.1.1** | Portable default unicode backend. IDNA map no longer loops on repeated mapped input (0.1.1) |
+| `unicode-backend-cl-unicode` | **0.2.1** | Portable default unicode backend on cl-unicode 0.2.0 (Unicode 18.0.0). Full upcase / downcase (SpecialCasing, Final_Sigma), `:emoji` predicates, titlecase with WB3c, IDNA STD3 rules per UTS #46 for 16.0+ (0.2.x) |
 | `unicode-backend-sbcl` | **0.1.0** | SBCL `sb-unicode` (no `:idna`) |
 | `unicode-backend-icu` | **0.1.1** | ICU4C CFFI backend |
 | `unicode-backend-icu4j` | **0.1.2** | ICU4J / ABCL (auto-bind `#+abcl`) |
