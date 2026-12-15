@@ -129,3 +129,40 @@
                   (list (first e) (second e) (fifth e)
                         (if (listp tags) (%newest-tags tags recent) tags))))
               (sort absent #'string< :key #'first)))))
+
+;;; Stale check: a pin or QUICKSTART row behind the newest version tag its
+;;; registry has (cl-stack#875). Not a pins-unit test: a sibling publish would
+;;; turn every open PR red. Run scripts/stale-pins.sh instead.
+
+(defun stale-pins (paths &key quickstart-path)
+  "Pins of the files at PATHS whose version is below the newest version tag
+   on their registry, plus the rows of the QUICKSTART at QUICKSTART-PATH that
+   no pin lists (looked up on the first pin file's registry). Commit-tag pins
+   are skipped. Returns a list of (name version newest files), sorted by name,
+   and as a second value (name reason) for the names with no tag list."
+  (let* ((entries (%pin-entries paths))
+         (rows (when (and quickstart-path entries)
+                 (loop with e0 = (first entries)
+                       for (name . version) in (quickstart-versions quickstart-path)
+                       unless (find name entries :key #'first :test #'string-equal)
+                         collect (list name version (third e0) (fourth e0)
+                                       (list (file-namestring quickstart-path))))))
+         (tag-lists (make-hash-table :test 'equal))
+         (stale '())
+         (unknown '()))
+    (dolist (e (append entries rows))
+      (let* ((repo (%pin-repository e))
+             (tags (or (gethash repo tag-lists)
+                       (setf (gethash repo tag-lists)
+                             (%registry-tags (third e) repo))))
+             (newest (when (listp tags)
+                       (first (%newest-tags
+                               (remove-if-not #'dotted-version-p tags) 1)))))
+        (cond ((stringp tags)
+               (pushnew (list (first e) tags) unknown
+                        :test #'string-equal :key #'first))
+              ((and newest (dotted-version-p (second e))
+                    (uiop:version< (second e) newest))
+               (push (list (first e) (second e) newest (fifth e)) stale)))))
+    (values (sort stale #'string< :key #'first)
+            (sort unknown #'string< :key #'first))))

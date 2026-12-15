@@ -52,6 +52,8 @@ Related: [overlays.md](overlays.md), [LICENSE-POLICY.md](LICENSE-POLICY.md).
 6. **QUICKSTART parity:** a stable pin equals its `docs/QUICKSTART.md` row (bump both in the release PR), and `edge.pins` never lags `stable.pins`. `cl-stack/pins-test` (CI job **pins-unit**) checks both. A deliberate difference goes in `cl-stack:*quickstart-pin-exceptions*` with its reason ([#571](https://github.com/egao1980/cl-stack/issues/571)).
 7. **Tags exist on GHCR:** pins-unit also asks GHCR for every `name:tag` in `stable.pins` and `edge.pins`. It uses `cl-stack:pins-missing-on-registry`, a batched manifest HEAD through the cl-repository client, which takes about 15 s. A missing tag fails the job and lists the tags GHCR does have for that name. A network or registry failure fails the job as a lookup error that names the pins it could not check.
 
+8. **Stale pins:** `scripts/stale-pins.sh` lists every pin in `stable.pins` / `edge.pins`, and every QUICKSTART row with no pin, that is behind the newest version tag on GHCR (`name pinned -> newest (files)`, exit 1 when any). It calls `cl-stack:stale-pins` and needs only `cl-repo` on PATH. Run it before a release PR and bump what it lists, pins and QUICKSTART together. It is not a pins-unit check: a sibling publish would turn every open PR red ([#875](https://github.com/egao1980/cl-stack/issues/875)).
+
 ### Minimal / empty example
 
 ```lisp
