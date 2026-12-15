@@ -202,6 +202,7 @@
   ;; Protobuf / gRPC
   ("protobuf-protocol" "0.3.0")
   ("protobuf-backend-cl-protobufs" "0.3.1")
+  ("cl-protobufs" "2.0.6")
   ("grpc-protocol" "0.2.0")
   ("grpc-backend-http2" "0.5.0")
   ("grpc-backend-native" "0.1.0" :platforms (:unix))
