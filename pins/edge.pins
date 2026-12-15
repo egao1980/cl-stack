@@ -30,7 +30,7 @@
   ("trivial-garbage" "0.21.1")
   ;; Identity / URI / MIME
   ("cl-idna" "0.2.0")
-  ("quri" "0.7.4")
+  ("quri" "0.8.0")
   ("cl-mime" "0.5.1")
   ("com.inuoe.jzon" "1.1.4.4")
   ("yason" "0.8.3.2")
