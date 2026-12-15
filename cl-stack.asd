@@ -17,7 +17,7 @@
 (defsystem "cl-stack/pins"
   :description "Install cl-stack.pins via cl-repository-client (apply-pins)"
   :license "MIT"
-  :version "0.1.0"
+  :version "0.2.0"
   :depends-on ("cl-stack" "cl-repository-client" "uiop")
   :pathname "src"
   :serial t

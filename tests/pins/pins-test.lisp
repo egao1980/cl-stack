@@ -104,3 +104,22 @@
     (finish-output out)
     (ok (signals (pins-missing-on-registry (list path) :attempts 1)
                  'pins-registry-unreachable))))
+
+(deftest stale-pins-lists-older-versions
+  ;; #875: process-backend-uiop sat at 0.3.7 while 0.3.11 was published.
+  ;; Reports shape only: the hub pins themselves may lag (scripts/stale-pins.sh).
+  (uiop:with-temporary-file (:pathname path :stream out :type "pins")
+    (write '((:pin-format 1)
+             (:channel :edge)
+             (:registry "https://ghcr.io" :namespace "egao1980/cl-systems")
+             (:systems ("process-backend-uiop" "0.3.7")
+                       ("cl+ssl" "not-a-version")))
+           :stream out)
+    (finish-output out)
+    (let* ((stale (stale-pins (list path)))
+           (row (assoc "process-backend-uiop" stale :test #'string=)))
+      (ok (= 1 (length stale)) "commit-tag pins are skipped")
+      (ok row "an old pin is listed")
+      (ok (equal "0.3.7" (second row)))
+      (ok (uiop:version<= "0.3.11" (third row)) "with the newest tag")
+      (ok (equal (list (file-namestring path)) (fourth row))))))
