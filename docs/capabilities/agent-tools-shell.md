@@ -39,7 +39,7 @@ On Unix, commands run on a pseudo-terminal ([pty.md](pty.md): `pty-protocol` + `
 | **Dialect** | `:posix`, `:cmd` or `:opaque`, derived by `shell-dialect` from the shell's basename (case-insensitive, without `.exe`): sh / bash / dash / zsh / ksh / mksh / ash → `:posix`; cmd → `:cmd`; anything else → `:opaque`. `:dialect` overrides it. | The scanner has to know which grammar it is reading. |
 | **Tool name** | `bash` on every OS. Its description names the actual shell (`/bin/sh -c` or `cmd.exe /d /s /c`). | Rules stay the same everywhere (`("bash" "program:rm" :deny)`), and models know the name. |
 | **No session state** | Each call is a fresh shell in `workdir` (default: the root). Neither `cd` nor `export` carries over to the next call. | The result is deterministic, and the scanner knows the start directory. The model passes `workdir` instead. |
-| **Environment** | Parent environment, then `+shell-environment+` (`TERM=dumb`, `PAGER=cat`, `GIT_PAGER=cat`, `NO_COLOR=1`, `GIT_TERMINAL_PROMPT=0`), then `:env` (alist; a NIL value unsets). | This keeps pagers, colours and credential prompts out of an unattended run. |
+| **Environment** | Since 0.5.0, unconfined: only the parent variables in `+shell-inherited-variables+` (PATH, HOME, LANG, LC_*, TERM, TMPDIR, USER, LOGNAME, SHELL, TZ, Windows basics) plus the names `:inherit-environment` lists (`t`: all, except `BASH_ENV`, `ENV`, `CDPATH`); API keys stay out. Then `+shell-environment+` (`TERM=dumb`, `PAGER=cat`, `GIT_PAGER=cat`, `NO_COLOR=1`, `GIT_TERMINAL_PROMPT=0`), then `:env` (alist; a NIL value unsets). | This keeps pagers, colours and credential prompts out of an unattended run. |
 | **stdin** | Foreground commands see end of file (a pty implementation may redirect `</dev/null` or send EOF). Background jobs keep stdin open for `job_input`. | `cat`, `read` or a prompt must not hang until the timeout. |
 | **Output** | stdout and stderr in one stream, in order (pty: inherent; process: `:error-output :output`). It is cleaned (`clean-shell-output`), capped at `max-output` characters (`truncate-shell-output`, head + tail), and trailing newlines are dropped. | Errors usually sit at the end and the first compiler error at the start, so head + tail keeps both. Models need no ANSI escapes. |
 | **Exit status** | A non-zero exit is a normal result (`[exit code 1]`), not a tool failure. | `grep`, `diff` and `test` exit non-zero by design. The model reads the status. |
@@ -158,15 +158,15 @@ The scanner is pure and never signals. Its result is in order of appearance, wit
 | Resource | Emitted for |
 |----------|-------------|
 | `bash:<words>` | each simple command: its words joined by one space, quotes removed. Leading `NAME=value` assignments are kept. A word with an expansion keeps its source text (`bash:echo "$(date)"`). Redirections are not words. |
-| `program:<argv0>` | the first non-assignment word as written (`program:git`, `program:./build.sh`). No program resource when argv0 is dynamic. |
-| `cd:<path>` | `cd` with exactly one static operand (after `-L`/`-P`); also `workdir` when it is not `.` (first, always). |
+| `program:<argv0>` | the first non-assignment word as written (`program:git`, `program:./build.sh`); a path-qualified argv0 also gives `program:<base name>` (`/bin/rm` → `program:/bin/rm`, `program:rm`). The tables below are looked up by base name (0.5.0). No program resource when argv0 is not static (expansion, glob, brace expansion). |
+| `cd:<path>` | `cd` or `pushd` with exactly one static operand not starting with `-` or `+` (after `-L`/`-P`); also `workdir` when it is not `.` (first, always). |
 | `read:<path>` | `<`, `<&file`, `<>` targets |
 | `write:<path>` | `>`, `>>`, `>|`, `&>`, `&>>`, `N>`, `<>` targets; every operand of `rm rmdir unlink touch mkdir tee truncate mv shred`; the last operand of `cp ln install` (options before `--` are skipped; a detached option argument such as `-s 0` counts as an operand, which over-reports) |
 | `*` | something the scanner does not model (see below) |
 
-**Paths** are lexical, like H2b. Relative ones join the current directory (`workdir`, then `cd` targets) and normalize `.` and `..`. With `:root` (the tool passes the root's POSIX string), a path under the root is root-relative (`.` for the root itself), and one outside it is absolute and normalized. Without a root, a relative path that climbs out keeps its `../`. `/dev/null` and fd duplications (`2>&1`, `>&-`) produce nothing. A path with an expansion, an unquoted glob (`* ? [`) or a leading `~` adds `*` instead.
+**Paths** are lexical, like H2b. Relative ones join the current directory (`workdir`, then `cd` targets) and normalize `.` and `..`. With `:root` (the tool passes the root's POSIX string), a path under the root is root-relative (`.` for the root itself), and one outside it is absolute and normalized. Without a root, a relative path that climbs out keeps its `../`. `/dev/null` and fd duplications (`2>&1`, `>&-`) produce nothing. A path with an expansion, an unquoted glob (`* ? [`), an unquoted brace expansion (`{a,b}`, `{1..3}`) or a leading `~` adds `*` instead.
 
-**cd tracking.** A `cd` changes the directory for later commands only when it is followed by `&&`. After `;`, newline, `||` or the end of the line, the directory becomes unknown, because the `cd` may have failed. Later relative paths then add `*`; absolute paths stay exact. A `cd` that is part of a pipeline or ends with `&` changes nothing. A subshell `( … )` restores the directory; a brace group `{ …; }` does not.
+**cd tracking.** A `cd` or `pushd` (the bare builtin name only; `/usr/bin/cd` changes nothing) changes the directory for later commands only when it is followed by `&&`. After `;`, newline, `||` or the end of the line, the directory becomes unknown, because the `cd` may have failed. Later relative paths then add `*`; absolute paths stay exact. A `cd` that is part of a pipeline or ends with `&` changes nothing. A subshell `( … )` restores the directory; a brace group `{ …; }` does not.
 
 **Dynamic constructs.** These add `*`, and the scan continues where it still can:
 - parameter, command and arithmetic expansion (`$x`, `${x}`, `$(…)`, `` `…` ``, `$((…))`, `$'…'`, `$"…"`);
@@ -174,12 +174,15 @@ The scanner is pure and never signals. Its result is in order of appearance, wit
 - an unquoted here-doc body with `$` or a backtick (a quoted delimiter is literal), or a missing terminator;
 - unterminated quotes or parentheses;
 - reserved words and compound commands (`if for while until case select function [[ ((`, `name()`). The scan stops at these.
-- argv0 in `eval exec source . command builtin env sudo doas su nohup nice timeout time xargs sh bash dash zsh ksh fish`;
+- argv0 (base name) in `eval exec source . command builtin env sudo doas su nohup nice timeout time xargs sh bash dash zsh ksh mksh ash fish hash alias enable trap shopt busybox stdbuf setsid chroot flock watch script caffeinate arch nsenter unshare runuser chrt taskset ionice`;
+- a path-qualified argv0 outside `/bin /usr/bin /sbin /usr/sbin /usr/local/bin /usr/local/sbin /opt/homebrew/bin /opt/homebrew/sbin` (`./x`, `../x`, `/tmp/x`): it can be any program (0.5.0);
+- `popd`, and a `cd` / `pushd` operand starting with `-` or `+`: the directory becomes unknown;
+- an assignment to `PATH CDPATH BASH_ENV ENV SHELLOPTS BASHOPTS PROMPT_COMMAND LD_PRELOAD LD_LIBRARY_PATH DYLD_INSERT_LIBRARIES DYLD_LIBRARY_PATH` (`PATH=. ls`, `export CDPATH=…`);
 - `find` with `-exec`, `-execdir`, `-ok`, `-okdir` or `-delete`.
 
 Not modelled, and not marked: `sed -i`, `git -C`, interpreters running a script (`python x.py`; deny `program:python` if that matters), and option arguments.
 
-**cmd dialect.** A blank command gives NIL. A command with `%`, `!` or a line break anywhere, or `& | < > ^ ( )` outside double quotes, or an unterminated quote, gives `("bash:<trimmed command>" "*")`. Otherwise it is one simple command: `bash:<words>` (double quotes removed) and `program:<argv0>`. argv0 is lowercased and loses a `.exe`, `.com`, `.bat` or `.cmd` suffix. A `*` is added for `cd chdir pushd popd del erase rd rmdir md mkdir ren rename move copy xcopy robocopy call start cmd powershell pwsh`. cmd paths are not modelled.
+**cmd dialect.** A blank command gives NIL. A command with `%`, `!` or a line break anywhere, or `& | < > ^ ( )` outside double quotes, or an unterminated quote, gives `("bash:<trimmed command>" "*")`. Otherwise it is one simple command: `bash:<words>` (double quotes removed) and `program:<argv0>`. argv0 is lowercased and loses a `.exe`, `.com`, `.bat` or `.cmd` suffix; a path-qualified one (`C:\Windows\System32\cmd.exe`) also gives `program:<base>` and adds `*` (0.5.0). A `*` is added for `cd chdir pushd popd del erase rd rmdir md mkdir ren rename move copy xcopy robocopy call start cmd powershell pwsh`. cmd paths are not modelled.
 
 **opaque dialect.** `("bash:<trimmed command>" "*")`.
 
