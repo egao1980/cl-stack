@@ -155,7 +155,7 @@ The result lists the entries directly in the directory, sorted by name (`string<
 
 These two methods connect the file tools to the agent's permission rules and to instruction discovery.
 
-- `tool-permission-resources` returns `("path:<rel>")`. The path is `file_path` for read / write / edit / multi_edit, and `path` (default `"."`) for glob / grep / ls. It **never signals**. A path that does not resolve gives `("path:<argument as given>")` (the tool still refuses it). Unparsable arguments, or a missing or non-string path key, give `("*")`, the protocol default. Rules then read `("edit" "path:secret/*" :deny)`.
+- `tool-permission-resources` returns `("path:<rel>")`, and since 0.5.0 also `"path:<resolved>"` when the file the call reaches differs (in-root symlinks followed, on-disk letter case), so a deny on either form holds; `"*"` when the reached file cannot be told. The path is `file_path` for read / write / edit / multi_edit, and `path` (default `"."`) for glob / grep / ls. It **never signals**. A path that does not resolve gives `("path:<argument as given>")` (the tool still refuses it). Unparsable arguments, or a missing or non-string path key, give `("*")`, the protocol default. Rules then read `("edit" "path:secret/*" :deny)`.
 - `tool-instruction-paths` returns `("<rel>")`, the same path. So `:instructions-discovery` / steer `instruction-discovery` rooted at the same directory finds `AGENTS.md` from the root down to it. It returns NIL when the path does not resolve.
 
 ---
