@@ -1,7 +1,7 @@
 # serdes-protocol (P2)
 
 **Issues:** [#132](https://github.com/egao1980/cl-stack/issues/132) · impl [#133](https://github.com/egao1980/cl-stack/issues/133)  
-**Current (2026-12-06):** `serdes-protocol` **0.4.0**, `sexp-protocol` **0.5.0** (safe read), `json-protocol` **0.3.0**, `yaml-protocol` **0.3.0**.  
+**Current (2026-12-17):** `serdes-protocol` **0.5.0**, `sexp-protocol` **0.6.0** (safe read by default), `json-protocol` **0.3.0**, `yaml-protocol` **0.3.0**.  
 **Status:** wave-1 has **shipped**. It was `serdes-protocol` OCI **0.2.2** (media-type registry) and `sexp-protocol` **0.2.2**. The implementors at that point:
 
 - `json-protocol` OCI **0.2.1** implements `:json` (JSONL + event pull).
@@ -166,9 +166,10 @@ The protocol owns the base classes and the factory and value-stream GFs. Impleme
 (defun make-output-stream (underlying &key (format *serdes-format*) element-type) …)
 
 ;;; JSONL convenience (format :json — required for json implementor)
-(defun map-jsonl (function source &key (format :json))
-  "Call FUNCTION with each decoded top-level value from a JSONL SOURCE (stream/path/string).")
-(defmacro do-jsonl ((var source &key format) &body body) …)
+(defun map-jsonl (function source &key (format :json) max-line-length)
+  "Call FUNCTION with each decoded top-level value from a JSONL SOURCE (stream/path/string).
+Blank lines are skipped; a line past MAX-LINE-LENGTH characters is a SERDES-DECODE-ERROR.")
+(defmacro do-jsonl ((var source &key format max-line-length) &body body) …)
 ```
 
 ### Event / pull parse (large single documents) — protocol GFs, json implements
@@ -188,8 +189,8 @@ Events (JSON, jzon-aligned): :begin-array :end-array :begin-object :end-object
   (:documentation "Optional: consume next complete sub-value as one Lisp object (jzon:parse-next-element)."))
 
 (defun make-event-parser (source &key (format *serdes-format*) &allow-other-keys) …)
-(defmacro with-event-parser ((var source &key format) &body body) …)
-(defun map-events (function source &key format) …)
+(defmacro with-event-parser ((var source &key format max-depth max-string-length) &body body) …)
+(defun map-events (function source &key format max-depth max-string-length) …)
 ```
 
 **Wave-1 vs follow-on:**
@@ -253,7 +254,9 @@ Plain `:sexp` decode is `read` with `*read-eval*` NIL. That is fine for trusted 
 | Condition | `sexp-protocol:sexp-unsafe-syntax`, a subclass of `serdes-decode-error`, so `decode` passes it through untranslated. Reader: `sexp-unsafe-syntax-reason` (a keyword above). |
 | Restart | `use-value` (associated with the condition) for every reason except `:depth`: the value takes the place of the refused datum (the token, or the whole `#S(...)`, `#.(...)`, `#+f x` form) and reading goes on. |
 | Other bad input | Empty input, end of file inside a datum, an unbalanced `)`, a malformed token: `serdes-decode-error`. `safe-read-sexp` signals no other error class. |
-| Backend | `(make-sexp-backend :safe t)` decodes through the safe reader, then converts as the plain backend does (`(:object ...)` → hash table). Its allowlist is `:symbols` plus `:object :null :true :false`, so its own `encode` output decodes. Encode is unchanged. `(make-sexp-backend)` and `(use-sexp-backend)` keep the plain reader. |
+| Backend | `(make-sexp-backend :safe t)` decodes through the safe reader, then converts as the plain backend does (`(:object ...)` → hash table). Its allowlist is `:symbols` plus `:object :null :true :false`, so its own `encode` output decodes. Encode is unchanged. Since 0.6.0 (serdes-protocol#34) `:safe t` is the default and the backend registered at load is safe; `(make-sexp-backend :safe nil)` is the plain reader, for trusted text only. Loading `sexp-protocol` registers `:sexp` and selects nothing; `(use-sexp-backend)` selects it. |
+| Float exponents | 0.6.0 (serdes-protocol#32): an exponent past 1000 (`1e1000000000`) is `sexp-unsafe-syntax`, reason `:exponent`, before any arithmetic. |
+| Lists | 0.6.0 (serdes-protocol#33): plists are lists, as in JSON. Hash tables and alists encode as `(:object …)`; only `(:object …)` decodes to a hash table. |
 
 ### Conditions
 
