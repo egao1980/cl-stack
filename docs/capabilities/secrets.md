@@ -57,9 +57,22 @@ Package nickname: `stack-secrets`.
 ;;; Password hashing (slow KDF)
 (defgeneric backend-password-hash (backend password &key algorithm))
 (defgeneric backend-password-verify (backend password hash))
-(defun hash-password (password &key (algorithm :argon2i) (backend *secrets-backend*)))
+(defgeneric backend-password-needs-rehash (backend hash &key algorithm))  ; 0.2.0
+(defun hash-password (password &key (algorithm :argon2id) (backend *secrets-backend*)))
 (defun verify-password (password hash &key (backend *secrets-backend*)))
+(defun password-needs-rehash (hash &key (algorithm :argon2id) (backend *secrets-backend*)))
+
+;;; UUID helpers for backends (0.2.0)
+(defun uuid-string (octets))        ; 16 octets → 8-4-4-4-12
+(defun make-uuid-v4 (&key random-bytes backend))
+(defun make-uuid-v7 (&key unix-ms random-bytes backend))
 ```
+
+0.2.0 (secrets-protocol#19, #20, #22):
+
+- `hash-password` defaults to Argon2id (RFC 9106); old Argon2i / PBKDF2 hashes still verify. After a successful verify, `password-needs-rehash` says whether to store a fresh hash. A malformed stored hash is `secrets-error`; backends cap the cost parameters they read.
+- UUID v7 timestamps come from one clock (`datetime-protocol:now`) and never go below one already issued (RFC 9562 6.2).
+- `backend-uuid` has a default method built on `backend-random-bytes`.
 
 `password` accepts a string (taken as UTF-8 octets) or octets. Never log passwords or hashes at info level.
 
