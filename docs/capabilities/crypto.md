@@ -167,7 +167,21 @@ Package nick: `stack-crypto`.
 (define-condition crypto-unsupported (crypto-error) …)
 ```
 
-**Recipe rule:** `seal` always generates a fresh nonce through secrets, and callers never supply one. `unseal` fails closed on a bad magic or a bad tag (`crypto-authentication-error`).
+**Recipe rule:** `seal` always generates a fresh nonce through secrets, and callers never supply one. `unseal` fails closed on a bad magic or a bad tag (`crypto-authentication-error`). `seal` without `:key` signals `crypto-key-error` (0.11.0, crypto-protocol#34).
+
+**Tag rule (0.11.0, crypto-protocol#36):** `aead-decrypt` / `backend-aead-decrypt` take a 16-octet tag only, for every algorithm and backend. Any other length, or none, is `crypto-authentication-error`; an `:around` method on `crypto-backend` checks it before the backend runs, so a cipher that compares only the octets it is given cannot accept a truncated tag.
+
+### JWK import (0.11.0, crypto-protocol#37)
+
+```lisp
+(defun jwk-public-key (jwk) → public-key)   ; hash-table or string-keyed alist
+(define-condition crypto-jwk-error (crypto-format-error) …)          ; crypto-jwk-error-member
+(define-condition crypto-jwk-unsupported (crypto-jwk-error crypto-unsupported) …)
+```
+
+- `kty` RSA (`n`, `e`), EC (`crv` P-256 / P-384 / P-521 / secp256k1, full-length `x` / `y`, point checked on the curve), OKP (Ed25519, Ed448, X25519, X448). base64url without padding (RFC 7517 / 7518 / 8037).
+- Private members and `use` / `key_ops` / `alg` / `kid` are ignored; choosing a key from a JWKS is the caller's job. Unsupported `kty` / `crv` → skip the key; malformed → `crypto-jwk-error`, which names the member, never its value.
+- Tests: RFC 7517 A.1, RFC 7520 3.1 / 3.3, RFC 8037 A.2 / A.6 / A.7 + generated keys; SPKI equal to JCA + Bouncy Castle and PyCA, 10 of 10. Demo: cl-stack-demos `harness/jwk`. Users: cl-stack-oauth2 (#15), cl-stack-jwt.
 
 ### Built-in SHA-256 and HMAC-SHA256 (0.6.0, crypto-protocol#23)
 
