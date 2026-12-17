@@ -146,12 +146,12 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `sat-backend-cdcl` | **0.5.0** | CDCL SAT backend: watched literals, clause learning, VSIDS, restarts, incremental sessions, DRAT proofs |
 | `http2-spec` | **0.1.0** | RFC 9113 stream states + flow control `defspec`. MBT driver + frozen regression traces for `http2` ≥ 2.1.2 |
 | `rpc-protocol` | **0.2.0** | RPC modes (`stack-rpc`) · [cookbook](cookbooks/rpc.md) |
-| `rpc-protocol-json` | **0.1.2** | JSON-RPC 2.0 codec |
+| `rpc-protocol-json` | **0.2.0** | JSON-RPC 2.0 codec, shared request checks |
 | `rpc-protocol-grpc` | **0.2.0** | gRPC binding. `:call-stream` / `:bidi-stream` → `grpc-stream` |
 | `rpc-backend-inprocess` | **0.1.0** | in-process unary |
 | `rpc-backend-stdio` | **0.6.2** | Newline JSON-RPC over process-protocol. One write lock per transport; `start-stdio-rpc-transport` launches a `:command` child eagerly. `rpc-serve :dispatch :concurrent` (0.6.0): a request per thread, `:barrier-methods`; held messages survive EOF (0.6.1) |
-| `rpc-backend-http` | **0.1.3** | JSON-RPC POST (client + Clack) |
-| `rpc-backend-sse` | **0.1.4** | JSON-RPC as SSE `data:` |
+| `rpc-backend-http` | **0.2.0** | JSON-RPC POST (client + Clack) |
+| `rpc-backend-sse` | **0.2.0** | JSON-RPC as SSE `data:` |
 | `sse-protocol` | **0.1.6** | `text/event-stream` framing (`stack-sse`) · [cookbook](cookbooks/sse.md) |
 | `sse-backend-http` | **0.1.2** | SSE client via http-protocol |
 | `sse-backend-clack` | **0.1.1** | SSE server (Clack) |
@@ -273,7 +273,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `middleware-protocol` | **0.4.0** | abstract handler middleware: one `handle` GF, mixins, `map-response`, `error-handler` · [middleware](capabilities/middleware.md) |
 | `middleware-backend-clack` | **0.2.0** | middleware adapter for Clack apps (requests, handler, streaming responses) |
 | `middleware-backend-blackbird` | **0.2.0** | middleware adapter for blackbird promises (asynchronous responses) |
-| `middleware-cors` | **0.3.1** | CORS headers and preflight, Fetch-spec conformant, decided on policy-protocol |
+| `middleware-cors` | **0.4.0** | CORS headers and preflight, Fetch-spec conformant; Host / Origin guard; decided on policy-protocol |
 | `middleware-headers` | **0.1.0** | adds configured response headers |
 | `middleware-timing` | **0.1.0** | times each request, immediate and deferred |
 | `middleware-metrics` | **0.1.1** | `/metrics` from telemetry-protocol, request duration per route and status, `/healthz` and `/readyz` |

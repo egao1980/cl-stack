@@ -80,6 +80,21 @@ The default stream methods on `rpc-transport` signal unimplemented, so unary tra
 
 Stdio framing (backend B) is **newline-delimited** JSON-RPC, as in MCP. Length-prefix framing is an optional escape hatch.
 
+## Shared JSON-RPC checks (rpc-protocol-json 0.2.0)
+
+Transports classify bodies and replies through one place ([rpc-protocol-json#9](https://github.com/egao1980/rpc-protocol-json/issues/9)):
+
+```lisp
+(defun classify-request (text &key (batch t) (params :any))) ; → (values kind value code)
+;; kind :request / :notification / :batch (list of (kind value)) / :error (wire answer, -32700 / -32600)
+;; params :any | :structured (object or array, JSON-RPC 4.2) | :object
+(defun response-result (message))          ; result, or RPC-ERROR for any other shape
+(defun encode-condition-response (condition &key id)) ; RPC-ERROR keeps its code; else -32603
+(defvar *expose-internal-errors* nil)      ; T: condition text on the wire
+```
+
+Server apps of rpc-backend-http / rpc-backend-sse 0.2.0 also refuse (before the handler) a Host / Origin that does not name the server (403, `middleware-cors:wrap-origin-guard`, keys `:allowed-hosts` / `:allowed-origins`) and a Content-Type other than `application/json` (415). stdio follows in [rpc-backend-stdio#33](https://github.com/egao1980/rpc-backend-stdio/issues/33).
+
 ## Non-goals
 
 - Colocating JSON-RPC or gRPC inside `rpc-protocol`

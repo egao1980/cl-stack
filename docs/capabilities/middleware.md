@@ -385,6 +385,26 @@ The options make the outer layer; `:cors-policy` is an inner layer, so it can on
 
 **Contract:** [middleware-cors#7](https://github.com/egao1980/middleware-cors/pull/7) (draft): stubs, a 36-row spec table, issue and explanation tests. Upstream: [policy-protocol#2](https://github.com/egao1980/policy-protocol/issues/2) (`evaluate-policy` not thread-safe: lock for now), [policy-protocol#6](https://github.com/egao1980/policy-protocol/issues/6) (no literal pattern).
 
+### Host / Origin guard (`origin-guard-handler`, middleware-cors 0.4.0)
+
+**Gap:** every local HTTP server app (MCP Streamable HTTP, JSON-RPC over HTTP / SSE) needs a DNS-rebinding guard; mcp-backend-streamable-http had its own copy ([middleware-cors#18](https://github.com/egao1980/middleware-cors/issues/18)). Moved here with its test table; decisions on `policy-protocol`.
+
+```lisp
+(defclass origin-guard-handler (handler) ())
+;; initargs: :origin-guard-allowed-hosts   names beyond localhost / 127.0.0.1 / [::1], or :any
+;;           :origin-guard-allowed-origins exact origins; default: Origin must name the Host
+;;           :origin-guard-policy          extra inner layer (only tightens)
+(defun wrap-origin-guard (app &key allowed-hosts allowed-origins policy)) ; → Clack app
+(defgeneric origin-guard-policy (handler request))   ; → layered policy
+(defun origin-guard-decision (handler request))     ; → ORIGIN-GUARD-DECISION
+;; readers: -allowed-p -refusal (NIL :host :origin) -reason -policy-decisions
+;; conditions: origin-guard-refused (signalled, then 403), origin-guard-option-error (STORE-VALUE)
+```
+
+Refused: missing or malformed Host, a Host not in the list (with the bound port when the server has one), an Origin that is malformed, `null` or names another host. No Origin passes (non-browser clients). Used by rpc-backend-http 0.2.0 and rpc-backend-sse 0.2.0; mcp-backend-streamable-http moves to it ([#20](https://github.com/egao1980/mcp-backend-streamable-http/issues/20)).
+
+**Credentials (0.4.0, [#17](https://github.com/egao1980/middleware-cors/issues/17)):** `:cors-credentials t` with `:cors-origins :all` is a `cors-credentials-origins-error`. `:all-with-credentials` opts in and never covers `null`.
+
 ### Metrics and health (`metrics-handler`, `health-handler`, middleware-metrics)
 
 **Gap:** no `/metrics` or health endpoint ([middleware-protocol#7](https://github.com/egao1980/middleware-protocol/issues/7)). prometheus_client, Micrometer + Actuator and prom-client cover it. Done in [middleware-metrics](https://github.com/egao1980/middleware-metrics) 0.1.0 ([PR #1](https://github.com/egao1980/middleware-metrics/pull/1)).
