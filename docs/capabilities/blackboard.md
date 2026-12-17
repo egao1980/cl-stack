@@ -49,7 +49,7 @@ Do **not** copy these Demiurge bugs:
 1. `write-section` commits under a lock. It detects changes with `equal` and takes an optional `merge-fn`.
 2. A watcher fires if and only if `triggered-key ∈ requires` **and** every required key is present. The test is presence, not a predicate.
 3. A KSAR has an id, a watcher-id, a workspace, a handler, a triggered-key, a priority, a context snapshot and a status `:pending|:running|:completed|:failed`.
-4. The agenda is ordered by priority, with FIFO as the tiebreak. The scheduler claims a slot and runs the handler. An error sets the status to `:failed` and is written to the `:errors` section. The loop never dies.
+4. The agenda is ordered by priority, with FIFO as the tiebreak. The scheduler claims a slot and runs the handler. An error sets the status to `:failed` and goes on the root's capped error log, `blackboard-errors` (0.4.0; never a section). The loop never dies. `:max-steps` counts every handler run, watcher-triggered ones too: when spent, the workspace is `:exhausted`. `remove-section` in a workspace hides the inherited value and the merge removes it; a stopped workspace does not merge (`workspace-error`, restart `continue`).
 5. A `watch` whose `requires` are already satisfied enqueues at once, with `triggered-key :initial`. One-shot watchers are removed when they fire.
 6. A handler may call `requeue-ksar` to continue the same workspace.
 

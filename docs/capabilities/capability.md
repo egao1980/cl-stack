@@ -15,7 +15,7 @@ The core `.asd` has **zero** AI-wire dependencies. MCP *projects* a capability a
 | Decision | Choice |
 |----------|--------|
 | **Shape** | An abstract `capability`, plus `defcapability`, `defcatalogue` and query generic functions on a host. The host is a board or a live catalogue. |
-| **Dispatch** | Typed generic functions and a portable `invoke-operation`. No SBCL eql-specializer. |
+| **Dispatch** | Typed generic functions and a portable `invoke-operation`. No SBCL eql-specializer. Only declared operations run (`unknown-operation` otherwise, before any interceptor). An unanswered `:ask` is denied in `:enforce` and proceeds in `:log-only` (capability-protocol 0.5.0). |
 | **Not MCP** | Do not map world I/O onto `mcp-tool` in this layer. |
 | **COW** | The capability and KS registries are **shared by pointer** across `fork-workspace`. Sandboxed I/O is an adapter (for example a workspace-local compute env). |
 | **Catalogues** | A catalogue separates vocabulary from instances. Vocabulary is `defcatalogue` / `catalogue-defines-p`. Instances are `register-capability` / `get-capability` / `capability-supported-p`. The interned spec is read-only, and `make-catalogue` copies it for live registration. Registering a name that is not in the vocabulary signals `unknown-capability`. |

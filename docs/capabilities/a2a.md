@@ -50,6 +50,8 @@ The official bindings are JSON-RPC 2.0 over HTTP+SSE, gRPC (protobuf) and HTTP+J
 
 A task moves from `submitted` to `working`, and then ends in one of `completed`, `failed`, `canceled`, `rejected` or `input-required`.
 
+Callers (a2a-protocol 0.3.0): a binding passes the authenticated caller as `dispatch-a2a-method … :principal`. A local agent shows a task only to its creator and serves the extended card only to an authenticated caller. The task store is locked and capped. `returnImmediately` runs the handler in the background (`:executor`).
+
 ## Non-goals (wave-1)
 
 - Push-notification webhooks
