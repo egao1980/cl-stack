@@ -124,6 +124,13 @@ The `EVENT` keywords mirror websocket-driver: `:open`, `:message`, `:close`, `:e
 
 ---
 
+## Client options and handshake checks (0.8.0)
+
+- `make-ws-client … :max-message-octets N :close-timeout S` (readers `ws-client-max-message-octets`, `ws-client-close-timeout`); NIL = the backend's default. Backends read them (http-backend-async#157, ws-backend-websocket-driver#39).
+- `check-ws-handshake-fields`: token header names, no CR/LF/NUL in values or Authorization, token subprotocols. Run by `make-ws-client`, `connect` and `make-http2-websocket-connect-headers`.
+- `ws:connect` keys go over a bound `*ws-client*` in a copy (`copy-ws-client`).
+- Backends set the ready state with `(setf ready-state)`; `%connection-ready-state` goes after 0.8.x.
+
 ## Backpressure
 
 The **minimum** for wave-1:
