@@ -50,7 +50,7 @@ l10n-protocol         ← collate + number/date/currency/list + locale case
 
 | Backend | Role | Caps (wave-1) |
 |---------|------|----------------|
-| [`unicode-backend-cl-unicode`](https://github.com/egao1980/unicode-backend-cl-unicode) **0.1.0** | Portable tables | `:properties :normalize :casefold :idna :script :char-name` |
+| [`unicode-backend-cl-unicode`](https://github.com/egao1980/unicode-backend-cl-unicode) **0.4.0** | Portable tables (Unicode 18.0); property keywords hyphenated as in the sbcl backend (`:basic-latin`) | `:properties :normalize :casefold :idna :script :char-name :emoji` |
 | [`unicode-backend-sbcl`](https://github.com/egao1980/unicode-backend-sbcl) **0.1.0** | SBCL `sb-unicode` | `:properties :normalize :casefold :script :char-name` (no `:idna`) |
 | [`unicode-backend-icu`](https://github.com/egao1980/unicode-backend-icu) **0.1.1** | ICU4C + [`cl-stack-icu`](https://github.com/egao1980/cl-stack-icu) **79.1.2** (linux/darwin/**windows**; `asdf-native` components, keg-only Homebrew `icu4c` fallback) | Full, including `:breaks :uset` |
 | [`unicode-backend-icu4j`](https://github.com/egao1980/unicode-backend-icu4j) **0.1.2** | ICU4J + [`cl-stack-icu4j`](https://github.com/egao1980/cl-stack-icu4j) **79.1.0** | Full on ABCL. `use-icu4j-backend` runs automatically on `#+abcl`. |
@@ -70,11 +70,12 @@ The shared conformance suite is `unicode-protocol/conformance` (Rove). A backend
 (stack-idna:to-ascii "bücher.de")
 ```
 
-### cl-stack-idna 0.2.0
+### cl-stack-idna 0.3.0
 
-UTS #46 ToASCII / ToUnicode as ICU `nameToASCII` / `nameToUnicode` do, on `idna-map`, `normalize`, `general-category`, `bidi-class`, `combining-class` and `script`.
+UTS #46 (revision 33) ToASCII / ToUnicode as ICU `nameToASCII` / `nameToUnicode` do, on `idna-map`, `normalize`, `general-category`, `bidi-class`, `combining-class` and `script`. Needs unicode-backend-cl-unicode 0.4.0 (`idna-map` signals for disallowed code points, as the ICU backends do).
 
 - Options: `:transitional-processing-p`, `:use-std3-ascii-rules-p`, `:check-hyphens-p`, `:check-bidi-p`, `:check-joiners-p` (on), `:verify-dns-length-p` (on, `to-ascii`), `:check-contexto-p` (off, ICU `CHECK_CONTEXTO`).
-- Errors: `idna-error` with `idna-error-code` (IdnaTestV2 status: `:v2`, `:b1`, `:c1`, `:a4-2`, …, `:contexto`) and `idna-error-label`. Restarts `continue` (record and go on) and `use-value`.
-- Conformance: IdnaTestV2 13.0.0 and ICU4J 67.1 in its tests. Gap: no Joining_Type in the protocol yet (unicode-protocol#9), so a ZWNJ outside a virama is rejected.
+- STD3 is checked on each NFC label (`:u1`: `b@c.org`, `exa/mple.com` fail). An A-label that decodes to ASCII only fails (`:p4`: `xn--paypal-.com`).
+- Errors: `idna-error` with `idna-error-code` (IdnaTestV2 status: `:p1`, `:u1`, `:p4`, `:v2`, `:b1`, `:c1`, `:a4-2`, …, `:contexto`) and `idna-error-label`. Restarts `continue` (record and go on) and `use-value`.
+- Conformance: IdnaTestV2 18.0.0 and ICU4J 79.1 in its tests (ICU4J toAsciiN 6456 of 6469). Gaps: no Joining_Type in the protocol yet (unicode-protocol#9), so a ZWNJ outside a virama is rejected; a trailing root label passes as in ICU, where IdnaTestV2 reports A4_2.
 - Not IDNA2008 strict: RFC 5892 DISALLOWED code points that UTS #46 allows pass (cl-stack-idna#7).
