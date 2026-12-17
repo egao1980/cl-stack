@@ -155,12 +155,12 @@
   ;; Crypto / secrets / auth
   ("crypto-protocol" "0.11.0")
   ("secrets-protocol" "0.2.0")
-  ("crypto-backend-ironclad" "0.5.0")
+  ("crypto-backend-ironclad" "0.6.0")
   ("crypto-backend-openssl" "0.3.0")
   ("asn1-protocol" "0.1.0")
   ("jose" "0.1.0")
   ("cl-stack-jwt" "0.3.3")
-  ("cl-stack-oauth2" "0.2.0")
+  ("cl-stack-oauth2" "0.4.0")
   ;; SQL
   ("sql-protocol" "0.5.0")
   ("sql-backend-sqlite3" "0.2.2")
