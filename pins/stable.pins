@@ -111,7 +111,7 @@
   ("event-backend-nio" "0.1.3")
   ("cl-stack-executors" "0.2.0")
   ;; TLS + CE natives
-  ("cl-stack-ssl" "3.5.9.18")
+  ("cl-stack-ssl" "3.5.9.20")
   ;; cl+ssl publishes at commit tags only; its latest is a no-layer anchor (#564)
   ("cl-plus-ssl" "d7a92f9ed0cbae10f07b1b9a9c3c5cc179798748")
   ("chipz" "0.8.5")
@@ -165,7 +165,7 @@
   ("sql-protocol" "0.5.0")
   ("sql-backend-sqlite3" "0.2.2")
   ("sql-backend-postgres" "0.2.0")
-  ("mysql-protocol" "0.3.0")
+  ("mysql-protocol" "0.5.0")
   ("sql-backend-mysql" "0.2.1")
   ("sql-query" "0.3.0")
   ("sql-query-sqlite3" "0.2.1")
