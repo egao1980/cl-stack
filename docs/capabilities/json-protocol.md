@@ -1,8 +1,8 @@
 # json-protocol (wave-2 data)
 
 **Issues:** [#91](https://github.com/egao1980/cl-stack/issues/91) · [#96](https://github.com/egao1980/cl-stack/issues/96) · [#97](https://github.com/egao1980/cl-stack/issues/97)  
-**Current (2026-12-12):** `json-protocol` **0.3.0**, `json-backend-jzon` **0.3.2**, `json-backend-yason` **0.3.1**.  
-**Status:** **done**. [`egao1980/json-protocol`](https://github.com/egao1980/json-protocol) `0.2.1` and the backends are on GHCR. [`yaml-protocol`](https://github.com/egao1980/yaml-protocol) is a **separate repo** that **extends** JSON (`yaml-backend` ⊆ `json-backend`). YAML is emitted in **block** style by default, and `:style :json` is optional. JSON backends are optional for YAML. The cookbook is [json.md](../cookbooks/json.md). `cl-stack-http` **0.1.11** uses jzon through the protocol.
+**Current** `json-protocol`, `json-backend-jzon` and `json-backend-yason` are at **0.6.0**.
+[`yaml-protocol`](https://github.com/egao1980/yaml-protocol) is a **separate repo** that **extends** JSON (`yaml-backend` ⊆ `json-backend`). YAML is emitted in **block** style by default, and `:style :json` is optional. JSON backends are optional for YAML. The cookbook is [json.md](../cookbooks/json.md). `cl-stack-http` **0.1.11** uses jzon through the protocol.
 
 `json-protocol` is the CLOS contract for encoding and decoding JSON (RFC 8259). Applications get one interface, and the backends are swappable. YAML is `yaml-protocol`. XML is [`xml-protocol`](xml-protocol.md). CSV is [`csv-protocol`](csv-protocol.md).
 
@@ -98,25 +98,43 @@ The package nickname is `stack-json` (system `json-protocol`). It is not `json`,
 - `(encode nil :false-nil t)` or dedicated `(encode-false)` — **prefer** keyword arg on encode: `:null-nil` default **nil** meaning `nil` → JSON `false`; pass `:null` for JSON null.
 - Decoding never maps `null` → `nil`.
 
+### Duplicate object names
+
+```lisp
+(stack-json:decode text :duplicate-keys :error)
+(let ((stack-json:*json-duplicate-keys* :first))
+  (stack-json:decode-octets bytes))
+```
+
+Use `:first` or `:last` to select a value. With `:error`, repeated names
+signal `json-parse-error` with the name in `json-error-message`. Comparison
+is case sensitive and uses decoded names within each object. The default
+`:backend` preserves existing behavior. Jzon keeps the last value and
+Yason rejects duplicates. An explicit keyword overrides a dynamic binding.
+
+The [demo](https://github.com/egao1980/cl-stack-demos/tree/main/harness/json)
+runs the same document through both backends. Custom `backend-decode`
+methods must accept `:duplicate-keys` or `&allow-other-keys`.
+
 ### Generics / functions
 
 ```lisp
 ;; Primary DX (functions or generics — impl choice in #97; keep call shape stable)
 (json:encode value &key stream false-nil)   ; → string, or write to stream
-(json:decode source &key)                  ; source = string | octet-vector | stream
+(stack-json:decode source :duplicate-keys :error)                  ; source = string | octet-vector | stream
                                             ; → Lisp value per table above
 
 ;; Backend selection
 (defvar *json-backend*)                     ; keyword or backend object
 (defgeneric json:backend-encode (backend value &key stream false-nil))
-(defgeneric json:backend-decode (backend source &key))
+(defgeneric stack-json:backend-decode (backend source &key max-string-length max-depth duplicate-keys))
 
 ;; Predicates / helpers
 (json:null-p object)                        ; eq :null
 (json:true-p object) (json:false-p object)  ; for decoded values
 ```
 
-The facade may also expose `encode-to-octets` / `decode-octets` (UTF-8 through Babel) for HTTP bodies.
+The UTF-8 helpers `encode-to-octets` and `decode-octets` use `encoding-protocol`.
 
 ### Conditions
 
