@@ -1,7 +1,7 @@
 # unicode-protocol
 
 **Status:** protocol surface **locked** · backends **shipped** (cl-unicode, SBCL, ICU4C, ICU4J) · OCI live  
-**Repos:** [`egao1980/unicode-protocol`](https://github.com/egao1980/unicode-protocol) (`stack-unicode`) **0.1.2**  
+**Repos:** [`egao1980/unicode-protocol`](https://github.com/egao1980/unicode-protocol) (`stack-unicode`) **0.2.0** · [`egao1980/cl-stack-unicode`](https://github.com/egao1980/cl-stack-unicode) **0.1.0**  
 **Related:** Babel octets↔string in [text-unicode.md](text-unicode.md); i18n and l10n in [i18n.md](i18n.md) / [l10n.md](l10n.md); cookbook [unicode.md](../cookbooks/unicode.md); [#151](https://github.com/egao1980/cl-stack/issues/151)
 
 A **CLOS** Unicode protocol shaped after ICU. It covers character properties, Normalizer2, root case mapping, IDNA/UTS#46, BreakIterator and UnicodeSet. It is **not** a mirror of the cl-unicode API. It does **not** include MessageFormat, collation or number formatting.
@@ -23,6 +23,7 @@ A **CLOS** Unicode protocol shaped after ICU. It covers character properties, No
 | Decision | Choice |
 |----------|--------|
 | Shape | Protocol generic functions, `*unicode-backend*` and capability keywords |
+| Default backend | Registry with tiers `:cl-stack` → `:native` → `:pure-lisp` (0.2.0, [#932](https://github.com/egao1980/cl-stack/issues/932)). Libraries depend on `cl-stack-unicode`, never on a backend directly |
 | Property API | `binary-property-p` / `int-property` (ICU `hasBinaryProperty` / `getIntPropertyValue`) plus sugar predicates |
 | Property names | Keywords close to the PropertyAliases long names (`:alphabetic`, `:general-category`) |
 | Normalize forms | `:nfc` `:nfd` `:nfkc` `:nfkd`, plus optional `:nfkc-casefold` |
@@ -50,10 +51,18 @@ l10n-protocol         ← collate + number/date/currency/list + locale case
 
 | Backend | Role | Caps (wave-1) |
 |---------|------|----------------|
-| [`unicode-backend-cl-unicode`](https://github.com/egao1980/unicode-backend-cl-unicode) **0.4.0** | Portable tables (Unicode 18.0); property keywords hyphenated as in the sbcl backend (`:basic-latin`) | `:properties :normalize :casefold :idna :script :char-name :emoji` |
-| [`unicode-backend-sbcl`](https://github.com/egao1980/unicode-backend-sbcl) **0.1.0** | SBCL `sb-unicode` | `:properties :normalize :casefold :script :char-name` (no `:idna`) |
-| [`unicode-backend-icu`](https://github.com/egao1980/unicode-backend-icu) **0.1.1** | ICU4C + [`cl-stack-icu`](https://github.com/egao1980/cl-stack-icu) **79.1.2** (linux/darwin/**windows**; `asdf-native` components, keg-only Homebrew `icu4c` fallback) | Full, including `:breaks :uset` |
-| [`unicode-backend-icu4j`](https://github.com/egao1980/unicode-backend-icu4j) **0.1.2** | ICU4J + [`cl-stack-icu4j`](https://github.com/egao1980/cl-stack-icu4j) **79.1.0** | Full on ABCL. `use-icu4j-backend` runs automatically on `#+abcl`. |
+| [`unicode-backend-icu`](https://github.com/egao1980/unicode-backend-icu) **0.2.0** | Tier `:cl-stack`. ICU4C + [`cl-stack-icu`](https://github.com/egao1980/cl-stack-icu) **79.1.3** (linux/darwin/**windows**; `asdf-native` components, keg-only Homebrew `icu4c` fallback) | Full, including `:breaks :uset` |
+| [`unicode-backend-icu4j`](https://github.com/egao1980/unicode-backend-icu4j) **0.2.0** | Tier `:cl-stack` on ABCL. ICU4J + [`cl-stack-icu4j`](https://github.com/egao1980/cl-stack-icu4j) **79.1.0** | Full on ABCL |
+| [`unicode-backend-sbcl`](https://github.com/egao1980/unicode-backend-sbcl) **0.3.0** | Tier `:native`. SBCL `sb-unicode` | `:properties :normalize :casefold :script :char-name` (no `:idna`) |
+| [`unicode-backend-cl-unicode`](https://github.com/egao1980/unicode-backend-cl-unicode) **0.5.0** | Tier `:pure-lisp`. Portable tables (Unicode 18.0) | `:properties :normalize :casefold :idna :script :char-name :emoji` |
+
+### Choosing a backend (0.2.0)
+
+- Loading a backend registers it (`register-unicode-backend`); nothing sets `*unicode-backend*`.
+- With `*unicode-backend*` NIL, each call goes to `(default-unicode-backend capability)`: the first available backend that has the capability, ordered by `*unicode-backend-preference*`, then tier (`*unicode-backend-tier-order*`), then load order. Deterministic: load order only breaks ties within a tier.
+- An explicit backend (`*unicode-backend*`, `with-unicode-backend`, `:backend`) never falls through: a missing capability signals `unicode-unsupported`.
+- [`cl-stack-unicode`](https://github.com/egao1980/cl-stack-unicode) picks what to load with `.asd` feature gates: ICU on SBCL/CCL/ECL where cl-stack-icu ships natives, ICU4J on ABCL, else the SBCL backend on SBCL, else cl-unicode. Only one backend is loaded. With cl-repository the gates resolve for the client's Lisp (cl-repository#469).
+- Costs on SBCL 2.6.11 darwin-arm64, cl-stack-pathlib + backend (warm): ICU +0.1 s, +2.3 MB heap, +2.4 MB executable, plus 76 MB of natives reopened by path at startup; cl-unicode +0.2 s, +12 MB heap, +13 MB executable.
 
 The shared conformance suite is `unicode-protocol/conformance` (Rove). A backend sets `*test-backend-maker*` and then calls `(rove:run …)`.
 
@@ -62,7 +71,7 @@ The shared conformance suite is `unicode-protocol/conformance` (Rove). A backend
 ## DX
 
 ```lisp
-(asdf:load-system "unicode-backend-cl-unicode")
+(asdf:load-system "cl-stack-unicode")   ; the best backend for this Lisp
 (stack-unicode:normalize "é" :form :nfc)
 (stack-unicode:alphabetic-p #\A)
 
@@ -70,9 +79,9 @@ The shared conformance suite is `unicode-protocol/conformance` (Rove). A backend
 (stack-idna:to-ascii "bücher.de")
 ```
 
-### cl-stack-idna 0.3.0
+### cl-stack-idna 0.4.0
 
-UTS #46 (revision 33) ToASCII / ToUnicode as ICU `nameToASCII` / `nameToUnicode` do, on `idna-map`, `normalize`, `general-category`, `bidi-class`, `combining-class` and `script`. Needs unicode-backend-cl-unicode 0.4.0 (`idna-map` signals for disallowed code points, as the ICU backends do).
+UTS #46 (revision 33) ToASCII / ToUnicode as ICU `nameToASCII` / `nameToUnicode` do, on `idna-map`, `normalize`, `general-category`, `bidi-class`, `combining-class` and `script`. Depends on `cl-stack-unicode` (0.4.0); counts below are the same with ICU and with cl-unicode.
 
 - Options: `:transitional-processing-p`, `:use-std3-ascii-rules-p`, `:check-hyphens-p`, `:check-bidi-p`, `:check-joiners-p` (on), `:verify-dns-length-p` (on, `to-ascii`), `:check-contexto-p` (off, ICU `CHECK_CONTEXTO`).
 - STD3 is checked on each NFC label (`:u1`: `b@c.org`, `exa/mple.com` fail). An A-label that decodes to ASCII only fails (`:p4`: `xn--paypal-.com`).
