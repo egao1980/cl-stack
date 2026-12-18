@@ -1,7 +1,7 @@
 # event-protocol (wave-1)
 
 **Issues:** [#2](https://github.com/egao1980/cl-stack/issues/2) · [#13](https://github.com/egao1980/cl-stack/issues/13) · [#14](https://github.com/egao1980/cl-stack/issues/14)  
-**Current (2026-12-06):** `event-protocol` **0.4.0**, `event-backend-libuv` **0.2.7**.  
+**Pinned versions (2026-12-18)** `event-protocol` **0.8.0**, `event-backend-libuv` **0.2.13**, `event-backend-libev` **0.2.7**, `event-backend-nio` **0.1.4**.
 **Status:** the brief is locked. `#15`–`#17` are done: the libuv and libev backends, their OCI overlays and a clean-container smoke test. The `#18` conformance suite lives in this repo and runs in backend CI.
 
 `event-protocol` is the event loop of the stack, and the loop is pluggable, in the way asyncio policies and the NIO `SelectorProvider` are. Applications get one async interface. Several native backends sit behind it.
@@ -78,7 +78,7 @@ Blackbird (or a protocol-local promise type with the same shape) is the wave-1 p
 
 | Python asyncio | Lisp |
 |----------------|------|
-| `asyncio.run(main())` | `(run-promise thunk &key backend timeout)` makes a fresh loop on BACKEND (default `*event-backend*`), binds it around THUNK, awaits the result and closes the loop on every exit |
+| `asyncio.run(main())` | `(run-promise thunk &key backend timeout)` binds a fresh loop, awaits the result and closes the loop on every exit. An explicit backend takes precedence over a dynamic binding and the registered constructor. |
 | `await aw` / `run_until_complete` | `(await promise &key timeout)` takes a Blackbird promise or a `(lambda (resolve reject))` starter. It returns the value(s) or re-signals the rejection, and stops the loop when PROMISE settles (pending idle work does not hold it) |
 | `asyncio.gather(*aws)` | `(gather &rest promises)` returns a promise of the values in argument order. The first rejection wins |
 | `wait_for` timeout | `await-timeout` (an `event-error`, `await-timeout-seconds`) |
@@ -198,6 +198,25 @@ Restarts, where they are useful: `retry`, `abort-loop` and `use-value` (for slee
 ---
 
 ## Backend selection DX
+
+Loading a supported backend registers its constructor without opening a loop.
+Libuv takes priority. Otherwise the first backend loaded supplies the default.
+Use `*event-backend*` to override that choice for a dynamic scope.
+
+```lisp
+(asdf:load-system "event-protocol/promises")
+(asdf:load-system "event-backend-libuv")
+(stack-event-promises:run-promise
+ (lambda ()
+   (stack-event-promises:defer-promise event-protocol:*event-loop*
+                                        (lambda () (+ 20 22)))))
+;; => 42
+```
+
+Without a bound loop, `await` makes a temporary one for a starter or an
+existing promise. It closes that loop even on timeout. If another loop owns
+pending work, that loop must still run. A caller can manage a loop directly
+when several operations need to share it.
 
 ```lisp
 ;; default pin — event-backend-libuv
