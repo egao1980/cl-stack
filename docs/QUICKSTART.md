@@ -149,7 +149,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `http2-spec` | **0.1.0** | RFC 9113 stream states + flow control `defspec`. MBT driver + frozen regression traces for `http2` ≥ 2.1.2 |
 | `rpc-protocol` | **0.3.0** | `*rpc-principal*` (caller bound by the transport). RPC modes (`stack-rpc`) · [cookbook](cookbooks/rpc.md) |
 | `rpc-protocol-json` | **0.2.0** | JSON-RPC 2.0 codec, shared request checks |
-| `rpc-protocol-grpc` | **0.2.0** | gRPC binding. `:call-stream` / `:bidi-stream` → `grpc-stream` |
+| `rpc-protocol-grpc` | **0.3.0** | gRPC binding. `rpc-serve :authenticate` (gRPC call → principal) binds `*rpc-principal*`. `:call-stream` / `:bidi-stream` → `grpc-stream` |
 | `rpc-backend-inprocess` | **0.1.0** | in-process unary |
 | `rpc-backend-stdio` | **0.7.0** | Newline JSON-RPC over process-protocol. One write lock per transport; `start-stdio-rpc-transport` launches a `:command` child eagerly. `rpc-serve :dispatch :concurrent` (0.6.0): a request per thread, `:barrier-methods`; held messages survive EOF (0.6.1) |
 | `rpc-backend-http` | **0.3.0** | JSON-RPC POST (client + Clack). `:authenticate` |
@@ -234,7 +234,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `a2a-protocol` | **0.5.0** | `serve-a2a` scopes tasks by the authenticated caller. `:task-ttl`. Agent Card + tasks (`stack-a2a`) · [cookbook](cookbooks/a2a.md) |
 | `a2a-backend-jsonrpc` | **0.3.0** | JSON-RPC 2.0 + SSE. `:authenticate`, client `:headers` |
 | `a2a-backend-httpjson` | **0.3.0** | HTTP+JSON REST. `:authenticate`, client `:headers` |
-| `a2a-backend-grpc` | **0.2.0** | `/lf.a2a.v1.A2AService/*` via `rpc-protocol-grpc` |
+| `a2a-backend-grpc` | **0.3.0** | `/lf.a2a.v1.A2AService/*` via `rpc-protocol-grpc`. `serve-a2a` on `grpc-a2a-listen` with `:authenticate`; client `:metadata` carries credentials. JSON wire, unary only |
 | `ag-ui-backend-sse` | **0.3.0** | POST `RunAgentInput` → SSE; `serve-ag-ui` takes `:allowed-hosts`, `:allowed-origins`, `:max-body-bytes` |
 | `ag-ui-backend-protobuf` | **0.4.1** | JSON-as-WKT (`google.protobuf.Value`, `+proto`) and official `Event` oneof (`application/vnd.ag-ui.event+oneof`) |
 | `ag-ui-backend-tui` | **0.1.2** | event sink + transcript (not a wire client) |
@@ -323,8 +323,8 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `http-encoding-snappy` | **0.1.1** | `snappy` (raw, not framed) |
 | `log-backend-log4cl` | **0.1.1** | Default log backend. **Separate repo** |
 | `log-backend-vom` | **0.1.1** | Alternate log backend. **Separate repo** |
-| `grpc-protocol` | **0.2.0** | gRPC wire / channel (`:compression` facade) |
-| `grpc-backend-http2` | **0.5.0** | Unary + server-stream + interleaved bidi. Accept handler runs on the HTTP/2 reader. gzip/deflate frames (`http-body-pipe`). Canary [`grpc-parity`](https://github.com/egao1980/grpc-parity) |
+| `grpc-protocol` | **0.3.0** | gRPC wire / channel (`:compression` facade). Handlers read call metadata (`grpc-accept-stream-metadata`) |
+| `grpc-backend-http2` | **0.6.0** | Accept streams carry call metadata. Unary + server-stream + interleaved bidi. Accept handler runs on the HTTP/2 reader. gzip/deflate frames (`http-body-pipe`). Canary [`grpc-parity`](https://github.com/egao1980/grpc-parity) |
 | `grpc-backend-native` | **0.1.0** | C-core (linux/darwin) |
 | `protobuf-protocol` | **0.5.0** | serdes `:protobuf` + proto3 JSON / WKT |
 | `protobuf-backend-cl-protobufs` | **0.5.0** | default protobuf backend |
