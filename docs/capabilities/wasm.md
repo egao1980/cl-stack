@@ -1,7 +1,7 @@
 # wasm: WebAssembly modules, text, binary and an engine
 
 **Epic:** [cl-stack#946](https://github.com/egao1980/cl-stack/issues/946). **3.0 features:** [wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4).
-**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
+**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
 
 A WebAssembly session behind [`repl-protocol`](repl.md), so `cl-stack-micro` can run a loop where the model's reply is annotated WAT. The engine is our own interpreter, in-process, with no native library and no helper process. A session saves as a standard `.wasm` file.
 
@@ -289,3 +289,144 @@ Example: `;; m` + `(module ;; f` + `(func ;; i` + `nop (block ;; b` + `) …) (;
 - Round trip over the same modules: `(wasm-equal (read-wasm (write-wasm m)) (module-binary-form m))`, also with `:names nil :comments nil`.
 - Every `(module binary …)` of the fixtures outside `assert_malformed` reads; every `assert_malformed (module binary …)` signals `wasm-binary-error` with an offset within the input.
 - Hand-written cases: LEB128 edges, NaN payloads and -0, names per subsection, comments per slot, the comments section octet for octet, implicit types, custom placement, `:names nil` / `:comments nil`, the conditions and `skip-section`, streams and pathnames, `module-binary-form` not modifying its argument.
+
+---
+
+## Slice 3: validation
+
+Scope: the WebAssembly **2.0** core validation algorithm without SIMD ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)), over the slice-1 model. Three entry points: a whole module; a bare instruction sequence typed against a module (the REPL runs `(i32.add (i32.const 1) (i32.const 2))` as an anonymous function and prints its results); new or redefined fields checked against a module without checking the rest again (the REPL adds and redefines one function at a time). Not here: execution (slice 4), REPL input rules (slice 7), 3.0 rules ([#4](https://github.com/egao1980/wasm-protocol/issues/4); the room is below).
+
+### Surface
+
+```lisp
+(validate-module module) → MODULE
+  ;; Signals wasm-validation-error for the first error, in the order below.
+  ;; With a handler that invokes skip-field, goes on and returns MODULE
+  ;; (one condition per refused field: this is how to collect every error).
+
+(type-instructions instructions &key module (results nil results-p))
+  → (values results params polymorphic)
+  ;; INSTRUCTIONS: a list of instruction nodes as (read-wat-input text :module MODULE)
+  ;;   returns for kind :instructions (folded or flat; the model is flat). No text here:
+  ;;   the caller reads first, so id errors stay wat-syntax-errors of the reader.
+  ;; MODULE: the context (functions, globals, memories, tables, types, elems, datas,
+  ;;   declared references). NIL = an empty module. Assumed valid; not checked again.
+  ;; Typed as the body of a function with no params and no locals.
+  ;; RESULTS: when given (a list of val-types), the sequence is typed as a function body
+  ;;   with these results (br to the outermost label and return check against them),
+  ;;   and the first value is RESULTS. When not given, the results are what is left on
+  ;;   the stack, and a br / br_if / br_table to the outermost label or a return
+  ;;   is a wasm-validation-error (the sequence's result type is not known).
+  ;; RESULTS (value): list of val-types left on the stack, bottom first.
+  ;; PARAMS: list of val-types the sequence takes from an empty stack, deepest first.
+  ;; POLYMORPHIC: true when the end of the sequence is unreachable (after unreachable,
+  ;;   br, br_table, return in the outermost frame); RESULTS are then the known top.
+
+(validate-fields fields module &key replaces) → FIELDS
+  ;; FIELDS: one field, or a list of fields in order, as (read-wat-input text :module MODULE)
+  ;;   returns for kind :fields (a func with an inline export is two fields).
+  ;; MODULE: the context, not modified, assumed valid (validate-module ran on it).
+  ;; REPLACES: alist ((new . old) …): NEW (a member of FIELDS) redefines OLD (a member of
+  ;;   (module-fields MODULE), same class): NEW takes OLD's place and index. Other fields
+  ;;   are appended after MODULE's fields, in order.
+  ;; Signals wasm-validation-error like validate-module; skip-field goes on likewise.
+
+(val-type-matches-p actual expected &optional module) → boolean   ; generic function
+  ;; ACTUAL matches EXPECTED (a subtype check; 2.0: same type). MODULE gives the type
+  ;; definitions that 3.0 heap-type indices refer to. Never EQ: types are fresh objects.
+```
+
+Example:
+
+```lisp
+(defvar *m* (stack-wasm:read-wat "(module
+  (func $add (param i32 i32) (result i32) (i32.add (local.get 0) (local.get 1)))
+  (global $g i64 (i64.const 7)))"))
+
+(stack-wasm:validate-module *m*)                                  ; → *m*
+(stack-wasm:type-instructions
+  (stack-wasm:read-wat-input "(i32.add (i32.const 1) (i32.const 2))"))
+                                        ; → (#<num-type i32>), NIL, NIL
+(stack-wasm:type-instructions (stack-wasm:read-wat-input "i32.add"))
+                                        ; → (i32), (i32 i32), NIL
+(stack-wasm:type-instructions
+  (stack-wasm:read-wat-input "(call $add (i32.const 1)) (global.get $g)" :module *m*)
+  :module *m*)                          ; → (i32 i64), (i32), NIL
+(stack-wasm:validate-fields
+  (stack-wasm:read-wat-input "(func $bad (result i32) (i32.add (i32.const 1) (f32.const 2)))"
+                             :module *m*)
+  *m*)
+;; signals: func 1 $bad: i32.add (body 2): type mismatch: expected [i32 i32], got [i32 f32]
+```
+
+### Typing a bare sequence
+
+- The outermost frame of the sequence starts empty. An instruction that pops an operand of a known type from that empty frame (not polymorphic) takes it as a param: the type is prepended to PARAMS, so the first value taken is the last param. `i64.eqz i32.add` → params `(i32 i64)`, results `(i32)`.
+- Untyped `select` takes its second operand's type from the first one when only one of them is on the stack: `(i32.const 1) (i32.const 0) select` → params `(i32)`, results `(i32)`.
+- An operand needed from the empty frame whose type the instruction does not fix (`drop`, `select` with neither value operand on the stack, `ref.is_null`) is a wasm-validation-error on that instruction (message starts `"type of operand unknown"`, expected `(:any)` / `(:ref)`, actual `()`).
+- Inside a `block` / `loop` / `if` nothing is inferred: the block type says what it takes, as in a function.
+- After `unreachable`, `br`, `br_table` or `return` the frame is polymorphic (the spec's bottom type): pops of missing operands succeed and are not params. `unreachable` → `() () T`; `unreachable i32.add` → `(i32) () T`; `(i32.const 1) unreachable` → `() () T`. A branch inside a block makes only that block polymorphic.
+- Index lookups (`call 7`, `local.get 0`, `i32.load` with no memory) use MODULE's index spaces and no locals: `"unknown function 7"`, `"unknown local 0"`, `"unknown memory 0"`.
+- The REPL (slice 7) runs the sequence as a function of type `[PARAMS] → [RESULTS]`; it decides what to do with params (refuse, or take them from a stack it keeps).
+
+### What is checked (`validate-module`)
+
+The spec's validation rules for 2.0 (appendix "Validation Algorithm" for instructions), in the order of the reference interpreter (`valid.ml`), so the first error found is the one the spec suite names:
+
+1. Imports, in field order (their types: type uses, limits, global types).
+2. Function type uses (`"unknown type N"`).
+3. Globals (init: a constant expression of the global's type; in 2.0 `global.get` in a constant expression sees only imported globals), tables, memories (limits: min ≤ max, memory ≤ 65536 pages, table ≤ 2³²−1), elem segments (items constant expressions of the segment's ref type; active: table exists, table ref type matches, offset `i32`), data segments (active: memory exists, offset `i32`).
+4. Function bodies, in index order: locals and body against `[params] → [results]` with operand and control stacks; per instruction the immediates first (indices, alignment ≤ natural, typed `select` arity), then the operands.
+5. Start (exists, type `[] → []`), exports (index exists, names unique), then at most one memory (2.0).
+
+Rules the algorithm needs beyond types: `ref.func x` in a body requires `x` declared (C.refs: function indices referenced in elem segments, global inits or exports); `memory.init` / `data.drop` need the data index (the data count section is the binary writer's business, slice 2); `global.set` needs a mutable global; `local.get` etc. need the local.
+
+Messages are the reference interpreter's wording, so the spec suite's `assert_invalid` text is a prefix of `wasm-validation-error-message`: `"type mismatch"`, `"unknown <space> N"` (always with the index: `"unknown memory 0"`, `"unknown global 1"`, `"unknown function 7"`, also `local`, `label`, `type`, `table`, `elem segment`, `data segment`), `"alignment must not be larger than natural"`, `"constant expression required"`, `"global is immutable"`, `"duplicate export name"`, `"start function"`, `"multiple memories"`, `"undeclared function reference"`, `"invalid result arity"`, `"size minimum must not be greater than maximum"`, `"memory size must be at most 65536 pages (4GiB)"`, `"table size must be at most 2^32-1"`. Our own cases: `"type of operand unknown"`, `"unknown result type"` (outermost branch without `:results`), `"import after <kind>"`, `"multiple start sections"`.
+
+### Checking new and redefined fields (`validate-fields`)
+
+- Context: MODULE's index spaces with FIELDS added: appended in order, or in OLD's place for a replacement. Each field may refer to itself, to MODULE and to the other FIELDS (the reader resolved the ids so).
+- Checked: every field of FIELDS by the rules above for its kind (func: type use and body; global: type and init; memory / table: limits, and at most one memory; elem / data: segment rules; type: nothing more in 2.0; import: its description; export: the index exists and the name is unique among MODULE's exports (a replaced export excluded) and FIELDS; start: exists, `[] → []`, and no other start unless it replaces it: `"multiple start sections"`). Declared references (C.refs) come from MODULE and FIELDS.
+- An import of kind K when MODULE (or an earlier field of FIELDS) defines a K: `"import after function"` (`table`, `memory`, `global`): an import would renumber the defined ones. The text reader refuses imports after any definition; the REPL reads such input on its own (slice 7).
+- Not checked again: the rest of MODULE, except after a redefinition that changes OLD's type (function type; global value type or mutability; table ref type or limits; memory limits; a type definition's function type). Then every field of MODULE that refers to OLD's index (bodies, inits, offsets, elem items, call_indirect / block type uses, exports, start) is checked again in the new context, and an error there names that field (e.g. the caller whose `call $f` no longer fits). A redefinition with the same type checks NEW only.
+- NEW and OLD of different classes: a plain `error` (a caller bug, not a validation result).
+
+### Types in results and conditions
+
+- Value types are the model's `val-type` objects (`num-type`, `ref-type`), fresh or shared, never to be modified; compare them with `val-type-matches-p` or `wasm-equal`, never `EQ`.
+- In `expected`, where the rule takes any type of a class: `:any` (any value type), `:num` (any number type, untyped `select`), `:ref` (any reference type).
+- Printed as WAT: `[i32 f32]`, `[]`, `funcref`, `externref`.
+
+### Conditions and restarts
+
+| Condition | Parent | Readers | Restarts |
+|-----------|--------|---------|----------|
+| `wasm-validation-error` | `wasm-error` | `wasm-validation-error-message`, `-field`, `-index`, `-instruction`, `-path`, `-expected`, `-actual` | `skip-field` |
+
+- Initargs `:message :field :index :instruction :path :expected :actual`.
+- `field`: the field node checked when the error was found (for a revalidated dependent, that dependent); NIL in a bare sequence and for module-level rules with no field (`"multiple memories"` names the second memory).
+- `index`: an `idx` naming the field in its index space: value and `$name` (func, table, memory, global, elem, data, type; an export its ordinal among exports, a start NIL); NIL in a bare sequence.
+- `instruction`: the instruction node (EQ to the one in the body), or NIL for an error at the end of an expression (results do not fit) or outside instructions.
+- `path`: where in the field: a list, first an expression keyword `:body`, `:init` (global), `:offset` (elem or data), `:item` k (elem item k), or `:instructions` (bare sequence); then indices into the flat instruction list, descending into a block's body, with `:else` before an index into an if's else arm. `(:body 2)`, `(:body 1 :else 2)`, `(:body 0 2)`. At the end of an expression the last index is its length: `(:body 1)` for a one-instruction body whose result is wrong. NIL when the error is not in an expression.
+- `expected` / `actual`: for type errors, the instruction's operand types (or the frame's result types at an end) and what the stack holds for them, bottom first; `actual` is shorter when the frame has fewer known values. NIL for other errors.
+- Report: `<where>: <message>[: expected [..], got [..]]`. `<where>` is `func 1 $bad` / `global 0 $x` / `export "a"` / `start` / `module`, then `, <op> (<path>)` when there is an instruction or a path (the path written without parentheses and keywords as words: `body 1 else 2`). Example: `func 1 $bad: i32.add (body 2): type mismatch: expected [i32 i32], got [i32 f32]`. Bare sequence: `instructions: i32.add (instructions 2): …`.
+- `skip-field` (the existing restart and function): stop checking the current field, go on with the next one; the field keeps its place in the index spaces with its declared type. Visible with the condition (`(find-restart 'skip-field c)`). It is the only restart: collecting all errors is a handler that records and skips. No second error dialect: errors of the reader stay `wat-syntax-error`, the validator never signals them.
+
+### Locked decisions
+
+| Decision | Choice |
+|----------|--------|
+| **Algorithm** | The spec's validation algorithm: an operand stack and a control stack (label types, start types for `loop`, height, unreachable flag) walked over the flat model, one pass per expression. It is an algorithm, so it is code, not a rule table, and not `logic-protocol` (rules-and-logic is for permissions, precedence and selection; validation has none: every instruction has one typing rule). |
+| **Signature table** | Instructions with a fixed signature (numeric, comparisons, conversions, loads and stores, `memory.*`, constants) take it from a data table in `ops.lisp` next to `add-op`: `(op params results)` with `:addr` for the address operand (the memory's or table's address type). Data, keyed by op keyword, not `cond` chains or `case` per opcode; the 3.0 opcodes (#4) add rows. Not `logic-protocol`: a lookup of facts, no rules over them. Instructions with index or block immediates (control, variables, references, `call*`, `table.*`, `select`) are code. |
+| **Type matching** | Every check that one type fits another goes through `val-type-matches-p` (pointwise over lists), never `EQUAL` / `EQ` on type objects. Function types for `call_indirect` and block types are compared with a function-type equivalence over the module's type definitions (2.0: same params and results). |
+| **No module state** | The validator keeps no state in the module: no slots added, nothing cached on nodes. `validate-fields` builds its context from MODULE and FIELDS; the REPL keeps nothing beyond its module. |
+| **2.0 only** | No feature flags. The 2.0-only rules (one memory, `global.get` in constant expressions only for imports, constant expressions without `i32.add` etc.) are single checks that #4 removes when the target becomes 3.0; the spec-suite cases that then become valid move to the skip list with that reason. |
+| **3.0 room** ([#4](https://github.com/egao1980/wasm-protocol/issues/4)) | Value types stay the model's objects, so `(ref null $t)` (an `idx` heap type) is one more `ref-type`; `val-type-matches-p` grows a subtype method (heap types, nullability, declared supertypes from `type-def-supertypes`) and takes MODULE for that, and type equivalence becomes rec-group equivalence (a rec-group field on type definitions). Memory instructions already carry their memory idx: every lookup goes through it (multi-memory), and the address operand is the memory's `limits-address-type` (memory64), never a hard-coded `i32`; tables likewise. Tags join the context as one more index space (`:tag`), `try_table` / `throw` are control-stack code; tail calls check the callee's results against the function's; `v128` is one more number kind in the signature table. The bottom type of a polymorphic stack stays internal (never in results). |
+| **Dependencies** | None new. |
+
+### Check
+
+- Every `assert_invalid` module of the 90 spec fixtures (wg-2.0, no SIMD): 1471 text, 6 `(module binary …)` read with `read-wasm`, none quote. `validate-module` signals `wasm-validation-error`; the message starts with the fixture's text. The text reader refuses none of them: slice 1 keeps numeric out-of-range indices and type uses that name no type, so they reach the validator (an assert_invalid module refused by the reader would count as not refused). Skip list (file, line, reason) for cases that need a feature outside 2.0 without SIMD: empty for wg-2.0. The test output reports `invalid refused N of 1477` and the message matches.
+- Every valid module passes, from text and after `read-wasm ∘ write-wasm`: 1243 = 1068 `module` text + 57 `module binary` + 1 `module quote` + 34 `assert_trap` modules + 83 `assert_unlinkable` modules (there are no `assert_uninstantiable` modules in 2.0). Output: `valid passed N of 1243`.
+- Cross-check done when the contract was written: `wasm-tools validate --features=wasm2,-simd` (1.264.0) refuses all 1477 invalid modules as written by `write-wasm` and accepts all 1243 valid ones, and agrees with every hand-written case. Not a test dependency.
+- Hand-written cases: bare-sequence typing (constants, params and their order, `select`, module calls and globals, memory, polymorphic stacks, unresolvable needs, `:results`), `validate-module` slots, paths and report text, `skip-field` collecting, the message list above, `validate-fields` (add, inline export, body error, unknown indices, declared references, start, import after definition, redefinition with the same and a changed type), `val-type-matches-p`.
