@@ -235,9 +235,9 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `a2a-backend-jsonrpc` | **0.2.3** | JSON-RPC 2.0 + SSE |
 | `a2a-backend-httpjson` | **0.2.2** | HTTP+JSON REST |
 | `a2a-backend-grpc` | **0.2.0** | `/lf.a2a.v1.A2AService/*` via `rpc-protocol-grpc` |
-| `ag-ui-backend-sse` | **0.2.1** | POST `RunAgentInput` → SSE |
-| `ag-ui-backend-protobuf` | **0.4.0** | JSON-as-WKT (`google.protobuf.Value`, `+proto`) and official `Event` oneof (`application/vnd.ag-ui.event+oneof`) |
-| `ag-ui-backend-tui` | **0.1.1** | event sink + transcript (not a wire client) |
+| `ag-ui-backend-sse` | **0.3.0** | POST `RunAgentInput` → SSE; `serve-ag-ui` takes `:allowed-hosts`, `:allowed-origins`, `:max-body-bytes` |
+| `ag-ui-backend-protobuf` | **0.4.1** | JSON-as-WKT (`google.protobuf.Value`, `+proto`) and official `Event` oneof (`application/vnd.ag-ui.event+oneof`) |
+| `ag-ui-backend-tui` | **0.1.2** | event sink + transcript (not a wire client) |
 | `terminal-protocol` | **0.2.0** | headless terminal emulator: feed octets, frames, input encoding, viewport search, selection (`stack-terminal`) · [cookbook](cookbooks/terminal.md) |
 | `terminal-backend-ghostty` | **0.3.0** | default emulator backend on libghostty-vt 1.0 (`ghostty-vt` **0.3.1** overlays) |
 | `terminal-backend-lisp` | **0.2.2** | pure-Lisp VT core backend. UTF-8 through encoding-protocol (one U+FFFD per maximal subpart). Same parity corpus |
