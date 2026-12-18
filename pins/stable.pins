@@ -210,7 +210,7 @@
   ("grpc-backend-native" "0.1.0" :platforms (:unix))
   ;; WebSocket
   ("ws-protocol" "0.8.0")
-  ("ws-backend-websocket-driver" "0.10.0")
+  ("ws-backend-websocket-driver" "0.11.0")
   ;; Telemetry
   ("telemetry-protocol" "0.4.0")
   ("telemetry-backend-otlp" "0.4.0")
@@ -218,11 +218,11 @@
   ("mcp-protocol" "0.9.0")
   ("mcp-backend-stdio" "0.5.0")
   ("mcp-backend-streamable-http" "0.5.1")
-  ("a2a-protocol" "0.3.0")
+  ("a2a-protocol" "0.4.0")
   ("a2a-backend-jsonrpc" "0.2.3")
   ("a2a-backend-httpjson" "0.2.2")
   ("a2a-backend-grpc" "0.2.0")
-  ("ag-ui-protocol" "0.5.0")
+  ("ag-ui-protocol" "0.6.0")
   ("ag-ui-backend-sse" "0.2.1")
   ("ag-ui-backend-protobuf" "0.4.0")
   ("ag-ui-backend-tui" "0.1.1")

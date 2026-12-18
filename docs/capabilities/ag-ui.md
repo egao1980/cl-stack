@@ -61,9 +61,12 @@ The reasoning, activity and subagent families are **shipped**. They are no longe
 (defgeneric encode-ag-ui-event (event &key format))   ; :json | :protobuf (WKT)
 (defgeneric decode-ag-ui-event (source &key format strict))
 (defgeneric serve-ag-ui (backend &key path host port))
-(defun make-ag-ui-app (agent &key path event-format))  ; Clack: POST → SSE / proto
+(defun make-ag-ui-app (agent &key path event-format
+                         allowed-hosts allowed-origins max-body-bytes))  ; Clack: POST → SSE / proto
 (defun expand-ag-ui-chunks (events))
 ```
+
+Guard (0.6.0): `make-ag-ui-app` answers 403 to a Host / Origin that does not name the server (`middleware-cors:wrap-origin-guard`, GET too), 415 to a POST that is not `application/json`, 413 to a body over `:max-body-bytes` (default `http-server-protocol:*max-request-body-bytes*`; NIL = no limit).
 
 `STATE_DELTA` is an RFC 6902 JSON Patch. The client reducer applies it with `json-patch`.
 
