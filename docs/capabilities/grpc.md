@@ -54,6 +54,8 @@ This is the gRPC **wire** layer: channel, status, connect. The call shapes that 
 
 Conditions: `grpc-error` with a status code and details.
 
+Server side (grpc-protocol 0.3.0): the stream a handler gets is a `grpc-accept-stream`; `grpc-accept-stream-metadata` is the call's request metadata (alist in wire order, lower-case names, `-bin` values as octets, reserved and `grpc-*` headers left out). Read it with `grpc-metadata-value` / `grpc-metadata-values`; backends build it with `parse-grpc-metadata`. grpc-backend-http2 0.6.0 fills it (a repeated key keeps its last value: [http-server-protocol#66](https://github.com/egao1980/http-server-protocol/issues/66)). Peer and deadline: [grpc-protocol#11](https://github.com/egao1980/grpc-protocol/issues/11).
+
 ## Non-goals
 
 - JSON-RPC-over-gRPC
