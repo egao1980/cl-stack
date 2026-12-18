@@ -1,7 +1,7 @@
 # rpc-protocol (P1)
 
 **Issues:** [#170](https://github.com/egao1980/cl-stack/issues/170) · related [#106](https://github.com/egao1980/cl-stack/issues/106)  
-**Current (2026-12-06):** `rpc-protocol` **0.2.0**, `rpc-protocol-json` **0.1.2**, stdio **0.4.1**, http **0.1.2**, sse **0.1.3**.  
+**Current** `rpc-protocol` **0.4.0**, `rpc-protocol-json` **0.2.0**, stdio **0.8.0**, http **0.3.0**, sse **0.3.0**.
 **Status:** wave-1 **done**: modes **0.2.0**, JSON-RPC codec **0.1.0**, in-process **0.1.0**, stdio/http/sse **0.1.1**. Cookbook: [rpc.md](../cookbooks/rpc.md)
 
 `rpc-protocol` defines the shapes a remote call can take (its modes). Codecs and transports are separate packages:
@@ -95,6 +95,26 @@ Transports classify bodies and replies through one place ([rpc-protocol-json#9](
 ```
 
 Server apps of rpc-backend-http / rpc-backend-sse 0.2.0 also refuse (before the handler) a Host / Origin that does not name the server (403, `middleware-cors:wrap-origin-guard`, keys `:allowed-hosts` / `:allowed-origins`) and a Content-Type other than `application/json` (415). stdio follows in [rpc-backend-stdio#33](https://github.com/egao1980/rpc-backend-stdio/issues/33).
+
+## Transport failures (rpc-protocol 0.4.0)
+
+Handle the most specific condition first.
+
+```lisp
+(handler-case (stack-rpc:rpc-call "list" nil :transport client :timeout 5)
+  (stack-rpc:rpc-timeout () :timeout)
+  (stack-rpc:rpc-transport-error () :disconnected)
+  (stack-rpc:rpc-error (condition) (stack-rpc:rpc-error-code condition)))
+```
+
+A timeout is a transport error. Both inherit the message, code and data
+from `rpc-error`. An error response sent by the peer stays outside the
+transport hierarchy. A timeout alone cannot tell you whether the peer
+executed the request, so check that repeating the call is safe.
+
+Stdio 0.8.0 keeps its existing condition names. `stdio-rpc-timeout`
+inherits from `rpc-timeout` and `stdio-rpc-peer-closed` inherits from
+`rpc-transport-error`. The [stdio demo](https://github.com/egao1980/cl-stack-demos/tree/main/harness/rpc-stdio-serve) exercises all three handlers.
 
 ## Who is calling (rpc-protocol 0.3.0)
 
