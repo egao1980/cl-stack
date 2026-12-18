@@ -17,7 +17,7 @@ This is the stack policy for converting between octets and strings, and nothing 
 |----------|--------|
 | Default encoding | **UTF-8** |
 | Encode/decode pin | **[Babel](https://github.com/cl-babel/babel)**, OCI `babel:0.5.0` |
-| Unicode properties / IDNA | **[`unicode-protocol`](unicode-protocol.md)** (backends: ICU / cl-unicode / sb-unicode). The transitional pin remains cl-unicode for `cl-idna` until the rearrangement. |
+| Unicode properties / IDNA | **[`unicode-protocol`](unicode-protocol.md)** (backends: ICU / sb-unicode / cl-unicode, chosen by tier; depend on `cl-stack-unicode`). `cl-idna` (via quri) still pulls cl-unicode: [cl-idna#11](https://github.com/egao1980/cl-idna/issues/11). |
 | Streams | flexi-streams where needed. Prefer Babel for whole-buffer conversion. |
 | Non-goal (this brief) | ICU wrapping, collation, gettext / MF2 and locale-aware formatting. See the unicode / i18n / l10n protocols. |
 

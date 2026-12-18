@@ -73,12 +73,13 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `trivial-file-size` | **0.1.0** | serapeum dep |
 | `trivial-macroexpand-all` | **0.1.0** | serapeum dep |
 | `parse-declarations-1.0` | **1.0** | serapeum dep |
-| `unicode-protocol` | **0.1.2** | UCD/normalize/case/IDNA/breaks/uset (`stack-unicode`) · [cookbook](cookbooks/unicode.md) |
-| `unicode-backend-cl-unicode` | **0.4.0** | Portable default unicode backend on cl-unicode 0.3.2 (Unicode 18.0.0). Full upcase / downcase (SpecialCasing, Final_Sigma), `:emoji` predicates, titlecase with WB3c, IDNA STD3 rules per UTS #46 for 16.0+ (0.2.x). Linear Final_Sigma, cached property look-ups (0.2.2). cl-unicode 0.3.0: all rule-derived character names, `quick-check`, packed property tables (0.2.3). `blank-p` per UTS #18: gc=Zs + TAB (0.2.4). cl-unicode 0.3.1: XID_Start, XID_Continue, Default_Ignorable_Code_Point match ICU over the whole code space (0.2.5). IDNA by cl-idna 0.2.0: all 6396 IdnaTestV2.txt 18.0.0 lines agree; Bidi, CONTEXTJ, `:verify-dns-length`; `unicode-idna-error` with `continue` / `use-value` (0.3.0) |
-| `unicode-backend-sbcl` | **0.2.0** | SBCL `sb-unicode` (no `:idna`) |
-| `unicode-backend-icu` | **0.1.1** | ICU4C CFFI backend |
-| `unicode-backend-icu4j` | **0.1.2** | ICU4J / ABCL (auto-bind `#+abcl`) |
-| `cl-stack-icu` | **79.1.2** | ICU4C 79.1 overlays + CFFI (linux/darwin/windows). Loads through `asdf-native`, keg-only Homebrew `icu4c` fallback |
+| `unicode-protocol` | **0.2.0** | UCD/normalize/case/IDNA/breaks/uset (`stack-unicode`). 0.2.0: backends register with a tier; with `*unicode-backend*` NIL each call goes to the best loaded backend that has the capability ([#932](https://github.com/egao1980/cl-stack/issues/932)) · [cookbook](cookbooks/unicode.md) |
+| `cl-stack-unicode` | **0.1.0** | Depend on this for Unicode: loads ICU where cl-stack-icu has natives (SBCL/CCL/ECL on linux amd64/arm64, darwin arm64, windows amd64), ICU4J on ABCL, else `unicode-backend-sbcl` on SBCL, else cl-unicode |
+| `unicode-backend-cl-unicode` | **0.5.0** | Tier `:pure-lisp` (0.5.0). Portable unicode backend on cl-unicode 0.3.2 (Unicode 18.0.0). Full upcase / downcase (SpecialCasing, Final_Sigma), `:emoji` predicates, titlecase with WB3c, IDNA STD3 rules per UTS #46 for 16.0+ (0.2.x). Linear Final_Sigma, cached property look-ups (0.2.2). cl-unicode 0.3.0: all rule-derived character names, `quick-check`, packed property tables (0.2.3). `blank-p` per UTS #18: gc=Zs + TAB (0.2.4). cl-unicode 0.3.1: XID_Start, XID_Continue, Default_Ignorable_Code_Point match ICU over the whole code space (0.2.5). IDNA by cl-idna 0.2.0: all 6396 IdnaTestV2.txt 18.0.0 lines agree; Bidi, CONTEXTJ, `:verify-dns-length`; `unicode-idna-error` with `continue` / `use-value` (0.3.0) |
+| `unicode-backend-sbcl` | **0.3.0** | SBCL `sb-unicode` (no `:idna`), tier `:native` (0.3.0) |
+| `unicode-backend-icu` | **0.2.0** | ICU4C CFFI backend, tier `:cl-stack`; passes the shared conformance suite (0.2.0) |
+| `unicode-backend-icu4j` | **0.2.0** | ICU4J / ABCL, tier `:cl-stack`, registers on `#+abcl` |
+| `cl-stack-icu` | **79.1.3** | ICU4C 79.1 overlays + CFFI (linux/darwin/windows). Loads through `asdf-native`, keg-only Homebrew `icu4c` fallback. ECL calls go through cached pointers (79.1.3) |
 | `cl-stack-icu4j` | **79.1.1** | ICU4J 79.1 jar + ABCL bridge |
 | `java-backend-openldk` | **0.2.0** | Java jars on SBCL without a JVM (OpenLDK 1.0.2; jars from asdf-java `:maven-dependencies` + `:ldk-classpath`, or one Maven jar + SHA-256; JDK 25 class library; not Windows) · [foreign-runtimes](capabilities/foreign-runtimes.md) |
 | `i18n-protocol` | **0.2.0** | locale / MF2 / plural / catalogs (`stack-i18n`). 0.2.0: `catalog-message` with `:context` (gettext msgctxt) and `:count` (plural form); in-memory catalogs (`make-memory-catalog`, `gettext-plural-form`); `translate` signals `i18n-missing-message` with `use-value` |
@@ -87,7 +88,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `l10n-protocol` | **0.1.0** | collate / numfmt / date / locale case (`stack-l10n`) |
 | `l10n-backend-icu` | **0.1.1** | ICU4C l10n |
 | `l10n-backend-icu4j` | **0.1.2** | ICU4J l10n (auto-bind `#+abcl`) |
-| `cl-stack-idna` | **0.3.0** | `to-ascii` / `to-unicode` (`stack-idna`): UTS #46 like ICU (bidi, joiners, A-labels, DNS length, opt-in CONTEXTO); `idna-error-code`, restarts `continue` / `use-value` (0.2.0) |
+| `cl-stack-idna` | **0.4.0** | On `cl-stack-unicode` (0.4.0). `to-ascii` / `to-unicode` (`stack-idna`): UTS #46 like ICU (bidi, joiners, A-labels, DNS length, opt-in CONTEXTO); `idna-error-code`, restarts `continue` / `use-value` (0.2.0) |
 | `bordeaux-threads` | **0.9.4.1** | portable threads / bt2; egao1980 fork: upstream master + Miser (sionescu/bordeaux-threads#141) ([concurrency](capabilities/concurrency.md)) |
 | `atomic-protocol` | **0.1.3** | atomic references, 64-bit counters, flags, lock-free push / pop-all, `cas` on places (`stack-atomic`); lock-free on SBCL, CCL, ECL, ABCL. 0.1.2: fences around ECL's relaxed CAS, so pushes are safe on arm64 (python-backend-cffi#51) ([concurrency](capabilities/concurrency.md#atomics-atomic-protocol)) |
 | `concurrency-protocol` | **0.1.1** | threads, locks, semaphores, condition variables (`stack-concurrency`), per Lisp for SBCL, CCL, ECL, ABCL ([concurrency](capabilities/concurrency.md)). Now a dependency of http-backend-async, event-backend-libuv, mcp-protocol, task-protocol and others |
@@ -173,7 +174,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `blackboard-journal` | **0.1.0** | task-protocol journal adapter for blackboard-protocol |
 | `blackboard-wire` | **0.1.0** | MCP / A2A / AG-UI adapters over blackboard-protocol |
 | `capability-protocol` | **0.5.0** | `defcapability` + registry (`stack-capability`). `:llm-compaction`. 0.4.0: `decision-interceptor` p-cuts on policy-protocol, `decision-evidence` |
-| `schema-protocol-json` | **0.6.2** | Emit keeps `oneOf`, branch patterns, `uniqueItems` (0.5.1); strict `date-time`/`time`, `duration` format (0.5.2); IDNA `hostname`/`idn-hostname` checks (0.5.3). `:json` schema-document backend (LLM `:output`, AG-UI, MCP tools). Node cross-check vs hyperjump / ajv (0.5.0). CLOS compile runs unmapped keywords through the validator (0.4.0). `/formats` assertions on stack libraries, `/http` opt-in remote refs (0.3.0). JSON Schema validator for drafts 2020-12 … 04, 100% of the required JSON-Schema-Test-Suite (0.2.0) |
+| `schema-protocol-json` | **0.7.0** | Emit keeps `oneOf`, branch patterns, `uniqueItems` (0.5.1); strict `date-time`/`time`, `duration` format (0.5.2); IDNA `hostname`/`idn-hostname` checks (0.5.3). `:json` schema-document backend (LLM `:output`, AG-UI, MCP tools). Node cross-check vs hyperjump / ajv (0.5.0). CLOS compile runs unmapped keywords through the validator (0.4.0). `/formats` assertions on stack libraries, `/http` opt-in remote refs (0.3.0). JSON Schema validator for drafts 2020-12 … 04, 100% of the required JSON-Schema-Test-Suite (0.2.0) |
 | `schema-protocol-proto` | **0.5.1** | Read and emit `.proto` schemas. Invalid field numbers, duplicate tags and out-of-range Unicode escapes signal `proto-schema-error`. |
 | `schema-protocol-xsd` | **0.2.0** | `:xsd` backend. `decode-validating` (`stack-schema-xsd`) |
 | `schema-protocol-arrow` | **0.1.2** | `:arrow` emit + parse (IPC / Parquet) + table↔objects (`stack-schema-arrow`) |
