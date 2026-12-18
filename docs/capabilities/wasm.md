@@ -1,7 +1,7 @@
 # wasm: WebAssembly modules, text, binary and an engine
 
 **Epic:** [cl-stack#946](https://github.com/egao1980/cl-stack/issues/946). **3.0 features:** [wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4).
-**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
+**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
 
 A WebAssembly session behind [`repl-protocol`](repl.md), so `cl-stack-micro` can run a loop where the model's reply is annotated WAT. The engine is our own interpreter, in-process, with no native library and no helper process. A session saves as a standard `.wasm` file.
 
@@ -430,3 +430,332 @@ Messages are the reference interpreter's wording, so the spec suite's `assert_in
 - Every valid module passes, from text and after `read-wasm ∘ write-wasm`: 1243 = 1068 `module` text + 57 `module binary` + 1 `module quote` + 34 `assert_trap` modules + 83 `assert_unlinkable` modules (there are no `assert_uninstantiable` modules in 2.0). Output: `valid passed N of 1243`.
 - Cross-check done when the contract was written: `wasm-tools validate --features=wasm2,-simd` (1.264.0) refuses all 1477 invalid modules as written by `write-wasm` and accepts all 1243 valid ones, and agrees with every hand-written case. Not a test dependency.
 - Hand-written cases: bare-sequence typing (constants, params and their order, `select`, module calls and globals, memory, polymorphic stacks, unresolvable needs, `:results`), `validate-module` slots, paths and report text, `skip-field` collecting, the message list above, `validate-fields` (add, inline export, body error, unknown indices, declared references, start, import after definition, redefinition with the same and a changed type), `val-type-matches-p`.
+
+---
+
+## Slice 4: engine protocol and conformance runner
+
+Scope: the generic functions and classes an engine implements, the values that cross between Lisp and wasm, the conditions of running code, and a conformance system that runs the spec suite's `.wast` scripts against any engine ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)). The first engine is the interpreter in `wasm-backend-lisp` ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)); a second one (Wasmtime) may come later, so the engine surface is small and everything that can be checked once lives in the protocol. Not here: the interpreter; frames, restarts of traps, stepping, interrupt, redefinition ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)); snapshots ([wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)); 3.0 execution ([#4](https://github.com/egao1980/wasm-protocol/issues/4); the room is below).
+
+### Surface
+
+```lisp
+;;; engines and instances
+(defclass wasm-engine () …)       ; initargs :max-depth (default 10000) :fuel (default NIL = none)
+  ;; accessors engine-max-depth, engine-fuel: the defaults of every call
+(defclass wasm-instance () …)     ; initargs :engine :module; readers instance-engine, instance-module
+
+(instantiate engine module &key imports (validate t)) → wasm-instance          ; protocol
+  ;; MODULE: a wasm-module. VALIDATE: run validate-module first (its errors pass through).
+  ;; IMPORTS: alist (module-name . provider); a provider is a wasm-instance (its exports)
+  ;;   or an alist (name . extern). Strings compare with STRING=; the first entry wins.
+  ;; Resolves every import in module-imports order (wasm-link-error), then calls
+  ;; ENGINE-INSTANTIATE. Traps and host errors of segment initialisation and the start
+  ;; function are signalled from here.
+(engine-instantiate engine module externs) → wasm-instance                     ; engine
+  ;; EXTERNS: one extern per import, in import order, already checked.
+
+(invoke instance function args &key fuel max-depth) → list of values          ; protocol
+  ;; FUNCTION: an export name (string), a function index (integer; imports first)
+  ;;   or a function-extern (any instance's, or a host-function).
+  ;; ARGS: list of Lisp values, converted with TO-WASM-VALUE against the params.
+  ;; FUEL, MAX-DEPTH: this call's bounds; NIL = the engine's. FUEL non-NIL on an engine
+  ;;   without :fuel signals wasm-not-supported (operation INVOKE, capability :fuel).
+(call-function function args &key fuel max-depth) → list of values            ; engine
+  ;; ARGS already wasm values (no conversion). A call made while another call of the same
+  ;; engine runs on this thread (a host function calling back) counts toward that call's
+  ;; depth and fuel; its own FUEL and MAX-DEPTH are then ignored.
+
+;;; exports and internal state
+(instance-exports instance) → list of (name . extern), in export order          ; engine
+(instance-export instance name) → extern or NIL                                ; protocol default
+(instance-extern instance kind index) → extern or NIL                          ; engine
+  ;; KIND :func :table :memory :global; INDEX in that index space, imports first.
+  ;; An imported extern is returned as linked (EQ). NIL when INDEX is out of range.
+
+(defclass wasm-extern () …)       ; abstract; subclasses function-extern, global-extern,
+                                  ; memory-extern, table-extern. Engines subclass these.
+(extern-kind extern) → :func | :table | :memory | :global                      ; protocol
+(extern-type extern) → func-type | table | memory | global                     ; engine
+  ;; The model's nodes as extern types: a func-type; a table / memory whose limits
+  ;; minimum is the current size (pages for memory), maximum the declared one; a global
+  ;; with val-type and mutable (no init). Fresh objects; compare, never modify.
+
+(global-value global) → value                                                  ; engine
+(setf (global-value global) value)                                             ; engine + protocol :around
+  ;; Protocol: VALUE converted with TO-WASM-VALUE; immutable → wasm-access-error.
+(memory-size memory) → pages                                                   ; engine
+(memory-grow memory delta) → old size in pages, or NIL when it cannot grow     ; engine
+(memory-read memory address length) → fresh (simple-array (unsigned-byte 8) (*)) ; engine
+(memory-write memory address octets) → OCTETS                                  ; engine
+  ;; Protocol :before on read and write: ADDRESS + LENGTH beyond the memory → wasm-access-error.
+(table-size table) → elements                                                  ; engine
+(table-grow table delta &optional (init :null)) → old size, or NIL             ; engine + protocol :around (INIT converted)
+(table-ref table index) → reference                                            ; engine
+(setf (table-ref table index) reference)                                       ; engine + protocol :around (converted)
+  ;; Protocol: INDEX out of range → wasm-access-error.
+
+;;; host functions
+(make-host-function type function &key name) → host-function                   ; protocol
+  ;; TYPE: a func-type, or a list (params results) of val-type designators:
+  ;;   '((:i32 :i32) (:i32)). FUNCTION: called with the wasm values of the arguments,
+  ;;   returns the results as multiple values. NAME: a string for reports, or NIL.
+  ;; host-function is a function-extern: readers host-function-type (a func-type),
+  ;; host-function-function, host-function-name. CALL-FUNCTION on it is the protocol's.
+
+;;; values
+(to-wasm-value value type) → value                                             ; protocol
+  ;; TYPE: a val-type or :i32 :i64 :f32 :f64 :funcref :externref; any other designator
+  ;;   signals an error. Used by invoke (args), host results, setf of globals and tables.
+(wasm-value-equal a b) → boolean
+(wasm-signed integer bits) / (wasm-unsigned integer bits) → integer           ; BITS 32 or 64
+(make-wasm-float kind bits) → wasm-float     ; struct; readers wasm-float-kind, wasm-float-bits; wasm-float-p
+(wasm-float kind number) → wasm-float        ; NUMBER a real, :infinity, :-infinity or :nan
+(wasm-float-number float) → single-float | double-float | :infinity | :-infinity | :nan
+(wasm-float-nan-p float), (wasm-float-canonical-nan-p float), (wasm-float-arithmetic-nan-p float)
+
+;;; capabilities
+*engine-capabilities*                         ; ((keyword description . operations) …)
+(known-capabilities) (capability-description c) (capability-operations c) (operation-capability op)
+(engine-capabilities engine) → list of keywords                                ; engine, default ()
+(engine-capability-p engine capability) → boolean
+(require-capability engine capability &optional operation) → NIL
+  ;; signals wasm-not-supported unless ENGINE has CAPABILITY; OPERATION defaults to CAPABILITY
+```
+
+Example:
+
+```lisp
+(defvar *m* (stack-wasm:read-wat "(module
+  (import \"host\" \"log\" (func $log (param i32)))
+  (memory (export \"mem\") 1)
+  (global $n (export \"n\") (mut i32) (i32.const 0))
+  (func (export \"add\") (param i32 i32) (result i32)
+    (call $log (local.get 0))
+    (i32.add (local.get 0) (local.get 1))))"))
+
+(defvar *i* (stack-wasm:instantiate *engine* *m*   ; *engine*: e.g. a wasm-backend-lisp engine
+              :imports `(("host" . (("log" . ,(stack-wasm:make-host-function
+                                               '((:i32) ()) (lambda (x) (print x) (values))))))))))
+
+(stack-wasm:invoke *i* "add" '(#xFFFFFFFF 2))                 ; → (1)   unsigned in, signed out
+(stack-wasm:invoke *i* "add" '(1 2) :fuel 100)                ; on an engine with :fuel
+(setf (stack-wasm:global-value (stack-wasm:instance-export *i* "n")) 5)
+(stack-wasm:memory-write (stack-wasm:instance-export *i* "mem") 0 #(1 2 3))
+(stack-wasm:memory-read (stack-wasm:instance-export *i* "mem") 0 3)   ; → #(1 2 3)
+(handler-case (stack-wasm:invoke *i* "add" '(1))
+  (stack-wasm:wasm-value-error (c) (stack-wasm:wasm-value-error-message c)))  ; → "arity mismatch…"
+```
+
+### Values
+
+| Wasm type | Lisp value in (args, `setf`, host results) | Lisp value out (results, state, host args) |
+|-----------|---------------------------------------------|---------------------------------------------|
+| `i32` / `i64` | an integer in the signed or the unsigned range (−2³¹ … 2³²−1, −2⁶³ … 2⁶⁴−1) | the signed integer, as the model stores `i32.const` |
+| `f32` / `f64` | a `wasm-float` of that kind (bits kept as they are), or any real, rounded to nearest-even from its exact rational value (overflow gives ±infinity; a float `-0.0` stays negative zero) | a `wasm-float` of that kind, always |
+| `funcref` | `:null`, or a `function-extern` (an instance's function or a host-function) | the same |
+| `externref` | `:null`, or any other Lisp object (kept as it is, EQ) | the same |
+
+- `wasm-float` is a structure: `kind` (`:f32` / `:f64`) and `bits` (the IEEE pattern as an unsigned integer, as the model stores `f32.const`). Two of them are `EQUALP` exactly when kind and bits are equal. `wasm-float-number` gives the host float for finite values (`-0.0` included) and a keyword for infinities and NaNs, so no NaN payload ever passes through a host float.
+- Canonical NaN: exponent all ones, payload exactly the quiet bit (`#x7FC00000` / `#xFFC00000`, f64 alike); arithmetic NaN: exponent all ones and the quiet bit set. Sign ignored, as in the spec.
+- A value that does not fit signals `wasm-value-error` ("type mismatch"); a wrong number of arguments or host results signals it with "arity mismatch". No rounding of integers, no float for an integer type, no `wasm-float` of the other kind.
+- `wasm-value-equal`: integers by `=`, wasm-floats by kind and bits, everything else by `EQL`.
+- Results are a list, not multiple values: a function may return more values than `multiple-values-limit` guarantees (20). Host functions return multiple values (their result lists are short and written by hand).
+
+### Conditions and restarts
+
+| Condition | Parent | Readers | Restarts |
+|-----------|--------|---------|----------|
+| `wasm-trap` | `wasm-error` | `wasm-trap-message`, `-instance`, `-field`, `-index`, `-instruction`, `-path` | none in this slice (#2) |
+| `wasm-unreachable` | `wasm-trap` | message `"unreachable executed"` | |
+| `wasm-out-of-bounds` | `wasm-trap` | — | |
+| `wasm-memory-out-of-bounds` | `wasm-out-of-bounds` | `"out of bounds memory access"` | |
+| `wasm-table-out-of-bounds` | `wasm-out-of-bounds` | `"out of bounds table access"` | |
+| `wasm-integer-divide-by-zero` | `wasm-trap` | `"integer divide by zero"` | |
+| `wasm-integer-overflow` | `wasm-trap` | `"integer overflow"` | |
+| `wasm-invalid-conversion` | `wasm-trap` | `"invalid conversion to integer"` | |
+| `wasm-indirect-call-type-mismatch` | `wasm-trap` | `"indirect call type mismatch"` | |
+| `wasm-undefined-element` | `wasm-trap` | `wasm-trap-element`; `"undefined element N"` | |
+| `wasm-uninitialized-element` | `wasm-trap` | `wasm-trap-element`; `"uninitialized element N"` | |
+| `wasm-exhaustion` | `wasm-trap` | — | |
+| `wasm-call-stack-exhausted` | `wasm-exhaustion` | `"call stack exhausted"` | |
+| `wasm-fuel-exhausted` | `wasm-exhaustion` | `"fuel exhausted"` | |
+| `wasm-host-error` | `wasm-error` | `wasm-host-error-cause`, `-function`, `-arguments` | `use-value` (a list of results) |
+| `wasm-link-error` | `wasm-error` | `wasm-link-error-message`, `-import`, `-extern` | `use-value` (an extern) |
+| `wasm-value-error` | `wasm-error` | `wasm-value-error-message`, `-value`, `-type` | — |
+| `wasm-access-error` | `wasm-error` | `wasm-access-error-message`, `-object` | — |
+| `wasm-not-supported` | `wasm-error` | `wasm-not-supported-operation`, `-capability` | — |
+
+- Trap initargs: `:instance :field :index :instruction :path :message`, and `:element` (an integer) for the two element traps. `field`, `index`, `instruction` and `path` say where, as in `wasm-validation-error`: the field running (a `func`, or the `data-segment` / `element-segment` being applied at instantiation, EQ to the module's node), an `idx` naming it (value and `$name`), the instruction node (EQ to the one in the body) and its path (`(:body 2)`, `(:body 1 :else 0)`). Each is NIL when not known.
+- `wasm-trap-message` is the `:message` given, else the class's text above; for the element traps followed by a space and the element index when `:element` is given (`"uninitialized element 2"`). The spec suite's `assert_trap` and `assert_exhaustion` texts are prefixes of these messages: `"unreachable"`, `"out of bounds memory access"`, `"out of bounds table access"`, `"integer divide by zero"`, `"integer overflow"`, `"invalid conversion to integer"`, `"indirect call type mismatch"`, `"undefined element"`, `"uninitialized element"`, `"uninitialized element 2"`, `"call stack exhausted"`. The report starts with the message, then where (`func 1 $f, unreachable (body 3)` as in slice 3) when known.
+- **A trap is signalled at the trap site**, with `error`, while the wasm stack is in place: handlers run before anything unwinds. Restarts of a trap (abort, retry, return from or restart a frame, use a value) and the frames of the stopped call are #2's; until then a trap has no restarts.
+- **Host errors.** A host function's Lisp `error` that is not a `wasm-trap`, `wasm-host-error` or `wasm-not-supported` (those pass through as they are, from a nested call) is signalled again as `wasm-host-error` from a handler of the original, so the host function's own restarts stay available to a handler of `wasm-host-error`. `cause` is the original condition, `function` the host-function, `arguments` its wasm values. `use-value` (results, a list, converted against the host function's result types) returns those from the host function instead, visible with the condition (`(find-restart 'use-value c)`).
+- Host results are converted with `to-wasm-value` against the host function's result types (a real for an `f32` becomes a `wasm-float`); results that do not fit signal `wasm-value-error`.
+- **Link errors.** `message` is exactly `"unknown import"` (no such module or name) or `"incompatible import type"` (kind or type does not match), the spec's `assert_unlinkable` texts; the report adds `"module" "name"`. `import` is the `wasm-import` field (EQ to the module's), `extern` what the provider had (NIL for an unknown import). Matching is the spec's extern subtyping: functions with equal types; tables with equal ref types and limits matching; memories with limits matching (provider min ≥ import min; when the import has a max, the provider has one and it is ≤); globals with equal mutability and value type. `use-value` (an extern) uses that extern for the import, checked again.
+- **Access errors** are a host's misuse of an instance, not traps: `"unknown export"`, `"unknown function N"`, `"not a function"`, `"global is immutable"`, `"out of bounds memory access"`, `"out of bounds table access"` (message prefixes). `object` is the instance or extern.
+- `wasm-not-supported`: report `This engine does not support <operation>`; `operation` the function symbol, `capability` the keyword.
+
+### Capabilities
+
+| Capability | Description | Operations |
+|------------|-------------|------------|
+| `:fuel` | Calls take a fuel bound (`:fuel` of `invoke` / `call-function`, `engine-fuel`); running out signals `wasm-fuel-exhausted` | — |
+| `:live-frames` | A trap or host error leaves the frames of the stopped call readable while it is signalled (#2) | `call-frames` |
+| `:step` | Step into, over, out; breakpoints (#2) | `step-call` |
+| `:interrupt` | Stop a running call from another thread; it stops as a trap does (#2) | `interrupt-call` |
+| `:redefine` | Add or redefine fields of a live instance; running callers see a redefined function (#2) | `redefine-fields` |
+| `:snapshot` | Save an idle instance as a standard module (#3) | `snapshot-instance` |
+
+- Same shape as `repl-protocol`: `*engine-capabilities*` holds `(keyword description . operations)`; `known-capabilities` lists the keywords in table order; `operation-capability` maps an operation back.
+- `call-frames`, `step-call`, `interrupt-call`, `redefine-fields`, `snapshot-instance` are **reserved**: exported generic functions with lambda list `(object &rest args)` and a default method (on T) that signals `wasm-not-supported` with the operation and its capability. Their real lambda lists, values and semantics belong to #2 and #3, which may change these lambda lists.
+- Stack depth has no capability: every engine bounds it.
+
+### Limits
+
+- Every call is bounded in depth: at most `max-depth` wasm frames (of the outermost `invoke` / `call-function` and its nested calls); the call that would go deeper signals `wasm-call-stack-exhausted`. Never a Lisp stack overflow.
+- Fuel, on engines with `:fuel`: at least one unit per instruction executed, so every loop and recursion consumes it; a call that runs out signals `wasm-fuel-exhausted`. `NIL` = no fuel bound.
+- Per engine (`:max-depth`, `:fuel` initargs, `setf`-able accessors) and per call (`invoke` / `call-function` keywords, which win). Default depth 10000, default fuel NIL.
+
+### Conformance system
+
+`wasm-protocol/conformance` (secondary system in `wasm-protocol.asd`, package `wasm-protocol/conformance`), for any engine:
+
+```lisp
+(run-wast source engine &key name registry output) → wast-report
+  ;; SOURCE: a pathname, a string (script text) or a list of wast-command.
+  ;; NAME: for the report; default the file name ("i32.wast"), else "wast".
+  ;; REGISTRY: alist (name . instance) of more modules to import from.
+  ;; OUTPUT: stream for the spectest print functions (default: discarded).
+(run-wast-files files engine &key registry output) → list of wast-report    ; one per file
+(make-spectest engine &key output) → wasm-instance                        ; the spectest module
+(spec-fixture-directory) → pathname     ; the frozen wg-2.0 suite shipped in this repo (tests/fixtures/spec/)
+(spec-fixture-files) → list of the 90 .wast pathnames, sorted by name
+
+wast-report: wast-report-name, wast-report-kinds (command kinds in order of first appearance),
+  (wast-report-passed report kind), (wast-report-total report kind),
+  wast-report-failures (list of wast-failure, in script order), wast-report-summary
+wast-failure: wast-failure-line, wast-failure-kind, wast-failure-reason (a string)
+```
+
+- Commands, each counted under its kind (`wast-command-kind`): `module` passes when it instantiates (validated; named by its `$id`; becomes the current module); `register` when its instance exists (later modules import from it by that name); `invoke` / `get` when the action returns; `assert_return` when the results equal the expected values (`i32` / `i64` by value, floats by bits, `nan:canonical` / `nan:arithmetic` by the predicates, `ref.null` by `:null`, `ref.extern N` by `EQL` to N); `assert_trap` when the action or the module's instantiation signals a `wasm-trap` whose message starts with the text; `assert_exhaustion` the same with `wasm-call-stack-exhausted`; `assert_uninstantiable` like `assert_trap` on a module; `assert_unlinkable` when instantiation signals `wasm-link-error` whose message starts with the text; `assert_invalid` when the module (text, or binary read with `read-wasm`) signals `wasm-validation-error` from `validate-module` whose message starts with the text; `assert_malformed` when `read-wat` (quote) or `read-wasm` (binary) signals `wat-syntax-error` / `wasm-binary-error` (message not compared).
+- `assert_malformed` and `assert_invalid` never touch the engine. Modules of assertions never become current or named.
+- Action arguments: `i32.const` / `i64.const` the integer, floats `make-wasm-float` of the bits, `ref.null` `:null`, `ref.extern N` the integer N as the host value.
+- A module that fails leaves no current module: later actions without a module name fail with reason "no module".
+- Any error or other serious condition of one command (an engine bug, an unsupported instruction) is a failure of that command with the condition's text as reason; the run goes on. A script that does not read is one failure of kind `:script` and an otherwise empty report. Nothing in a file aborts the run. Time and fuel bounds are the caller's: an engine made with `:fuel` (and `:max-depth`) bounds every call.
+- Summary: `"<name>: <kind> <passed>/<total>, …"`, kinds in `wast-report-kinds` order, spelled as in the script (`assert_return`): `"i32.wast: module 1/1, assert_return 374/374, assert_trap 10/10"`.
+- `spectest` (registered as `"spectest"` in every run, fresh per file): `print`, `print_i32` `[i32]`, `print_i64` `[i64]`, `print_f32` `[f32]`, `print_f64` `[f64]`, `print_i32_f32` `[i32 f32]`, `print_f64_f64` `[f64 f64]` (no results; with OUTPUT each call writes one line that starts with the function's name), immutable globals `global_i32` 666, `global_i64` 666, `global_f32` 666.6 (bits `#x4426A666`), `global_f64` 666.6 (bits `#x4084D4CCCCCCCCCD`), `table` 10 20 `funcref`, `memory` 1 2, as the reference interpreter's `spectest.ml`. Built with `instantiate` on ENGINE (a module plus host functions), so an engine needs nothing more for it.
+
+### Default methods and the engine's part
+
+| Who | What |
+|-----|------|
+| Protocol | `instantiate` (validation, import resolution and link errors), `invoke` (designators, argument conversion and arity, the `:fuel` capability check), `instance-export`, `extern-kind`, host functions and their `call-function`, value conversion, checks around state access (`setf` conversion and mutability, bounds), conditions, capabilities table and reserved operations, the conformance system |
+| Engine | `engine-instantiate`, `call-function` on its functions, `instance-exports`, `instance-extern`, `extern-type`, `global-value` and its `setf`, `memory-size/-grow/-read/-write`, `table-size/-grow/-ref` and its `setf`, `engine-capabilities`, signalling traps, honouring depth and fuel |
+
+### Locked decisions
+
+| Decision | Choice |
+|----------|--------|
+| **Implementations** | Portable Common Lisp on SBCL, CCL, ECL and ABCL, protocol and engines (wasm-backend-lisp#1). No native library. |
+| **Values** | Integers in signed or unsigned range, results signed; floats are `wasm-float` bit patterns on every Lisp (no host float carries a NaN payload); `:null` for null references; externrefs are any Lisp object; funcrefs are function externs. Results are lists, host results multiple values. |
+| **Frames as data** | The state of a running call (frames, locals, operand stack, position) is plain data owned by the engine, never the Lisp stack: wasm calls do not recurse on the Lisp stack (wasm-backend-lisp#1). The protocol names no frame class in this slice; `call-frames` (#2) returns them. |
+| **Calls through a cell** | A function is called through its cell, so a redefinition (#2, `redefine-fields`) is seen by running callers and by every export and table entry. Externs are handles to the cell, not to one body. |
+| **Trap at the site** | Traps are signalled where they happen, with `error`, the wasm stack still in place; no engine catches its own trap to signal it again after unwinding. Host errors likewise, from a handler of the original error. Restarts of traps come with #2. |
+| **Bounded depth and fuel** | Stack depth and fuel are bounded and configurable per engine and per call; running out is `wasm-call-stack-exhausted` / `wasm-fuel-exhausted`, never a Lisp stack overflow or a hang. |
+| **Small engine surface** | The engine implements only the "Engine" row above; everything that can be checked once (links, conversion, arity, mutability, bounds) is the protocol's, so a second engine (Wasmtime) adds the same few methods. |
+| **Instances grow** | An instance is a CLOS object the engine subclasses; nothing in the protocol fixes its index spaces' sizes, so #2 adds and redefines fields of a live instance and #3 reads them back through `instance-extern`. |
+| **Reserved names** | `call-frames`, `step-call`, `interrupt-call`, `redefine-fields`, `snapshot-instance` and the capabilities `:live-frames :step :interrupt :redefine :snapshot` are taken; #2 and #3 specify them. |
+| **3.0 room** ([#4](https://github.com/egao1980/wasm-protocol/issues/4)) | Tail calls replace the top frame (depth does not grow); exceptions unwind the engine's frame stack to a handler, and an uncaught one becomes a new `wasm-error` subclass carrying the tag and values; GC references are Lisp objects passed as they are (like externrefs), `i31` an integer; `v128` gets a value struct like `wasm-float` (kind `:v128`, bits an integer); several memories and tables are already addressed by index through `instance-extern`, memory64 addresses are integers. New kinds (`:tag`) join `extern-kind`. |
+| **Conformance** | The protocol owns the runner and `spectest`; `assert_malformed` and `assert_invalid` are decided by `read-wat` / `read-wasm` / `validate-module`, never the engine. A command never aborts a file. The fixtures ship in the package (`spec-fixture-files`) so engines test through the public interface. |
+| **Dependencies** | None new. |
+
+### Check
+
+- Hand-written Rove cases for every item above, run against a small test engine in `tests/test-engine.lisp` (a tree-walking test double over a few instructions; the real interpreter is wasm-backend-lisp's): values and conversions, instantiation and each link error, calls, state access, every trap class and its message, host errors and their restarts, capabilities and not-supported, limits, `spectest`, the runner's counts and report over hand-written scripts in `tests/fixtures/engine/`.
+- The runner over all 90 spec fixtures with the test engine: every file reports (no abort), every `assert_malformed` (1300) and `assert_invalid` (1477) passes, and each kind's total equals the number of such commands in the file.
+- The interpreter (wasm-backend-lisp#1) is the runner's first real user: every `assert_return`, `assert_trap`, `assert_exhaustion` and `assert_unlinkable` of the suite.
+- Tests: 67 `deftest`s in package `wasm-protocol/engine-tests` (files `tests/engine-*.lisp`, test double `tests/test-engine.lisp`), part of `wasm-protocol/tests`. Cross-check done when the contract was written: a throwaway prototype of this section (not committed) passed all 67, the whole suite over the 90 fixtures in under a second.
+
+---
+
+## Slice 4b: the interpreter (wasm-backend-lisp)
+
+Scope: [wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1). An engine for the slice-4 protocol that runs WebAssembly **2.0 without SIMD**: every instruction the slice-3 validator accepts, imports and exports of every kind, segments and start, traps, depth and fuel. Not here: frames, restarts of traps, stepping, interrupt, redefinition ([#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)); snapshots ([#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)); 3.0 instructions ([wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4)); SIMD; speed. The design must not shut out any of these (locked rows below).
+
+### Surface
+
+The package `wasm-backend-lisp` exports one symbol in this slice:
+
+```lisp
+(defclass lisp-engine (wasm-engine) ())
+  ;; initargs :max-depth (default 10000) :fuel (default NIL), inherited; accessors
+  ;; engine-max-depth, engine-fuel (setf-able) as in slice 4.
+(engine-capabilities (make-instance 'lisp-engine)) → (:fuel)
+```
+
+Everything else is the protocol: `instantiate`, `invoke`, `call-function`, `instance-exports` / `-export` / `-extern`, `extern-type`, `global-value`, `memory-*`, `table-*`, host functions, the conditions. The engine's instance and extern classes subclass `wasm-instance`, `function-extern`, `global-extern`, `memory-extern`, `table-extern` and stay internal; a test or a caller never names them.
+
+```lisp
+(defvar *e* (make-instance 'wasm-backend-lisp:lisp-engine :max-depth 100000))
+(defvar *i* (stack-wasm:instantiate *e* (stack-wasm:read-wat "(module
+  (func $down (export \"down\") (param i32) (result i32)
+    (if (result i32) (i32.eqz (local.get 0)) (then (i32.const 0))
+      (else (call $down (i32.sub (local.get 0) (i32.const 1)))))))")))
+(stack-wasm:invoke *i* "down" '(50000))              ; → (0), 50 001 wasm frames, no Lisp recursion
+(stack-wasm:invoke *i* "down" '(200000))             ; signals wasm-call-stack-exhausted
+(stack-wasm:invoke *i* "down" '(3) :fuel 10)         ; signals wasm-fuel-exhausted
+```
+
+`call-frames`, `step-call`, `interrupt-call`, `redefine-fields`, `snapshot-instance` keep the protocol's default (`wasm-not-supported`) until #2 and #3.
+
+### Execution model
+
+- **Frame stack as data.** A running call is a stack of frame records, each with its function (the cell, below), its locals (a vector), its operand values and its position (the instruction node and its path, as traps report it), plus the label (control) entries of its open blocks. `call` pushes a frame and the interpreter loop goes on with it; `return` and the end of a body pop it. No wasm call is a Lisp call: the depth of the Lisp stack does not grow with wasm depth (only a host function, a Lisp function, adds Lisp frames, and a call back into wasm from it starts one more interpreter loop on top). The loop's state is reachable from one object per running call, so #2 can read and change it while a trap is signalled, and #3 can check that no call is running.
+- **Cells.** Each function of an instance (defined or imported) has one cell: the object `instance-extern`, `instance-export`, `ref.func`, table elements and imports hand out (EQ every time). `call`, `call_indirect`, exports and tables reach the body through the cell at the moment of the call, never a body or a closure captured earlier. #2 redefines a function by changing its cell.
+- **Nested calls.** A host function that calls into wasm (`invoke` / `call-function` on the same thread while a call of the same engine runs) runs on top of the running call: its frames count toward that call's depth, its instructions toward that call's fuel, and its own `:fuel` / `:max-depth` are ignored (slice 4). A host function is not a wasm frame. The same holds for a call made from a handler of a trap: the stopped call's frames are still there and count.
+- **Traps.** Signalled with `error` from the interpreter loop at the instruction that traps, before any frame is popped (handlers run with the wasm stack and every host frame between in place). Initargs: `:instance`, `:field` (the `func` node running, EQ to the module's; for segments and start at instantiation the `data-segment`, `element-segment` or start `func`), `:index` (an `idx`: index in its space, imports first, and `$name`), `:instruction` (the node, EQ to the body's), `:path` (`(:body 2)`, `(:body 1 :else 0)`), `:element` for the two element traps. No `:message`: the class text is the message (`"undefined element 5"`). A trap unwinds the frames of the call only when the handler stack lets it go past the call.
+- **Depth.** At most `max-depth` wasm frames in a call and its nested calls. The call that would push one more frame signals `wasm-call-stack-exhausted` with the caller as field and the `call` / `call_indirect` as instruction (the outermost call itself over the bound: the callee, no instruction). `max-depth` 10 runs `down(9)` (10 frames) and not `down(10)`.
+- **Fuel.** One unit per instruction node executed: every instruction of the flat model counts once when it starts, including `block`, `loop`, `if`, `br`, `call` and `nop`; the end of a block or body and a branch back to a `loop` (which restarts the loop's body without executing `loop` again) cost nothing; entering a callee costs nothing beyond its `call`; a host function costs nothing beyond the `call`; bulk instructions (`memory.fill`, `table.copy` …) are one unit each. With fuel N exactly N instructions run; the next one signals `wasm-fuel-exhausted` before it runs (field, instruction and path are that instruction's). Fuel is per call: each outermost `invoke` / `call-function` starts with its own bound (`:fuel`, else `engine-fuel`), not a running total over the engine's life.
+- **Instantiation.** In the spec's order: imports placed first in each index space, globals (constant expressions), tables, memories, exports, active element segments then active data segments in module order (an out-of-bounds segment traps with that segment as field and its index; segments applied before it stay applied), declarative element segments dropped, then the start function. Traps there are signalled from `instantiate`.
+
+### Numbers
+
+- **Integers.** `i32` / `i64` values are Lisp integers kept signed (as the protocol's values); every operation wraps modulo 2³² / 2⁶⁴ (`wasm-signed`), shift and rotate counts are taken modulo the width, division and remainder truncate toward zero; `i32.rem_s` of −2³¹ by −1 is 0, `i32.div_s` of it traps `integer overflow`.
+- **Floats.** `f32` / `f64` values are the protocol's `wasm-float` structures (bit patterns) everywhere a value lives: operand stack, locals, globals, host arguments and results. Loads, stores, `local.*`, `global.*`, `select`, calls, `reinterpret`, `neg`, `abs` and `copysign` move bits unchanged (a signalling NaN stays signalling, its payload and sign kept).
+- **Arithmetic** (`add sub mul div sqrt min max ceil floor trunc nearest`, `promote`, `demote`, `convert`) is IEEE 754 binary32 / binary64 with round-to-nearest-even in the operator's own precision, results bit-exact as the spec suite asserts them, the same on SBCL, CCL, ECL and ABCL. Signed zeros as IEEE: `-0 + -0 = -0`, `-0 + 0 = 0`, `min(0, -0) = -0`, `nearest(-0.5) = -0`, `sqrt(-0) = -0`. Overflow gives ±infinity, division by zero ±infinity, underflow subnormals or a signed zero; no host float trap (overflow, division by zero, invalid, inexact, underflow) ever escapes. How is the implementer's choice: special values (NaN, infinities, zeros) decided on the bits before any host arithmetic, and the rest either exact rationals rounded with the protocol's rounding, or host floats only where they cannot trap and give the correctly rounded result, or a per-Lisp float-trap mask in this repository (`#+sbcl` …, one function). No third-party float library.
+- **NaN results (locked, deterministic).** When an arithmetic operator's result is NaN: if an operand is a NaN, the result is the first NaN operand (left to right) with its quiet bit set, sign and payload otherwise kept (`f32.add nan:0x200001 1.0` → `nan:0x600001`); if no operand is a NaN (`0/0`, `inf − inf`, `0 × inf`, `sqrt(−1)`) the result is the positive canonical NaN (`#x7FC00000` / `#x7FF8000000000000`). This satisfies the spec (canonical in → canonical out, else arithmetic) and makes results the same on every Lisp, which #3's saved state relies on. `f64.promote_f32` of a NaN: sign kept, quiet bit set, the 23-bit payload in the top of the 52-bit one; `f32.demote_f64`: sign kept, quiet bit set, the top 23 bits of the payload. Canonical stays canonical both ways.
+- **Comparisons** with a NaN are false (`ne` true); `0 = -0`.
+- **Conversions to integers.** `trunc` of a NaN traps `invalid conversion to integer`, out of range (after truncation) `integer overflow`; `trunc_sat` saturates and maps NaN to 0.
+- **Memory** is a vector of octets, little-endian for every load and store, `memory-read` / `memory-write` see the same octets; a page is 65536 octets, at most 65536 pages, new pages zero. An access is in bounds when `address + offset + width ≤ size` with the address taken as unsigned 32-bit.
+
+### Conditions and restarts
+
+None new. The engine signals the protocol's traps and `wasm-call-stack-exhausted` / `wasm-fuel-exhausted` as above; host errors, link errors, value and access errors are the protocol's. Traps have no restarts in this slice (#2).
+
+### Locked decisions
+
+| Decision | Choice |
+|----------|--------|
+| **Implementations** | Portable Common Lisp on SBCL, CCL, ECL and ABCL (CI runs all four). No native library, no helper process. Per-Lisp code only behind reader conditionals in one place per concern (float traps), never `sb-*` in shared code paths. |
+| **Own frame stack** | Wasm calls never recurse on the Lisp stack. The state of a running call (frames, locals, operand stack, position, open labels) is plain data owned by the interpreter: #2 (frames, eval in frame, return from / restart a frame, stepping, interrupt) and #3 (saving an idle instance) build on it. Blocks and branches inside one function do not recurse either: a branch is a jump in the loop, never a Lisp `throw` per branch through a nest of Lisp frames per block. |
+| **Calls through a cell** | Every function is reached through its cell at the moment of the call (`call`, `call_indirect`, exports, tables, imports), so a redefinition (#2) is seen by running callers and by every extern. One extern per function, EQ everywhere it is handed out. |
+| **Trap at the site** | A trap is signalled by `error` with the wasm stack and the host frames between still in place; the interpreter never catches its own trap to signal it again later. A call from a handler runs on top of the stopped call (depth and fuel count). |
+| **Bounded depth and fuel** | Depth and fuel bounded and configurable per engine and per call (slice 4). Running out is `wasm-call-stack-exhausted` / `wasm-fuel-exhausted`, never a Lisp stack overflow, a heap exhaustion from runaway recursion within `max-depth`, or a hang. Fuel counting as in the execution model, exact. |
+| **Exact numbers** | Integers wrap; floats are bit patterns; arithmetic is correctly rounded IEEE in the operator's precision; the NaN rule above; no host float trap escapes; little-endian memory. Results agree bit for bit with the spec suite on all four Lisps. |
+| **Capabilities** | `(:fuel)` in this slice. `:live-frames`, `:step`, `:interrupt`, `:redefine` come with #2, `:snapshot` with #3. |
+| **Atomics** | Anything shared between threads (#2's interrupt flag, a stop request) goes through [`atomic-protocol`](https://github.com/egao1980/atomic-protocol) / `concurrency-protocol`, never `sb-*` or bordeaux-threads. This slice has no shared state. |
+| **3.0 room** ([wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4)) | Tail calls replace the top frame in place (depth does not grow). Exceptions unwind the frame stack to the frame with a matching `try_table` handler; an uncaught one leaves the call as the protocol's new condition. GC objects (structs, arrays) are Lisp objects on the operand stack and in locals, collected by the Lisp GC; `i31` an integer. `v128` is one more value struct. Every memory and table instruction already goes through its memory / table index (several memories), and the address width comes from the limits' address type (memory64). Opcode dispatch is data keyed by op (new opcodes add entries). |
+| **Speed** | Not a goal. No precompilation is required; the interpreter may walk the model's nodes. Report the numbers of a simple benchmark (e.g. `fac` and a loop of 10⁶ iterations on each Lisp) in the PR, without a target. |
+| **Dependencies** | `wasm-protocol` ≥ 0.4.0 only; the tests add `wasm-protocol/conformance` and `rove`. No third-party systems. |
+
+### Check
+
+Rove, `wasm-backend-lisp/tests` (package `wasm-backend-lisp/tests`), public interface only:
+
+- `tests/engine.lisp` (8): the class and its capabilities; instantiate and invoke (by name, index, extern; several results; i32 / i64 wrap; externref EQ); exports in order with kinds, EQ externs, imports as linked, funcref results and table elements EQ to the export, `extern-type` of each kind with current sizes; state (globals both ways, immutable refused, memory read / write / grow from host and wasm, bounds, new pages zero, past the maximum NIL / −1, tables get / set / grow, a host function in a table called by `call_indirect`); host functions calling back into wasm (50 alternations); host errors and `use-value` through wasm; linking between two instances (shared function, mutable global, memory, table; link errors against the provider's current memory size); start, active and passive data.
+- `tests/traps.lisp` (5): every trap class with exact message, instance, field (EQ), index (value and `$name`), instruction (EQ) and path, inside blocks and else arms and in a callee; traps of instantiation (data, element segment, start); a trap of nested wasm passes through a host function unchanged; **at the site**: inside the handler the host function between is still running (its special binding in effect, its `unwind-protect` cleanup not yet run), and a call made from the handler of a trap 50 frames deep with `:max-depth 60` has exactly 10 frames left.
+- `tests/limits.lisp` (6): 50 001 frames complete with `:max-depth 100000` and 200 001 signal `wasm-call-stack-exhausted` (no Lisp stack overflow, all four Lisps); the depth bound exact (10 frames in 10, the 11th signals, caller and `call` named); per-call bounds win and `setf` of the engine's; depth and fuel count through host callbacks with the nested call's own bounds ignored; fuel exact (`count(3)` = 16 instructions: 16 units run it, 15 stop at its last `br_if`; a call adds its `call` and argument); endless loops and recursion stop; per-call fuel, not a running total.
+- `tests/numbers.lisp` (2 + 91 rows): NaN payloads, signalling NaNs, −0, infinities and subnormals through params, locals, globals, memory, `select`, `call`, `call_indirect`, host functions and constants; little-endian stores and loads; `numeric-operators/0..90`: one row per case of the NaN rule, bitwise sign operators, signed zeros, round-to-even in f32 and f64, overflow / underflow / division by zero, conversions (promote, demote with the overflow tie, convert, trunc_sat, reinterpret) and integer wraparound.
+- `tests/spec.lisp` (90): `spec-suite/<file>` runs `run-wast` with `(make-instance 'lisp-engine :fuel 100000000)` over each of the 90 frozen wg-2.0 files (`spec-fixture-files`); every kind passes N of N and the report has no failures. Each file prints `<file>: <kind> N of M`. Totals over the suite: module 1126, register 21, invoke 155, assert_return 21453, assert_trap 2388, assert_exhaustion 15, assert_unlinkable 83, assert_malformed 1300, assert_invalid 1477 (no assert_uninstantiable in 2.0). Skip list (`*spec-skips*`): empty; any future entry is a row with its reason. The fuel bound is a hang guard only: no spec call comes near 10⁸ instructions, and a `wasm-fuel-exhausted` fails its command.
+- Contract state: 196 of 202 tests fail for the missing interpreter (no `engine-instantiate` method; the capabilities assertion). The 7 spec files with only `assert_malformed` / `assert_invalid` (obsolete-keywords, table-sub, unreached-invalid, utf8-custom-section-id, utf8-import-field, utf8-import-module, utf8-invalid-encoding) pass already: the protocol decides them. A throwaway prototype (Lisp-recursive, not committed) passed every hand-written test except the 50 000-frame one, which overflowed its Lisp stack as intended.
+- **Time.** The prototype ran the whole suite in 2.4 s on SBCL; the heaviest files were `memory_grow`, `skip-stack-guard-page` (10 assertions, each 10 000 frames of 1 056 `i64` locals: about 10⁷ local slots live at once, 10⁸ allocated over the file), `memory_fill`, `memory_copy`, `call_indirect`. Expect ABCL to be 10–50× slower and `skip-stack-guard-page` to take the longest there (tens of seconds; nothing is dropped for it). Frame locals should be allocated per frame and freed with it, so `skip-stack-guard-page` stays within the default heap of each Lisp.
