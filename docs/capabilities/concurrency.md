@@ -12,7 +12,7 @@ First-party code uses **concurrency-protocol** for threads, locks, semaphores an
 | Decision | Choice |
 |----------|--------|
 | Threads, locks, semaphores, condition variables | **[concurrency-protocol](https://github.com/egao1980/concurrency-protocol)** (package `concurrency-protocol`, nickname `stack-concurrency`) |
-| Atomics, CAS, memory barriers | **atomic-protocol**, kept as it is ([below](#atomics-atomic-protocol); barriers: atomic-protocol#5). concurrency-protocol may depend on it and does not re-export it. |
+| Atomics, CAS, memory barriers | [**atomic-protocol**](#atomics-atomic-protocol). concurrency-protocol may depend on it and does not re-export it. |
 | Implementation | Written directly per Lisp: SBCL, CCL, ECL, ABCL. Every other Lisp signals `unsupported-implementation`. No bordeaux-threads wrapper, no interim bt backend. |
 | bordeaux-threads | Stays an import (`v0.9.4`, bt2 API) for third-party code. First-party code migrates to concurrency-protocol (epic #882). No new first-party `bt2:` uses. |
 | Exit hooks, Ctrl-C, signals | process-protocol. Deadlines and `io-timeout`: io-protocol. |
@@ -72,7 +72,7 @@ An unhandled `error` in a thread ends that thread and is kept for `join-thread`.
 
 ### Out of scope (0.1.0)
 
-`without-interrupts` / `with-interrupts`, timers, thread priorities, thread pools (cl-stack-executors), barriers (atomic-protocol#5), LispWorks and Allegro.
+`without-interrupts` / `with-interrupts`, timers, thread priorities, thread pools (cl-stack-executors), LispWorks and Allegro.
 
 ---
 
@@ -84,7 +84,7 @@ An unhandled `error` in a thread ends that thread and is kept for `join-thread`.
 
 ## Atomics (atomic-protocol)
 
-**Repo:** [egao1980/atomic-protocol](https://github.com/egao1980/atomic-protocol) · **Status:** 0.1.2 · tracking [#748](https://github.com/egao1980/cl-stack/issues/748)
+**Repo:** [egao1980/atomic-protocol](https://github.com/egao1980/atomic-protocol) · **Status:** 0.2.0 · tracking [#748](https://github.com/egao1980/cl-stack/issues/748)
 
 Portable atomic operations with a real implementation per Lisp, ABCL included. It replaces the third-party `atomics` library (no ABCL) in first-party code.
 
@@ -102,6 +102,15 @@ Portable atomic operations with a real implementation per Lisp, ABCL included. I
 | `make-atomic-flag` · `atomic-flag-test-and-set` · `atomic-flag-clear` · `atomic-flag-value` | boolean |
 | `(cas place old new)` · `atomic-place-supported-p` | car, cdr, svref, symbol-value / special variables, struct slots, where the Lisp has native CAS; `unsupported-place` otherwise |
 | `atomic-implementation` | `:sbcl` `:ccl` `:ecl` `:abcl` (lock-free) or `:locks` |
+| `(memory-barrier &optional (kind :full))` | Order memory accesses on the calling thread. Returns one value, `nil`. |
+
+### Memory barriers
+
+Use `stack-atomic:memory-barrier` as a function. A `:write` barrier orders earlier writes before later writes. A `:read` barrier orders earlier reads before later reads. A `:full` barrier orders both reads and writes across the call. Omitting the argument requests a full barrier. A Lisp may provide a stronger fence.
+
+For example, write the payload, issue a write barrier, then publish an atomic flag. After observing the flag, a reader issues a read barrier before reading the payload. A barrier alone neither makes a compound operation atomic nor waits for another thread.
+
+The kind may be computed at runtime. Any other value, including explicit `nil`, signals `type-error` with the offending datum. There are no additional restarts. SBCL, CCL, ECL, ABCL and the lock fallback share this contract.
 
 | Lisp | Backed by | `cas` places |
 |------|-----------|--------------|
