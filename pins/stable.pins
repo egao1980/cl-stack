@@ -183,7 +183,7 @@
   ("revision-backend-jj" "0.3.2")
   ("diff-backend-lisp-source" "0.2.2")
   ;; Process / RPC / SSE
-  ("process-protocol" "0.10.1")
+  ("process-protocol" "0.11.0")
   ("process-backend-uiop" "0.4.0")
   ("named-readtables" "0.9")
   ("fset" "2.4.4")
