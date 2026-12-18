@@ -1,13 +1,28 @@
 # xml-protocol (wave-2 data)
 
-**Current (2026-12-06):** `xml-protocol` **0.1.0**, `xml-backend-native` **0.1.1**.  
-**Status:** **done**. [`egao1980/xml-protocol`](https://github.com/egao1980/xml-protocol) `0.1.0` and `xml-backend-native` `0.1.0` are on GHCR; cookbook [xml.md](../cookbooks/xml.md)
+[`xml-protocol` and `xml-backend-native`](https://github.com/egao1980/xml-protocol) **0.8.0** · [XML cookbook](../cookbooks/xml.md)
 
 A CLOS **XML Infoset** with pull events and a streaming writer. It hard-implements [`serdes-protocol`](serdes.md) `:xml`. It checks well-formed syntax only. XSD validation is in [`schema-protocol-xsd`](https://github.com/egao1980/schema-protocol-xsd) **0.1.4**, where `decode-validating` decodes and then calls `validate-instance`.
 
 Conventions: [API.md](../API.md). Pins: [pins.md](../pins.md). Gap row: [STDLIB-GAP.md](../STDLIB-GAP.md).
 
 ---
+
+## External DTD subsets
+
+An external subset in a `SYSTEM` or `PUBLIC` doctype signals
+`xml-protocol:xml-external-dtd-refused`, a subclass of `xml-entity-error`.
+The native parser never fetches the subset. Invoke the existing `continue`
+restart to keep the doctype and its identifiers and parse the document.
+
+```lisp
+(handler-bind ((xml-protocol:xml-external-dtd-refused #'continue))
+  (xml-protocol:decode "<!DOCTYPE r SYSTEM 'r.dtd'><r/>"))
+```
+
+The condition inherits the message and location readers. Unknown entities
+and external entity declarations still signal their own `xml-entity-error`
+and bypass this handler. These distinctions are part of the contract.
 
 ## Locked decisions
 
