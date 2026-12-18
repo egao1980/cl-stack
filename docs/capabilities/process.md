@@ -28,6 +28,7 @@ Conventions: [API.md](../API.md).
 | **Exit hooks** (0.8.0) | One process-protocol list run by one native entry per Lisp. Newest first; `eql` duplicates ignored; an error in a hook is reported and the rest still run. | Same order and error rules everywhere. CCL and ABCL hang on a failing native hook, and ECL skips symbols. |
 | **User interrupt** (0.8.0) | `user-interrupt` is a `deftype` over the native class, plus `user-interrupt-supported-p`. The `continue` restart resumes. | Existing `handler-case` code keeps working. SBCL and CCL need a handler to get there, and ABCL a SIGINT handler. |
 | **Unsupported Lisp** | `add-exit-hook` signals `process-error`; the `-supported-p` predicates say NIL | Never a silent no-op (cl-stack#882) |
+| **Command lines** (0.12.0) | One pure `parse-command-line` turns a command string into the argv list `run` / `launch` take. Two grammars: `:posix` (shell words, no expansion) and `:windows` (MSVC CRT rules). Windows CreateProcess program search for an unquoted program path with spaces. | Callers split strings on spaces themselves and break on `C:/Program Files/…` (lisp-mcp#129). The string → argv step belongs next to the argv API, once. |
 
 ```lisp
 (defclass process-backend () ())
@@ -119,6 +120,48 @@ Internals used: `si:*exit-hooks*` (ECL has no exported name), the JVM classes ab
 
 **Tests** (`tests/exit-test.lisp`): the registry runs in-process. Running at exit and Ctrl-C run in a child Lisp of the same implementation, started without init files, that loads process-protocol from the checkout. A child that cannot be found is a `skip` with the reason.
 
+### Command lines (0.12.0)
+
+[process-protocol#37](https://github.com/egao1980/process-protocol/issues/37). Callers that take a command as one string (lisp-mcp `repl-spawn`, launchers, config files) split it on spaces. An unquoted `C:/Program Files/Git/bin/sh.exe x` then runs `C:/Program`.
+
+```lisp
+(parse-command-line string &key syntax resolve-program directory)  ; → list of strings
+
+(define-condition command-line-syntax-error (process-error)
+  ((string   :reader command-line-syntax-error-string)     ; the whole input
+   (position :reader command-line-syntax-error-position))) ; index of the opening quote
+
+;; examples
+(parse-command-line "ros +Q run --")                      ; → ("ros" "+Q" "run" "--")
+(parse-command-line "C:/Program Files/Git/bin/sh.exe x")  ; Windows → ("C:/Program Files/Git/bin/sh.exe" "x")
+```
+
+Pure apart from the program search's file probes. Returns a fresh list of fresh strings; a blank string gives NIL. Not a shell: no expansion of `$`, `~`, globs; `| ; > &` are ordinary characters. A non-string STRING, or a SYNTAX other than `:posix` / `:windows`, is a `type-error`.
+
+**`:syntax :posix`** (default when `(windows-p)` is false)
+
+- Space, tab, newline and return separate words. Quoted and unquoted parts next to each other make one word (`a'b c'd` → `ab cd`). An empty quoted part is an empty argument (`''`, `""`).
+- `'…'`: everything literal, backslashes too.
+- `"…"`: `\` escapes `"` `\` `$` `` ` `` and newline; before any other character the backslash stays.
+- Outside quotes `\` escapes the next character; backslash-newline is removed; a trailing lone `\` stays.
+- An unterminated `'` or `"` signals `command-line-syntax-error` with the string and the opening quote's index (also the `command` slot of `process-error` holds the string).
+
+**`:syntax :windows`** (default when `(windows-p)`): the MSVC CRT / `CommandLineToArgvW` rules, applied to every word (argv[0] included).
+
+- Only space and tab separate words.
+- 2n backslashes then `"` → n backslashes, and the quote toggles quoting. 2n+1 backslashes then `"` → n backslashes and a literal `"`. Backslashes before anything else are literal (`C:\x\` stays).
+- Inside quotes `""` is a literal `"`, and quoting goes on.
+- The end of the string closes an open quote: never an error. `'` is an ordinary character.
+
+**`:resolve-program`** (default `(windows-p)`): the CreateProcess search for an unquoted program path.
+
+- Applies only when the first word is unquoted (no quote or escape characters in it). Candidates are the original text from the first word's start to the end of word k, for k = 1, 2, … while word k is unquoted (the whitespace between words is kept as written).
+- Shortest first: the first candidate that names an existing **file** (not a directory) becomes argv[0], and the remaining words follow. On Windows a candidate also matches with `.exe` added; argv[0] stays the text as written.
+- A relative candidate is probed against `:directory` (a pathname designator; default `*default-pathname-defaults*`).
+- No candidate matches → the words are returned as split. A candidate that is not a valid file name (wildcard characters, …) counts as missing; the search never signals.
+
+**Tests** (`tests/command-line-test.lisp`): both grammars on every platform; the program search on a temporary tree of files whose names hold spaces.
+
 ---
 
 ## Non-goals
@@ -138,4 +181,5 @@ Internals used: `si:*exit-hooks*` (ECL has no exported name), the JVM classes ab
 - [x] P1 `signal`: `set-signal` / `get-signal` / `raise-signal` / `valid-signals`. On Unix these are OS signals. On Windows they are in-process (no `enable-interrupt`).
 - [ ] Process trees: `:process-group` / `kill :tree` / `process-pid` / `supports-p` ([process-protocol#9](https://github.com/egao1980/process-protocol/issues/9)). Protocol **0.4.0** ([#10](https://github.com/egao1980/process-protocol/pull/10)) comes first, then uiop **0.3.0** ([#12](https://github.com/egao1980/process-backend-uiop/pull/12)).
 - [ ] Exit hooks + `user-interrupt` on SBCL, CCL, ECL and ABCL ([process-protocol#23](https://github.com/egao1980/process-protocol/issues/23)). The contract is `tests/exit-test.lisp`.
+- [ ] `parse-command-line` + `command-line-syntax-error` ([process-protocol#37](https://github.com/egao1980/process-protocol/issues/37)). The contract is `tests/command-line-test.lisp`. First user: lisp-mcp `repl-spawn` ([lisp-mcp#129](https://github.com/egao1980/lisp-mcp/issues/129)).
 - [ ] Move the users over (cl-stack#882): supervisor-protocol, browser-protocol, http-backend-async, llama-cpp and tui-backend-tty to `add-exit-hook`; cl-stack-micro, cl-stack-code and lisp-mcp to `user-interrupt`.
