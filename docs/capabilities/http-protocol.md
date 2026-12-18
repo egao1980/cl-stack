@@ -1,7 +1,7 @@
 # http-protocol (wave-1)
 
 **Issues:** [#3](https://github.com/egao1980/cl-stack/issues/3) · [#29](https://github.com/egao1980/cl-stack/issues/29) · [#30](https://github.com/egao1980/cl-stack/issues/30) · [#31](https://github.com/egao1980/cl-stack/issues/31) · [#32](https://github.com/egao1980/cl-stack/issues/32) · encoding [#45](https://github.com/egao1980/cl-stack/issues/45)/[#46](https://github.com/egao1980/cl-stack/issues/46)/[#47](https://github.com/egao1980/cl-stack/issues/47)  
-**Current (2026-12-06):** `http-protocol` **0.5.2**, `http-backend-async` **0.3.2** ([shared I/O loop](#shared-io-loop-http-backend-async-03x)), `http-backend-dexador` **0.2.7**.  
+**Pinned versions (2026-12-18)** `http-protocol` **0.9.0**, `http-backend-async` **0.7.0** ([shared I/O loop](#shared-io-loop-http-backend-async-03x)), `http-backend-dexador` **0.3.0**.
 **Status:** the brief is locked (#29 closed). The overlays and the CE backends are done.
 
 - `#30`: the sync backend [`http-backend-dexador`](https://github.com/egao1980/http-backend-dexador) and the `http` facade are **done**.
@@ -20,6 +20,30 @@ This is an httpx-shaped HTTP **client** facade: sync and async over `event-proto
 Conventions: [API.md](../API.md). TLS overlays: [overlays.md](../overlays.md). Event DX: [event-protocol.md](event-protocol.md).
 
 ---
+
+## Body codecs
+
+A library can register a format once at startup. Supply an encoder, a
+decoder or both. An encoder returns text or octets. A decoder takes octets.
+
+```lisp
+(http-protocol:register-data-codec
+ :note :encoder #'identity
+ :decoder (lambda (bytes)
+            (encoding-protocol:decode-octets bytes :encoding :utf-8))
+ :media-types '("application/x-note" "application/x-note-v1"))
+```
+
+The first name supplies the default Content-Type when encoding. An explicit
+header takes precedence. With `:auto`, either name selects the codec even
+with different case or parameters. Formats such as `:cbor` already have a
+media type, so they can omit `:media-types`.
+
+Registering the same format replaces its functions and aliases together.
+Use `http:with-data-codec` for a temporary override and
+`(http-protocol:unregister-data-codec :note)` to remove the registration.
+The [runnable example](https://github.com/egao1980/cl-stack-demos/tree/main/harness/http-codecs)
+shows how to restore the previous decoder on scope exit.
 
 ## Locked decisions
 
