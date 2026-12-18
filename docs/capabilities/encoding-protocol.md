@@ -1,7 +1,12 @@
 # encoding-protocol (P2)
 
-**Current (2026-12-08):** OCI **0.9.0**.  
-**Status:** **shipped**. [`egao1980/encoding-protocol`](https://github.com/egao1980/encoding-protocol) is on OCI at **0.3.0** (`stack-encoding`)
+[`egao1980/encoding-protocol`](https://github.com/egao1980/encoding-protocol) ships on OCI as **0.14.0** (package `stack-encoding`).
+
+For a legacy ZIP entry name in CP437, call
+`(stack-encoding:decode bytes :encoding :cp437)`.
+The aliases `:ibm437`, `"437"` and `"cspc8codepage437"` select the same codec.
+The [encoding demo](https://github.com/egao1980/cl-stack-demos/tree/main/harness/encoding)
+checks that re-encoding the name reproduces every byte.
 
 Binary-to-text and related encodings in one library:
 
