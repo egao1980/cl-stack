@@ -1,7 +1,7 @@
 # wasm: WebAssembly modules, text, binary and an engine
 
 **Epic:** [cl-stack#946](https://github.com/egao1980/cl-stack/issues/946). **3.0 features:** [wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4).
-**Status:** slice 1 in progress ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)). Nothing published yet.
+**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)). Slice 2 in progress ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)).
 
 A WebAssembly session behind [`repl-protocol`](repl.md), so `cl-stack-micro` can run a loop where the model's reply is annotated WAT. The engine is our own interpreter, in-process, with no native library and no helper process. A session saves as a standard `.wasm` file.
 
@@ -150,3 +150,142 @@ CLOS classes with readers. Every field, every instruction and the module are `wa
 - Hand-written Rove cases for every item above.
 - Round trip, `:folded` and `:flat`: `read → write → read` is `wasm-equal` for every text module and every quote module outside `assert_malformed` in the spec suite fixtures (WebAssembly/spec `wg-2.0`, 90 core `.wast` files, no SIMD; `tests/fixtures/spec/SOURCE`).
 - Every `assert_malformed (module quote …)` in the fixtures signals `wat-syntax-error`.
+
+---
+
+## Slice 2: binary format, name section, comments section
+
+Scope: the WebAssembly **2.0** core binary format without SIMD ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)). A module saves as a standard `.wasm` that Wasmtime, Node and browsers load, and loads back with its `$names` (the standard `name` section) and its comments (a custom section of ours, which other runtimes ignore). Not here: validation (slice 3), 3.0 encodings ([#4](https://github.com/egao1980/wasm-protocol/issues/4)).
+
+### Surface
+
+```lisp
+(write-wasm module &key stream (names t) (comments t))
+  ;; STREAM NIL → a fresh (simple-array (unsigned-byte 8) (*)).
+  ;; STREAM a binary output stream, or a pathname (file created or superseded) → MODULE.
+  ;; NAMES: write the name section. COMMENTS: write the comments section.
+(read-wasm source &key (names t) (comments t)) → wasm-module
+  ;; SOURCE: any (vector (unsigned-byte 8)), a binary input stream (read to its end) or a pathname.
+  ;; NAMES NIL / COMMENTS NIL: that section stays a plain custom-section field.
+(module-binary-form module &key (names t) (comments t)) → wasm-module
+  ;; A fresh module, wasm-equal to (read-wasm (write-wasm MODULE :names N :comments C) :names N :comments C).
+  ;; MODULE is not modified.
+```
+
+Example:
+
+```lisp
+(defvar *m* (stack-wasm:read-wat "(module
+  ;;@think 1
+  (func $add (export \"add\") (param $a i32) (param $b i32) (result i32)
+    (i32.add (local.get $a) (local.get $b))))"))
+
+(stack-wasm:write-wasm *m* :stream #p"add.wasm")    ; runs under wasmtime, node
+(stack-wasm:read-wasm #p"add.wasm")                 ; $add, $a, $b and ";;@think 1" are back
+(stack-wasm:wasm-equal (stack-wasm:read-wasm #p"add.wasm")
+                       (stack-wasm:module-binary-form *m*))   ; → T
+(stack-wasm:write-wasm *m* :names nil :comments nil)          ; the bare module
+```
+
+### What a save normalises (`module-binary-form`)
+
+`module-binary-form` states what `read-wasm ∘ write-wasm` gives back. Each rule is locked:
+
+| Rule | Choice |
+|------|--------|
+| **Field order** | Binary section order, stable within a kind: types (explicit, then implicit ones), imports, funcs, tables, memories, globals, exports, start, elems, datas. Index spaces keep their order. Custom sections sit at their placement (below). |
+| **Implicit types** | The spec's text rule: a type use without an index (function, imported function, `call_indirect`, a block type that does not fit the short form) takes the first type definition with the same params and results (names ignored), else a new `type-def` (no name, `final` T, no supertypes) appended after all types. Type uses are visited in `module-fields` order; within a func, its own type use first, then its body in instruction order (preorder: a block's type before its body, then-arm before else-arm). Same order as the `wat` crate. |
+| **Type uses** | Every function, imported function and `call_indirect` type use gets its index (an `idx` with the type's name) and the params and results of that type. Function and imported-function param names come from the name section's local names; other param names are NIL. An index that names no type gives empty params and results. |
+| **Block types** | A block type with an index keeps it (written as that type index). Without an index: no params and at most one result → written short, index stays NIL; else the implicit type's index, params and results from it. |
+| **Names** | With `:names t` every name the name section holds survives: module, functions (imported too), locals and params (imported functions' params too), labels, types, tables, memories, globals, elems, datas, and the params of type definitions. Every `idx` gets the name of what it refers to (function, local, label, type, table, memory, global, elem, data) when that has one, also where the text wrote a number; a label idx that targets the function body has no name. With `:names nil` every name is NIL. |
+| **Locals** | One `(name . val-type)` per local, as in the text model; the binary groups runs. |
+| **Element segments** | Items stay instruction lists (`func $f` reads as `((ref.func $f))`). An active segment always has its table idx (0 when the binary used a short form), a passive or declarative one NIL. |
+| **Data segments** | An active segment always has its memory idx. |
+| **Else arms** | An empty else arm reads as NIL (the writer emits `else` only for a non-empty arm). |
+| **Comments** | With `:comments t` every comment survives (module, fields, instructions, else arms; leading and trailing). With `:comments nil` all are NIL. |
+| **Custom sections** | Bytes kept. Placement as the reader reports it: NIL when no standard section follows it in the binary; `(:before :type)` when none precedes it; else `(:after S)`, S the nearest standard section before it (`:type :import :func :table :memory :global :export :start :elem :datacount :code :data`). |
+
+### Writer encoding (canonical)
+
+The output is canonical, and octet-equal to the `wat` crate (`wasm-tools parse`) wherever the model keeps what the text said:
+
+- Minimal LEB128 everywhere (u32, s32, s33, s64). Sections in standard order, empty sections omitted; no padding.
+- Data count section exactly when a function body uses `memory.init` or `data.drop` (the `wat` crate's rule), with the number of data segments.
+- Locals grouped into runs of the same type, in order.
+- Block types: `0x40` / one value type / s33 type index, per the rule above.
+- Element segments (flags): active, table idx 0, funcref, every item one `ref.func` → 0 (function indices); passive / declarative with the same items → 1 / 3 (elemkind `0x00`); active on another table with those items → 2; active on table 0 with expressions and ref type funcref → 4; passive / declarative with expressions → 5 / 7 (with the ref type); any other active segment → 6. The model does not keep whether the text wrote `funcref (ref.func $f)` or `func $f`, or an explicit `(table 0)`; the reference keeps those, so its flags can differ there (fixture `normalised.wat`).
+- Data segments: active on memory 0 → 0, passive → 1, active on another memory → 2.
+- Memarg: alignment written as its log2 (a non-power of two is a `wasm-encode-error`), then the offset. Memory instructions in 2.0 have no memory index: `memory.size` / `memory.grow` / `memory.fill` write the reserved `0x00`, `memory.copy` two, `memory.init` the data idx then `0x00`. A memarg or memory instruction whose memory idx is not 0 is a `wasm-encode-error` (multi-memory encodings are 3.0, #4). This differs from the multi-memory flag bit on purpose: the 2.0 spec suite marks memarg flags ≥ 32 as "malformed memop flags" and a non-zero reserved byte as "zero byte expected", and the reader follows the 2.0 suite.
+- `select` with a type list → `0x1C` vec; without → `0x1B`. `ref.null` → `0xD0` + `0x70` / `0x6F`.
+- Start: at most one; two `start` fields are a `wasm-encode-error`.
+- Custom sections at their placement, as the `wat` crate places `@custom`: for each standard section slot in order (also when that section is absent), the `(:before S)` customs, the section, the `(:after S)` customs, in field order; `(:before :type)` first of all; NIL placement after the last standard section. Then the `name` section, then the comments section.
+- A model the binary cannot hold signals `wasm-encode-error` with the node: an op with no 2.0 encoding (`ref.extern`, a `.wast` NaN pattern), a non-power-of-two alignment, a non-zero memory idx in an instruction, a second start, a string that is not Unicode scalar values.
+
+### The `name` section
+
+Standard layout, written when `:names t` and something has a name; nothing is written for a module with no names. Subsections in id order, only non-empty ones, entries by increasing index: 0 module, 1 function, 2 local (indirect: function → local), 3 label, 4 type, 5 table, 6 memory, 7 global, 8 elem, 9 data, 12 type parameter names (indirect: type → param; the `wasm-tools` extension, which the `wat` crate writes). Labels are numbered per function in instruction order (preorder) over every `block`, `loop` and `if`, named or not. The reader skips subsections it does not know (10, 11, 13 and others), ignores names for indices outside their space, and signals `wasm-custom-section-error` for a malformed section (truncated, sizes that do not match, bad UTF-8, a known subsection twice or out of order).
+
+A custom-section field named `name` in the model (one kept opaque by `:names nil`) is written as is, and then no name section is generated.
+
+### The comments section
+
+A custom section named **`cl-stack.comments`**, written after the `name` section when `:comments t` and the module has a comment. Other runtimes ignore it. Layout (u32 = unsigned LEB128, `name` = u32 length + UTF-8 bytes, `vec(x)` = u32 count + items):
+
+```
+content  ::= version:u32 (= 1)  vec(entry)
+entry    ::= target  slot:byte  vec(comment)          ; a non-empty vec
+target   ::= 0x00                                     ; the module
+           | 0x01 section:byte index:u32              ; a field
+           | 0x02 section:byte index:u32 expr insn:u32 ; an instruction
+section  ::= 0x00 custom | 0x01 type | 0x02 import | 0x03 func | 0x04 table | 0x05 memory
+           | 0x06 global | 0x07 export | 0x08 start | 0x09 elem | 0x0B data
+expr     ::= 0x00 function body | 0x01 global init | 0x02 elem offset
+           | 0x03 k:u32 (elem item k) | 0x04 data offset
+slot     ::= 0x00 leading | 0x01 trailing | 0x02 else-trailing (an if only)
+comment  ::= kind:byte (0x00 line, 0x01 block)  text:name
+```
+
+- `index` is the field's ordinal within its section's entries as written: imports among imports, funcs among defined funcs (the function section), customs among the custom-section fields written (the generated `name` and comments sections are not counted; start is 0).
+- `insn` is the instruction's preorder ordinal within that expression, from 0: an instruction, then its body, then its else arm, then the next one.
+- Entries are written sorted by their encoded target and slot (tag, section, index, expr, k, insn, slot), each target and slot once; comments in model order. Implicit type definitions carry no comments.
+- The reader signals `wasm-custom-section-error` for a malformed section: another version, an unknown tag, section, expr, slot or kind, an index or ordinal with no node, `else-trailing` on a non-`if`, an expr that does not belong to the section, a repeated target and slot, bad UTF-8, trailing or missing bytes.
+- A custom-section field named `cl-stack.comments` in the model is written as is, and then no comments section is generated.
+
+Example: `;; m` + `(module ;; f` + `(func ;; i` + `nop (block ;; b` + `) …) (; end ;))`: entries module/leading `" m"`, module/trailing block `" end "`, func 0/leading `" f"`, func 0 body insn 0/leading `" i"`, func 0 body insn 1/trailing `" b"`. The test `comments-section-layout` pins one such module octet for octet.
+
+### Reader
+
+- Strict 2.0 binary: everything the spec suite's `assert_malformed (module binary …)` cases reject signals `wasm-binary-error`, including non-minimal LEB128 past the type's byte limit or with unused bits set, section order and sizes, function/code count mismatch, data count mismatch or a data count section missing where `memory.init` / `data.drop` need it, too many locals, malformed import kinds, reference types and section ids, memarg flags ≥ 32, a non-zero reserved memory byte, illegal opcodes, invalid UTF-8 in names. Nothing else is checked (types and indices are slice 3).
+- Unknown custom sections pass through as `custom-section` fields with their bytes and placement.
+- Reads the whole input; offsets count octets from the start of the input.
+
+### Conditions and restarts
+
+| Condition | Parent | Readers | Restarts |
+|-----------|--------|---------|----------|
+| `wasm-binary-error` | `wasm-error` | `wasm-binary-error-offset` (integer, the octet offset in the input where the offending item starts; at most the input length), `wasm-binary-error-message` (string) | — |
+| `wasm-custom-section-error` | `wasm-binary-error` | `wasm-custom-section-error-name` (`"name"` or `"cl-stack.comments"`) | `skip-section` |
+| `wasm-encode-error` | `wasm-error` | `wasm-encode-error-node` (the model object), `wasm-encode-error-message` | — |
+
+- Initargs: `:offset :message`, `:name`, `:node :message`.
+- `skip-section` keeps that custom section as a plain `custom-section` field (its bytes and placement) and reading goes on; nothing from it is applied. The function `skip-section` (optional condition) invokes it, like `skip-field`.
+- Magic (`\0asm`) wrong → offset 0; version not 1 → offset 4; an unknown section id → the offset of that id.
+
+### Locked decisions
+
+| Decision | Choice |
+|----------|--------|
+| **Dependencies** | `encoding-protocol` for UTF-8 (already a dependency). No `buffer-protocol` (it pulls cffi and static-vectors; the epic says lightweight): plain CL octet vectors and binary streams. |
+| **LEB128** | The stack has none: wasm-protocol carries its own reader and writer for now (u32, s32, s33, s64, with the spec's length limits). The move to `encoding-protocol` is filed separately; when it lands, wasm-protocol uses it. |
+| **Implementations** | SBCL, CCL, ECL, ABCL. Float constants stay bit patterns: no host floats. |
+| **Canonical writer** | One output per model (rules above). `write-wasm` never reorders what the model orders, and the reader reports what lets the writer reproduce the positions. |
+| **2.0 reader** | 2.0 suite semantics, including the single reserved memory byte and memarg flags < 32. 3.0 changes them (#4). |
+| **3.0 room** ([#4](https://github.com/egao1980/wasm-protocol/issues/4)) | Opcode and section tables are data keyed by byte, so 3.0 adds entries: heap types read and written as s33 (negative = abstract heap type, non-negative = type idx), so `ref-type` with an `idx` heap type fits; the type section reads `rec` (0x4E) groups and `sub` / `sub final` (0x50 / 0x4F) entries into `type-def` final / supertypes and a rec-group field; the tag section (13) sits between memory and global and joins the comments section's section byte list as 0x0D; multi-memory moves the memory idx into memarg flag bit 6 and the reserved bytes become memory indices; memory64 uses limits flags 0x04–0x07 for `limits-address-type :i64`; name subsections 10 (fields), 11 (tags) and 13 (tag params) join the reader and writer. Implicit types then match only a final, supertype-free type in a single-type rec group. |
+
+### Check
+
+- Curated fixtures `tests/fixtures/binary/*.wat` with their reference `.wasm` from the `wat` crate (wasmtime-py 51.0.0 `wat2wasm`, generator `tests/fixtures/gen_reference.py`): every section, every 2.0 instruction family including the 0xFC ops, names in every subsection including labels, imports and exports of each kind, every elem and data form, custom placements. `(write-wasm (read-wat wat) :comments nil)` is octet-equal to the reference for every file but `normalised.wat` (forms the model does not keep, above). Reading each reference gives a module `wasm-equal` to `(module-binary-form (read-wat wat) :comments nil)`.
+- Reference binaries for every text module (and quote module outside `assert_malformed`) of the 90 spec fixtures, keyed by file and `wast-command-line` (`tests/fixtures/reference/*.txt`; the `wat` crate refuses one, recorded): `(wasm-equal (read-wasm (write-wasm m)) (read-wasm reference))`.
+- Round trip over the same modules: `(wasm-equal (read-wasm (write-wasm m)) (module-binary-form m))`, also with `:names nil :comments nil`.
+- Every `(module binary …)` of the fixtures outside `assert_malformed` reads; every `assert_malformed (module binary …)` signals `wasm-binary-error` with an offset within the input.
+- Hand-written cases: LEB128 edges, NaN payloads and -0, names per subsection, comments per slot, the comments section octet for octet, implicit types, custom placement, `:names nil` / `:comments nil`, the conditions and `skip-section`, streams and pathnames, `module-binary-form` not modifying its argument.
