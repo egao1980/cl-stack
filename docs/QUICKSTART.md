@@ -148,11 +148,11 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `sat-backend-dpll` | **0.2.0** | DPLL SAT backend, DRAT proofs |
 | `sat-backend-cdcl` | **0.5.0** | CDCL SAT backend: watched literals, clause learning, VSIDS, restarts, incremental sessions, DRAT proofs |
 | `http2-spec` | **0.1.0** | RFC 9113 stream states + flow control `defspec`. MBT driver + frozen regression traces for `http2` ≥ 2.1.2 |
-| `rpc-protocol` | **0.3.0** | `*rpc-principal*` (caller bound by the transport). RPC modes (`stack-rpc`) · [cookbook](cookbooks/rpc.md) |
+| `rpc-protocol` | **0.4.0** | Catch `rpc-timeout` and `rpc-transport-error` across transports. `*rpc-principal*` (caller bound by the transport). RPC modes (`stack-rpc`) · [cookbook](cookbooks/rpc.md) |
 | `rpc-protocol-json` | **0.2.0** | JSON-RPC 2.0 codec, shared request checks |
 | `rpc-protocol-grpc` | **0.3.0** | gRPC binding. `rpc-serve :authenticate` (gRPC call → principal) binds `*rpc-principal*`. `:call-stream` / `:bidi-stream` → `grpc-stream` |
 | `rpc-backend-inprocess` | **0.1.0** | in-process unary |
-| `rpc-backend-stdio` | **0.7.0** | Newline JSON-RPC over process-protocol. One write lock per transport; `start-stdio-rpc-transport` launches a `:command` child eagerly. `rpc-serve :dispatch :concurrent` (0.6.0): a request per thread, `:barrier-methods`; held messages survive EOF (0.6.1) |
+| `rpc-backend-stdio` | **0.8.0** | Peer closure and timeout conditions inherit from the portable RPC types. Newline JSON-RPC over process-protocol. One write lock per transport; `start-stdio-rpc-transport` launches a `:command` child eagerly. `rpc-serve :dispatch :concurrent` (0.6.0): a request per thread, `:barrier-methods`; held messages survive EOF (0.6.1) |
 | `rpc-backend-http` | **0.3.0** | JSON-RPC POST (client + Clack). `:authenticate` |
 | `rpc-backend-sse` | **0.3.0** | JSON-RPC as SSE `data:`. `:authenticate` |
 | `sse-protocol` | **0.2.0** | `text/event-stream` framing (`stack-sse`) · [cookbook](cookbooks/sse.md) |
