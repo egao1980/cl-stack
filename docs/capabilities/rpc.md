@@ -67,8 +67,9 @@ The default stream methods on `rpc-transport` signal unimplemented, so unary tra
 (defun rpc-close (stream-or-transport &key) …)
 (defun rpc-invoke (method params &key mode timeout id metadata transport) …)
 
-(defun rpc-serve (handler &key transport) …)
-(defun rpc-serve-stream (handler &key transport) …)
+(defun rpc-serve (handler &rest options &key transport &allow-other-keys) …)        ; 0.3.0: options → backend
+(defun rpc-serve-stream (handler &rest options &key transport &allow-other-keys) …)
+(defvar *rpc-principal* nil)   ; 0.3.0: the caller, bound by the serving transport
 
 ;; codec GFs — methods live in rpc-protocol-json (and later codecs)
 (defun encode-request (method params &key id codec) …)
@@ -94,6 +95,14 @@ Transports classify bodies and replies through one place ([rpc-protocol-json#9](
 ```
 
 Server apps of rpc-backend-http / rpc-backend-sse 0.2.0 also refuse (before the handler) a Host / Origin that does not name the server (403, `middleware-cors:wrap-origin-guard`, keys `:allowed-hosts` / `:allowed-origins`) and a Content-Type other than `application/json` (415). stdio follows in [rpc-backend-stdio#33](https://github.com/egao1980/rpc-backend-stdio/issues/33).
+
+## Who is calling (rpc-protocol 0.3.0)
+
+- `*rpc-principal*`: the caller as the serving transport authenticated them (opaque, `equal`-comparable; never the raw credential). `NIL` = anonymous.
+- The transport binds it around each handler call, in the handler's thread, from its own auth step only. rpc-backend-http / rpc-backend-sse 0.3.0: `:authenticate`, a function of the Clack env → principal or `NIL`, called once per request after the checks. `NIL` is served anonymously; refusing is a gate's job (middleware in front).
+- Handlers read it and never take a principal from the payload. A handler that hands work to another thread captures it first.
+- `rpc-serve` passes its other options to `backend-rpc-serve`. Backend generic lambda lists are unchanged; an option a backend does not take is an error.
+- Not yet: gRPC ([rpc-protocol-grpc#7](https://github.com/egao1980/rpc-protocol-grpc/issues/7), needs [grpc-protocol#9](https://github.com/egao1980/grpc-protocol/issues/9)); stdio and in-process do not authenticate.
 
 ## Non-goals
 
