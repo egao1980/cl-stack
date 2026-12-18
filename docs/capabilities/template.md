@@ -244,16 +244,35 @@ Generic functions a backend specialises for its own values and emitters; the def
 
 | GF | Called for | Default |
 |----|-----------|---------|
-| `(template-add a b)` | `(:op "+" a b)`, both modes | numbers add, strings / sequences concatenate (`:value-size`), else `template-render-error` |
-| `(template-concat a b)` | `(:op "~" a b)`, both modes | `template-string` of both, joined (`:value-size`) |
+| `(template-add syntax a b)` | `(:op "+" a b)`, both modes | numbers add, strings / sequences concatenate (`:value-size`), else `template-render-error` |
+| `(template-concat syntax a b)` | `(:op "~" a b)`, both modes | `template-string` of both, joined (`:value-size`) |
 | `(emitter-attribute-value emitter tag name parts)` | every `(:attr NAME VALUE)` whose VALUE is not a literal string | the string 0.7.0 put in the `begin-element` alist |
 
 `parts` keeps literal text apart from values and values unconverted: `(:text . "lit")` and `(:value . object)` for an attribute made of parts, `((:expr . object))` for one expression. The return value goes in the alist. `line-prefix-emitter` (`:indent`) forwards it.
 
 ```lisp
-(defmethod tp:template-add ((a html:safe-html) b) (html-concat a b))   ; Markup + str
+(defmethod tp:template-add (syntax (a html:safe-html) b) (html-concat a b))   ; Markup + str, any syntax
 (defmethod tp:emitter-attribute-value ((e markup-emitter) tag name parts)
   (if (url-attribute-kind name) (check-parts …) (call-next-method)))   ; URL check for any front end
+```
+
+## Operators dispatch on the syntax (0.13.0)
+
+Every operator generic takes SYNTAX first: the syntax object of the template being rendered (`current-template-syntax`; a macro keeps its defining template's; NIL outside a render; `evaluate-expression :syntax`). Both modes pass the same object (template-protocol#50). Normative: the "operators dispatch on the syntax" section of `src/expression.lisp`; tests `tests/operator-syntax-test.lisp`.
+
+| Operator | GF |
+|----------|----|
+| `+` `-` `*` `/` `//` `%` `**` | `template-add` `template-subtract` `template-multiply` `template-divide` `template-floor-divide` `template-modulo` `template-power` |
+| `~`, unary `-` | `template-concat`, `template-negate` |
+| `==` `!=`, `<` `<=` `>` `>=`, `in` | `template-equal`, `template-compare`, `template-contains-p` (not called for two reals) |
+
+- A front end owns its value rules on plain data (T, NIL, numbers, strings, vectors, hash tables) with methods on its syntax class; other syntaxes keep the defaults (the 0.12.0 rules). Jinja (template-backend-jinja 0.12.0): bools as ints, `str % x` for any x.
+- A backend value type leaves SYNTAX unspecialised: `(defmethod tp:template-add (syntax (a my-value) b) …)`.
+- A filter or global that applies an operator passes `(tp:current-template-syntax)`.
+
+```lisp
+(defmethod tp:template-add ((s jinja-syntax) a b)       ; True + 1 = 2, in Jinja only
+  (if (bool-next-to-number-p a b) (tp:template-add s (int a) (int b)) (call-next-method)))
 ```
 
 ## Front ends decide structure
