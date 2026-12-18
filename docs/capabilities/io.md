@@ -1,110 +1,24 @@
 # io-protocol (P2)
 
 **Issues:** [#140](https://github.com/egao1980/cl-stack/issues/140)  
-**Current (2026-12-07):** `io-protocol` **0.2.0**. `io-socket` **0.10.1** has deadline-bounded sockets, listeners and UDP, Unix-domain sockets and Windows named pipes. UDP, multicast and Unix sockets work on CCL, ECL and ABCL too; ECL is IPv4 only and signals `io-unimplemented` for IPv6.  
-**Status:** wave-1 has **shipped** as OCI **0.1.0**: a CLOS shell with a default print/read, in the manner of Java's ObjectInput / ObjectOutput.
+[io-protocol 0.3.1](https://github.com/egao1980/io-protocol) provides object input and output on Gray streams. The same repository ships `io-socket` for deadline-bounded sockets, listeners, UDP, Unix-domain sockets and Windows named pipes.
 
-`io-protocol` gives you portable **object streams**: `read-object` and `write-object` on Gray streams. **No serdes, no JSON.** By default it uses the readable Lisp **print** and **read** (like `repr` in Python). Specialize the two functions when you need another wire form.
+## Object streams
 
-[`serdes-protocol`](serdes.md) stays **separate**. **io-protocol does not reference serdes.**
+Wrap an existing stream with `stack-io:make-object-input-stream` or `stack-io:make-object-output-stream`. Both constructors default to character streams. Pass `:element-type '(unsigned-byte 8)` for binary streams. Closing the wrapper closes the underlying stream.
 
-Conventions are in [API.md](../API.md). Gray streams come from `trivial-gray-streams`.
+| Operation | Default behavior |
+|-----------|------------------|
+| `write-object` | Write the value with `prin1`, add a space and return the value. |
+| `read-object` | Read one datum with `sexp-protocol:safe-read-sexp`. Return `:eof` between objects at end of input, including after complete comments. |
+| `underlying-stream` | Return the wrapped stream. Gray character or byte operations pass through to it. |
+| `object-input-stream-symbols` | Return the symbols supplied to the input constructor with `:symbols`. |
 
----
+The reader accepts `nil`, `t`, existing keywords and explicitly supplied symbols. It never interns a new symbol or evaluates input. Unknown symbols, refused syntax, malformed input and EOF inside an object signal `io-read-error`. Printing an arbitrary Lisp object does not guarantee it can be read back.
 
-## Prior art
+Binary streams carry UTF-8. The input wrapper uses the incremental decoder from `encoding-protocol` and replaces malformed sequences with U+FFFD. It requests characters as needed and keeps lookahead across calls. With `:preserve-whitespace t`, the safe reader returns at a closing parenthesis or quote without waiting for another byte. A number or symbol needs a delimiter or EOF.
 
-| Ecosystem | Analogue |
-|-----------|----------|
-| **Java** | `ObjectInput` / `ObjectOutput` |
-| **Python** | `repr` / `eval`. The CL analogue is `prin1` / `read` (REPL) |
-| **CL** | `prin1` and `read` as in the REPL, plus Gray streams |
-
----
-
-## Locked decisions
-
-| Decision | Choice | Rationale |
-|----------|--------|-----------|
-| **Shape** | A protocol: classes and generic functions | No format registry and no serdes dependency |
-| **DX** | `(read-object stream)` / `(write-object stream value)` | Java ObjectInput/Output |
-| **Default `write-object`** | **`prin1`** to the stream, followed by a whitespace separator | Usable out of the box, with the native Lisp printer |
-| **Default `read-object`** | Plain **`read`** (same as the REPL), with the ambient `*package*` / `*read-eval*`. At EOF it returns `:eof` | No sanitizing. The caller owns the dynamic bindings |
-| **Package / reader dynamics** | **Leave ambient** (whatever the REPL or the caller has bound) | Matches `read` / `prin1` at the REPL |
-| **Circularity / unreadable** | `prin1` signals or fails as it does today. No custom printer protocol in wave-1 | Keeps the shell thin |
-| **Character streams** | The default print/read on the underlying character stream | The primary path |
-| **Binary streams** | The default encodes and decodes the same printed text as UTF-8 (Babel), then uses prin1/read | One default for both element types. It is still not serdes |
-| **Serdes** | Out of scope | An optional external specialization later |
-| **`io-unimplemented`** | Reserved for subclasses that **disable** the default print/read | It is no longer the base default |
-| **Not wave-1** | DataInput primitives, Java serialization, cl-store | Follow-on work |
-
----
-
-## Layering (locked)
-
-```text
-io-protocol          ← object streams + default prin1/read
-                       NO serdes-protocol dependency
-
-serdes-protocol      ← separate format track
-```
-
-**Reject:** io → serdes.  
-**Accept:** printable Lisp as the default. Specialize `read-object`/`write-object` elsewhere when needed.
-
----
-
-## Repo layout
-
-| Layer | Repo |
-|-------|------|
-| Protocol | `egao1980/io-protocol` (nick `stack-io`) |
-
-Dependencies: `trivial-gray-streams` and `babel` (UTF-8, for the binary default only).
-
----
-
-## Protocol surface
-
-```lisp
-(defpackage #:io-protocol
-  (:nicknames #:stack-io)
-  (:use #:cl)
-  (:export #:io-error #:io-read-error #:io-unimplemented
-           #:object-input-stream #:object-output-stream
-           #:binary-object-input-stream #:binary-object-output-stream
-           #:character-object-input-stream #:character-object-output-stream
-           #:read-object #:write-object
-           #:make-object-input-stream #:make-object-output-stream
-           #:underlying-stream))
-
-(defclass object-input-stream ()
-  ((underlying :initarg :underlying :reader underlying-stream)))
-(defclass object-output-stream ()
-  ((underlying :initarg :underlying :reader underlying-stream)))
-
-;; + Gray binary/character subclasses (delegate byte/char I/O to underlying)
-
-(defgeneric write-object (stream object &key)
-  (:documentation "Default on object-output-stream: prin1 + space."))
-
-(defgeneric read-object (stream &key)
-  (:documentation "Default on object-input-stream: plain read (REPL); :eof at end."))
-
-(defmethod write-object ((s character-object-output-stream) object &key)
-  (prin1 object (underlying-stream s))
-  (write-char #\Space (underlying-stream s))
-  object)
-
-(defmethod read-object ((s character-object-input-stream) &key)
-  (handler-case (read (underlying-stream s))
-    (end-of-file () :eof)))
-
-;; binary-*-stream defaults: same via Babel UTF-8 bridge to a string stream
-;; (or flexi-streams if already loaded — prefer Babel-only to match stack pins)
-```
-
-The Gray methods `stream-read-byte` / `stream-write-char` / … pass through to `underlying-stream` unchanged.
+Specialize the two generic functions on a stream subclass to change the wire representation. For format selection and event parsing, see [serdes-protocol](serdes.md). The [I/O cookbook](../cookbooks/io.md) shows both stream types.
 
 ### Conditions
 
@@ -164,17 +78,8 @@ Listeners live in the same repo, in the system `io-socket` (nickname `stack-io-s
 ## Non-goals
 
 - Format selection (`:json`, …) inside io-protocol  
-- serdes in `.asd` or exports  
-- A guaranteed round-trip for all CLOS instances (only what `prin1`/`read` already do)  
+- A guaranteed round trip for arbitrary CLOS instances
 - Replacing the http-protocol body streams  
-
----
-
-## Implementation tasks
-
-- [x] Brief lock: [#140](https://github.com/egao1980/cl-stack/issues/140)
-- [x] Repo `io-protocol`: the classes, the **default prin1/read**, the binary UTF-8 bridge and a Rove round-trip test
-- [x] OCI and pin: `ghcr.io/egao1980/cl-systems/io-protocol:0.1.0`
 
 ---
 
@@ -188,9 +93,8 @@ Task recipes are in [cookbooks/io.md](../cookbooks/io.md).
 (with-output-to-string (raw)
   (let ((out (stack-io:make-object-output-stream raw)))
     (stack-io:write-object out '(:a 1))
-    (stack-io:write-object out "hi"))
-  ;; raw => "(:A 1) \"hi\" "
-  )
+    (stack-io:write-object out "hi")))
+;; => "(:A 1) \"hi\" "
 
 (with-input-from-string (raw "(:A 1) \"hi\"")
   (let ((in (stack-io:make-object-input-stream raw)))

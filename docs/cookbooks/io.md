@@ -2,16 +2,16 @@
 
 **Audience:** people who know Java `ObjectInput` / `ObjectOutput`, or who want to “write Lisp values to a stream”. JSON and other format codecs are a different topic.
 
-**Package:** [`io-protocol`](https://github.com/egao1980/io-protocol) (`stack-io`) · OCI **0.1.0**
+**Package:** [`io-protocol`](https://github.com/egao1980/io-protocol) (`stack-io`) · OCI **0.3.1**
 
 Capability brief: [io.md](../capabilities/io.md). For format codecs see the [serdes cookbook](serdes.md).
 
 ```lisp
-(cl-repo:load-system "io-protocol" :version "0.1.0")
+(cl-repo:load-system "io-protocol" :version "0.3.1")
 ;; nick: stack-io
 ```
 
-There is no serdes dependency. The default wire form is CL `prin1` / `read`, the shape you see at the REPL. Specialize `read-object` / `write-object` elsewhere when you need another representation.
+`write-object` prints a Lisp value with `prin1`. `read-object` uses the safe S-expression reader. It never interns symbols or evaluates input.
 
 ---
 
@@ -26,7 +26,7 @@ There is no serdes dependency. The default wire form is CL `prin1` / `read`, the
     (stack-io:write-object out "hi")))
 ;; ⇒ "(:A 1) \"hi\" "
 
-(with-input-from-string (raw "(:A 1) \"hi\"")
+(with-input-from-string (raw "(:A 1) \"hi\" #| done |#")
   (let ((in (stack-io:make-object-input-stream raw)))
     (list (stack-io:read-object in)
           (stack-io:read-object in)
@@ -37,8 +37,8 @@ There is no serdes dependency. The default wire form is CL `prin1` / `read`, the
 | Call | Behavior |
 |------|----------|
 | `write-object` | `prin1` plus a trailing space. |
-| `read-object` | Plain `read`. At EOF it returns `:eof`. |
-| Package / `*read-eval*` | **Ambient.** The caller owns the dynamic bindings. |
+| `read-object` | Returns `:eof` after whitespace or complete comments. Truncated objects and unfinished block comments signal `io-read-error`. |
+| Symbols | `nil`, `t`, existing keywords and symbols listed in `make-object-input-stream :symbols` are accepted. |
 
 Gray stream calls pass through: `read-char` / `write-char` / … go to the underlying stream.
 
@@ -46,7 +46,7 @@ Gray stream calls pass through: `read-char` / `write-char` / … go to the under
 
 ## 2. Binary streams
 
-Binary streams carry the same printed text, encoded as UTF-8 through Babel:
+Binary streams carry the same text in UTF-8. Input is decoded in one pass as the reader requests characters. A peer may send a complete list or quoted string and wait for a reply. End a number or symbol with a separator so the reader knows the token is complete.
 
 ```lisp
 (let ((out (stack-io:make-object-output-stream binary-stream
@@ -60,7 +60,7 @@ Binary streams carry the same printed text, encoded as UTF-8 through Babel:
 
 ---
 
-## 3. Opt out of default print/read
+## 3. Specialize the default methods
 
 Subclass and signal `io-unimplemented` (or provide your own methods):
 
