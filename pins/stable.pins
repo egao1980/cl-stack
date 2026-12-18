@@ -222,7 +222,7 @@
   ("a2a-backend-jsonrpc" "0.2.3")
   ("a2a-backend-httpjson" "0.2.2")
   ("a2a-backend-grpc" "0.2.0")
-  ("ag-ui-protocol" "0.6.0")
+  ("ag-ui-protocol" "0.6.1")
   ("ag-ui-backend-sse" "0.3.0")
   ("ag-ui-backend-protobuf" "0.4.1")
   ("ag-ui-backend-tui" "0.1.2")
