@@ -1,6 +1,16 @@
 # encoding-protocol (P2)
 
-[`egao1980/encoding-protocol`](https://github.com/egao1980/encoding-protocol) ships on OCI as **0.14.0** (package `stack-encoding`).
+[`egao1980/encoding-protocol`](https://github.com/egao1980/encoding-protocol) ships on OCI as **0.15.0** (package `stack-encoding`).
+
+For a PEM body, wrap Base64 at 64 columns with LF between lines.
+
+```lisp
+(stack-encoding:encode bytes :encoding :base64 :columns 64 :line-break :lf)
+```
+
+For MIME, use `:columns 76` and the default `:crlf`. Both `encode` and
+`encode-to-octets` omit the final line break. Without `:columns`, RFC 4648
+output stays on one line.
 
 For a legacy ZIP entry name in CP437, call
 `(stack-encoding:decode bytes :encoding :cp437)`.
