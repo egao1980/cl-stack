@@ -83,7 +83,7 @@
   ("schema-protocol-arrow" "0.1.2")
   ("schema-protocol-avro" "0.1.4")
   ;; Paths / time
-  ("cl-stack-pathlib" "0.15.1")
+  ("cl-stack-pathlib" "0.16.0")
   ("datetime-protocol" "0.8.0")
   ("cl-stack-tzdata" "2026.6.0.1")
   ("cl-stack-calendars" "0.76.2")
@@ -287,7 +287,7 @@
   ("repl-backend-cdp" "0.2.2")
   ("repl-backend-powershell" "0.3.0")
   ("lisp-mcp" "0.21.0")
-  ("agent-tools" "0.5.1")
+  ("agent-tools" "0.6.0")
   ("cl-stack-code" "0.21.0")
   ;; Messaging / cache / directory / object store / config
   ("mq-protocol" "0.2.1")
