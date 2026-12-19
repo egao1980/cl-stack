@@ -1,7 +1,7 @@
 # wasm: WebAssembly modules, text, binary and an engine
 
 **Epic:** [cl-stack#946](https://github.com/egao1980/cl-stack/issues/946). **3.0 features:** [wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4).
-**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
+**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Slice 7 (the REPL) as `repl-backend-wasm` 0.1.0 ([#981](https://github.com/egao1980/cl-stack/issues/981)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
 
 A WebAssembly session behind [`repl-protocol`](repl.md), so `cl-stack-micro` can run a loop where the model's reply is annotated WAT. The engine is our own interpreter, in-process, with no native library and no helper process. A session saves as a standard `.wasm` file.
 
@@ -9,7 +9,7 @@ A WebAssembly session behind [`repl-protocol`](repl.md), so `cl-stack-micro` can
 |------|------|
 | [`wasm-protocol`](https://github.com/egao1980/wasm-protocol) | Module model, WAT reader and printer (comments kept), binary reader and writer, validator, engine generic functions. Package `wasm-protocol`, nickname `stack-wasm`. |
 | `wasm-backend-lisp` | The interpreter: traps as conditions with restarts, frames, locals, stepping, fuel. |
-| `repl-backend-wasm` | The `repl-protocol` backend on top of both. |
+| [`repl-backend-wasm`](https://github.com/egao1980/repl-backend-wasm) | The `repl-protocol` backend on top of both. |
 
 Slices are listed in the epic. Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md).
 
@@ -1104,3 +1104,12 @@ A stop of the running call (`wasm-trap`, `wasm-host-error`, `wasm-interrupted`, 
 ### Check
 
 Rove, `repl-backend-wasm/tests` (package `repl-backend-wasm/tests`), public interface only: input rules (each row, comments kept, refusals), values of each type, several results, the `$repl…` function; output and `repl-output`; stops (trap, host error, fuel, interrupt, step), backtrace, locals, eval in frame (nested stop), each restart (retry after a fix, use-value with arguments, restart-frame after a redefinition, return-from-frame), abort at each level; timeout and its restarts; look-ups, macroexpand, compile-string notes; connection info, capabilities, connect refused, disconnect with a pending stop; `run-capability-conformance` with WAT phrases.
+
+### Shipped (0.1.0)
+
+- All 21 contract deftests (283 assertions) pass, `run-capability-conformance` with WAT phrases included; CI green on Linux, macOS and Windows.
+- A stop parks the request's own thread in the stop handler; debugger calls run as closures in that thread. Levels follow the Lisp stack, so ABORT and outer restarts are plain unwinding.
+- `repl-interrupt` finds the request's call by a snapshot of `engine-calls` taken just before `invoke` ([wasm-protocol#26](https://github.com/egao1980/wasm-protocol/issues/26) asks for a public handle).
+- An `(import …)` input is read on its own so `redefine-fields` gives its refusal ([wasm-protocol#25](https://github.com/egao1980/wasm-protocol/issues/25): the reader refuses it first).
+- Folded input unfolds, so `;;@step` sits on the folded head (`call`): the backend steps when the first commented instruction carries `@step`.
+- Follow-ups: save as `.wasm` ([repl-backend-wasm#2](https://github.com/egao1980/repl-backend-wasm/issues/2), after wasm-backend-lisp#3); `repl-spawn` backend `wasm` in lisp-mcp ([lisp-mcp#131](https://github.com/egao1980/lisp-mcp/issues/131): in-process runtime, needs a decision).
