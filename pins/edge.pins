@@ -290,11 +290,11 @@
   ("repl-backend-shell" "0.4.0")
   ("repl-backend-cdp" "0.2.2")
   ("repl-backend-powershell" "0.3.0")
-  ("repl-backend-wasm" "0.2.1")
+  ("repl-backend-wasm" "0.3.0")
   ("lisp-mcp" "0.21.0")
   ("agent-tools" "0.6.0")
   ("cl-stack-code" "0.21.0")
-  ("cl-stack-micro" "0.10.0")
+  ("cl-stack-micro" "0.11.0")
   ;; Messaging / cache / directory / object store / config
   ("mq-protocol" "0.2.1")
   ("mq-backend-amqp" "0.7.0")
