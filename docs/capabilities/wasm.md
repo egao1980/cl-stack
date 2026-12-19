@@ -1224,6 +1224,38 @@ Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 81 files, `tests/typed
 
 Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 87 files, `tests/exceptions.lisp` (model, printer, binary, name section, validator, `.wast` command), engine-tests condition rows (`wasm-exception` is not a `wasm-trap`), conformance `assert_exception`. Engine side (wasm-backend-lisp#10): the 87 files pass; a throw caught across frames and across a host function; an uncaught exception from `invoke` signals `wasm-exception` with the payload; the debugger stops on it; a snapshot of an instance with tags reloads; the benchmark does not get slower.
 
+## WebAssembly 3.0, slice 5: SIMD
+
+[wasm-protocol#34](https://github.com/egao1980/wasm-protocol/issues/34), [wasm-backend-lisp#11](https://github.com/egao1980/wasm-backend-lisp/issues/11). Fixed-width SIMD (128-bit) and relaxed SIMD.
+
+### Surface
+
+- Model: number type `v128` (`num-type-kind` `:v128`; designator `:v128`). `v128.const` args `(bits)`: the 128-bit pattern as an unsigned integer, lane 0 in the low bits (little-endian, as in memory). The written lane shape is not kept; the printer writes `v128.const i32x4 0x… 0x… 0x… 0x…` (four unsigned hex lanes).
+- Instructions (the spec's names as keywords, e.g. `:i8x16.add`, `:v128.load32_lane`): lane index args `(lane)` for `extract_lane` / `replace_lane`; `i8x16.shuffle` args `(lanes)` (a list of 16 integers 0–31); memory ops as the other loads and stores (`(memarg)`), the lane loads and stores `(memarg lane)`. Relaxed SIMD instructions (`i8x16.relaxed_swizzle`, `i32x4.relaxed_trunc_f32x4_s`, `f32x4.relaxed_madd`, `i8x16.relaxed_laneselect`, `f32x4.relaxed_min`, `i16x8.relaxed_q15mulr_s`, `i16x8.relaxed_dot_i8x16_i7x16_s`, `i32x4.relaxed_dot_i8x16_i7x16_add_s`, …) are ordinary instructions.
+- Text: `v128.const` with any shape (`i8x16`, `i16x8`, `i32x4`, `i64x2`, `f32x4`, `f64x2`) and the lane literal rules of the spec (signed or unsigned integers in range, float literals incl. `nan:0x…`, `inf`); lane indices and shuffle lanes as plain integers.
+- Binary: prefix `0xFD` followed by the u32 opcode (the spec's table, relaxed SIMD `0x100`–`0x113`); `v128.const` 16 bytes; shuffle 16 bytes; lane index one byte; value type `0x7B`.
+- Validation: the spec's typing for every instruction; lane indices in range (`"invalid lane index"`); alignment no larger than natural (`"alignment must not be larger than natural"`) for every SIMD memory op, the lane loads/stores by their lane size; `v128` in params, results, locals, globals, `select` (with or without type annotation, a number type), blocks.
+- Engine protocol: a `v128` value crosses the protocol as an unsigned integer 0 … 2¹²⁸−1 (in: also a negative integer down to −2¹²⁷, taken modulo 2¹²⁸). `wasm-value-equal` compares them with `=`. Host functions take and give them the same way.
+- Relaxed SIMD: an engine may give any result the spec allows; the interpreter gives the deterministic profile's results (the spec's "deterministic" choice for each instruction). Results are deterministic for a given engine.
+- Snapshots: a `v128` global or a `v128.const` in an init expression saves as `v128.const`.
+- `.wast`: `(v128.const shape lane…)` in actions and results; in results each lane may be `nan:canonical` / `nan:arithmetic` for float shapes, checked lane by lane. `(either result…)` in `assert_return` passes when any one of the alternatives matches (relaxed SIMD files use it).
+- REPL (`repl-backend-wasm`): a `v128` result prints as `(v128.const i32x4 …)` and reads back.
+
+### Conformance
+
+- Joining `spec-3.0/`: `simd/*.wast` (59 files; not `simd/meta/`, the generator scripts) and `relaxed-simd/*.wast` (7 files): 153 files.
+- No wg-2.0 command is superseded by this slice (the 2.0 fixtures never had the SIMD files).
+
+### Locked decisions
+
+- No feature switches; relaxed SIMD is part of 3.0.
+- A `v128` is one unsigned integer everywhere in Lisp (model, protocol values, host functions). No lane vector type in the protocol; the conformance runner splits it into lanes for result patterns.
+- The printer writes `i32x4` hex lanes; a text round trip keeps the bits, not the written shape.
+
+### Check
+
+Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 153 files, `tests/simd.lisp` (model, printer, binary encodings against wasmtime's `wat2wasm`, validator messages, `.wast` `v128.const` patterns and `either`), engine-tests rows for `v128` values (`to-wasm-value`, `wasm-value-equal`, host functions), conformance rows for lane patterns and `either`. Engine side (wasm-backend-lisp#11): the 153 files pass; a `v128` global survives a snapshot; the benchmark (non-SIMD code) does not get slower.
+
 ## Slice 7: the REPL backend (repl-backend-wasm)
 
 Scope: [cl-stack#981](https://github.com/egao1980/cl-stack/issues/981). A [`repl-protocol`](repl.md) backend whose session is one live instance in `wasm-backend-lisp`, in this Lisp (no helper process). Input is annotated WAT. Not here: saving the session as `.wasm` (after [wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)), the `cl-stack-micro` WAT mode (slice 8), `lisp-mcp` registration.
