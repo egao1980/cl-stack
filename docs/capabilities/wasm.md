@@ -1605,7 +1605,7 @@ Forms are accepted wherever WAT text is: `read-wat` and `read-wat-input` take a 
 | list headed by a keyword | a directive, below; any other keyword head is malformed |
 | symbol | one token whose text is the symbol name, downcased when the name has no lower-case letter, exact when it has one (`i32.add`, `$sum`, `offset=4`, `inf`, `0x10`, `\|nan:0x200000\|`, `\|$Add\|`). Package does not matter. Text that is not exactly one token (blanks, parens, `;`, `"`) is malformed |
 | integer | its decimal text |
-| float | the decimal the Lisp printer writes for it (`prin1`), rounded to the constant's width. Only finite floats. `-0.0` keeps its sign |
+| float | its exact value (as `rational` gives it, written as an exact hex float), rounded to nearest-even to the constant's width, as the engine rounds a real argument. Only finite floats. `-0.0` keeps its sign. Write `0.1d0` for an `f64` 0.1: a `single-float` 0.1 is 0.100000001490116… |
 | string | a WAT string of the string's UTF-8 octets |
 | vector of octets (not a string) | a WAT string of those octets |
 | `(:id "text")` | the id token `$text`, text exact (any case, any characters) |
@@ -1628,7 +1628,7 @@ Comments sit where they would in text and attach to nodes by the same rules (§ 
 - One list of top-level items: a module is `((module …))` with its leading comments before it; a field is one item; instructions are their items (`:flat` gives `i32.const 1` as two items).
 - Symbols are interned in PACKAGE under the up-cased token text, so the standard printer writes them without escapes where it can. PACKAGE must not be the keyword package.
 - An id with an upper-case letter is `(:id "text")`; any other token whose text has an upper-case letter is `(:token "text")`.
-- Integers: Lisp integers. `f32` / `f64` constants and float lanes: a `single-float` / `double-float` of the same value, finite ones only; infinities and NaNs are the symbols `inf`, `-inf`, `nan`, `-nan`, `\|nan:0x…\|`, `\|-nan:0x…\|`. `-0.0` keeps its sign.
+- Integers: Lisp integers. `f32` / `f64` constants and float lanes: a `single-float` / `double-float` of the same value, finite ones only; infinities and NaNs are symbols whose text is `inf`, `-inf`, `nan:0x…` or `-nan:0x…`. `-0.0` keeps its sign.
 - Strings: a Lisp string when the octets are valid UTF-8 with no control character other than tab and newline; otherwise a simple-vector of octets.
 - Comments: `(:comment …)` and `(:block-comment …)`.
 - The result prints with `prin1` under `with-standard-io-syntax` (`*package*` bound to PACKAGE) and reads back, in any package, to forms that read to an equal object.
@@ -1655,7 +1655,7 @@ Comments sit where they would in text and attach to nodes by the same rules (§ 
 | **One model** | Forms are a front end onto the same reader: forms and text that spell the same tokens give `wasm-equal` objects, comments included. Nothing new in the model. |
 | **No interning on read** | `read-wat-forms` reads symbol names only; it interns and evaluates nothing. `wat-forms` interns in PACKAGE only. |
 | **Strings vs ids** | A Lisp string is always a WAT string. Ids are symbols, or `(:id …)` for exact text. |
-| **Floats** | A Lisp float stands for the decimal its printer writes; exact text through a symbol or `(:token …)`; no host NaN or infinity. Out: floats of the constant's width, built exactly from the bits; non-finite values as symbols. |
+| **Floats** | A Lisp float stands for its exact value, as a real passed to the engine does; exact text through a symbol or `(:token …)`; no host NaN or infinity. Out: floats of the constant's width, built exactly from the bits; non-finite values as symbols. |
 | **Readtable** | Opt-in function, no global change, no third-party named-readtables. Default dispatch `#w`. |
 | **Lists of nodes** | Where a list of nodes was accepted (`eval-in-frame`, `redefine-fields`) it still is: a list whose elements are all `wasm-node`s is nodes, any other list is forms. |
 
