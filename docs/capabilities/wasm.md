@@ -1467,7 +1467,7 @@ A stop of the running call (`wasm-trap`, `wasm-host-error`, `wasm-interrupted`, 
 | **Threads** | One thread per request, locks and waits through `concurrency-protocol`; no `sb-*`, no direct bordeaux-threads (repl-protocol's own bookkeeping aside). |
 | **Values** | Printed as WAT constants by `write-wat` of a constant instruction; never a host float. |
 | **No helper process** | The instance lives in this Lisp. `connection-info-pid` NIL. |
-| **Dependencies** | `repl-protocol` ≥ 0.14.1, `wasm-protocol` ≥ 0.5.0, `wasm-backend-lisp` ≥ 0.2.0, `concurrency-protocol`; tests add `repl-protocol/conformance` and `rove`. |
+| **Dependencies** | `repl-protocol` ≥ 0.14.1, `wasm-protocol` ≥ 0.16.0, `wasm-backend-lisp` ≥ 0.9.0 (0.3.0), `concurrency-protocol`; tests add `repl-protocol/conformance` and `rove`. |
 
 ### Check
 
@@ -1516,6 +1516,8 @@ Rove, `repl-backend-wasm/tests` (package `repl-backend-wasm/tests`), public inte
 
 Check: `tests/values-test.lisp` (v128, GC trees, i31, externref of a GC object, null types; each read back; shared, cyclic, exception and host values as comments that run nothing; frame locals; arglist and refusal types).
 
+Shipped: wasm-protocol 0.16.0 ([#54](https://github.com/egao1980/wasm-protocol/pull/54)), repl-backend-wasm 0.3.0 ([#8](https://github.com/egao1980/repl-backend-wasm/pull/8)): 28 deftests pass, the 5 contract deftests built with team-solve. Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm), section 16.
+
 ---
 
 ## Slice 8: WAT mode of cl-stack-micro
@@ -1543,9 +1545,10 @@ micro:+wat-system-prompt+         ; the WAT input rules for the model
 | **Bounds** | `timeout`, `value_cap`, `output_cap` are exported mutable i32 globals, read at the start of each reply; a bad value is put back with a note. |
 | **Debugger** | As in Lisp mode: a lone integer picks a restart, a `[value]` restart takes the next reply as WAT instructions, frame operations by name with WAT strings. |
 | **Look-ups** | `(describe $f)`, `(documentation $f)`, `(arglist $f)`, `(apropos "x")`: repl-protocol, answer to the model alone. |
-| **Save** | `--save` writes `session.wasm` (`save-session`) and `session-state.lisp` (system, history, thinking); `--wat --resume DIR` starts from them. Replay of a `session.wat` log: [cl-stack-micro#34](https://github.com/egao1980/cl-stack-micro/issues/34). |
+| **Save** | `--save` writes `session.wasm` (`save-session`) and `session-state.lisp` (system, history, thinking); `--wat --resume DIR` starts from them. 0.11.0: `--replay DIR` (`replay-session`) re-runs the `session.wat` log against the current model, `:definitions` runs only field and module runs; divergences are counted and the user can stop ([cl-stack-micro#34](https://github.com/egao1980/cl-stack-micro/issues/34)). |
 
 ### Check
 
 `cl-stack-micro/tests`, `tests/wat-test.lisp`: 22 deftests with a scripted model (turns, runs, printed output, thinking, refusals, each debugger path, host imports, globals and timeout, look-ups, `:host-imports`, `(module …)`, save and resume).
+`tests/wat-replay-test.lisp`: 7 deftests (log marks, rebuild, `with-session`, definitions only, divergence and stop, missing log, printed values in the prompt).
 
