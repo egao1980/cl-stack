@@ -1,7 +1,7 @@
 # wasm: WebAssembly modules, text, binary and an engine
 
 **Epic:** [cl-stack#946](https://github.com/egao1980/cl-stack/issues/946). **3.0 features:** [wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4).
-**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Slice 6 (snapshots) as `wasm-protocol` 0.6.0 and `wasm-backend-lisp` 0.3.0 ([wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)). Slice 7 (the REPL) as `repl-backend-wasm` 0.1.0 ([#981](https://github.com/egao1980/cl-stack/issues/981)), save as `.wasm` in 0.2.0 ([repl-backend-wasm#2](https://github.com/egao1980/repl-backend-wasm/issues/2)). Slice 8 (WAT mode of the micro harness) as `cl-stack-micro` 0.10.0 ([cl-stack-micro#33](https://github.com/egao1980/cl-stack-micro/issues/33)), with `split-wat-input` in `wasm-protocol` 0.7.0. Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
+**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Slice 6 (snapshots) as `wasm-protocol` 0.6.0 and `wasm-backend-lisp` 0.3.0 ([wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)). Slice 7 (the REPL) as `repl-backend-wasm` 0.1.0 ([#981](https://github.com/egao1980/cl-stack/issues/981)), save as `.wasm` in 0.2.0 ([repl-backend-wasm#2](https://github.com/egao1980/repl-backend-wasm/issues/2)). Slice 8 (WAT mode of the micro harness) as `cl-stack-micro` 0.10.0 ([cl-stack-micro#33](https://github.com/egao1980/cl-stack-micro/issues/33)), with `split-wat-input` in `wasm-protocol` 0.7.0. WebAssembly 3.0 complete in `wasm-protocol` 0.17.0 and `wasm-backend-lisp` 0.10.0 ([wasm-protocol#44](https://github.com/egao1980/wasm-protocol/issues/44)): all 258 frozen wg-3.0 files pass. Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
 
 A WebAssembly session behind [`repl-protocol`](repl.md), so `cl-stack-micro` can run a loop where the model's reply is annotated WAT. The engine is our own interpreter, in-process, with no native library and no helper process. A session saves as a standard `.wasm` file.
 
@@ -1281,7 +1281,7 @@ Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 153 files, `tests/simd
 
 ### Conformance
 
-- Joining `spec-3.0/`: `gc/*.wast` (17), `type-canon.wast`, `type-equivalence.wast`, `type-rec.wast`, `exceptions/tag.wast`, `ref_null.wast` (175 files).
+- Joining `spec-3.0/`: `gc/*.wast` (17), `type-canon.wast`, `type-equivalence.wast`, `type-rec.wast`, `exceptions/tag.wast`, `ref_null.wast` (175 files; 258 with the rest of 3.0).
 - wg-2.0 commands that 3.0 GC changes are superseded only after a check with the runner's command lines and the coordinator's approval.
 
 ### Locked decisions
@@ -1323,6 +1323,35 @@ Check: Rove `tests/type-identity.lisp` covers:
 An inline import type is final. A non-final `(sub (func …))` export does not satisfy it, and neither does a supertype export for a subtype import.
 
 The protocol's own validator and linker switch to it, and every existing test stays green.
+
+## WebAssembly 3.0, the rest: the whole wg-3.0 core suite
+
+[wasm-protocol#44](https://github.com/egao1980/wasm-protocol/issues/44), [#49](https://github.com/egao1980/wasm-protocol/issues/49); `wasm-protocol` 0.17.0, `wasm-backend-lisp` 0.10.0 ([#19](https://github.com/egao1980/wasm-backend-lisp/issues/19), [#20](https://github.com/egao1980/wasm-backend-lisp/issues/20)). Closes [wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4).
+
+### What 3.0 adds here
+
+- Extended constant expressions: `i32/i64.add`, `sub`, `mul` and `global.get` in constants. A global's init reads imports and earlier immutable globals; element and data segments read any immutable global; a table's init reads imports only. A later global gives "unknown global"; `global.set` on an immutable one gives "immutable global".
+- Annotations: `(@id …)` is read and dropped wherever it stands (balanced, strings and nested groups included); `(@)` is a syntax error. `(@custom …)` is left to the custom-section reader.
+- Quoted identifiers: `$"…"` (UTF-8, escapes); the printer quotes a name only when it needs it.
+- Limits are u64 in text and binary for every memory and table; `align` is parsed as u64.
+- A bare element function list (`func $f …`, an inline table's `(elem $f …)`, binary element kind 0) has type `(ref func)`, non-null.
+- An empty module text reads as `(module)`.
+
+### Conformance
+
+- `spec-fixture-files :suite :wg-3.0`: all 258 files of the frozen wg-3.0 core suite (83 joined here: `annotations.wast`, `id.wast`, `bulk-memory/*`, and the files that 2.0 shares with 3.0).
+- `spec-superseded-commands`: 41 wg-2.0 commands that 3.0 changes (memory64 limits, `binary-leb128` limits, extended constants in `data`, `elem` and `global`), each with its reason.
+- The interpreter needed no change for the 3.0 text; its GC entry points gained checks.
+
+### Interpreter (wasm-backend-lisp 0.10.0)
+
+- Values set from Lisp are checked against their exact type by canonical identity: `(setf global-value)`, `(setf table-ref)`, `table-grow`'s init, `(setf gc-struct-field)` and `(setf gc-array-element)` on reference fields. A wrong struct or array gives `wasm-value-error`. `invoke` arguments were already checked.
+- `array.new`, `array.new_default` past `:max-array-length` (an engine initarg, accessor `engine-max-array-length`, default 2^26 elements) trap `wasm-exhaustion` "out of memory", with the usual restarts. `array.new` of 2^32-1 elements no longer fills the Lisp heap.
+- Follow-up: objects made before a type redefinition keep the old layout ([wasm-backend-lisp#22](https://github.com/egao1980/wasm-backend-lisp/issues/22)).
+
+### Check
+
+Rove, `wasm-protocol/tests`: `tests/wasm3-core.lisp` (extended constants, quoted identifiers, annotations, u64 limits), `tests/spec-3.lisp` over the 258 files (read, round trip, binary against the wat crate's reference, malformed, invalid, valid). `wasm-backend-lisp/tests`: the 258 files run with no failures; `tests/gc-checks.lisp`. Demo section 16: extended constants evaluated the same by the interpreter, Node and Wasmtime.
 
 ## Slice 7: the REPL backend (repl-backend-wasm)
 
