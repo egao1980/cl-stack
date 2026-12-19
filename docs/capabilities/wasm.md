@@ -1149,6 +1149,43 @@ No new model classes. What changes:
 
 Rove, `wasm-protocol/tests`, new `tests/spec-3.lisp` (one row per `spec-3.0` file: reads; folded and flat round trips; quote `assert_malformed` refused; text modules against `reference-3.0`; binary round trip with and without names and comments; binary modules read stably; binary `assert_malformed` refused; every `assert_invalid` refused with the spec's message; every valid module validates, also after a binary round trip) and `tests/memory64.lisp` (model, printer, binary and validator examples, snapshot of an instance with two memories, one i64). The 2.0 suite tests subtract the superseded commands (1477 → 1472 invalid, 719 → 709 binary malformed, 1300 → 1290 runner malformed). Engine side (wasm-backend-lisp#7): its spec suite runs both `:wg-2.0` and `:wg-3.0` files; every command passes.
 
+## WebAssembly 3.0, slice 2: tail calls
+
+[wasm-protocol#31](https://github.com/egao1980/wasm-protocol/issues/31), [wasm-backend-lisp#8](https://github.com/egao1980/wasm-backend-lisp/issues/8).
+
+- Text and model: `return_call $f` (args `(func-idx)`), `return_call_indirect $t? (type …)` (args `(table-idx type-use)`, as `call_indirect`).
+- Binary: `0x12` funcidx, `0x13` typeidx tableidx.
+- Validation: the callee's results match the function's results (`"type mismatch"`); its params are popped; the rest of the block is unreachable.
+- Engine (wasm-backend-lisp): a tail call to a function of the same engine replaces the top frame: its arguments move down to the caller's, the depth stays. The debugger lists the callee where the caller was. A host callee is called and the frame returns its results.
+- Conformance: `return_call.wast`, `return_call_indirect.wast` join `spec-3.0/` (68 files).
+
+## WebAssembly 3.0, slice 3: typed function references
+
+[wasm-protocol#32](https://github.com/egao1980/wasm-protocol/issues/32), [wasm-backend-lisp#9](https://github.com/egao1980/wasm-backend-lisp/issues/9).
+
+### Surface
+
+- Model: `ref-type-heap-type` is `:func`, `:extern` or an `idx` (a type index as written, name kept); `ref-type-nullable` as before. `funcref` / `externref` stay the nullable abstract types. `table-init`: new slot, the table's init expression (a list of instructions) or NIL (null). `ref.null` args `(heap-type)`, the same three kinds.
+- Text: `(ref null? func|extern|$t|N)` anywhere a value type goes; `(table $t? limits reftype expr?)` and `(table limits reftype expr)` inline; `call_ref $t`, `return_call_ref $t` (args `(type-idx)`), `ref.as_non_null`, `br_on_null l`, `br_on_non_null l` (args `(label-idx)`), `ref.null $t`. The printer writes `funcref` / `externref` for the nullable abstract types and `(ref null? …)` for the rest.
+- Binary: `0x63` heaptype (nullable), `0x64` heaptype (non-null); a heap type is an s33: `0x70` func, `0x6F` extern, a non-negative type index. The writer uses the short `0x70` / `0x6F` for `funcref` / `externref`. A table with an init expression: `0x40 0x00` reftype limits expr. `call_ref` `0x14` typeidx, `return_call_ref` `0x15` typeidx, `ref.as_non_null` `0xD4`, `br_on_null` `0xD5` labelidx, `br_on_non_null` `0xD6` labelidx; `ref.null` takes a heap type.
+- Validation: subtyping `(ref $t) <: (ref func)`, non-null `<:` nullable; function types compared structurally. `ref.func` gives `(ref $t)` (the function's type, non-null). Non-defaultable locals (`(ref …)` non-null) must be set before `local.get` (`"uninitialized local"`), tracked per block as the spec. A table of a non-null type needs an init expression (`"type mismatch"`). `call_ref` / `return_call_ref` pop `(ref null $t)`; `br_on_null` keeps `(ref ht)` on fall-through; `br_on_non_null` passes `(ref ht)` to the label. `select` without a type annotation only for number types and the 2.0 reference rules; `"unknown type"` for a heap type index out of range.
+- Engine protocol: new traps `wasm-null-reference` ("null reference": `ref.as_non_null`, `br_on_non_null` never traps) and `wasm-null-function-reference` ("null function reference": `call_ref`, `return_call_ref` on null), both under `wasm-trap`. Reference values cross the protocol as before: `:null` or a function / extern object. `extern-type` of a table gives its ref type; import matching uses subtyping for globals (immutable), tables (exact) and functions (exact type).
+- Snapshots: a table with an init expression keeps it.
+
+### Conformance
+
+- Joining `spec-3.0/`: `br_on_null`, `br_on_non_null`, `br_table`, `call_ref`, `linking`, `local_init`, `ref`, `ref_as_non_null`, `ref_is_null`, `return_call_ref`, `table`, `unreached-valid` (`.wast`) and `bulk-memory/table-sub.wast` (81 files).
+- No 2.0 assertions are superseded by this slice.
+
+### Locked decisions
+
+- No feature switches.
+- Heap types other than `func`, `extern` and type indices (GC's `any`, `eq`, `none`, … ) are slice 6.
+
+### Check
+
+Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 81 files, `tests/typed-refs.lisp` (model, printer, binary, validator), engine-tests trap classes. Engine side (wasm-backend-lisp#9): the 81 files pass; `call_ref` on null traps `wasm-null-function-reference`; a snapshot of an instance with a typed table reloads; the benchmark does not get slower.
+
 ---
 
 ## Slice 7: the REPL backend (repl-backend-wasm)
