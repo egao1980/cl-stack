@@ -1004,3 +1004,103 @@ Rove, `wasm-backend-lisp/tests`, public interface only, new files `tests/debug-*
 - One countdown per instruction covers fuel, interrupt, steps and breakpoints: an interrupt is seen within 4096 instructions (1 while stepping or with breakpoints set). Benchmark unchanged: `fac(20)` about 9 µs per call, the 10⁶ loop about 0.2 s (SBCL 2.6.11).
 - The activation `eval-in-frame` runs in counts toward `call-depth` but is not listed by `call-frames`.
 - Follow-ups: [wasm-protocol#22](https://github.com/egao1980/wasm-protocol/issues/22) (module after a segment trap in a redefinition), [#23](https://github.com/egao1980/wasm-protocol/issues/23) (export the value-list conversion; the backend keeps a 4-line copy), [#21](https://github.com/egao1980/wasm-protocol/issues/21) (two docstrings).
+
+---
+
+## Slice 7: the REPL backend (repl-backend-wasm)
+
+Scope: [cl-stack#981](https://github.com/egao1980/cl-stack/issues/981). A [`repl-protocol`](repl.md) backend whose session is one live instance in `wasm-backend-lisp`, in this Lisp (no helper process). Input is annotated WAT. Not here: saving the session as `.wasm` (after [wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)), the `cl-stack-micro` WAT mode (slice 8), `lisp-mcp` registration.
+
+### Surface
+
+Package `repl-backend-wasm`. Everything else is `repl-protocol`.
+
+```lisp
+(make-wasm-backend &key module imports fuel max-depth) → wasm-backend
+  ;; MODULE: the session's first module: WAT text (a string), a wasm-module, or NIL
+  ;;   (an empty module). Only here may the session have imports and a start.
+  ;; IMPORTS: as instantiate's :imports, e.g. host functions that print.
+  ;; FUEL, MAX-DEPTH: bounds of every call the session runs (NIL: the engine's defaults).
+(repl-spawn backend) → wasm-connection     ; in-process; :command :directory :env ignored
+(repl-connect backend …)                   ; repl-not-supported: a session is always spawned
+(connection-instance conn) → the live wasm-instance (a new one after a (module …) input)
+(connection-engine conn)   → its lisp-engine
+```
+
+Example:
+
+```lisp
+(defvar *w* (stack-repl:repl-spawn (repl-backend-wasm:make-wasm-backend)))
+(stack-repl:repl-eval *w* ";; mean of two numbers
+(func $avg (param $sum i32) (param $n i32) (result i32)
+  (i32.div_s (local.get $sum) (local.get $n)))")       ; values ("added func 0 $avg")
+(stack-repl:repl-eval *w* "(call $avg (i32.const 10) (i32.const 2))")   ; ("(i32.const 5)")
+(stack-repl:repl-eval *w* "(call $avg (i32.const 10) (i32.const 0))")   ; a debugger-state
+(stack-repl:repl-backtrace *w*)       ; "func 0 $avg, i32.div_s (body 2)", "func 1 $repl:i32, call (body 2)"
+(stack-repl:repl-eval *w* "(func $avg (param $sum i32) (param $n i32) (result i32)
+  (if (result i32) (i32.eqz (local.get $n)) (then (i32.const 0))
+    (else (i32.div_s (local.get $sum) (local.get $n)))))")   ; ("redefined func 0 $avg")
+(stack-repl:repl-restart-frame *w* 0)                        ; eval-result ("(i32.const 0)")
+```
+
+### Input rules (settled)
+
+One `repl-eval` string is read with `read-wat-input :module (instance-module …) :redefine t`. Its kind decides:
+
+| Input | What happens | Values |
+|-------|--------------|--------|
+| Module fields (`func global memory table data elem type export`) | `redefine-fields` on the live instance: a field whose `$name` the module has redefines it, the others are added. Calls go through the function's cell, so running callers see a redefinition; frames running the old body keep it until they return or are restarted. | one per field read, in order: `"added func 1 $add"`, `"redefined func 0 $avg"`, `"added memory 0"`, `"added export \"add\""` (kind, index in its space, `$name` when there is one; an export by its name) |
+| `(module …)` | A new instance of that module, made with the backend's IMPORTS (start runs, imports allowed). It replaces the session's instance; the old one is dropped. | one `"added …"` per field of the module |
+| Instructions, folded or flat | Typed with `type-instructions :module`. They run as the body of a function of type `[] → [results]`, added to the session module on first use and redefined for each run: `$repl` for no results, else `$repl:` and the result types joined by `:` (`$repl:i32`, `$repl:i32:i64`). It is not exported. It is the bottom frame of every backtrace of the run. | one per result: `"(i32.const 42)"`, `"(i64.const -1)"`, `"(f32.const …)"` (any WAT that reads back to the same bits), `"(ref.null func)"`, `"(ref.null extern)"`, `"(ref.func $f)"` |
+| Nothing but comments or blanks | Nothing runs. | none |
+
+- Comments (`;;` and `(; ;)`, `;;@think n` included) are kept with the node they precede, as the reader keeps them: a field's comments stay in the session module (`repl-describe`, `repl-documentation`), an instruction's in the body of the `$repl…` function.
+- A leading `;;@step` comment on the first instruction runs the instructions with `invoke :step t`: the call stops (`wasm-stepped`) before its first instruction.
+- Refused before anything runs, as an **aborted** `eval-result` whose reason is the condition's text (no debugger level): a read error (`wat-syntax-error`, also for input that mixes fields and instructions); a validation error (`wasm-validation-error`); an `import` or `start` field and a redefinition that changes a type (`wasm-access-error` from `redefine-fields`: "cannot add an import to a live instance", "type of a live field cannot change"); instructions that take operands from an empty stack (reason starts `"instructions take operands: "` and the param types, `[i32 i32]`).
+- Output: what host functions write to `*standard-output*` during a request is its `eval-result-output`; text written before a stop goes to `repl-output`.
+
+### Stops
+
+A stop of the running call (`wasm-trap`, `wasm-host-error`, `wasm-interrupted`, `wasm-break` / `wasm-stepped`) is a `debugger-state`, returned by the call that was waiting (`repl-eval`, `repl-invoke-restart`, `repl-step`, …). The call stays stopped, its frames live, in its own thread, until a restart or `repl-disconnect`.
+
+- `debugger-state-condition`: the condition's report (`"integer divide by zero …"`, `"interrupted"`, `"stepped: …"`). `condition-type`: the class name as a string (`"WASM-INTEGER-DIVIDE-BY-ZERO"`). `thread`: an integer naming the request. `level`: 1 + the levels pending below it.
+- Restarts: the wasm restarts the condition offers, by name (`RETRY-INSTRUCTION`, `USE-VALUE`, `RESTART-FRAME`, `RETURN-FROM-FRAME`, `CONTINUE`, `STEP-INTO`, `STEP-OVER`, `STEP-OUT`), then `ABORT` last, on every level. `restart-info-arguments`: `:some` for `USE-VALUE` and `RETURN-FROM-FRAME`, `:none` for the others. `restart-info-interactive-p`: NIL.
+- `repl-invoke-restart`: returns what the resumed call gives next (an `eval-result` or another `debugger-state`). `ABORT` leaves the level: the call unwinds (the instance keeps its state) and the result is an aborted `eval-result`; at a nested level (a stop inside `repl-eval-in-frame`) only that level ends and the outer stop stays pending. A restart of an outer level (`:level`) first aborts the levels above it. `:arguments`: WAT instruction strings, each run in frame 0 (`eval-in-frame`); their values, in order, are the restart's values (`USE-VALUE`: the instruction's results; `RETURN-FROM-FRAME`: frame 0's results). `RESTART-FRAME` restarts frame 0. A restart that takes values invoked without `:arguments` passes none (a type error then comes back as an aborted result).
+- `repl-backtrace`: `call-frames` of the stopped call, innermost first; description `frame-description` (`"func 0 $avg, i32.div_s (body 2)"`), restartable.
+- `repl-frame-locals`: params, then locals: name `"$sum"`, or `"local 2"` without one; id the local index; value printed as a value above.
+- `repl-eval-in-frame frame string`: WAT instructions with the frame's locals (`local.get $sum`, `local.set`). Values printed and joined by one space (`""` for none). A trap inside is a nested stop (the returned `debugger-state`, one level deeper); a read or validation error signals `repl-remote-error`.
+- `repl-restart-frame frame`, `repl-return-from-frame frame string` (STRING: WAT instructions run in that frame, their values returned from it): the result of the resumed call.
+- `repl-step frame :mode` (`:into` / `:next` / `:out` → `step-into` / `step-over` / `step-out`) at a stop that offers them; at a stop without them it signals a `repl-error`.
+- `repl-interrupt`: `interrupt-call` on the latest request's call when it runs, else on the newest running call of the session. The call stops with `wasm-interrupted` (restarts `CONTINUE`, the steps, `ABORT` …).
+- `repl-eval :timeout` (default `*repl-timeout*`): no result in time signals `repl-timeout` with restarts `keep-waiting` (wait as long again) and `interrupt` (interrupt the call and return what it gives: its stop). A caller that unwinds abandons the request; the call runs on, and a later stop is recorded (`repl-debugger-states`, a `:debug` event).
+- Requests run one at a time (`repl-concurrent-p` NIL); a stopped request gives its turn back, so other requests (a redefinition, a memory grow) run while it waits. Each request runs in its own thread (`concurrency-protocol`).
+- `repl-disconnect`: aborts every pending stop, interrupts running calls; the connection is closed (`repl-connected-p` NIL) and later calls signal a `repl-error`.
+
+### Look-up and compile
+
+- `repl-describe name`: the WAT (`write-wat`, comments included) of every field named NAME (`$avg` or `avg`) in any index space; `""` when none.
+- `repl-documentation name`: the leading comment texts of that field, each trimmed, joined by newlines; NIL when none.
+- `repl-arglist name`: a function's type as WAT, `"(param $sum i32) (param $n i32) (result i32)"`; NIL for no function.
+- `repl-completions prefix`: `$names` of the module's fields that start with PREFIX (with or without `$`), sorted, no duplicates.
+- `repl-apropos pattern`: `"func $avg"`, `"global $g"` … for the named fields whose name contains PATTERN (case ignored), sorted.
+- `repl-macroexpand string`: the input read and printed `:flat` (folded forms unfolded, abbreviations expanded); nothing runs.
+- `repl-compile-string string`: module fields only, as a `repl-eval` of fields. A `compile-result`: success and no notes, or not successful with one note of severity `:error` whose message is the condition's text and, for a read error, a `source-location` with the line. Instructions: not successful, note `"not module fields"`.
+
+### Capabilities
+
+`(:eval :output :interrupt :compile-string :compiler-notes :redefine-function :patch-live-frame :break-on-error :backtrace :frame-locals :eval-in-frame :step :restart-arguments :restart-frame :return-from-frame :describe :documentation :arglist :completions :apropos :macroexpand)`. `repl-capability-gaps`: none. Not claimed: `:eval-context` and `:namespaces` (one module per session), `:load-unit`, `:reload-unit`, `:compile-file`, `:frame-source` (no source files), `:redefine-class-in-place`, `:restarts` (wasm code defines none), the inspector, `:find-definitions`, `:xref`, trace, threads, channels. `repl-connection-info`: language `:wasm`, implementation `"wasm-backend-lisp"`, version its ASDF version, features the engine's capabilities as lower-case strings (`"live-frames"`).
+
+### Locked decisions
+
+| Decision | Choice |
+|----------|--------|
+| **Public interfaces only** | `repl-protocol`, `wasm-protocol`, `wasm-backend-lisp` exports (and the model classes' keyword initargs). What is missing is an issue on the owner. |
+| **Debugger is the engine's** | Stops, restarts, frames, stepping and interrupt are `wasm-protocol` slice 5 as `lisp-engine` implements it; the backend maps them, it never re-implements them. |
+| **Threads** | One thread per request, locks and waits through `concurrency-protocol`; no `sb-*`, no direct bordeaux-threads (repl-protocol's own bookkeeping aside). |
+| **Values** | Printed as WAT constants by `write-wat` of a constant instruction; never a host float. |
+| **No helper process** | The instance lives in this Lisp. `connection-info-pid` NIL. |
+| **Dependencies** | `repl-protocol` ≥ 0.14.1, `wasm-protocol` ≥ 0.5.0, `wasm-backend-lisp` ≥ 0.2.0, `concurrency-protocol`; tests add `repl-protocol/conformance` and `rove`. |
+
+### Check
+
+Rove, `repl-backend-wasm/tests` (package `repl-backend-wasm/tests`), public interface only: input rules (each row, comments kept, refusals), values of each type, several results, the `$repl…` function; output and `repl-output`; stops (trap, host error, fuel, interrupt, step), backtrace, locals, eval in frame (nested stop), each restart (retry after a fix, use-value with arguments, restart-frame after a redefinition, return-from-frame), abort at each level; timeout and its restarts; look-ups, macroexpand, compile-string notes; connection info, capabilities, connect refused, disconnect with a pending stop; `run-capability-conformance` with WAT phrases.
