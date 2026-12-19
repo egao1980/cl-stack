@@ -1,7 +1,7 @@
 # wasm: WebAssembly modules, text, binary and an engine
 
 **Epic:** [cl-stack#946](https://github.com/egao1980/cl-stack/issues/946). **3.0 features:** [wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4).
-**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Slice 6 (snapshots) as `wasm-protocol` 0.6.0 and `wasm-backend-lisp` 0.3.0 ([wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)). Slice 7 (the REPL) as `repl-backend-wasm` 0.1.0 ([#981](https://github.com/egao1980/cl-stack/issues/981)), save as `.wasm` in 0.2.0 ([repl-backend-wasm#2](https://github.com/egao1980/repl-backend-wasm/issues/2)). Slice 8 (WAT mode of the micro harness) as `cl-stack-micro` 0.10.0 ([cl-stack-micro#33](https://github.com/egao1980/cl-stack-micro/issues/33)), with `split-wat-input` in `wasm-protocol` 0.7.0. WebAssembly 3.0 complete in `wasm-protocol` 0.17.0 and `wasm-backend-lisp` 0.10.0 ([wasm-protocol#44](https://github.com/egao1980/wasm-protocol/issues/44)): all 258 frozen wg-3.0 files pass. Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
+**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Slice 6 (snapshots) as `wasm-protocol` 0.6.0 and `wasm-backend-lisp` 0.3.0 ([wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)). Slice 7 (the REPL) as `repl-backend-wasm` 0.1.0 ([#981](https://github.com/egao1980/cl-stack/issues/981)), save as `.wasm` in 0.2.0 ([repl-backend-wasm#2](https://github.com/egao1980/repl-backend-wasm/issues/2)). Slice 8 (WAT mode of the micro harness) as `cl-stack-micro` 0.10.0 ([cl-stack-micro#33](https://github.com/egao1980/cl-stack-micro/issues/33)), with `split-wat-input` in `wasm-protocol` 0.7.0. WebAssembly 3.0 complete in `wasm-protocol` 0.17.0 and `wasm-backend-lisp` 0.10.0 ([wasm-protocol#44](https://github.com/egao1980/wasm-protocol/issues/44)): all 258 frozen wg-3.0 files pass. Slice 9 (WAT as Lisp forms) as `wasm-protocol` 0.18.0 ([wasm-protocol#56](https://github.com/egao1980/wasm-protocol/issues/56)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
 
 A WebAssembly session behind [`repl-protocol`](repl.md), so `cl-stack-micro` can run a loop where the model's reply is annotated WAT. The engine is our own interpreter, in-process, with no native library and no helper process. A session saves as a standard `.wasm` file.
 
@@ -1552,3 +1552,114 @@ micro:+wat-system-prompt+         ; the WAT input rules for the model
 `cl-stack-micro/tests`, `tests/wat-test.lisp`: 22 deftests with a scripted model (turns, runs, printed output, thinking, refusals, each debugger path, host imports, globals and timeout, look-ups, `:host-imports`, `(module …)`, save and resume).
 `tests/wat-replay-test.lisp`: 7 deftests (log marks, rebuild, `with-session`, definitions only, divergence and stop, missing log, printed values in the prompt).
 
+
+---
+
+## Slice 9: WAT as Lisp forms
+
+Scope: [wasm-protocol#56](https://github.com/egao1980/wasm-protocol/issues/56). A second front end onto the same model: WAT written as Lisp lists, built with backquote, read and printed by the Lisp reader and printer. WAT strings stay. An opt-in reader macro embeds exact literal WAT in Lisp source. Wasm-level macros (`define-wat-macro`) are a later issue.
+
+### Surface
+
+```lisp
+(read-wat-forms items &key module redefine func) → (values object kind replaces)
+  ;; ITEMS: a list of top-level items, as many as WAT text would have.
+  ;; Same keys, kinds (:module :fields :instructions) and values as read-wat-input.
+(wat &body items) → (values object kind replaces)          ; macro over read-wat-forms
+(wat-forms object &key (style :folded) module (package *package*)) → list of top-level items
+  ;; OBJECT as for write-wat. (read-wat-forms (wat-forms x)) reads back wasm-equal.
+(wat-readtable &key (readtable *readtable*) (sub-char #\w)) → a new readtable with #w
+wat-reader-error                                            ; reader-error and wat-syntax-error
+```
+
+Forms are accepted wherever WAT text is: `read-wat` and `read-wat-input` take a list as forms; `eval-in-frame` and `redefine-fields` take forms as well as a list of nodes; `instantiate` takes a module, WAT text or forms.
+
+```lisp
+(wat (module
+       (func $add (export "add") (param i32 i32) (result i32)
+         (:comment "@think 1")
+         (i32.add (local.get 0) (local.get 1)))))      ; → #<wasm-module>, :module, NIL
+
+(let ((n 42))
+  (read-wat-forms `((func $k (result i32) (i32.const ,n)))))            ; :fields
+
+(wat `(module ,@(loop for i below 3
+                      collect `(func (export ,(format nil "f~D" i)) (result i32)
+                                 (i32.const ,i)))))
+
+(wat (func (:id "Add") (result f32) (f32.const |nan:0x200000|)))       ; exact id, NaN payload
+
+(wat-forms (read-wat "(module (func $f (result f64) (f64.const 1.5)))") :package p)
+  ;; → ((module (func $f (result f64) (f64.const 1.5d0)))) with symbols interned in P
+
+(setf *readtable* (wat-readtable))   ; opt in, e.g. in a file's (eval-when (…) …)
+#w(func $Add (param $X i32) ;; a comment, kept
+     (f32.const 0x1.8p+1) drop)      ; → a form: the same module as the text gives
+```
+
+### Forms
+
+| Lisp | WAT |
+|------|-----|
+| list | a parenthesised group. NIL (an empty group) is malformed |
+| list headed by a keyword | a directive, below; any other keyword head is malformed |
+| symbol | one token whose text is the symbol name, downcased when the name has no lower-case letter, exact when it has one (`i32.add`, `$sum`, `offset=4`, `inf`, `0x10`, `\|nan:0x200000\|`, `\|$Add\|`). Package does not matter. Text that is not exactly one token (blanks, parens, `;`, `"`) is malformed |
+| integer | its decimal text |
+| float | its exact value (as `rational` gives it, written as an exact hex float), rounded to nearest-even to the constant's width, as the engine rounds a real argument. Only finite floats. `-0.0` keeps its sign. Write `0.1d0` for an `f64` 0.1: a `single-float` 0.1 is 0.100000001490116… |
+| string | a WAT string of the string's UTF-8 octets |
+| vector of octets (not a string) | a WAT string of those octets |
+| `(:id "text")` | the id token `$text`, text exact (any case, any characters: a 3.0 quoted id `$"a b"` is `(:id "a b")`) |
+| list headed by a symbol `@x` (not `@custom`) | a 3.0 annotation: dropped, as the lexer drops `(@x …)` |
+| `(:token "text")` | exactly one token, as the lexer reads TEXT |
+| `(:comment "text")` | the line comment `;;text`. TEXT has no newline |
+| `(:block-comment "text")` | the block comment `(;text;)`. TEXT balances its `(;` and `;)` |
+| anything else (ratio, character, NIL as an item, other objects) | malformed |
+
+Comments sit where they would in text and attach to nodes by the same rules (§ Slice 1, Comments).
+
+### `wat`
+
+- Leading keyword–value pairs are options, evaluated, passed to `read-wat-forms`: `:module`, `:redefine`, `:func`.
+- Each other argument is a WAT item, taken as written, when it is an atom, a directive, or a list headed by a WAT word: `module`, a module field keyword (`type`, `rec`, `import`, `func`, `table`, `memory`, `global`, `export`, `start`, `elem`, `data`, `tag`, an `@` annotation) or an instruction name.
+- Any other list is Lisp code, evaluated at run time: a backquote template, a function call. Its value is one item when it is an atom or a list headed by a symbol, otherwise a list of items spliced in place; NIL adds nothing.
+- Bare commas are not Lisp outside a backquote: Lisp values go in through a backquoted argument or through `read-wat-forms`.
+
+### Forms out (`wat-forms`)
+
+- One list of top-level items: a module is `((module …))` with its leading comments before it; a field is one item; instructions are their items (`:flat` gives `i32.const 1` as two items).
+- Symbols are interned in PACKAGE under the up-cased token text, so the standard printer writes them without escapes where it can. PACKAGE must not be the keyword package.
+- A symbol only for a run of idchars that reads back the same. An id with an upper-case letter, a blank or a non-ASCII character is `(:id "text")`; any other such token is `(:token "text")`, and so is a group head `@x` that is no annotation.
+- Integers: Lisp integers. `f32` / `f64` constants and float lanes: a `single-float` / `double-float` of the same value, finite ones only; infinities and NaNs are symbols whose text is `inf`, `-inf`, `nan:0x…` or `-nan:0x…`. `-0.0` keeps its sign.
+- Strings: a Lisp string when the octets are valid UTF-8 with no control character other than tab and newline; otherwise a simple-vector of octets.
+- Comments: `(:comment …)` and `(:block-comment …)`.
+- The result prints with `prin1` under `with-standard-io-syntax` (`*package*` bound to PACKAGE) and reads back, in any package, to forms that read to an equal object.
+
+### Reader macro
+
+- `wat-readtable` returns a new readtable: a copy of READTABLE (NIL: the standard readtable) with `#` SUB-CHAR (`#w` and `#W` by default). The standard readtable and `*readtable*` are not changed. cl-stack has no named-readtable facility; use it with `(eval-when (:compile-toplevel :load-toplevel :execute) (setf *readtable* (wasm-protocol:wat-readtable)))` at the top of a file (compile-file and load rebind `*readtable*` per file) or bind `*readtable*` around `read`.
+- `#w` skips blanks, then reads one parenthesised WAT group from the stream with the WAT lexer: strings with their escapes, `;;` line comments, nested `(; ;)` block comments, case-sensitive ids, WAT number syntax. It returns that group as a form: tokens as in forms out, except that a number token is a Lisp integer only when its text is the integer's plain decimal (`42`, `-7`), otherwise a symbol with its exact text (or `(:token …)` when the text has an upper-case letter), so nothing is rounded or normalised.
+- `(read-wat-forms (list #w(…)) …)` gives what `(read-wat-input "(…)" …)` gives, errors included.
+- Unbalanced or unterminated text, end of file, or no `(` after `#w`: `wat-reader-error` at read time. Under `*read-suppress*` the group is skipped and NIL returned.
+
+### Conditions and restarts
+
+| Condition | Parent | Notes |
+|-----------|--------|-------|
+| `wat-syntax-error` | `wasm-error` | Malformed forms. Line and column are NIL for forms; the message names the offending form. `skip-field` as for text. |
+| `wat-unknown-identifier` | `wat-syntax-error` | As for text, with `use-value`. |
+| `wat-reader-error` | `reader-error`, `wat-syntax-error` | From `#w`. Line and column count from the `(` after `#w` (line 1, column 1). |
+
+### Locked decisions
+
+| Decision | Choice |
+|----------|--------|
+| **One model** | Forms are a front end onto the same reader: forms and text that spell the same tokens give `wasm-equal` objects, comments included. Nothing new in the model. |
+| **No interning on read** | `read-wat-forms` reads symbol names only; it interns and evaluates nothing. `wat-forms` interns in PACKAGE only. |
+| **Strings vs ids** | A Lisp string is always a WAT string. Ids are symbols, or `(:id …)` for exact text. |
+| **Floats** | A Lisp float stands for its exact value, as a real passed to the engine does; exact text through a symbol or `(:token …)`; no host NaN or infinity. Out: floats of the constant's width, built exactly from the bits; non-finite values as symbols. |
+| **Readtable** | Opt-in function, no global change, no third-party named-readtables. Default dispatch `#w`. |
+| **Lists of nodes** | Where a list of nodes was accepted (`eval-in-frame`, `redefine-fields`) it still is: a list whose elements are all `wasm-node`s is nodes, any other list is forms. |
+
+### Check
+
+`wasm-protocol/tests`: `tests/forms.lisp` (forms in: tokens, numbers, strings, directives, comments, splicing, the `wat` macro, errors, entry points), `tests/forms-out.lisp` (forms out, printing), `tests/wat-reader.lisp` (the reader macro), `tests/forms-spec.lisp`: every module of the wg-2.0 and wg-3.0 suites goes model → forms → model `wasm-equal` (`:folded` and `:flat`, and through `prin1` / `read` in a fresh package), and through `#w` on its printed text; every quote module's source through `#w` reads like `read-wat`, and every `assert_malformed` quote module is refused through `#w` as through text.
