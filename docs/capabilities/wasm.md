@@ -1353,6 +1353,28 @@ The protocol's own validator and linker switch to it, and every existing test st
 
 Rove, `wasm-protocol/tests`: `tests/wasm3-core.lisp` (extended constants, quoted identifiers, annotations, u64 limits), `tests/spec-3.lisp` over the 258 files (read, round trip, binary against the wat crate's reference, malformed, invalid, valid). `wasm-backend-lisp/tests`: the 258 files run with no failures; `tests/gc-checks.lisp`. Demo section 16: extended constants evaluated the same by the interpreter, Node and Wasmtime.
 
+### Value constants and type text (wasm-protocol 0.16.0)
+
+[wasm-protocol#53](https://github.com/egao1980/wasm-protocol/issues/53), [#29](https://github.com/egao1980/wasm-protocol/issues/29). What snapshots use to write a value, public, so the REPL and the micro harness print values and types without copies of their own.
+
+```lisp
+(value-constant value val-type instance) → list of instructions, or NIL
+  ;; VALUE as INVOKE gives it. i32/i64/f32/f64/v128 .const, ref.null, ref.func of a
+  ;; function in INSTANCE (by $name), ref.i31, struct.new / array.new_fixed over a
+  ;; tree of GC objects whose type INSTANCE's module has (by $name), extern.convert_any
+  ;; of one as an externref. NIL: host externref / anyref, exnref, a function not in
+  ;; INSTANCE, a GC object reached twice (shared or cyclic), a type the module lacks.
+(write-wat object &key stream style module)
+  ;; OBJECT may also be a val-type ("i32", "(ref null $t)"), a func-type, struct-type
+  ;; or array-type ("(func (param i32) (result i32))", "(struct (field $x i32))") or a
+  ;; type-use ("(param $n i32) (result i32)"), on one line. MODULE: the module whose
+  ;; functions and types instructions printed outside it refer to, so call and
+  ;; struct.new fold. Anything else: a type-error.
+```
+
+- Each `value-constant` call starts with no object seen: the same object in two calls gives the same list. Snapshots keep one seen set over the whole snapshot.
+- Packed fields give their stored bits (`(i32.const 255)` for an i8 of -1); reading the constant back stores the same bits.
+
 ## Slice 7: the REPL backend (repl-backend-wasm)
 
 Scope: [cl-stack#981](https://github.com/egao1980/cl-stack/issues/981). A [`repl-protocol`](repl.md) backend whose session is one live instance in `wasm-backend-lisp`, in this Lisp (no helper process). Input is annotated WAT. Not here: saving the session as `.wasm` (after [wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)), the `cl-stack-micro` WAT mode (slice 8), `lisp-mcp` registration.
@@ -1459,6 +1481,40 @@ Rove, `repl-backend-wasm/tests` (package `repl-backend-wasm/tests`), public inte
 - An `(import …)` input is read on its own so `redefine-fields` gives its refusal ([wasm-protocol#25](https://github.com/egao1980/wasm-protocol/issues/25): the reader refuses it first).
 - Folded input unfolds, so `;;@step` sits on the folded head (`call`): the backend steps when the first commented instruction carries `@step`.
 - Follow-ups: save as `.wasm` ([repl-backend-wasm#2](https://github.com/egao1980/repl-backend-wasm/issues/2), after wasm-backend-lisp#3); `repl-spawn` backend `wasm` in lisp-mcp ([lisp-mcp#131](https://github.com/egao1980/lisp-mcp/issues/131): in-process runtime, needs a decision).
+
+### Printed values (repl-backend-wasm 0.3.0)
+
+[repl-backend-wasm#6](https://github.com/egao1980/repl-backend-wasm/issues/6). How every value prints: `repl-eval` results, `repl-frame-locals`, `repl-eval-in-frame`. Each value is one string on one line.
+
+**A value with a constant form** prints as that constant expression, folded (`value-constant`, `write-wat :module` of the session module, its lines joined by one space, no space before `)`). Read back as input in the same session it gives an equal value: numbers the same bits, a GC object a new object with equal fields (`ref.eq` tells the two apart).
+
+| Result | Prints as |
+|--------|-----------|
+| numbers | `(i32.const -1)`, `(i64.const 7)`, `(f32.const …)` (any WAT that reads back to the same bits) |
+| `v128` | `(v128.const i32x4 0x1 0x2 0x3 0x4)`: four unsigned hex lanes, lane 0 first, whatever shape made it |
+| null | `(ref.null func)`, `(ref.null exn)`, `(ref.null any)`, `(ref.null $point)` (the result type's heap type) |
+| a function of the session | `(ref.func $f)` |
+| `i31` | `(ref.i31 (i32.const -5))` |
+| struct / array tree | `(struct.new $point (i32.const 1) (i32.const 2))`, `(array.new_fixed $bytes 2 (i32.const 104) (i32.const 105))`; nested objects nest; packed fields as stored bits (`(i32.const 255)`) |
+| a GC object as `externref` | `(extern.convert_any (struct.new $point (i32.const 1) (i32.const 2)))` |
+
+**A value with no constant form** prints as a line comment that starts with `;; `. The reader skips it, so pasting it back runs nothing. It says what the value is:
+
+| Result | Prints as |
+|--------|-----------|
+| exception (`exnref`) | `;; exn $oops (i32.const 7)`: the tag (`$name`, else `tag N`, its index in the session, else `host`), then each payload value |
+| shared or cyclic struct | `;; (ref $node) struct (i32.const 1) <struct $node>`: its type, then each field |
+| shared or cyclic array | `;; (ref $points) array 2 (struct.new $point …) (struct.new $point …)`: type, length, then the first 16 elements and `…` when there are more |
+| host `externref` / `anyref` | `;; (ref extern) host (:HOST)`, `;; (ref any) host …`: the Lisp object as `prin1` writes it, on one line, cut to 80 characters with `…` |
+| a function not in the session | `;; (ref func) not in this session` |
+
+- Type in a comment: the object's own type in the session module (`(ref $node)`; its index when it has no `$name`), else the result's static type.
+- Fields, elements and payload values inside a comment print as their constant form when they have one on their own, else as `<struct $t>`, `<array $t N>`, `<exn $tag>`, `<extern host>`, `<any host>`, `<func>`.
+- What to do with such a value: keep it in wasm. The input that makes it stores it itself (`(global.set $keep (call $make))`, `table.set`), and later inputs use it from there (`(struct.get $node $v (global.get $keep))`). The REPL keeps no hidden copies. `save-session` of a session that holds one in a global or table signals `wasm-snapshot-value-error` (restart `use-null`).
+- Types in messages and look-ups (`repl-arglist`, `"instructions take operands: [(ref null $point)]"`) are `write-wat` of the type; the backend keeps no type printer of its own.
+- Dependencies: `wasm-protocol` ≥ 0.16.0, `wasm-backend-lisp` ≥ 0.9.0.
+
+Check: `tests/values-test.lisp` (v128, GC trees, i31, externref of a GC object, null types; each read back; shared, cyclic, exception and host values as comments that run nothing; frame locals; arglist and refusal types).
 
 ---
 
