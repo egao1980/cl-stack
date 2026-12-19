@@ -1175,7 +1175,7 @@ Rove, `wasm-protocol/tests`, new `tests/spec-3.lisp` (one row per `spec-3.0` fil
 ### Conformance
 
 - Joining `spec-3.0/`: `br_on_null`, `br_on_non_null`, `br_table`, `call_ref`, `linking`, `local_init`, `ref`, `ref_as_non_null`, `ref_is_null`, `return_call_ref`, `table`, `unreached-valid` (`.wast`) and `bulk-memory/table-sub.wast` (81 files).
-- No 2.0 assertions are superseded by this slice.
+- Superseded by this slice: wg-2.0 `table.wast` 28, 32, 36 (`"i32 constant out of range"`: 3.0 reads a table size above 2³²−1 and the validator refuses it with `"table size"`). Totals: 25 superseded, 1280 runner malformed; the text `assert_malformed` check skips superseded commands too.
 
 ### Locked decisions
 
