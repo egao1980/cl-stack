@@ -1244,7 +1244,7 @@ Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 87 files, `tests/excep
 ### Conformance
 
 - Joining `spec-3.0/`: `simd/*.wast` (59 files; not `simd/meta/`, the generator scripts) and `relaxed-simd/*.wast` (7 files): 153 files.
-- No wg-2.0 command is superseded by this slice (the 2.0 fixtures never had the SIMD files).
+- Superseded by this slice: wg-2.0 `address.wast` 213 (`"i32 constant"`: 3.0 reads a memarg offset above 2³²−1 and the validator refuses it with `"offset out of range"`, as wg-3.0 `address.wast` and `simd/simd_address.wast` do). Totals: 26 superseded, 1279 runner malformed.
 
 ### Locked decisions
 
