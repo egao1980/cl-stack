@@ -1,7 +1,7 @@
 # wasm: WebAssembly modules, text, binary and an engine
 
 **Epic:** [cl-stack#946](https://github.com/egao1980/cl-stack/issues/946). **3.0 features:** [wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4).
-**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Slice 6 (snapshots) as `wasm-protocol` 0.6.0 and `wasm-backend-lisp` 0.3.0 ([wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)). Slice 7 (the REPL) as `repl-backend-wasm` 0.1.0 ([#981](https://github.com/egao1980/cl-stack/issues/981)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
+**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Slice 6 (snapshots) as `wasm-protocol` 0.6.0 and `wasm-backend-lisp` 0.3.0 ([wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)). Slice 7 (the REPL) as `repl-backend-wasm` 0.1.0 ([#981](https://github.com/egao1980/cl-stack/issues/981)), save as `.wasm` in 0.2.0 ([repl-backend-wasm#2](https://github.com/egao1980/repl-backend-wasm/issues/2)). Slice 8 (WAT mode of the micro harness) as `cl-stack-micro` 0.10.0 ([cl-stack-micro#33](https://github.com/egao1980/cl-stack-micro/issues/33)), with `split-wat-input` in `wasm-protocol` 0.7.0. Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
 
 A WebAssembly session behind [`repl-protocol`](repl.md), so `cl-stack-micro` can run a loop where the model's reply is annotated WAT. The engine is our own interpreter, in-process, with no native library and no helper process. A session saves as a standard `.wasm` file.
 
@@ -1211,3 +1211,37 @@ Rove, `repl-backend-wasm/tests` (package `repl-backend-wasm/tests`), public inte
 - An `(import …)` input is read on its own so `redefine-fields` gives its refusal ([wasm-protocol#25](https://github.com/egao1980/wasm-protocol/issues/25): the reader refuses it first).
 - Folded input unfolds, so `;;@step` sits on the folded head (`call`): the backend steps when the first commented instruction carries `@step`.
 - Follow-ups: save as `.wasm` ([repl-backend-wasm#2](https://github.com/egao1980/repl-backend-wasm/issues/2), after wasm-backend-lisp#3); `repl-spawn` backend `wasm` in lisp-mcp ([lisp-mcp#131](https://github.com/egao1980/lisp-mcp/issues/131): in-process runtime, needs a decision).
+
+---
+
+## Slice 8: WAT mode of cl-stack-micro
+
+Scope: [cl-stack-micro#33](https://github.com/egao1980/cl-stack-micro/issues/33). The micro harness with a different language: the model's whole reply is annotated WAT, run through `repl-backend-wasm` with repl-protocol only. Full text: the cl-stack-micro README, section "WAT mode". Demo: [cl-stack-demos `harness/micro`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/micro
+
+### Surface
+
+```lisp
+(micro:make-session :language :wat :host-imports alist …)   ; or bin/micro --wat
+(micro:session-language s)        ; :lisp (default) or :wat
+micro:+wat-start-module+          ; the session's first module
+micro:+wat-system-prompt+         ; the WAT input rules for the model
+(stack-wasm:split-wat-input text) ; wasm-protocol 0.7.0: (kind start end) per top-level item
+(repl-backend-wasm:save-session conn destination)   ; repl-backend-wasm 0.2.0: standard .wasm
+```
+
+### Locked decisions
+
+| Decision | Choice |
+|----------|--------|
+| **Reply** | Cut with `split-wat-input`; consecutive items of one kind are one run (fields, instructions, or one `(module …)`), one `repl-eval` each. A refused run stops the reply. Only comments: the turn ends. |
+| **Harness state** | `*system*` and `*history*` stay in the harness; the session reaches them through host imports from module `"micro"`: `print`, `print_i32/i64/f64`, `read_line`, `system_length/read/write`, `history_length/kind/read/delete`. |
+| **Strings** | UTF-8 in the exported memory `"memory"`, `(ptr, len)`; a function that hands text back takes `(ptr, cap)` and returns the full length. The harness never allocates in wasm memory. |
+| **Bounds** | `timeout`, `value_cap`, `output_cap` are exported mutable i32 globals, read at the start of each reply; a bad value is put back with a note. |
+| **Debugger** | As in Lisp mode: a lone integer picks a restart, a `[value]` restart takes the next reply as WAT instructions, frame operations by name with WAT strings. |
+| **Look-ups** | `(describe $f)`, `(documentation $f)`, `(arglist $f)`, `(apropos "x")`: repl-protocol, answer to the model alone. |
+| **Save** | `--save` writes `session.wasm` (`save-session`) and `session-state.lisp` (system, history, thinking); `--wat --resume DIR` starts from them. Replay of a `session.wat` log: [cl-stack-micro#34](https://github.com/egao1980/cl-stack-micro/issues/34). |
+
+### Check
+
+`cl-stack-micro/tests`, `tests/wat-test.lisp`: 22 deftests with a scripted model (turns, runs, printed output, thinking, refusals, each debugger path, host imports, globals and timeout, look-ups, `:host-imports`, `(module …)`, save and resume).
+
