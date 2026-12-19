@@ -1315,8 +1315,12 @@ Check: Rove `tests/type-identity.lisp` covers:
 - host functions;
 - a 60-struct chain with two references to the previous struct per step, in under 2 s;
 - linking: declared subtype, inline versus non-final, tags;
+- host tags: one type gives one identity, a final singleton like `func-type-identity`;
+- `ref-value-matches-p` for engine objects, i31 values and host objects;
 - 4 threads;
-- errors.
+- errors: a reference out of range, or forward out of its group, gives "unknown type".
+
+An inline import type is final. A non-final `(sub (func …))` export does not satisfy it, and neither does a supertype export for a subtype import.
 
 The protocol's own validator and linker switch to it, and every existing test stays green.
 
