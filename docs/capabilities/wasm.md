@@ -1294,6 +1294,31 @@ Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 153 files, `tests/simd
 
 Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 175 files, `tests/gc.lisp` (model, printer, binary against wasmtime's `wat2wasm`, validator incl. iso-recursive equivalence and subtyping), engine-tests rows for GC values and the new traps. Engine side (wasm-backend-lisp#12): the 175 files pass; GC objects cross to Lisp and back; a snapshot with a tree of structs reloads; the benchmark does not get slower.
 
+### Canonical type identity (wasm-protocol 0.14.0)
+
+[wasm-protocol#45](https://github.com/egao1980/wasm-protocol/issues/45). Engines compare GC and function types across modules: casts, `call_indirect`, import matching. The protocol owns type equivalence. An engine keeps no private copy of it.
+
+- `canonical-type`: an opaque interned object; two types are `EQ` exactly when they have the same rec-group key and position, in any module, engine or thread. Readers: `canonical-type-kind` (`:func` / `:struct` / `:array`), `canonical-type-final`, `canonical-type-supertype` (a `canonical-type` or NIL), `canonical-type-depth` (0 when there is no supertype).
+- `module-type-identities (context)`: a fresh simple vector, index-aligned with `module-type-space`. Rec groups are flattened, and inline type uses are included. CONTEXT is a module or a type-def vector. A reference out of range gives `wasm-validation-error` ("unknown type") and interns nothing.
+- `func-type-identity (func-type &optional context)`: the identity of a host function's type, a singleton final group. `(type (func …))` and `(sub final (func …))` are the same identity; `(sub (func …))` is a different one.
+- `canonical-subtype-p (a b)`: declared subtyping, reflexive and transitive, constant time.
+- `canonical-heap-type (heap identities)`: a keyword stays itself, an idx becomes its identity. `heap-type-subtype-p (a b)`: the full heap-type order over keywords and identities, including the bottom types (`:none`, `:nofunc`, `:noextern`, `:noexn`).
+- `extern-type-identity (extern)`: a generic giving the identity of a function or tag extern, or NIL (the default). The protocol's `host-function` has a method.
+- Linking compares identities whenever both sides have one, inline import types included. A side with no identity (an engine without the method) keeps the structural comparison. Interning is linear in a group's size: no tree walk across modules ([#41](https://github.com/egao1980/wasm-protocol/issues/41)).
+- Interning is process-global and thread-safe (`concurrency-protocol` lock). The table only grows; a weak table is a follow-up.
+
+Check: Rove `tests/type-identity.lisp` covers:
+- identities across modules, the `gc` validation pairs included;
+- finality and inline uses;
+- subtyping and the heap order;
+- host functions;
+- a 60-struct chain with two references to the previous struct per step, in under 2 s;
+- linking: declared subtype, inline versus non-final, tags;
+- 4 threads;
+- errors.
+
+The protocol's own validator and linker switch to it, and every existing test stays green.
+
 ## Slice 7: the REPL backend (repl-backend-wasm)
 
 Scope: [cl-stack#981](https://github.com/egao1980/cl-stack/issues/981). A [`repl-protocol`](repl.md) backend whose session is one live instance in `wasm-backend-lisp`, in this Lisp (no helper process). Input is annotated WAT. Not here: saving the session as `.wasm` (after [wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)), the `cl-stack-micro` WAT mode (slice 8), `lisp-mcp` registration.
