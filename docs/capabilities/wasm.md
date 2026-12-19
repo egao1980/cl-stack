@@ -1105,6 +1105,52 @@ The backend (`wasm-backend-lisp`): `segment-dropped-p` for every way a segment i
 
 ---
 
+## WebAssembly 3.0, slice 1: multiple memories, 64-bit memories and tables
+
+[wasm-protocol#30](https://github.com/egao1980/wasm-protocol/issues/30) (formats, validator, runner), [wasm-backend-lisp#7](https://github.com/egao1980/wasm-backend-lisp/issues/7) (interpreter). First of six 3.0 slices ([wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4)): 1 multiple memories + memory64/table64, 2 tail calls, 3 typed function references, 4 exceptions, 5 SIMD, 6 GC.
+
+### Surface
+
+No new model classes. What changes:
+
+- Text: a memory index after load and store mnemonics (`i32.load $m offset=4`, `i64.store 1`), on `memory.size` / `memory.grow` / `memory.fill` (`$m`), `memory.copy $dst $src`, `memory.init $m $data`; omitted means memory 0. An address type after the memory or table id: `(memory $m i64 1 2)`, `(table i64 10 funcref)`, imports `(memory i64 1)`, inline `(memory i64 (data "…"))` (offset `(i64.const 0)`), inline `(table i64 funcref (elem …))`. Data and element offsets of an i64 memory or table are i64 expressions.
+- Model: `limits-address-type` is `:i32` or `:i64`; `limits-min` / `limits-max` up to 2⁶⁴−1 where the reader takes them (validation bounds them). `memarg-memory` is the idx as written (name kept). `memarg-offset` up to 2⁶⁴−1. `memory.size/grow/fill` args `(memory-idx)`, `memory.copy` `(dst src)`, `memory.init` `(memory-idx data-idx)`, all as written (idx 0 when omitted). The printer omits memory index 0 written without a name, and writes `i64` for an i64 address type.
+- Binary: memarg alignment field bit 6 set means a memory index follows (u32), written only for a memory index other than 0; `memory.size` / `memory.grow` / `memory.fill` take a memidx, `memory.copy` two, `memory.init` data then memidx; limits flags `0x04` / `0x05` mark i64 limits (u64 min and max) for memories and tables; flags with the shared bit (`0x02`, `0x03`, `0x06`, `0x07`) are malformed. The writer no longer refuses memory indices.
+- Validation: any number of memories. Loads, stores, `memory.size/grow/fill` use the memory's address type for addresses and sizes; `memory.copy` takes the destination's type for the destination, the source's for the source, and i32 for the length when either is i32 (i64 only when both are i64); `memory.init` takes the memory's type for the destination and i32 for source and length. Tables: `table.get/set/size/grow/fill`, `call_indirect`, `table.init` (destination), `table.copy` (as `memory.copy`) use the table's address type. Data and element offsets have the address type of their memory or table. Bounds and messages as the reference interpreter: i32 memories at most 65536 pages, i64 memories at most 2⁴⁸ pages (messages start `"memory size"`), i64 tables up to 2⁶⁴−1; `"size minimum must not be greater than maximum"`, `"unknown memory"`, `"alignment must not be larger than natural"`, `"type mismatch"` for an operand of the wrong address type. A memarg offset of an i32 memory above 2³²−1 is invalid.
+- Snapshots: every memory and table of the instance; contents of an i64 memory or table as segments with `i64.const` offsets.
+- `.wast` (3.0 script syntax): `(module definition $M? …)` is a command of kind `:module-definition` (module parsed, `wast-command-module-name` "M"); `(module instance $I? $M?)` is kind `:module-instance`, `wast-command-module-name` "I" (or NIL), `wast-command-name` "M" (or NIL: the last definition).
+
+### Conformance
+
+```lisp
+(spec-fixture-directory &key (suite :wg-2.0)) → pathname
+(spec-fixture-files &key (suite :wg-2.0)) → list of pathnames
+  ;; :wg-2.0  tests/fixtures/spec/      the 90 files, sorted by name (as before)
+  ;; :wg-3.0  tests/fixtures/spec-3.0/  every .wast under it, subdirectories too,
+  ;;          sorted by path relative to that directory ("memory64/address64.wast" …)
+(spec-superseded-commands path) → list of (line . reason)
+  ;; commands of a wg-2.0 file that WebAssembly 3.0 changed; NIL for other files
+(wast-report-skipped report) → list of (line kind reason), in script order
+```
+
+- `tests/fixtures/spec-3.0/` mirrors `test/core/` of WebAssembly/spec tag `wg-3.0` (commit `9d36019973201a19f9c9ebb0f10828b2fe2374aa`), filled one slice at a time; `SOURCE` lists what each slice added. Slice 1: `multi-memory/*.wast` (41), `memory64/*.wast` (25). Every file in it passes every check, in this repo and in each engine's suite.
+- `tests/fixtures/reference-3.0/<path>.txt`: the `wat` crate's encodings, as `reference/` for 2.0 (`gen_reference.py` writes both).
+- `run-wast` names a fixture file by its path relative to its suite directory (`"multi-memory/load0.wast"`; 2.0 files keep their bare name). It skips the commands `spec-superseded-commands` lists for the file: they are neither passed nor counted in any total, and `wast-report-skipped` lists them with the reason. Slice 1 supersedes 15 commands, each because 3.0 makes the module valid or well-formed: `memory.wast` 10, 11 and `imports.wast` 487, 491, 495 (`"multiple memories"`), `binary.wast` 145, 165, 184, 203, 242, 261, 279, 297 (`"zero byte expected"`: now a memory index), `binary-leb128.wast` 217, 225 (limits flags of 64-bit memories).
+- New commands: `module-definition` passes when the module validates (it is named by its `$id`, never instantiated, never current); `module-instance` passes when the named (or last) definition instantiates; the instance is named `$I` and becomes current.
+- `spectest` adds `table64`: an i64 table, 10 20, `funcref`.
+
+### Locked decisions
+
+- No feature switches: the reader, writer and validator implement 3.0 for these features; 2.0 suite assertions that 3.0 contradicts are skipped by the runner with a reason, never edited.
+- Fixture files are unmodified copies; a file joins `spec-3.0/` with the slice that makes it pass.
+- Addresses and sizes cross the engine protocol as integers. `memory-read` / `memory-write` / `table-ref` take unsigned addresses for either address type; `invoke` results stay signed.
+
+### Check
+
+Rove, `wasm-protocol/tests`, new `tests/spec-3.lisp` (one row per `spec-3.0` file: reads; folded and flat round trips; quote `assert_malformed` refused; text modules against `reference-3.0`; binary round trip with and without names and comments; binary modules read stably; binary `assert_malformed` refused; every `assert_invalid` refused with the spec's message; every valid module validates, also after a binary round trip) and `tests/memory64.lisp` (model, printer, binary and validator examples, snapshot of an instance with two memories, one i64). The 2.0 suite tests subtract the superseded commands (1477 → 1472 invalid, 719 → 709 binary malformed, 1300 → 1290 runner malformed). Engine side (wasm-backend-lisp#7): its spec suite runs both `:wg-2.0` and `:wg-3.0` files; every command passes.
+
+---
+
 ## Slice 7: the REPL backend (repl-backend-wasm)
 
 Scope: [cl-stack#981](https://github.com/egao1980/cl-stack/issues/981). A [`repl-protocol`](repl.md) backend whose session is one live instance in `wasm-backend-lisp`, in this Lisp (no helper process). Input is annotated WAT. Not here: saving the session as `.wasm` (after [wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)), the `cl-stack-micro` WAT mode (slice 8), `lisp-mcp` registration.
