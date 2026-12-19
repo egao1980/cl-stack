@@ -1,7 +1,7 @@
 # wasm: WebAssembly modules, text, binary and an engine
 
 **Epic:** [cl-stack#946](https://github.com/egao1980/cl-stack/issues/946). **3.0 features:** [wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4).
-**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Slice 7 (the REPL) as `repl-backend-wasm` 0.1.0 ([#981](https://github.com/egao1980/cl-stack/issues/981)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
+**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Slice 6 (snapshots) as `wasm-protocol` 0.6.0 and `wasm-backend-lisp` 0.3.0 ([wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)). Slice 7 (the REPL) as `repl-backend-wasm` 0.1.0 ([#981](https://github.com/egao1980/cl-stack/issues/981)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
 
 A WebAssembly session behind [`repl-protocol`](repl.md), so `cl-stack-micro` can run a loop where the model's reply is annotated WAT. The engine is our own interpreter, in-process, with no native library and no helper process. A session saves as a standard `.wasm` file.
 
@@ -932,7 +932,7 @@ What the engine does per kind:
 | `global` | a new global, value from its init | the same global (EQ), value set from the new init |
 | `memory` / `table` | a new one | the same extern; grown to the new minimum when larger; the maximum becomes the new one (smaller than the current size: `wasm-access-error` `"maximum below current size"`); contents kept |
 | `data` / `elem` | a new segment | its contents replaced (no longer dropped) |
-| | Active segments of the fields are applied as at instantiation, in field order (out of bounds: the trap, signalled from `redefine-fields`, segments before it applied). | |
+| | Active segments of the fields are applied as at instantiation, in field order (out of bounds: the trap, signalled from `redefine-fields`, segments before it applied; from the trap's signal on, `instance-module` is the merged module: the engine installed the functions and globals first ([wasm-protocol#22](https://github.com/egao1980/wasm-protocol/issues/22)). Any other error from the engine leaves the old module). | |
 | `export` | added to `instance-exports` | — |
 | `type` | the type space grows (implicit types of new fields too) | same type only |
 
@@ -1004,6 +1004,104 @@ Rove, `wasm-backend-lisp/tests`, public interface only, new files `tests/debug-*
 - One countdown per instruction covers fuel, interrupt, steps and breakpoints: an interrupt is seen within 4096 instructions (1 while stepping or with breakpoints set). Benchmark unchanged: `fac(20)` about 9 µs per call, the 10⁶ loop about 0.2 s (SBCL 2.6.11).
 - The activation `eval-in-frame` runs in counts toward `call-depth` but is not listed by `call-frames`.
 - Follow-ups: [wasm-protocol#22](https://github.com/egao1980/wasm-protocol/issues/22) (module after a segment trap in a redefinition), [#23](https://github.com/egao1980/wasm-protocol/issues/23) (export the value-list conversion; the backend keeps a 4-line copy), [#21](https://github.com/egao1980/wasm-protocol/issues/21) (two docstrings).
+
+---
+
+## Slice 6: snapshots (save an idle instance as a standard module)
+
+Scope: [wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3). The user's words: "we should be able to save our wasm as reusable core / binary - preferably compatible with other runtimes". `snapshot-instance` turns a live, idle instance into a plain `wasm-module` that holds its current state; `write-wasm` saves it. The file is a standard 2.0 module: no custom section is needed to load it, `wasm-tools validate` passes, Node and Wasmtime run it as far as its imports allow; loaded back into an engine (`instantiate` with the same imports) it is an equal session. Names and comments travel in the `name` and `cl-stack.comments` sections as before. Not here: 3.0 (GC objects as global initialisers, a generated start for shared or cyclic ones, [#4](https://github.com/egao1980/wasm-protocol/issues/4)). **Shipped:** `wasm-protocol` 0.6.0 ([#24](https://github.com/egao1980/wasm-protocol/pull/24), with [#22](https://github.com/egao1980/wasm-protocol/issues/22)) and `wasm-backend-lisp` 0.3.0 ([#6](https://github.com/egao1980/wasm-backend-lisp/pull/6)): dropped state is kept apart from segment contents, so an empty passive segment is not dropped; the saved file passes `wasm-tools validate` and runs under Node and Wasmtime in the backend's tests.
+
+### Surface
+
+```lisp
+(snapshot-instance instance) → wasm-module                                   ; protocol
+  ;; Checks the engine's :snapshot (else wasm-not-supported, operation snapshot-instance),
+  ;; then that no call runs on the engine (wasm-call-running), then builds the module
+  ;; from the public engine interface below. INSTANCE and its module are not modified.
+  ;; Generic: the protocol's method is on wasm-instance; the default (on T) signals
+  ;; wasm-not-supported. The slice-4 reserved lambda list (object &rest args) goes.
+(segment-dropped-p instance kind index) → generalized boolean                ; engine (:snapshot)
+  ;; KIND :data or :elem, INDEX in that index space. True when the segment is dropped
+  ;; (data.drop / elem.drop ran, or an active segment was applied at instantiation or
+  ;; by redefine-fields). No default method.
+(use-null &optional condition)                                               ; restart function
+```
+
+Example:
+
+```lisp
+(defvar *i* (stack-wasm:instantiate engine (stack-wasm:read-wat "(module
+  (global $n (export \"n\") (mut i32) (i32.const 0))
+  (memory (export \"mem\") 1)
+  (func (export \"bump\") (result i32)
+    (global.set $n (i32.add (global.get $n) (i32.const 1)))
+    (i32.store (i32.const 16) (global.get $n))
+    (global.get $n)))")))
+(stack-wasm:invoke *i* "bump" '())                         ; → (1)
+(stack-wasm:write-wasm (stack-wasm:snapshot-instance *i*) :stream #p"session.wasm")
+;; session.wasm: global $n (mut i32) (i32.const 1); (data (i32.const 16) "\01")
+(stack-wasm:invoke (stack-wasm:instantiate engine (stack-wasm:read-wasm #p"session.wasm"))
+                   "bump" '())                               ; → (2)
+```
+
+### What the snapshot holds
+
+The result's fields are the instance's module fields (`instance-module`, so redefinitions are in) in their order, each changed as below, then the generated segments appended. Field order of the original fields, and so every index space and every `$name`, is kept.
+
+| Field | In the snapshot |
+|-------|-----------------|
+| types, imports, functions, exports, custom sections | as in `instance-module` (functions with their current bodies, comments and names) |
+| `start` | dropped: it ran at instantiation and its effects are in the state |
+| defined global, mutable | init replaced by one constant instruction of `global-value`: `i32.const` / `i64.const` (signed), `f32.const` / `f64.const` (the bit pattern, NaN payloads kept), `ref.null <type>`, `ref.func <idx>` (the index of that function-extern in the instance's function space, imports first, found with `instance-extern`; with its name) |
+| defined global, immutable | unchanged (its value is what its init gives with the same imports) |
+| defined memory | limits min = `memory-size` now, max kept |
+| defined table | limits min = `table-size` now, max kept |
+| data segment | passive (mode `:passive`, memory and offset NIL); bytes kept, or empty when `segment-dropped-p` (an applied active segment is dropped, so it becomes an empty passive one; `memory.init` / `data.drop` behave the same) |
+| element segment | dropped (`segment-dropped-p`): declarative, items kept (keeps `ref.func` declarations; behaves as dropped); not dropped: passive, items kept. Table and offset NIL |
+| imported memory, table, global | stays an import; its state belongs to its provider and is not saved |
+
+Generated segments, appended after all original fields, with no names and no comments:
+
+- **Memory contents**: per defined memory, in memory index order, one active data segment (memory idx, offset `i32.const`, the address as a signed 32-bit value) per stretch of the memory that starts and ends with a non-zero octet and holds no run of 16 or more zero octets; in address order. A memory of zeros gives none.
+- **Table contents**: per defined table, in table index order, one active element segment (table idx, offset `i32.const`, ref type the table's) per maximal run of non-null elements; items `((ref.func <idx>))` as for globals. Null elements are skipped (a table starts null).
+
+`write-wasm` of the result needs nothing new: generated nodes use the existing model. The result validates (`validate-module`).
+
+### Values with no constant form
+
+A value has no constant form when it is a non-null `externref` (a host reference), or a function-extern that is not in the instance's function index space (a function of another instance that was never imported, a host function that is not an import). For each, in order (mutable globals by index, then defined tables by index, elements by index), `snapshot-instance` signals `wasm-snapshot-value-error`:
+
+| Condition | Parent | Readers | Restarts |
+|-----------|--------|---------|----------|
+| `wasm-snapshot-error` | `wasm-error` | `wasm-snapshot-error-instance`, `wasm-snapshot-error-message` | — |
+| `wasm-call-running` | `wasm-snapshot-error` | `wasm-call-running-calls` (the engine's running calls) | — |
+| `wasm-snapshot-value-error` | `wasm-snapshot-error` | `wasm-snapshot-value-error-extern` (the global-extern or table-extern), `wasm-snapshot-value-error-index` (the table element index; NIL for a global), `wasm-snapshot-value-error-value` | `use-null` |
+
+- Initargs: `:instance :message`; `:calls`; `:extern :index :value`.
+- Messages (the report): `wasm-call-running` "cannot save an instance while a call runs" (a call stopped in the debugger is a running call; abort or finish it first); `wasm-snapshot-value-error` "no constant form for a value" followed by `: global <i>` or `: table <t> element <e>`.
+- `use-null` writes `ref.null` of the global's or table's ref type there (a table element: skipped, as null) and the snapshot goes on. The function `use-null` (optional condition) invokes it; without the restart, `control-error`. Unhandled, the error unwinds and nothing is returned.
+- `wasm-call-running` is checked with `engine-calls` of the instance's engine: any running call on that engine refuses, whatever instance it runs in (an import can link them).
+
+### Capabilities
+
+`:snapshot` row: operations `snapshot-instance`, `segment-dropped-p`.
+
+### Locked decisions
+
+| Decision | Choice |
+|----------|--------|
+| **Standard file** | The snapshot is an ordinary module; no custom section carries state. Other runtimes load it as they load any module. |
+| **Protocol builds, engine reports** | The protocol builds the module from `instance-module`, `instance-extern`, `global-value`, `memory-size` / `memory-read`, `table-size` / `table-ref`, `engine-calls`; the engine adds only `segment-dropped-p` and the `:snapshot` capability. |
+| **Idle only** | No running or stopped call: a frame's state has no standard form. |
+| **Indices kept** | Original fields keep their positions; state goes into appended segments, so function bodies, exports and names refer to the same things. |
+| **Zero runs** | 16 octets or more of zeros end a data segment. |
+| **Dependencies** | None new. |
+
+### Check
+
+Rove, `wasm-protocol/tests`, new files `tests/snapshot-*.lisp`, against the test engine of `tests/test-engine.lisp` (given `:snapshot`, and a `segment-dropped-p` method with a settable dropped set) and the stub engine for running calls: capability row and `operation-capability`; `wasm-not-supported` on an engine without `:snapshot` and from the default method; `wasm-call-running` with the calls; globals of every value type (negative integers, NaN payloads, `ref.null`, `ref.func` with its name, imported functions), immutable ones unchanged; memory and table limits; data segments (none for zeros, the 16-zero rule at 15 and 16, a run at the end of memory, addresses at or above 2³¹ as negative `i32.const`); element runs and null gaps; segment modes per dropped state; start dropped; imports kept and not read; names and comments kept; field order; `validate-module` passes; `write-wasm` / `read-wasm` round trip; the instance's module not modified; each value with no constant form, its readers and report, `use-null` and its function, unhandled; load back on the test engine gives the same globals, memory octets and table entries.
+
+The backend (`wasm-backend-lisp`): `segment-dropped-p` for every way a segment is dropped, `:snapshot` in its capabilities, and the checks of #3: save, load back, compare state (after definitions, memory writes, redefinitions, `memory.grow`, `table.set`); the file passes `wasm-tools validate` and runs under Node and Wasmtime (`uv run --with wasmtime`) where installed, skipped where not.
 
 ---
 
