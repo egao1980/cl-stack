@@ -1188,6 +1188,74 @@ Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 81 files, `tests/typed
 
 ---
 
+## WebAssembly 3.0, slice 4: exceptions
+
+[wasm-protocol#33](https://github.com/egao1980/wasm-protocol/issues/33), [wasm-backend-lisp#10](https://github.com/egao1980/wasm-backend-lisp/issues/10).
+
+### Surface
+
+- Model: new field class `tag` (`tag-name`, `tag-type-use`: a `type-use`, params only); `module-tags` (defined tags, in order), tags in `module-fields` in source order. Imports and exports of kind `:tag` (an import's description is a `tag` node, as for the other kinds: its `$name` and `type-use`). The tag index space is imports then definitions, as for functions. Heap type `:exn` (`exnref` = `(ref null exn)`).
+- Instructions: `throw` args `(tag-idx)`; `throw_ref` no args; `try_table` a block (block type and body as `block`) whose args are `(catches)`: a list of catch clauses, each a list `(:catch tag-idx label-idx)`, `(:catch_ref tag-idx label-idx)`, `(:catch_all label-idx)` or `(:catch_all_ref label-idx)`, in written order.
+- Text: `(tag $t? (export "n")* (import "m" "n")? type-use)`, `(import "m" "n" (tag $t? type-use))`, `(export "n" (tag $t))`; `exnref`, `(ref null? exn)`; `throw $t`, `throw_ref`, `try_table $l? blocktype? catch* instr* end` with catches `(catch $t $l)`, `(catch_ref $t $l)`, `(catch_all $l)`, `(catch_all_ref $l)` in any order; folded `(try_table $l? blocktype? catch* instr*)` (no `do`: that is the legacy `try`). Catch labels resolve outside the `try_table`. The printer writes `exnref` for `(ref null exn)`.
+- Binary: tag section id 13, between memory and global: vec of `0x00 typeidx`. Import / export description `0x04 0x00 typeidx` / `0x04 tagidx`. `exnref` `0x69` (heap type `exn` `0x69`). `throw` `0x08` tagidx, `throw_ref` `0x0A`, `try_table` `0x1F` blocktype vec(catch) instr* `0x0B`; catch `0x00` tagidx labelidx, `0x01` tagidx labelidx, `0x02` labelidx, `0x03` labelidx. Name section: tag names (subsection 11). The comments section anchors tags by tag index.
+- Validation: a tag type has no results (`"non-empty tag result type"`); `"unknown tag"` (a prefix: the spec writes `"unknown tag 0"`) for a tag index out of range. `throw $t` pops the tag's params, then the rest of the block is unreachable; `throw_ref` pops `exnref`, then unreachable. `try_table` checks its body as `block`; each catch's label takes: `catch` the tag's params, `catch_ref` the params and `(ref exn)`, `catch_all` nothing, `catch_all_ref` `(ref exn)` (`"type mismatch"` when the label's types differ). Import matching: tags match when their function types are equal.
+- Engine protocol:
+  - `tag-extern` (a class engines may subclass; `tag-extern-name`, the `$name` without `$` or NIL; `extern-kind` `:tag`; `extern-type` gives the tag's `func-type`); `instance-extern instance :tag i`; exports of kind `:tag`. `make-host-tag params` makes a fresh tag a host can link (`params` a list of `val-type` objects, as `make-val-type` gives). Tags compare by identity (`EQ`): two instances of one module have different tags.
+  - Exception values: `exnref` crosses the protocol as `:null` or an `exception-object` (`exception-object-tag`: the `tag-extern`; `exception-object-values`: the payload, a list of wasm values as `invoke` gives them). `make-exception-object tag values` converts the values against the tag's params.
+  - `wasm-exception` (parent `wasm-error`, not a trap): an exception no wasm handler catches. Readers `wasm-exception-object`, and `wasm-exception-tag` / `wasm-exception-values` of that object. Report `"uncaught exception"` followed by the tag (`$name` when known) and the values. Initargs `:object` and where (`:instance :field :index :instruction :path`, as traps).
+  - Like a trap, an uncaught exception is signalled at the throw site, with `error`, while the wasm stack is in place (handlers run before anything unwinds; the debugger stops on it as on a trap, with the same restarts). An exception that a `try_table` catches never reaches Lisp.
+  - Host functions: a `wasm-exception` signalled from a host function passes through as it is (as traps do) and a wasm `try_table` above it can catch it; `throw-exception tag &rest values` signals one from Lisp.
+- Snapshots: tags are module fields (kept, names too). A non-null `exnref` in a mutable global or a table has no constant form: `wasm-snapshot-value-error` as for a host `externref` (`use-null` writes `ref.null exn`).
+- `.wast`: `(assert_exception action)` is a command of kind `:assert-exception`; the runner passes it when the action signals `wasm-exception`.
+- REPL (`repl-backend-wasm`): an `exnref` result prints as `(ref.null exn)` or as a comment form `;; exn $tag (i32.const 1)…` that does not read back; an uncaught exception is a stop like a trap.
+
+### Conformance
+
+- Joining `spec-3.0/`: `exceptions/throw.wast`, `exceptions/throw_ref.wast`, `exceptions/try_table.wast`, and the 3.0 `exports.wast`, `imports.wast`, `instance.wast` (87 files).
+- `exceptions/tag.wast` (its link-time typing uses GC `rec` groups) and `ref_null.wast` (GC's bottom types) wait for slice 6.
+
+### Locked decisions
+
+- No feature switches. The legacy exception instructions (`try`, `catch`, `delegate`, `rethrow`) are not part of 3.0 and stay unsupported (malformed).
+- An uncaught exception is its own condition under `wasm-error`, never a `wasm-trap`: `assert_trap` does not accept it.
+- Catch clauses are plain lists in the model (no new class): the printer, writer and validator read them positionally.
+
+### Check
+
+Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 87 files, `tests/exceptions.lisp` (model, printer, binary, name section, validator, `.wast` command), engine-tests condition rows (`wasm-exception` is not a `wasm-trap`), conformance `assert_exception`. Engine side (wasm-backend-lisp#10): the 87 files pass; a throw caught across frames and across a host function; an uncaught exception from `invoke` signals `wasm-exception` with the payload; the debugger stops on it; a snapshot of an instance with tags reloads; the benchmark does not get slower.
+
+## WebAssembly 3.0, slice 5: SIMD
+
+[wasm-protocol#34](https://github.com/egao1980/wasm-protocol/issues/34), [wasm-backend-lisp#11](https://github.com/egao1980/wasm-backend-lisp/issues/11). Fixed-width SIMD (128-bit) and relaxed SIMD.
+
+### Surface
+
+- Model: number type `v128` (`num-type-kind` `:v128`; designator `:v128`). `v128.const` args `(bits)`: the 128-bit pattern as an unsigned integer, lane 0 in the low bits (little-endian, as in memory). The written lane shape is not kept; the printer writes `v128.const i32x4 0x… 0x… 0x… 0x…` (four unsigned hex lanes, padding free).
+- Instructions (the spec's names as keywords, e.g. `:i8x16.add`, `:v128.load32_lane`): lane index args `(lane)` for `extract_lane` / `replace_lane`; `i8x16.shuffle` args `(lanes)` (a list of 16 integers 0–31); memory ops as the other loads and stores (`(memarg)`, a memory index lives in the memarg), the lane loads and stores `(memarg lane)` (text `v128.load8_lane $m? offset=… align=… lane`: with two bare numbers the first is the memory index). Relaxed SIMD instructions (`i8x16.relaxed_swizzle`, `i32x4.relaxed_trunc_f32x4_s`, `f32x4.relaxed_madd`, `i8x16.relaxed_laneselect`, `f32x4.relaxed_min`, `i16x8.relaxed_q15mulr_s`, `i16x8.relaxed_dot_i8x16_i7x16_s`, `i32x4.relaxed_dot_i8x16_i7x16_add_s`, …) are ordinary instructions.
+- Text: `v128.const` with any shape (`i8x16`, `i16x8`, `i32x4`, `i64x2`, `f32x4`, `f64x2`) and the lane literal rules of the spec (signed or unsigned integers in range, float literals incl. `nan:0x…`, `inf`); lane indices and shuffle lanes as plain integers.
+- Binary: prefix `0xFD` followed by the u32 opcode (the spec's table, relaxed SIMD `0x100`–`0x113`); `v128.const` 16 bytes; shuffle 16 bytes; lane index one byte; value type `0x7B`.
+- Validation: the spec's typing for every instruction; lane indices in range (`"invalid lane index"`); alignment no larger than natural (`"alignment must not be larger than natural"`) for every SIMD memory op, the lane loads/stores by their lane size; `v128` in params, results, locals, globals, `select` (with or without type annotation, a number type), blocks.
+- Engine protocol: a `v128` value crosses the protocol as an unsigned integer 0 … 2¹²⁸−1 (in: also a negative integer down to −2¹²⁷, taken modulo 2¹²⁸). `wasm-value-equal` compares them with `=`. Host functions take and give them the same way.
+- Relaxed SIMD: an engine may give any result the spec allows; the interpreter gives the deterministic profile's results (the spec's "deterministic" choice for each instruction). Results are deterministic for a given engine.
+- Snapshots: a `v128` global or a `v128.const` in an init expression saves as `v128.const`.
+- `.wast`: `(v128.const shape lane…)` in actions and results; in results each lane may be `nan:canonical` / `nan:arithmetic` for float shapes, checked lane by lane (an expected-result `v128.const` keeps its shape and lanes; how the reader stores them is the implementation's choice). `(either result…)` in `assert_return` passes when any one of the alternatives matches (relaxed SIMD files use it); its representation in the command is the implementation's choice, the runner's behaviour is the contract.
+- REPL (`repl-backend-wasm`): a `v128` result prints as `(v128.const i32x4 …)` and reads back.
+
+### Conformance
+
+- Joining `spec-3.0/`: `simd/*.wast` (59 files; not `simd/meta/`, the generator scripts) and `relaxed-simd/*.wast` (7 files): 153 files.
+- No wg-2.0 command is superseded by this slice (the 2.0 fixtures never had the SIMD files).
+
+### Locked decisions
+
+- No feature switches; relaxed SIMD is part of 3.0.
+- A `v128` is one unsigned integer everywhere in Lisp (model, protocol values, host functions). No lane vector type in the protocol; the conformance runner splits it into lanes for result patterns.
+- The printer writes `i32x4` hex lanes; a text round trip keeps the bits, not the written shape.
+
+### Check
+
+Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 153 files, `tests/simd.lisp` (model, printer, binary encodings against wasmtime's `wat2wasm`, validator messages, `.wast` `v128.const` patterns and `either`), engine-tests rows for `v128` values (`to-wasm-value`, `wasm-value-equal`, host functions), conformance rows for lane patterns and `either`. Engine side (wasm-backend-lisp#11): the 153 files pass; a `v128` global survives a snapshot; the benchmark (non-SIMD code) does not get slower.
+
 ## Slice 7: the REPL backend (repl-backend-wasm)
 
 Scope: [cl-stack#981](https://github.com/egao1980/cl-stack/issues/981). A [`repl-protocol`](repl.md) backend whose session is one live instance in `wasm-backend-lisp`, in this Lisp (no helper process). Input is annotated WAT. Not here: saving the session as `.wasm` (after [wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)), the `cl-stack-micro` WAT mode (slice 8), `lisp-mcp` registration.
