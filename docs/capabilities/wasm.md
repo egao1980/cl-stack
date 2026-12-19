@@ -1194,13 +1194,13 @@ Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 81 files, `tests/typed
 
 ### Surface
 
-- Model: new field class `tag` (`tag-name`, `tag-type-use`: a `type-use`, params only); `module-tags` (defined tags, in order), tags in `module-fields` in source order. Imports and exports of kind `:tag` (an import's description is its `type-use`). The tag index space is imports then definitions, as for functions. Heap type `:exn` (`exnref` = `(ref null exn)`).
+- Model: new field class `tag` (`tag-name`, `tag-type-use`: a `type-use`, params only); `module-tags` (defined tags, in order), tags in `module-fields` in source order. Imports and exports of kind `:tag` (an import's description is a `tag` node, as for the other kinds: its `$name` and `type-use`). The tag index space is imports then definitions, as for functions. Heap type `:exn` (`exnref` = `(ref null exn)`).
 - Instructions: `throw` args `(tag-idx)`; `throw_ref` no args; `try_table` a block (block type and body as `block`) whose args are `(catches)`: a list of catch clauses, each a list `(:catch tag-idx label-idx)`, `(:catch_ref tag-idx label-idx)`, `(:catch_all label-idx)` or `(:catch_all_ref label-idx)`, in written order.
-- Text: `(tag $t? (export "n")* (import "m" "n")? type-use)`, `(import "m" "n" (tag $t? type-use))`, `(export "n" (tag $t))`; `exnref`, `(ref null? exn)`; `throw $t`, `throw_ref`, `try_table $l? blocktype? (catch $t $l)* (catch_ref $t $l)* (catch_all $l) (catch_all_ref $l) instr* end`, folded `(try_table … (do …)?)` as the spec's text format writes it. The printer writes `exnref` for `(ref null exn)`.
+- Text: `(tag $t? (export "n")* (import "m" "n")? type-use)`, `(import "m" "n" (tag $t? type-use))`, `(export "n" (tag $t))`; `exnref`, `(ref null? exn)`; `throw $t`, `throw_ref`, `try_table $l? blocktype? catch* instr* end` with catches `(catch $t $l)`, `(catch_ref $t $l)`, `(catch_all $l)`, `(catch_all_ref $l)` in any order; folded `(try_table $l? blocktype? catch* instr*)` (no `do`: that is the legacy `try`). Catch labels resolve outside the `try_table`. The printer writes `exnref` for `(ref null exn)`.
 - Binary: tag section id 13, between memory and global: vec of `0x00 typeidx`. Import / export description `0x04 0x00 typeidx` / `0x04 tagidx`. `exnref` `0x69` (heap type `exn` `0x69`). `throw` `0x08` tagidx, `throw_ref` `0x0A`, `try_table` `0x1F` blocktype vec(catch) instr* `0x0B`; catch `0x00` tagidx labelidx, `0x01` tagidx labelidx, `0x02` labelidx, `0x03` labelidx. Name section: tag names (subsection 11). The comments section anchors tags by tag index.
-- Validation: a tag type has no results (`"non-empty tag result type"`); `"unknown tag"` for a tag index out of range. `throw $t` pops the tag's params, then the rest of the block is unreachable; `throw_ref` pops `exnref`, then unreachable. `try_table` checks its body as `block`; each catch's label takes: `catch` the tag's params, `catch_ref` the params and `(ref exn)`, `catch_all` nothing, `catch_all_ref` `(ref exn)` (`"type mismatch"` when the label's types differ). Import matching: tags match when their function types are equal.
+- Validation: a tag type has no results (`"non-empty tag result type"`); `"unknown tag"` (a prefix: the spec writes `"unknown tag 0"`) for a tag index out of range. `throw $t` pops the tag's params, then the rest of the block is unreachable; `throw_ref` pops `exnref`, then unreachable. `try_table` checks its body as `block`; each catch's label takes: `catch` the tag's params, `catch_ref` the params and `(ref exn)`, `catch_all` nothing, `catch_all_ref` `(ref exn)` (`"type mismatch"` when the label's types differ). Import matching: tags match when their function types are equal.
 - Engine protocol:
-  - `tag-extern` (`extern-kind` `:tag`; `extern-type` gives the tag's `func-type`); `instance-extern instance :tag i`; exports of kind `:tag`. `make-host-tag params` makes a fresh tag a host can link (`params` a list of value types). Tags compare by identity (`EQ`): two instances of one module have different tags.
+  - `tag-extern` (`extern-kind` `:tag`; `extern-type` gives the tag's `func-type`); `instance-extern instance :tag i`; exports of kind `:tag`. `make-host-tag params` makes a fresh tag a host can link (`params` a list of `val-type` objects, as `make-val-type` gives). Tags compare by identity (`EQ`): two instances of one module have different tags.
   - Exception values: `exnref` crosses the protocol as `:null` or an `exception-object` (`exception-object-tag`: the `tag-extern`; `exception-object-values`: the payload, a list of wasm values as `invoke` gives them). `make-exception-object tag values` converts the values against the tag's params.
   - `wasm-exception` (parent `wasm-error`, not a trap): an exception no wasm handler catches. Readers `wasm-exception-object`, and `wasm-exception-tag` / `wasm-exception-values` of that object. Report `"uncaught exception"` followed by the tag (`$name` when known) and the values. Initargs `:object` and where (`:instance :field :index :instruction :path`, as traps).
   - Like a trap, an uncaught exception is signalled at the throw site, with `error`, while the wasm stack is in place (handlers run before anything unwinds; the debugger stops on it as on a trap, with the same restarts). An exception that a `try_table` catches never reaches Lisp.
@@ -1211,8 +1211,8 @@ Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 81 files, `tests/typed
 
 ### Conformance
 
-- Joining `spec-3.0/`: `exceptions/tag.wast`, `exceptions/throw.wast`, `exceptions/throw_ref.wast`, `exceptions/try_table.wast`, and the 3.0 `exports.wast`, `imports.wast`, `instance.wast` (88 files).
-- `ref_null.wast` (it needs GC's bottom types) waits for slice 6.
+- Joining `spec-3.0/`: `exceptions/throw.wast`, `exceptions/throw_ref.wast`, `exceptions/try_table.wast`, and the 3.0 `exports.wast`, `imports.wast`, `instance.wast` (87 files).
+- `exceptions/tag.wast` (its link-time typing uses GC `rec` groups) and `ref_null.wast` (GC's bottom types) wait for slice 6.
 
 ### Locked decisions
 
@@ -1222,7 +1222,7 @@ Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 81 files, `tests/typed
 
 ### Check
 
-Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 88 files, `tests/exceptions.lisp` (model, printer, binary, name section, validator, `.wast` command), engine-tests condition rows (`wasm-exception` is not a `wasm-trap`), conformance `assert_exception`. Engine side (wasm-backend-lisp#10): the 88 files pass; a throw caught across frames and across a host function; an uncaught exception from `invoke` signals `wasm-exception` with the payload; the debugger stops on it; a snapshot of an instance with tags reloads; the benchmark does not get slower.
+Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 87 files, `tests/exceptions.lisp` (model, printer, binary, name section, validator, `.wast` command), engine-tests condition rows (`wasm-exception` is not a `wasm-trap`), conformance `assert_exception`. Engine side (wasm-backend-lisp#10): the 87 files pass; a throw caught across frames and across a host function; an uncaught exception from `invoke` signals `wasm-exception` with the payload; the debugger stops on it; a snapshot of an instance with tags reloads; the benchmark does not get slower.
 
 ## Slice 7: the REPL backend (repl-backend-wasm)
 
