@@ -1,7 +1,7 @@
 # wasm: WebAssembly modules, text, binary and an engine
 
 **Epic:** [cl-stack#946](https://github.com/egao1980/cl-stack/issues/946). **3.0 features:** [wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4).
-**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
+**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
 
 A WebAssembly session behind [`repl-protocol`](repl.md), so `cl-stack-micro` can run a loop where the model's reply is annotated WAT. The engine is our own interpreter, in-process, with no native library and no helper process. A session saves as a standard `.wasm` file.
 
@@ -759,3 +759,248 @@ Rove, `wasm-backend-lisp/tests` (package `wasm-backend-lisp/tests`), public inte
 - `tests/spec.lisp` (90): `spec-suite/<file>` runs `run-wast` with `(make-instance 'lisp-engine :fuel 100000000)` over each of the 90 frozen wg-2.0 files (`spec-fixture-files`); every kind passes N of N and the report has no failures. Each file prints `<file>: <kind> N of M`. Totals over the suite: module 1126, register 21, invoke 155, assert_return 21453, assert_trap 2388, assert_exhaustion 15, assert_unlinkable 83, assert_malformed 1300, assert_invalid 1477 (no assert_uninstantiable in 2.0). Skip list (`*spec-skips*`): empty; any future entry is a row with its reason. The fuel bound is a hang guard only: no spec call comes near 10⁸ instructions, and a `wasm-fuel-exhausted` fails its command.
 - Contract state: 196 of 202 tests fail for the missing interpreter (no `engine-instantiate` method; the capabilities assertion). The 7 spec files with only `assert_malformed` / `assert_invalid` (obsolete-keywords, table-sub, unreached-invalid, utf8-custom-section-id, utf8-import-field, utf8-import-module, utf8-invalid-encoding) pass already: the protocol decides them. A throwaway prototype (Lisp-recursive, not committed) passed every hand-written test except the 50 000-frame one, which overflowed its Lisp stack as intended.
 - **Time.** The prototype ran the whole suite in 2.4 s on SBCL; the heaviest files were `memory_grow`, `skip-stack-guard-page` (10 assertions, each 10 000 frames of 1 056 `i64` locals: about 10⁷ local slots live at once, 10⁸ allocated over the file), `memory_fill`, `memory_copy`, `call_indirect`. Expect ABCL to be 10–50× slower and `skip-stack-guard-page` to take the longest there (tens of seconds; nothing is dropped for it). Frame locals should be allocated per frame and freed with it, so `skip-stack-guard-page` stays within the default heap of each Lisp.
+
+---
+
+## Slice 5: the debugger (protocol)
+
+Scope: the engine operations a live debugger needs, so `repl-backend-wasm` (slice 7) maps them onto [`repl-protocol`](repl.md) without glue: a stop with the stack live, backtrace, frame locals, eval in frame, restarts (abort, retry, return from a frame, restart a frame, use a value), stepping and breakpoints, interrupt, and redefinition of a live instance ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), protocol part of [wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Also the module's type index space ([wasm-protocol#18](https://github.com/egao1980/wasm-protocol/issues/18)), which redefinition needs. The reserved names of slice 4 get their real lambda lists here. Not here: the interpreter's part (slice 5b), snapshots ([wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)), REPL input rules (slice 7).
+
+### Surface
+
+```lisp
+;;; running calls                                                     capability
+(defclass wasm-call () …)            ; abstract; engines subclass it. One per outermost
+                                     ; invoke / call-function / step-call; a nested call
+                                     ; (host function calling back) joins it.
+(call-engine call) → engine                                            ; engine
+(call-fuel call) → fuel left or NIL; (setf (call-fuel call) n)         ; engine
+(call-max-depth call) → bound; (setf (call-max-depth call) n)          ; engine
+(call-depth call) → wasm frames now on the call's stack                ; engine
+*current-call*                       ; the innermost call running on this thread, or NIL.
+                                     ; Engines bind it while their code runs.
+(engine-calls engine) → list of the calls running now, all threads    ; engine, default ()
+(call-frames call &key (start 0) end) → list of wasm-frame, innermost first   :live-frames
+
+;;; frames: views of one activation, owned by the engine
+(defclass wasm-frame () …)           ; abstract; engines subclass it
+(frame-call frame) (frame-instance frame)                              ; engine
+(frame-function frame) → the function extern (the cell)                ; engine
+(frame-func frame) → the func node this activation runs (EQ to the module's
+                     field it entered with; a later redefinition does not change it)
+(frame-instruction frame) → the instruction node about to run (EQ to the body's),
+                            or NIL at the end of the body              ; engine
+(frame-path frame) → its path, as wasm-trap-path: (:body 2), (:body 1 :else 0)   ; engine
+(frame-locals frame) → fresh list of values, params first              ; engine
+(frame-local frame local) → value; (setf (frame-local frame local) value)
+  ;; Engine methods on an integer LOCAL; protocol :around: LOCAL may be a name string
+  ;; ("x" for $x); unknown → wasm-access-error "unknown local"; setf converts VALUE with
+  ;; to-wasm-value against the local's type.
+(frame-local-names frame) → list, one name string or NIL per local, params first  ; protocol
+(frame-local-types frame) → list of val-types, params first             ; protocol
+(frame-operands frame) → fresh list of the frame's operand values, bottom first   ; engine
+(frame-entry-p frame) → true for a frame entered from Lisp (the outermost, or a host
+                        function calling back)                          ; engine
+(frame-live-p frame) → true while the activation is on its call's stack ; engine
+(frame-description frame) → "func 1 $f, i32.div_s (body 3)"           ; protocol
+(eval-in-frame frame source) → list of values                          :live-frames
+  ;; SOURCE: WAT instructions (string) or a list of instruction nodes. Protocol: reads
+  ;; the string with read-wat-input :module (instance-module …) :func (frame-func …)
+  ;; (kind :instructions, else wasm-access-error "not instructions"), types it with
+  ;; type-instructions :module … :locals (frame-local-types …); a sequence that takes
+  ;; operands signals wasm-validation-error "type mismatch" (expected the params,
+  ;; actual ()). Then ENGINE-EVAL-IN-FRAME.
+(engine-eval-in-frame frame instructions) → list of wasm values        ; engine
+  ;; Runs INSTRUCTIONS on top of the call, in the thread of the call (else
+  ;; wasm-access-error "not the call's thread"), as a body with FRAME's locals:
+  ;; local.get / local.set / local.tee read and write them. Depth and fuel count toward
+  ;; the call; a trap inside is a nested stop with its own restarts.
+
+;;; restarts, invoked through these functions (CL style: name = restart name)
+(retry-instruction &optional condition)       ; run the stopped instruction again
+(restart-frame frame &optional condition)     ; re-enter FRAME with its original arguments
+(return-from-frame frame values &optional condition)  ; VALUES: Lisp values, converted
+(step-into &optional condition) (step-over &optional condition) (step-out &optional condition)
+;; plus CL's use-value and continue. Each signals control-error when the restart is absent.
+
+;;; stepping and breakpoints                                           :step
+(step-call function args &key fuel max-depth) → list of values         ; engine
+  ;; As call-function (ARGS wasm values), but the call stops (wasm-stepped) before its
+  ;; first instruction. invoke takes :step t to call it with converted arguments.
+(defclass wasm-breakpoint () …)      ; readers breakpoint-function, breakpoint-instruction
+(add-breakpoint function &optional instruction) → wasm-breakpoint      ; engine
+  ;; FUNCTION: a function extern of the engine. INSTRUCTION: a node of its current body
+  ;; (EQ) or a path; NIL = before the first instruction of every call. No such node →
+  ;; wasm-access-error "unknown instruction".
+(remove-breakpoint breakpoint) → true when it was set                  ; engine
+(engine-breakpoints engine) → list                                     ; engine, default ()
+
+;;; interrupt                                                          :interrupt
+(interrupt-call call) → true when CALL was running and will stop; NIL when it has
+                        finished. Any thread.                          ; engine
+
+;;; redefinition                                                       :redefine
+(redefine-fields instance source &key replaces) → list of the fields read   ; protocol
+  ;; SOURCE: WAT module fields (string), or a list of fields read with read-wat-input
+  ;; :module (instance-module INSTANCE) :redefine t, REPLACES then its third value.
+  ;; Then ENGINE-REDEFINE-FIELDS, and (instance-module INSTANCE) becomes a fresh module
+  ;; with the merged fields (the old module object is not modified).
+(engine-redefine-fields instance fields replaces module) → instance    ; engine
+
+;;; type index space (#18)
+(module-type-space module) → simple-vector of func-type, in index order  ; protocol
+  ;; Declared types, then the implicit types the text format adds for inline type uses
+  ;; that match none, in field order (function imports and functions, block types with
+  ;; params or several results, call_indirect). The validator and binary writer use it.
+
+;;; additions to slice 1 and 3
+(read-wat-input source &key module redefine func)   ; FUNC: ids of locals ($x) resolve
+                                                    ; against FUNC's params and locals
+(type-instructions instructions &key module results locals)  ; LOCALS: list of val-types
+                                                    ; the sequence's local.* see
+(invoke instance function args &key fuel max-depth step)  ; STEP: call STEP-CALL
+```
+
+### Example: fix and continue
+
+```lisp
+(defvar *i* (stack-wasm:instantiate *e* (stack-wasm:read-wat "(module
+  (func $avg (export \"avg\") (param $sum i32) (param $n i32) (result i32)
+    (i32.div_s (local.get $sum) (local.get $n))))")))
+
+(handler-bind ((stack-wasm:wasm-trap
+                 (lambda (c)
+                   (let ((frame (first (stack-wasm:call-frames (stack-wasm:wasm-stop-call c)))))
+                     (stack-wasm:frame-description frame)   ; → "func 0 $avg, i32.div_s (body 2)"
+                     (stack-wasm:frame-locals frame)        ; → (10 0)
+                     (stack-wasm:frame-operands frame)      ; → (10 0)
+                     (stack-wasm:eval-in-frame frame "(local.get $sum)")   ; → (10)
+                     (stack-wasm:redefine-fields (stack-wasm:frame-instance frame)
+                       "(func $avg (param $sum i32) (param $n i32) (result i32)
+                          (if (result i32) (i32.eqz (local.get $n)) (then (i32.const 0))
+                            (else (i32.div_s (local.get $sum) (local.get $n)))))")
+                     (stack-wasm:restart-frame frame)))))
+  (stack-wasm:invoke *i* "avg" '(10 0)))                  ; → (0)
+```
+
+### Stops
+
+A **stop** is a condition signalled while the call's frames are in place. Its class has the `wasm-stop` mixin: reader `wasm-stop-call` (initarg `:call`), the `wasm-call` stopped, NIL when there is none (a trap of a segment at instantiation, or an engine without `:live-frames`).
+
+| Condition | Parent | Signalled with | Restarts (with the condition) |
+|-----------|--------|----------------|-------------------------------|
+| `wasm-trap` (slice 4, now also `wasm-stop`) | `wasm-error`, `wasm-stop` | `error` | `retry-instruction`; `use-value` (a list of values for the instruction's results) except for `wasm-unreachable`, `wasm-fuel-exhausted`, `wasm-interrupted`; `restart-frame`, `return-from-frame` |
+| `wasm-interrupted` | `wasm-trap` | `error` | `continue`, `step-into`, `step-over`, `step-out`, `restart-frame`, `return-from-frame` |
+| `wasm-host-error` (slice 4, now also `wasm-stop`) | `wasm-error`, `wasm-stop` | `error`, from a handler of the original | `use-value` (host results, as before), `retry-instruction` (call the host function again), `restart-frame`, `return-from-frame` |
+| `wasm-break` | `condition`, `wasm-stop` | `signal` | `continue`, `step-into`, `step-over`, `step-out`, `restart-frame`, `return-from-frame` |
+| `wasm-stepped` | `wasm-break` | | |
+| `wasm-breakpoint-reached` | `wasm-break` | | reader `wasm-break-breakpoint` |
+
+- `wasm-interrupted` message `"interrupted"`. `wasm-break` report: `"stepped: <frame-description>"` / `"breakpoint: <frame-description>"`.
+- A trap with no call (a segment at instantiation or applied by `redefine-fields`) has no restarts.
+- **Restarts** are established by the engine around the signal and associated with the condition (`(find-restart 'restart-frame c)` finds them). Their names are exported by `wasm-protocol`, apart from CL's `use-value` and `continue`. ABORT is the caller's: unwinding past the call (CL `abort`, a `handler-case`, any non-local exit) ends it and leaves the engine and instance usable.
+- `retry-instruction`: run the instruction that stopped again, from its operands (they are still on the stack). After a fix (memory grown, a global or local set, `(setf call-fuel)`, `(setf call-max-depth)`) the call goes on.
+- `use-value` (VALUES, a list): the instruction is skipped, its operands popped, VALUES pushed as its results (converted against its result types; `wasm-value-error` before control leaves the stop when they do not fit).
+- `restart-frame` (FRAME): every frame above FRAME is unwound (host functions between them too, their cleanups run); FRAME starts again with the arguments it was entered with, running the body its function's cell holds now (a redefinition is picked up). Fuel is not refunded.
+- `return-from-frame` (FRAME VALUES): FRAME and everything above it are unwound; VALUES (Lisp values, converted against the function's results before anything unwinds) are FRAME's results. The caller goes past its call; for an entry frame the `call-function` / `invoke` that pushed it returns them.
+- `continue`: the call goes on (a break or an interrupt), not stepping. `step-into`: stop (`wasm-stepped`) before the next instruction run in any frame. `step-over`: before the next instruction run in this frame or a frame below it (a call runs to its end). `step-out`: before the next instruction run in a frame below this one. Ends of blocks and bodies are not instructions. When no such instruction comes, the call finishes without a stop.
+- A `wasm-break` nobody handles: `signal` returns and the call goes on as with `continue`. A break and a breakpoint at the same instruction: one stop, `wasm-breakpoint-reached`.
+- A restart, a step or the handler returning resumes the call; frames stay live while their activations are on the stack (`frame-live-p`). A frame that has returned or unwound: its readers and `restart-frame` / `return-from-frame` signal `wasm-access-error` `"frame is not live"`.
+- Readers of frames and calls work from any thread while the call is stopped (a debugger serving requests from other threads). Restarts and `eval-in-frame` run in the call's thread.
+
+### Running calls, interrupt
+
+- `*current-call*` is bound by the engine while it runs a call, including inside host functions it calls; the protocol's host-function `call-function` gives it as `:call` of `wasm-host-error`.
+- `engine-calls` lists the calls running now (stopped ones included), so another thread finds what to interrupt.
+- `interrupt-call` from any thread: the call stops with `wasm-interrupted` soon (before its next loop iteration or call at the latest), in its own thread, with its frames live. Inside a host function the stop comes when control is back in wasm. `continue` resumes.
+- `(setf call-fuel)` / `(setf call-max-depth)` change the bounds of the running call (e.g. at a `wasm-fuel-exhausted` stop, then `retry-instruction`).
+
+### Redefinition
+
+`redefine-fields` (the protocol; capability `:redefine`, else `wasm-not-supported`):
+
+1. Reads SOURCE with `read-wat-input :module (instance-module instance) :redefine t`; kind `:fields` (else `wasm-access-error` `"not module fields"`).
+2. Refuses with `wasm-access-error`: an import (`"cannot add an import to a live instance"`), a start (`"cannot add a start to a live instance"`), and a redefinition that changes a type: function type (params and results, compared as the validator compares function types), global value type or mutability, table ref type (`"type of a live field cannot change"`). Other instances may be linked to the field; frames run it.
+3. `validate-fields fields module :replaces replaces` (`wasm-validation-error` as in slice 3).
+4. `engine-redefine-fields instance fields replaces merged-module`, then the instance's module is MERGED-MODULE: MODULE's fields with each OLD replaced by its NEW, the other fields appended.
+
+What the engine does per kind:
+
+| Field | Added | Redefined |
+|-------|-------|-----------|
+| `func` | a new function index and cell | the same cell (EQ extern) runs the new body from the next call; frames running the old body keep it until they return or are restarted |
+| `global` | a new global, value from its init | the same global (EQ), value set from the new init |
+| `memory` / `table` | a new one | the same extern; grown to the new minimum when larger; the maximum becomes the new one (smaller than the current size: `wasm-access-error` `"maximum below current size"`); contents kept |
+| `data` / `elem` | a new segment | its contents replaced (no longer dropped) |
+| | Active segments of the fields are applied as at instantiation, in field order (out of bounds: the trap, signalled from `redefine-fields`, segments before it applied). | |
+| `export` | added to `instance-exports` | — |
+| `type` | the type space grows (implicit types of new fields too) | same type only |
+
+### Capabilities
+
+The slice-4 rows, with their operations now:
+
+| Capability | Operations |
+|------------|------------|
+| `:live-frames` | `call-frames`, `eval-in-frame`, `restart-frame`, `return-from-frame` |
+| `:step` | `step-call`, `add-breakpoint`, `remove-breakpoint` |
+| `:interrupt` | `interrupt-call` |
+| `:redefine` | `redefine-fields` |
+
+- Each is a generic function whose default method signals `wasm-not-supported` with the operation and its capability (`eval-in-frame` and `redefine-fields` check the capability of the frame's or instance's engine first). `restart-frame` / `return-from-frame` are functions that invoke the restart; without it, `control-error`.
+- `invoke … :step t` on an engine without `:step`: `wasm-not-supported` (operation `invoke`, capability `:step`).
+
+### Locked decisions
+
+| Decision | Choice |
+|----------|--------|
+| **Stops are conditions** | Every stop (trap, host error, interrupt, step, breakpoint) is a condition signalled where it happens with the frames in place; restarts are how the call goes on. No callback API, no stop queue, no second dialect. Errors stop with `error`, breaks with `signal` (an unhandled break goes on). |
+| **Frames are views** | `wasm-frame` and `wasm-call` are classes engines subclass; their readers are generic functions. A frame is live while its activation is on the stack; nothing copies the stack. |
+| **Restart names** | `retry-instruction`, `restart-frame`, `return-from-frame`, `step-into`, `step-over`, `step-out` exported from `wasm-protocol`; CL's `use-value`, `continue`; abort is the caller's. They map onto repl-protocol's restarts, `repl-restart-frame`, `repl-return-from-frame` and `repl-step` (`:into` / `:next` / `:out`). |
+| **Types stay** | A redefinition keeps the field's type; adding a function with another type is how a signature changes. Running frames keep the body they entered with; restart picks up the new one. |
+| **Protocol reads, engine runs** | Reading, validating and type checks of `eval-in-frame` and `redefine-fields`, value conversion, local names and descriptions are the protocol's; the engine runs code and changes its state (`engine-eval-in-frame`, `engine-redefine-fields`). |
+| **Threads** | Interrupt flags and the list of running calls go through `atomic-protocol` / `concurrency-protocol`; never `sb-*` or bordeaux-threads. |
+| **Dependencies** | None new in `wasm-protocol`. |
+
+### Check
+
+Rove, package `wasm-protocol/debug-tests` (files `tests/debug-*.lisp`, part of `wasm-protocol/tests`), against stub engines in the test files (an engine with canned calls and frames that records what the engine generic functions receive; the bare engine for not-supported): exports; capability rows and `operation-capability` of every operation; every default method's `wasm-not-supported`; condition classes, parents, readers and reports; restart functions find and invoke the restart with their arguments and signal `control-error` without it; `frame-local` by name, unknown local, setf conversion; `frame-local-names` / `-types` (inline params, a type use by index, locals); `frame-description`; `eval-in-frame` reading (locals by name), typing with locals, operands refused, not instructions, wrong thread passed to the engine untouched; `redefine-fields` (string and list input, each refusal, validation errors, the merged module, the old module untouched, the engine receiving fields and replaces); `invoke :step`; `wasm-host-error` carrying `*current-call*` and `retry-instruction`; `module-type-space` (declared, implicit, block types, call_indirect, imports) and the validator / writer unchanged on the spec fixtures; `read-wat-input :func`, `type-instructions :locals`.
+
+---
+
+## Slice 5b: the debugger in the interpreter (wasm-backend-lisp)
+
+Scope: [wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2). `lisp-engine` implements slice 5 on its own frame stack. Not here: snapshots (#3), 3.0.
+
+### Surface
+
+No new exports. `(engine-capabilities (make-instance 'lisp-engine))` → `(:fuel :live-frames :step :interrupt :redefine)`. Everything is slice 5's protocol.
+
+### Execution model
+
+- A `wasm-call` per outermost call (the engine's subclass, over its run state); `*current-call*` bound for it; registered in `engine-calls` while it runs (atomic-protocol / concurrency-protocol).
+- Frames keep the arguments they were entered with, for `restart-frame`.
+- `restart-frame` and `return-from-frame` work for any frame of the call, also below host functions that called back into wasm: control goes to the interpreter loop that owns the frame, and the Lisp frames in between unwind.
+- `use-value` and `retry-instruction` at the instruction that trapped; the operands are still on the stack when a trap is signalled (an instruction pops them only when it does not trap), or the engine restores them first.
+- Breakpoints, stepping and interrupt cost a plain run one check per instruction at most (folded into the fuel check). The benchmark (recursive `fac(20)` per call, a 10⁶-iteration loop) is reported before and after in the PR; no more than 10% slower.
+- Redefinition as slice 5's table; the instance's type space (`module-type-space`, from the protocol now: the copy in `store.lisp` goes) grows with the merged module.
+
+### Locked decisions
+
+| Decision | Choice |
+|----------|--------|
+| **Slice 4b rows** | All stay: own frame stack, calls through cells, trap at the site, bounded depth and fuel, exact numbers, portable on four Lisps. |
+| **Spec suite** | The wg-2.0 conformance stays green on SBCL, CCL, ECL and ABCL. |
+| **Threads** | Interrupt and the call registry through `atomic-protocol` / `concurrency-protocol` (dependencies of this system now), no `sb-*`. |
+| **Speed** | A plain run (no breakpoints, not stepping, no interrupt) at most 10% slower than 0.1.0 on the benchmark. |
+
+### Check
+
+Rove, `wasm-backend-lisp/tests`, public interface only, new files `tests/debug-*.lisp`: capabilities; frames at a trap (function, func, instruction, path, locals, operands, entry-p, order, `call-depth`) inside blocks, an else arm, a callee, below a host function; frame liveness; locals by index and name, setf; eval in frame (read, write, call, trap inside, depth and fuel); each restart at each stop kind (retry after a fix, use-value, restart-frame of the top, a middle and an entry frame, return-from-frame of each, across a host function); `continue`; stepping sequences (into, over, out across calls and blocks; from `step-call` and `invoke :step`); breakpoints (entry, instruction, path, removal, after redefinition); interrupt of an endless loop from another thread, `continue` after it, `engine-calls`; redefinition of each field kind (add and replace, segments applied, exports, refusals pass through), cells EQ; fix-and-continue (trap, frames and locals, redefine, restart frame, the call finishes); a plain run after each stop kind leaves the engine usable.
+
+### Shipped (0.2.0)
+
+- Arguments stay on the operand stack below the callee's frame: `restart-frame` costs no copy per call; a caller's `frame-operands` end where the callee's arguments begin.
+- One countdown per instruction covers fuel, interrupt, steps and breakpoints: an interrupt is seen within 4096 instructions (1 while stepping or with breakpoints set). Benchmark unchanged: `fac(20)` about 9 µs per call, the 10⁶ loop about 0.2 s (SBCL 2.6.11).
+- The activation `eval-in-frame` runs in counts toward `call-depth` but is not listed by `call-frames`.
+- Follow-ups: [wasm-protocol#22](https://github.com/egao1980/wasm-protocol/issues/22) (module after a segment trap in a redefinition), [#23](https://github.com/egao1980/wasm-protocol/issues/23) (export the value-list conversion; the backend keeps a 4-line copy), [#21](https://github.com/egao1980/wasm-protocol/issues/21) (two docstrings).
