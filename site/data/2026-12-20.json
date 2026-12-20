@@ -55,12 +55,12 @@
   {
    "week": "2026-12-14",
    "partial": false,
-   "prs_merged": 638,
-   "issues_opened": 956,
-   "issues_closed": 689
+   "prs_merged": 644,
+   "issues_opened": 958,
+   "issues_closed": 716
   }
  ],
- "open_issues": 818,
+ "open_issues": 793,
  "open_prs": 3,
  "upstream_prs": [
   {
@@ -373,9 +373,9 @@
    "repo": "fukamachi/dexador",
    "number": 234,
    "title": "Signal END-OF-FILE when the connection closes before the end of the body",
-   "state": "open",
+   "state": "merged",
    "created": "2026-12-17",
-   "closed": "0001-01-01",
+   "closed": "2026-12-20",
    "url": "https://github.com/fukamachi/dexador/pull/234"
   },
   {
@@ -391,9 +391,9 @@
    "repo": "fukamachi/quri",
    "number": 95,
    "title": "Keep the base query when merging a reference with an empty path",
-   "state": "open",
+   "state": "merged",
    "created": "2026-12-06",
-   "closed": "0001-01-01",
+   "closed": "2026-12-20",
    "url": "https://github.com/fukamachi/quri/pull/95"
   },
   {
@@ -494,6 +494,24 @@
    "created": "2026-12-18",
    "closed": "2026-12-19",
    "url": "https://github.com/roswell/roswell/pull/633"
+  },
+  {
+   "repo": "roswell/roswell",
+   "number": 635,
+   "title": "write a .cmd next to an installed script on windows",
+   "state": "open",
+   "created": "2026-12-20",
+   "closed": "0001-01-01",
+   "url": "https://github.com/roswell/roswell/pull/635"
+  },
+  {
+   "repo": "roswell/roswell",
+   "number": 636,
+   "title": "make abcl-bin work on windows",
+   "state": "open",
+   "created": "2026-12-20",
+   "closed": "0001-01-01",
+   "url": "https://github.com/roswell/roswell/pull/636"
   },
   {
    "repo": "sharplispers/chipz",
@@ -933,9 +951,9 @@
    "repo": "fukamachi/cl-cookie",
    "number": 21,
    "title": "Max-Age=0 cookie stays in the jar for up to a second; Set-Cookie is written with \"Max-age\"; no request Cookie header parser",
-   "state": "open",
+   "state": "closed",
    "created": "2026-12-08",
-   "closed": "0001-01-01",
+   "closed": "2026-12-20",
    "url": "https://github.com/fukamachi/cl-cookie/issues/21"
   },
   {
@@ -1032,9 +1050,9 @@
    "repo": "fukamachi/woo",
    "number": 139,
    "title": "set-fd-nonblock never sets O_NONBLOCK; on macOS a request that exactly fills the 64 KiB read buffer blocks the event loop",
-   "state": "open",
+   "state": "closed",
    "created": "2026-12-08",
-   "closed": "0001-01-01",
+   "closed": "2026-12-20",
    "url": "https://github.com/fukamachi/woo/issues/139"
   },
   {
@@ -1209,6 +1227,15 @@
    "url": "https://github.com/qitab/cl-protobufs/issues/566"
   },
   {
+   "repo": "roswell/roswell",
+   "number": 634,
+   "title": "`ros install abcl-bin` on Windows: no launcher is written, ABCL becomes the default and every later `ros` call fails",
+   "state": "open",
+   "created": "2026-12-20",
+   "closed": "0001-01-01",
+   "url": "https://github.com/roswell/roswell/issues/634"
+  },
+  {
    "repo": "sharplispers/chipz",
    "number": 16,
    "title": "A decompressing stream over a socket holds back data until 4 KiB have arrived",
@@ -1363,24 +1390,24 @@
   }
  ],
  "queue": {
-  "items": 2532,
+  "items": 2540,
   "tracks": {
    "calendars": {
-    "done": 6,
-    "ready": 150
+    "done": 8,
+    "ready": 148
    },
    "harness": {
-    "done": 111,
-    "ready": 52
+    "done": 112,
+    "ready": 51
    },
    "music": {
-    "done": 6,
-    "ready": 46
+    "done": 8,
+    "ready": 44
    },
    "stack": {
-    "done": 1581,
-    "ready": 551,
-    "claimed": 7
+    "done": 1609,
+    "ready": 532,
+    "claimed": 6
    },
    "upstream": {
     "done": 7,
@@ -1390,8 +1417,8 @@
   "backlog": {
    "bug": {
     "P0": 1,
-    "P1": 36,
-    "P2": 108,
+    "P1": 34,
+    "P2": 103,
     "P3": 1
    },
    "data-loss": {
@@ -1403,7 +1430,7 @@
     "P3": 22
    },
    "docs": {
-    "P2": 2,
+    "P2": 1,
     "P3": 7
    },
    "epic": {
@@ -1411,19 +1438,18 @@
    },
    "feature": {
     "P1": 2,
-    "P2": 80,
-    "P3": 63
+    "P2": 79,
+    "P3": 62
    },
    "follow-up": {
-    "P2": 75,
-    "P3": 344
+    "P2": 72,
+    "P3": 334
    },
    "parity": {
-    "P2": 38,
+    "P2": 37,
     "P3": 11
    },
    "red-ci": {
-    "P0": 1,
     "P1": 1
    },
    "security": {
@@ -2690,6 +2716,14 @@
     "last": "2026-12-13"
    },
    {
+    "lane": "progress-site",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-20"
+   },
+   {
     "lane": "repl-helpers-turn",
     "done": 2,
     "claimed": 0,
@@ -2923,8 +2957,8 @@
    },
    {
     "lane": "asdf-wasm",
-    "done": 0,
-    "claimed": 1,
+    "done": 1,
+    "claimed": 0,
     "ready": 0,
     "repos": 1,
     "last": "2026-12-20"
@@ -3032,6 +3066,14 @@
     "ready": 0,
     "repos": 1,
     "last": "2026-12-18"
+   },
+   {
+    "lane": "clack-import",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-19"
    },
    {
     "lane": "compression-trailing",
@@ -3498,7 +3540,7 @@
     "last": "2026-12-16"
    },
    {
-    "lane": "progress-site",
+    "lane": "progress-report",
     "done": 0,
     "claimed": 1,
     "ready": 0,
@@ -4101,14 +4143,6 @@
   "claimed": [
    {
     "repo": "cl-stack",
-    "number": 1011,
-    "title": "Provide Wasm assets to Lisp images with a standalone asdf-wasm component",
-    "url": "https://github.com/egao1980/cl-stack/issues/1011",
-    "lane": "asdf-wasm",
-    "tier": "P3"
-   },
-   {
-    "repo": "cl-stack",
     "number": 933,
     "title": "Crypto backends: OpenSSL first, ironclad as fallback; no consumer names ironclad",
     "url": "https://github.com/egao1980/cl-stack/issues/933",
@@ -4141,10 +4175,10 @@
    },
    {
     "repo": "cl-stack",
-    "number": 1010,
-    "title": "Site: blog-like progress site (work streams, upstream PRs) on GitHub Pages",
-    "url": "https://github.com/egao1980/cl-stack/issues/1010",
-    "lane": "progress-site",
+    "number": 1014,
+    "title": "Progress report 2026-12-20: refresh after the queue cleanup",
+    "url": "https://github.com/egao1980/cl-stack/issues/1014",
+    "lane": "progress-report",
     "tier": "P3"
    },
    {

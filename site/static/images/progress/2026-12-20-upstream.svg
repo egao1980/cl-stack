@@ -24,8 +24,7 @@
 <rect x="596.0" y="78" width="45.0" height="18" rx="3" fill="#b4b4b4"><title>zellerin/http2: 2 closed, not merged</title></rect>
 <text x="648.0" y="91" font-size="12" fill="#191919">18</text>
 <text x="210" y="119" font-size="12" fill="#191919" text-anchor="end">fukamachi/dexador</text>
-<rect x="220.0" y="106" width="186.0" height="18" rx="3" fill="#257de0"><title>fukamachi/dexador: 8 merged</title></rect>
-<rect x="408.0" y="106" width="21.5" height="18" rx="3" fill="#f47230"><title>fukamachi/dexador: 1 open</title></rect>
+<rect x="220.0" y="106" width="209.5" height="18" rx="3" fill="#257de0"><title>fukamachi/dexador: 9 merged</title></rect>
 <text x="436.5" y="119" font-size="12" fill="#191919">9</text>
 <text x="210" y="147" font-size="12" fill="#191919" text-anchor="end">armedbear/abcl</text>
 <rect x="220.0" y="134" width="162.5" height="18" rx="3" fill="#f47230"><title>armedbear/abcl: 7 open</title></rect>
@@ -45,18 +44,19 @@
 <rect x="220.0" y="246" width="45.0" height="18" rx="3" fill="#257de0"><title>qitab/cl-protobufs: 2 merged</title></rect>
 <rect x="267.0" y="246" width="45.0" height="18" rx="3" fill="#f47230"><title>qitab/cl-protobufs: 2 open</title></rect>
 <text x="319.0" y="259" font-size="12" fill="#191919">4</text>
-<text x="210" y="287" font-size="12" fill="#191919" text-anchor="end">cffi/cffi</text>
-<rect x="220.0" y="274" width="45.0" height="18" rx="3" fill="#257de0"><title>cffi/cffi: 2 merged</title></rect>
-<text x="272.0" y="287" font-size="12" fill="#191919">2</text>
-<text x="210" y="315" font-size="12" fill="#191919" text-anchor="end">fukamachi/quri</text>
-<rect x="220.0" y="302" width="45.0" height="18" rx="3" fill="#f47230"><title>fukamachi/quri: 2 open</title></rect>
+<text x="210" y="287" font-size="12" fill="#191919" text-anchor="end">roswell/roswell</text>
+<rect x="220.0" y="274" width="21.5" height="18" rx="3" fill="#257de0"><title>roswell/roswell: 1 merged</title></rect>
+<rect x="243.5" y="274" width="68.5" height="18" rx="3" fill="#f47230"><title>roswell/roswell: 3 open</title></rect>
+<text x="319.0" y="287" font-size="12" fill="#191919">4</text>
+<text x="210" y="315" font-size="12" fill="#191919" text-anchor="end">cffi/cffi</text>
+<rect x="220.0" y="302" width="45.0" height="18" rx="3" fill="#257de0"><title>cffi/cffi: 2 merged</title></rect>
 <text x="272.0" y="315" font-size="12" fill="#191919">2</text>
-<text x="210" y="343" font-size="12" fill="#191919" text-anchor="end">fukamachi/tomlet</text>
-<rect x="220.0" y="330" width="45.0" height="18" rx="3" fill="#f47230"><title>fukamachi/tomlet: 2 open</title></rect>
+<text x="210" y="343" font-size="12" fill="#191919" text-anchor="end">fukamachi/quri</text>
+<rect x="220.0" y="330" width="21.5" height="18" rx="3" fill="#257de0"><title>fukamachi/quri: 1 merged</title></rect>
+<rect x="243.5" y="330" width="21.5" height="18" rx="3" fill="#f47230"><title>fukamachi/quri: 1 open</title></rect>
 <text x="272.0" y="343" font-size="12" fill="#191919">2</text>
-<text x="210" y="371" font-size="12" fill="#191919" text-anchor="end">roswell/roswell</text>
-<rect x="220.0" y="358" width="21.5" height="18" rx="3" fill="#257de0"><title>roswell/roswell: 1 merged</title></rect>
-<rect x="243.5" y="358" width="21.5" height="18" rx="3" fill="#f47230"><title>roswell/roswell: 1 open</title></rect>
+<text x="210" y="371" font-size="12" fill="#191919" text-anchor="end">fukamachi/tomlet</text>
+<rect x="220.0" y="358" width="45.0" height="18" rx="3" fill="#f47230"><title>fukamachi/tomlet: 2 open</title></rect>
 <text x="272.0" y="371" font-size="12" fill="#191919">2</text>
 <text x="210" y="399" font-size="12" fill="#191919" text-anchor="end">Zulu-Inuoe/jzon</text>
 <rect x="220.0" y="386" width="45.0" height="18" rx="3" fill="#f47230"><title>Zulu-Inuoe/jzon: 2 open</title></rect>
