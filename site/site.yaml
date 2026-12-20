@@ -1,0 +1,18 @@
+# The cl-stack site, built by cl-blog (https://github.com/egao1980/cl-blog):
+# posts/ are notes and dated progress reports (bin/progress.py writes those);
+# static/ is copied as is. See README.md.
+title: cl-stack progress
+description: Work streams, releases and upstream contributions of the cl-stack, a Common Lisp stack
+author: Nikolai Matiushev
+domain: https://egao1980.github.io/cl-stack
+language: en
+per-page: 5
+feeds: [progress]
+nav:
+  - {name: Reports, url: tag/progress.html}
+  - {name: Process, url: posts/process-review.html}
+  - {name: cl-stack, url: "https://github.com/egao1980/cl-stack"}
+  - {name: Blog, url: "https://egao1980.github.io/cl-blog/"}
+license:
+  name: MIT License
+  url: "https://github.com/egao1980/cl-stack/blob/main/LICENSE"
