@@ -23,24 +23,24 @@
 <line x1="690.0" y1="72" x2="690.0" y2="362" stroke="#e4e4e4"/>
 <text x="690.0" y="378" font-size="11" fill="#666666" text-anchor="middle">500</text>
 <text x="100" y="91" font-size="12" fill="#191919" text-anchor="end">follow-up</text>
-<rect x="110.0" y="78" width="85.0" height="18" rx="3" fill="#7fb3ee"><title>follow-up: 75 P2</title></rect>
-<rect x="197.0" y="78" width="397.0" height="18" rx="3" fill="#c9def7"><title>follow-up: 344 P3</title></rect>
-<text x="601.0" y="91" font-size="12" fill="#191919">419</text>
-<text x="100" y="119" font-size="12" fill="#191919" text-anchor="end">bug</text>
-<rect x="110.0" y="106" width="1.0" height="18" rx="3" fill="#0b3c7a"><title>bug: 1 P0</title></rect>
-<rect x="111.2" y="106" width="39.8" height="18" rx="3" fill="#257de0"><title>bug: 36 P1</title></rect>
-<rect x="152.9" y="106" width="123.3" height="18" rx="3" fill="#7fb3ee"><title>bug: 108 P2</title></rect>
-<rect x="278.2" y="106" width="1.0" height="18" rx="3" fill="#c9def7"><title>bug: 1 P3</title></rect>
-<text x="284.4" y="119" font-size="12" fill="#191919">146</text>
-<text x="100" y="147" font-size="12" fill="#191919" text-anchor="end">feature</text>
-<rect x="110.0" y="134" width="1.0" height="18" rx="3" fill="#257de0"><title>feature: 2 P1</title></rect>
-<rect x="112.3" y="134" width="90.8" height="18" rx="3" fill="#7fb3ee"><title>feature: 80 P2</title></rect>
-<rect x="205.1" y="134" width="71.1" height="18" rx="3" fill="#c9def7"><title>feature: 63 P3</title></rect>
-<text x="283.2" y="147" font-size="12" fill="#191919">145</text>
+<rect x="110.0" y="78" width="81.5" height="18" rx="3" fill="#7fb3ee"><title>follow-up: 72 P2</title></rect>
+<rect x="193.5" y="78" width="385.4" height="18" rx="3" fill="#c9def7"><title>follow-up: 334 P3</title></rect>
+<text x="586.0" y="91" font-size="12" fill="#191919">406</text>
+<text x="100" y="119" font-size="12" fill="#191919" text-anchor="end">feature</text>
+<rect x="110.0" y="106" width="1.0" height="18" rx="3" fill="#257de0"><title>feature: 2 P1</title></rect>
+<rect x="112.3" y="106" width="89.6" height="18" rx="3" fill="#7fb3ee"><title>feature: 79 P2</title></rect>
+<rect x="204.0" y="106" width="69.9" height="18" rx="3" fill="#c9def7"><title>feature: 62 P3</title></rect>
+<text x="280.9" y="119" font-size="12" fill="#191919">143</text>
+<text x="100" y="147" font-size="12" fill="#191919" text-anchor="end">bug</text>
+<rect x="110.0" y="134" width="1.0" height="18" rx="3" fill="#0b3c7a"><title>bug: 1 P0</title></rect>
+<rect x="111.2" y="134" width="37.4" height="18" rx="3" fill="#257de0"><title>bug: 34 P1</title></rect>
+<rect x="150.6" y="134" width="117.5" height="18" rx="3" fill="#7fb3ee"><title>bug: 103 P2</title></rect>
+<rect x="270.1" y="134" width="1.0" height="18" rx="3" fill="#c9def7"><title>bug: 1 P3</title></rect>
+<text x="276.2" y="147" font-size="12" fill="#191919">139</text>
 <text x="100" y="175" font-size="12" fill="#191919" text-anchor="end">parity</text>
-<rect x="110.0" y="162" width="42.1" height="18" rx="3" fill="#7fb3ee"><title>parity: 38 P2</title></rect>
-<rect x="154.1" y="162" width="10.8" height="18" rx="3" fill="#c9def7"><title>parity: 11 P3</title></rect>
-<text x="171.8" y="175" font-size="12" fill="#191919">49</text>
+<rect x="110.0" y="162" width="40.9" height="18" rx="3" fill="#7fb3ee"><title>parity: 37 P2</title></rect>
+<rect x="152.9" y="162" width="10.8" height="18" rx="3" fill="#c9def7"><title>parity: 11 P3</title></rect>
+<text x="170.7" y="175" font-size="12" fill="#191919">48</text>
 <text x="100" y="203" font-size="12" fill="#191919" text-anchor="end">design</text>
 <rect x="110.0" y="190" width="1.0" height="18" rx="3" fill="#7fb3ee"><title>design: 1 P2</title></rect>
 <rect x="111.2" y="190" width="23.5" height="18" rx="3" fill="#c9def7"><title>design: 22 P3</title></rect>
@@ -49,9 +49,9 @@
 <rect x="110.0" y="218" width="17.7" height="18" rx="3" fill="#c9def7"><title>epic: 17 P3</title></rect>
 <text x="134.7" y="231" font-size="12" fill="#191919">17</text>
 <text x="100" y="259" font-size="12" fill="#191919" text-anchor="end">docs</text>
-<rect x="110.0" y="246" width="1.0" height="18" rx="3" fill="#7fb3ee"><title>docs: 2 P2</title></rect>
-<rect x="112.3" y="246" width="6.1" height="18" rx="3" fill="#c9def7"><title>docs: 7 P3</title></rect>
-<text x="125.4" y="259" font-size="12" fill="#191919">9</text>
+<rect x="110.0" y="246" width="1.0" height="18" rx="3" fill="#7fb3ee"><title>docs: 1 P2</title></rect>
+<rect x="111.2" y="246" width="6.1" height="18" rx="3" fill="#c9def7"><title>docs: 7 P3</title></rect>
+<text x="124.3" y="259" font-size="12" fill="#191919">8</text>
 <text x="100" y="287" font-size="12" fill="#191919" text-anchor="end">data-loss</text>
 <rect x="110.0" y="274" width="3.8" height="18" rx="3" fill="#257de0"><title>data-loss: 5 P1</title></rect>
 <rect x="115.8" y="274" width="1.0" height="18" rx="3" fill="#7fb3ee"><title>data-loss: 2 P2</title></rect>
@@ -62,7 +62,6 @@
 <rect x="113.5" y="302" width="1.0" height="18" rx="3" fill="#7fb3ee"><title>security: 1 P2</title></rect>
 <text x="119.6" y="315" font-size="12" fill="#191919">4</text>
 <text x="100" y="343" font-size="12" fill="#191919" text-anchor="end">red-ci</text>
-<rect x="110.0" y="330" width="1.0" height="18" rx="3" fill="#0b3c7a"><title>red-ci: 1 P0</title></rect>
-<rect x="111.2" y="330" width="1.0" height="18" rx="3" fill="#257de0"><title>red-ci: 1 P1</title></rect>
-<text x="117.3" y="343" font-size="12" fill="#191919">2</text>
+<rect x="110.0" y="330" width="1.0" height="18" rx="3" fill="#257de0"><title>red-ci: 1 P1</title></rect>
+<text x="116.2" y="343" font-size="12" fill="#191919">1</text>
 </svg>

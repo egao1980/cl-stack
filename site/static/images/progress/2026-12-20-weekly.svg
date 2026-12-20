@@ -69,11 +69,11 @@
 <rect x="624.0" y="155.8" width="22.0" height="138.2" rx="3" fill="#00b894"><title>Dec 7: 640 issues closed</title></rect>
 <text x="635.0" y="151.8" font-size="10" fill="#666666" text-anchor="middle">640</text>
 <text x="611.0" y="312" font-size="11" fill="#191919" text-anchor="middle">Dec 7</text>
-<rect x="662.0" y="156.2" width="22.0" height="137.8" rx="3" fill="#257de0"><title>Dec 14: 638 PRs merged</title></rect>
-<text x="673.0" y="152.2" font-size="10" fill="#666666" text-anchor="middle">638</text>
-<rect x="686.0" y="87.5" width="22.0" height="206.5" rx="3" fill="#f47230"><title>Dec 14: 956 issues opened</title></rect>
-<text x="697.0" y="83.5" font-size="10" fill="#666666" text-anchor="middle">956</text>
-<rect x="710.0" y="145.2" width="22.0" height="148.8" rx="3" fill="#00b894"><title>Dec 14: 689 issues closed</title></rect>
-<text x="721.0" y="141.2" font-size="10" fill="#666666" text-anchor="middle">689</text>
+<rect x="662.0" y="154.9" width="22.0" height="139.1" rx="3" fill="#257de0"><title>Dec 14: 644 PRs merged</title></rect>
+<text x="673.0" y="150.9" font-size="10" fill="#666666" text-anchor="middle">644</text>
+<rect x="686.0" y="87.1" width="22.0" height="206.9" rx="3" fill="#f47230"><title>Dec 14: 958 issues opened</title></rect>
+<text x="697.0" y="83.1" font-size="10" fill="#666666" text-anchor="middle">958</text>
+<rect x="710.0" y="139.3" width="22.0" height="154.7" rx="3" fill="#00b894"><title>Dec 14: 716 issues closed</title></rect>
+<text x="721.0" y="135.3" font-size="10" fill="#666666" text-anchor="middle">716</text>
 <text x="697.0" y="312" font-size="11" fill="#191919" text-anchor="middle">Dec 14</text>
 </svg>
