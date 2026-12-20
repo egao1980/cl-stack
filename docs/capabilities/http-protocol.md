@@ -1,7 +1,7 @@
 # http-protocol (wave-1)
 
 **Issues:** [#3](https://github.com/egao1980/cl-stack/issues/3) · [#29](https://github.com/egao1980/cl-stack/issues/29) · [#30](https://github.com/egao1980/cl-stack/issues/30) · [#31](https://github.com/egao1980/cl-stack/issues/31) · [#32](https://github.com/egao1980/cl-stack/issues/32) · encoding [#45](https://github.com/egao1980/cl-stack/issues/45)/[#46](https://github.com/egao1980/cl-stack/issues/46)/[#47](https://github.com/egao1980/cl-stack/issues/47)  
-**Current (2026-12-06):** `http-protocol` **0.5.2**, `http-backend-async` **0.3.2** ([shared I/O loop](#shared-io-loop-http-backend-async-03x)), `http-backend-dexador` **0.2.7**.  
+**Pinned versions (2026-12-18)** `http-protocol` **0.9.0**, `http-backend-async` **0.7.0** ([shared I/O loop](#shared-io-loop-http-backend-async-03x)), `http-backend-dexador` **0.3.0**.
 **Status:** the brief is locked (#29 closed). The overlays and the CE backends are done.
 
 - `#30`: the sync backend [`http-backend-dexador`](https://github.com/egao1980/http-backend-dexador) and the `http` facade are **done**.
@@ -20,6 +20,30 @@ This is an httpx-shaped HTTP **client** facade: sync and async over `event-proto
 Conventions: [API.md](../API.md). TLS overlays: [overlays.md](../overlays.md). Event DX: [event-protocol.md](event-protocol.md).
 
 ---
+
+## Body codecs
+
+A library can register a format once at startup. Supply an encoder, a
+decoder or both. An encoder returns text or octets. A decoder takes octets.
+
+```lisp
+(http-protocol:register-data-codec
+ :note :encoder #'identity
+ :decoder (lambda (bytes)
+            (encoding-protocol:decode-octets bytes :encoding :utf-8))
+ :media-types '("application/x-note" "application/x-note-v1"))
+```
+
+The first name supplies the default Content-Type when encoding. An explicit
+header takes precedence. With `:auto`, either name selects the codec even
+with different case or parameters. Formats such as `:cbor` already have a
+media type, so they can omit `:media-types`.
+
+Registering the same format replaces its functions and aliases together.
+Use `http:with-data-codec` for a temporary override and
+`(http-protocol:unregister-data-codec :note)` to remove the registration.
+The [runnable example](https://github.com/egao1980/cl-stack-demos/tree/main/harness/http-codecs)
+shows how to restore the previous decoder on scope exit.
 
 ## Locked decisions
 
@@ -278,6 +302,8 @@ Stock dexador auto-decodes gzip/deflate via `http-encoding-chipz` (`compression-
 |--------|------|
 | `*http-backend*` | Current backend |
 | `*http-client*` | Optional default client for facade one-shots |
+| `*default-user-agent*` | `"http-protocol/<version>"`, added by `send` / `send-async` `:before` unless the client or request names User-Agent; NIL = none. A User-Agent header with a NIL value sends none (requests' `None`). 0.6.0, #54 |
+| `merge-headers` | `(merge-headers client-headers request-headers &key keep-removed)` → one alist, names downcased: client first, a request header replaces the client header of the same name, a NIL value removes the name (requests' session/request merge). SECRETs kept. `:keep-removed t` keeps `(name)` for a library that adds its own default. Backends call it. 0.7.0, #82 |
 
 ### Generics (minimum)
 
@@ -382,10 +408,27 @@ Async variants could be `*-async` siblings (httpx) **or** the same names under a
 | `http-server-error` | 5xx (optional raise policy) |
 | `http-canceled` | async cancel |
 | `unsupported-operation` | backend missing verb/feature (e.g. HTTP/3) |
+| `http-response-too-large` | a response over a size limit (0.8.0, below) |
 
 Restarts: `retry`, `use-value` (synthetic response), `continue-without-verify` (TLS, **debug only**), `redirect-manually`.
 
 By default 4xx/5xx do **not** signal (httpx/requests style: inspect `status`). Opt in with `:raise-for-status t` or `(http:raise-for-status res)`.
+
+### Response size limits (0.8.0, http-protocol#96)
+
+Client `:defaults` keys; a missing key reads the special; NIL = no limit. Every backend honours them (http-backend-async >= 0.7.0, http-backend-dexador >= 0.3.0).
+
+| Key | Special, default |
+|-----|------------------|
+| `:max-response-header-octets` | `*max-response-header-octets*`, 1 MiB (1xx and a CONNECT reply included) |
+| `:max-interim-responses` | `*max-interim-responses*`, 16 |
+| `:max-response-body-octets` | `*max-response-body-octets*`, 1 GiB: a body read whole, on the wire and decoded; a larger Content-Length is refused before it is read |
+| `:max-content-codings` | `*max-content-codings*`, 5 |
+
+- Past one: `http-response-too-large` (an `http-protocol-error`; `-limit-name` = the key, `-limit`, `-detail`). The connection is closed, not pooled. No restart: raise the limit and send again.
+- `client-response-limit client key`: what a backend reads.
+- `decode-content-codings codings input &key max-octets max-codings`: capped decoding for backends (octets or a stream; NIL defaults).
+- `:want-stream t` bodies have no body limit.
 
 ---
 

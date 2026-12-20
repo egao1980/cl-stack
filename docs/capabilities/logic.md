@@ -1,6 +1,11 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **published**: `logic-protocol` **0.8.0** + `logic-backend-datalog` **0.8.0** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.4.1**, `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+**Status:** **published**: `logic-protocol` **0.8.1** + `logic-backend-datalog` **0.8.1** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.4.1**, `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+
+Logic 0.8.1 uses `atomic-protocol` 0.2.0 for the read and write barriers
+that publish both sorted delta lists to concurrent readers. Stratification
+uses each component's member list as its identity, avoiding a repeated
+list traversal and numeric identity comparisons.
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|
@@ -162,7 +167,7 @@ Names are locked; argument details are settled in each slice's contract.
 (evaluate-policy policy request) → decision ; decision-effect decision-obligations
                                             ; decision-feedback decision-trace
 (policy-explain decision) → text
-(load-policy source &key format)            ; :json | :toml | :sexp, *read-eval* NIL
+(load-policy source &key format)            ; :json | :toml | :sexp (sexp-protocol safe-read-sexp since 0.6.0)
 ;; analysis (L2, via logic-protocol/sat)
 (policy-conflicts policy) → list of (permit-rule forbid-rule witness)
 (policy-unreachable-rules policy) → rules

@@ -15,7 +15,8 @@
            #:pins-registry-unreachable
            #:pins-registry-unreachable-pins
            #:pins-registry-unreachable-causes
-           #:*default-pins-path*))
+           #:*default-pins-path*
+           #:stale-pins))
 
 (in-package #:cl-stack)
 

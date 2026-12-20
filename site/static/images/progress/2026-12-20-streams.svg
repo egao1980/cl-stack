@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 616" width="760" height="616" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title>Work streams, last 14 days</title><desc>Queue items per lane: done, in progress, ready.</desc>
+<rect width="760" height="616" rx="8" fill="#ffffff"/>
+<text x="20" y="30" font-size="16" font-weight="600" fill="#191919">Work streams, last 14 days</text>
+<rect x="20" y="44" width="12" height="12" rx="2" fill="#257de0"/>
+<text x="37" y="54" font-size="12" fill="#666666">done</text>
+<rect x="76.4" y="44" width="12" height="12" rx="2" fill="#f47230"/>
+<text x="93.4" y="54" font-size="12" fill="#666666">in progress</text>
+<rect x="179.0" y="44" width="12" height="12" rx="2" fill="#00b894"/>
+<text x="196.0" y="54" font-size="12" fill="#666666">ready</text>
+<line x1="190.0" y1="72" x2="190.0" y2="586" stroke="#e4e4e4"/>
+<text x="190.0" y="602" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<line x1="315.0" y1="72" x2="315.0" y2="586" stroke="#e4e4e4"/>
+<text x="315.0" y="602" font-size="11" fill="#666666" text-anchor="middle">20</text>
+<line x1="440.0" y1="72" x2="440.0" y2="586" stroke="#e4e4e4"/>
+<text x="440.0" y="602" font-size="11" fill="#666666" text-anchor="middle">40</text>
+<line x1="565.0" y1="72" x2="565.0" y2="586" stroke="#e4e4e4"/>
+<text x="565.0" y="602" font-size="11" fill="#666666" text-anchor="middle">60</text>
+<line x1="690.0" y1="72" x2="690.0" y2="586" stroke="#e4e4e4"/>
+<text x="690.0" y="602" font-size="11" fill="#666666" text-anchor="middle">80</text>
+<text x="180" y="91" font-size="12" fill="#191919" text-anchor="end">core-readability</text>
+<rect x="190.0" y="78" width="416.8" height="18" rx="3" fill="#257de0"><title>core-readability: 67 done</title></rect>
+<text x="613.8" y="91" font-size="12" fill="#191919">67</text>
+<text x="180" y="119" font-size="12" fill="#191919" text-anchor="end">wasm-3</text>
+<rect x="190.0" y="106" width="235.5" height="18" rx="3" fill="#257de0"><title>wasm-3: 38 done</title></rect>
+<text x="432.5" y="119" font-size="12" fill="#191919">38</text>
+<text x="180" y="147" font-size="12" fill="#191919" text-anchor="end">miser-windows</text>
+<rect x="190.0" y="134" width="123.0" height="18" rx="3" fill="#257de0"><title>miser-windows: 20 done</title></rect>
+<rect x="315.0" y="134" width="10.5" height="18" rx="3" fill="#f47230"><title>miser-windows: 2 in progress</title></rect>
+<text x="332.5" y="147" font-size="12" fill="#191919">22</text>
+<text x="180" y="175" font-size="12" fill="#191919" text-anchor="end">fix-slow-ci</text>
+<rect x="190.0" y="162" width="60.5" height="18" rx="3" fill="#257de0"><title>fix-slow-ci: 10 done</title></rect>
+<text x="257.5" y="175" font-size="12" fill="#191919">10</text>
+<text x="180" y="203" font-size="12" fill="#191919" text-anchor="end">wasm-print</text>
+<rect x="190.0" y="190" width="60.5" height="18" rx="3" fill="#257de0"><title>wasm-print: 10 done</title></rect>
+<text x="257.5" y="203" font-size="12" fill="#191919">10</text>
+<text x="180" y="231" font-size="12" fill="#191919" text-anchor="end">fix-binary-formats</text>
+<rect x="190.0" y="218" width="54.2" height="18" rx="3" fill="#257de0"><title>fix-binary-formats: 9 done</title></rect>
+<text x="251.2" y="231" font-size="12" fill="#191919">9</text>
+<text x="180" y="259" font-size="12" fill="#191919" text-anchor="end">fix-exec</text>
+<rect x="190.0" y="246" width="54.2" height="18" rx="3" fill="#257de0"><title>fix-exec: 9 done</title></rect>
+<text x="251.2" y="259" font-size="12" fill="#191919">9</text>
+<text x="180" y="287" font-size="12" fill="#191919" text-anchor="end">fix-misc</text>
+<rect x="190.0" y="274" width="54.2" height="18" rx="3" fill="#257de0"><title>fix-misc: 9 done</title></rect>
+<text x="251.2" y="287" font-size="12" fill="#191919">9</text>
+<text x="180" y="315" font-size="12" fill="#191919" text-anchor="end">fix-protobuf</text>
+<rect x="190.0" y="302" width="54.2" height="18" rx="3" fill="#257de0"><title>fix-protobuf: 9 done</title></rect>
+<text x="251.2" y="315" font-size="12" fill="#191919">9</text>
+<text x="180" y="343" font-size="12" fill="#191919" text-anchor="end">p0-contracts</text>
+<rect x="190.0" y="330" width="54.2" height="18" rx="3" fill="#257de0"><title>p0-contracts: 9 done</title></rect>
+<text x="251.2" y="343" font-size="12" fill="#191919">9</text>
+<text x="180" y="371" font-size="12" fill="#191919" text-anchor="end">async-image-dump</text>
+<rect x="190.0" y="358" width="48.0" height="18" rx="3" fill="#257de0"><title>async-image-dump: 8 done</title></rect>
+<text x="245.0" y="371" font-size="12" fill="#191919">8</text>
+<text x="180" y="399" font-size="12" fill="#191919" text-anchor="end">fix-agents2</text>
+<rect x="190.0" y="386" width="48.0" height="18" rx="3" fill="#257de0"><title>fix-agents2: 8 done</title></rect>
+<text x="245.0" y="399" font-size="12" fill="#191919">8</text>
+<text x="180" y="427" font-size="12" fill="#191919" text-anchor="end">fix-core-small</text>
+<rect x="190.0" y="414" width="48.0" height="18" rx="3" fill="#257de0"><title>fix-core-small: 8 done</title></rect>
+<text x="245.0" y="427" font-size="12" fill="#191919">8</text>
+<text x="180" y="455" font-size="12" fill="#191919" text-anchor="end">fix-dexador-limits</text>
+<rect x="190.0" y="442" width="48.0" height="18" rx="3" fill="#257de0"><title>fix-dexador-limits: 8 done</title></rect>
+<text x="245.0" y="455" font-size="12" fill="#191919">8</text>
+<text x="180" y="483" font-size="12" fill="#191919" text-anchor="end">fix-rpc-followups</text>
+<rect x="190.0" y="470" width="48.0" height="18" rx="3" fill="#257de0"><title>fix-rpc-followups: 8 done</title></rect>
+<text x="245.0" y="483" font-size="12" fill="#191919">8</text>
+<text x="180" y="511" font-size="12" fill="#191919" text-anchor="end">fix-rpc-http</text>
+<rect x="190.0" y="498" width="48.0" height="18" rx="3" fill="#257de0"><title>fix-rpc-http: 8 done</title></rect>
+<text x="245.0" y="511" font-size="12" fill="#191919">8</text>
+<text x="180" y="539" font-size="12" fill="#191919" text-anchor="end">fix-schema-protocol-json</text>
+<rect x="190.0" y="526" width="48.0" height="18" rx="3" fill="#257de0"><title>fix-schema-protocol-json: 8 done</title></rect>
+<text x="245.0" y="539" font-size="12" fill="#191919">8</text>
+<text x="180" y="567" font-size="12" fill="#191919" text-anchor="end">rpc-principal</text>
+<rect x="190.0" y="554" width="48.0" height="18" rx="3" fill="#257de0"><title>rpc-principal: 8 done</title></rect>
+<text x="245.0" y="567" font-size="12" fill="#191919">8</text>
+</svg>

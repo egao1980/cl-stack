@@ -560,3 +560,41 @@ On macOS today: **288 existing test cases pass; the 56 new ones fail on the stub
 - Making the area's temp directory on the base's volume (today `fs-make-temp` decides, and `:auto` reports `:cross-volume` when they differ).
 - Subvolume snapshots (btrfs, APFS).
 - Zip destinations.
+
+---
+
+## Command lines (0.17.0) — locked
+
+[cl-stack-pathlib#103](https://github.com/egao1980/cl-stack-pathlib/issues/103). A command given as one string, with an unquoted program path that holds spaces (`C:/Program Files/Git/bin/sh.exe x`), is found the way Windows CreateProcess finds it. The grammar is process-protocol's ([process.md](process.md), "Command lines (0.12.0)"): `command-line-words` gives each word's text, span and quoted flag. The search is here because it needs file probes and PATHEXT, which pathlib has (`file-p`, `executable-p`, `which`), and pathlib depends on process-protocol.
+
+### Decisions
+
+| Decision | Choice |
+|----------|--------|
+| **Dependencies** | None added. The `process-protocol` floor rises to **0.12.0**. |
+| **No second lookup** | The candidate test is `which`'s: the same PATHEXT names (`:default` = the PATHEXT variable on Windows for the local filesystem, NIL otherwise; a name ending in an extension is tried as is first; a bare name is not tried when PATHEXT is set) and the same file test (`file-p`, plus `executable-p` on `local-filesystem`). One internal function serves both; `which`'s behaviour and tests stay as they are. |
+| **Grammar** | Not here. Words, quoting, the syntax default and `command-line-syntax-error` / `type-error` come from `process-protocol:command-line-words` unchanged. |
+
+### Surface
+
+```lisp
+(resolve-command-line string &key syntax directory (filesystem *filesystem*) (pathext :default))
+;; → list of strings (argv)
+
+(resolve-command-line "C:/Program Files/Git/bin/sh.exe -c x")  ; Windows → ("C:/Program Files/Git/bin/sh.exe" "-c" "x")
+(resolve-command-line "\"C:/Program Files/x.exe\" a")           ; quoted: as parsed → ("C:/Program Files/x.exe" "a")
+```
+
+### Semantics
+
+- Words: `(process-protocol:command-line-words string :syntax syntax)` (SYNTAX omitted → its default). No words → NIL.
+- The first word quoted (`command-line-word-quoted-p`) → the word texts, unchanged. No search.
+- Candidates: for k = 1, 2, … while word k is unquoted, the text of STRING from word 1's start to word k's end (`subseq`; the whitespace between words is kept as written).
+- Shortest first: the first candidate that passes the candidate test becomes argv[0], **as written** (not the found path, no extension added), followed by the texts of words k+1 … . No candidate passes → the word texts, unchanged.
+- A relative candidate is looked up under DIRECTORY (a path designator on FILESYSTEM; default: FILESYSTEM's current directory, `cwd`). An absolute one as is.
+- A directory never passes. A candidate whose text is no valid name on FILESYSTEM (wildcard characters `* ? [`, …) fails the test; the search itself never signals.
+- PATHEXT as in `which`: `:default`, a list of extensions, or NIL.
+
+### Contract (tests)
+
+`tests/command-line-test.lisp`, on `memory-filesystem` (`with-memory-fs`) with explicit `:syntax` and `:pathext`, so it runs the same everywhere: paths with spaces and runs of spaces, shortest first, directories skipped, relative candidates under `:directory`, a quoted first word, a quoted later word ending the candidates, no match, wildcard characters, PATHEXT names (as in `which-pathext`), the `process-protocol` conditions passed through. One local-filesystem case on a temporary directory whose name holds a space (with the execute bit where the OS has one).

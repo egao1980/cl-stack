@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 392" width="760" height="392" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title>Open queue items by kind and tier</title><desc>Open items per kind, split by priority tier P0 (most urgent) to P3.</desc>
+<rect width="760" height="392" rx="8" fill="#ffffff"/>
+<text x="20" y="30" font-size="16" font-weight="600" fill="#191919">Open queue items by kind and tier</text>
+<rect x="20" y="44" width="12" height="12" rx="2" fill="#0b3c7a"/>
+<text x="37" y="54" font-size="12" fill="#666666">P0</text>
+<rect x="63.2" y="44" width="12" height="12" rx="2" fill="#257de0"/>
+<text x="80.2" y="54" font-size="12" fill="#666666">P1</text>
+<rect x="106.4" y="44" width="12" height="12" rx="2" fill="#7fb3ee"/>
+<text x="123.4" y="54" font-size="12" fill="#666666">P2</text>
+<rect x="149.60000000000002" y="44" width="12" height="12" rx="2" fill="#c9def7"/>
+<text x="166.60000000000002" y="54" font-size="12" fill="#666666">P3</text>
+<line x1="110.0" y1="72" x2="110.0" y2="362" stroke="#e4e4e4"/>
+<text x="110.0" y="378" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<line x1="226.0" y1="72" x2="226.0" y2="362" stroke="#e4e4e4"/>
+<text x="226.0" y="378" font-size="11" fill="#666666" text-anchor="middle">100</text>
+<line x1="342.0" y1="72" x2="342.0" y2="362" stroke="#e4e4e4"/>
+<text x="342.0" y="378" font-size="11" fill="#666666" text-anchor="middle">200</text>
+<line x1="458.0" y1="72" x2="458.0" y2="362" stroke="#e4e4e4"/>
+<text x="458.0" y="378" font-size="11" fill="#666666" text-anchor="middle">300</text>
+<line x1="574.0" y1="72" x2="574.0" y2="362" stroke="#e4e4e4"/>
+<text x="574.0" y="378" font-size="11" fill="#666666" text-anchor="middle">400</text>
+<line x1="690.0" y1="72" x2="690.0" y2="362" stroke="#e4e4e4"/>
+<text x="690.0" y="378" font-size="11" fill="#666666" text-anchor="middle">500</text>
+<text x="100" y="91" font-size="12" fill="#191919" text-anchor="end">follow-up</text>
+<rect x="110.0" y="78" width="81.5" height="18" rx="3" fill="#7fb3ee"><title>follow-up: 72 P2</title></rect>
+<rect x="193.5" y="78" width="385.4" height="18" rx="3" fill="#c9def7"><title>follow-up: 334 P3</title></rect>
+<text x="586.0" y="91" font-size="12" fill="#191919">406</text>
+<text x="100" y="119" font-size="12" fill="#191919" text-anchor="end">feature</text>
+<rect x="110.0" y="106" width="1.0" height="18" rx="3" fill="#257de0"><title>feature: 2 P1</title></rect>
+<rect x="112.3" y="106" width="89.6" height="18" rx="3" fill="#7fb3ee"><title>feature: 79 P2</title></rect>
+<rect x="204.0" y="106" width="69.9" height="18" rx="3" fill="#c9def7"><title>feature: 62 P3</title></rect>
+<text x="280.9" y="119" font-size="12" fill="#191919">143</text>
+<text x="100" y="147" font-size="12" fill="#191919" text-anchor="end">bug</text>
+<rect x="110.0" y="134" width="1.0" height="18" rx="3" fill="#0b3c7a"><title>bug: 1 P0</title></rect>
+<rect x="111.2" y="134" width="37.4" height="18" rx="3" fill="#257de0"><title>bug: 34 P1</title></rect>
+<rect x="150.6" y="134" width="117.5" height="18" rx="3" fill="#7fb3ee"><title>bug: 103 P2</title></rect>
+<rect x="270.1" y="134" width="1.0" height="18" rx="3" fill="#c9def7"><title>bug: 1 P3</title></rect>
+<text x="276.2" y="147" font-size="12" fill="#191919">139</text>
+<text x="100" y="175" font-size="12" fill="#191919" text-anchor="end">parity</text>
+<rect x="110.0" y="162" width="40.9" height="18" rx="3" fill="#7fb3ee"><title>parity: 37 P2</title></rect>
+<rect x="152.9" y="162" width="10.8" height="18" rx="3" fill="#c9def7"><title>parity: 11 P3</title></rect>
+<text x="170.7" y="175" font-size="12" fill="#191919">48</text>
+<text x="100" y="203" font-size="12" fill="#191919" text-anchor="end">design</text>
+<rect x="110.0" y="190" width="1.0" height="18" rx="3" fill="#7fb3ee"><title>design: 1 P2</title></rect>
+<rect x="111.2" y="190" width="23.5" height="18" rx="3" fill="#c9def7"><title>design: 22 P3</title></rect>
+<text x="141.7" y="203" font-size="12" fill="#191919">23</text>
+<text x="100" y="231" font-size="12" fill="#191919" text-anchor="end">epic</text>
+<rect x="110.0" y="218" width="17.7" height="18" rx="3" fill="#c9def7"><title>epic: 17 P3</title></rect>
+<text x="134.7" y="231" font-size="12" fill="#191919">17</text>
+<text x="100" y="259" font-size="12" fill="#191919" text-anchor="end">docs</text>
+<rect x="110.0" y="246" width="1.0" height="18" rx="3" fill="#7fb3ee"><title>docs: 1 P2</title></rect>
+<rect x="111.2" y="246" width="6.1" height="18" rx="3" fill="#c9def7"><title>docs: 7 P3</title></rect>
+<text x="124.3" y="259" font-size="12" fill="#191919">8</text>
+<text x="100" y="287" font-size="12" fill="#191919" text-anchor="end">data-loss</text>
+<rect x="110.0" y="274" width="3.8" height="18" rx="3" fill="#257de0"><title>data-loss: 5 P1</title></rect>
+<rect x="115.8" y="274" width="1.0" height="18" rx="3" fill="#7fb3ee"><title>data-loss: 2 P2</title></rect>
+<text x="123.1" y="287" font-size="12" fill="#191919">7</text>
+<text x="100" y="315" font-size="12" fill="#191919" text-anchor="end">security</text>
+<rect x="110.0" y="302" width="1.0" height="18" rx="3" fill="#0b3c7a"><title>security: 1 P0</title></rect>
+<rect x="111.2" y="302" width="1.0" height="18" rx="3" fill="#257de0"><title>security: 2 P1</title></rect>
+<rect x="113.5" y="302" width="1.0" height="18" rx="3" fill="#7fb3ee"><title>security: 1 P2</title></rect>
+<text x="119.6" y="315" font-size="12" fill="#191919">4</text>
+<text x="100" y="343" font-size="12" fill="#191919" text-anchor="end">red-ci</text>
+<rect x="110.0" y="330" width="1.0" height="18" rx="3" fill="#257de0"><title>red-ci: 1 P1</title></rect>
+<text x="116.2" y="343" font-size="12" fill="#191919">1</text>
+</svg>

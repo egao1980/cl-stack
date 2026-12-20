@@ -42,7 +42,7 @@ This page holds the conventions that cl-stack protocols, backends and facades fo
 - `unicode-protocol`: the UCD, normalization, IDNA and breaks. See [unicode-protocol.md](capabilities/unicode-protocol.md).
 - `i18n-protocol`: locales, MF2 templating and catalogs. See [i18n.md](capabilities/i18n.md).
 - `l10n-protocol`: collation, and number and date formatting. See [l10n.md](capabilities/l10n.md).
-- `bordeaux-threads` (bt2): portable threads. See [concurrency.md](capabilities/concurrency.md).
+- `concurrency-protocol` (`stack-concurrency`): threads, locks, semaphores, condition variables, per Lisp; `bordeaux-threads` (bt2) only for third-party code. See [concurrency.md](capabilities/concurrency.md).
 - `cl-stack-config` (OCI **0.3.1**): environment variables and **TOML** (tomlet), `.env` files (python-dotenv), and `load-into` typed settings over schema-protocol. See [config.md](capabilities/config.md).
 - `http-server-protocol` (OCI **0.5.0**): a CLOS server lifecycle. The app contract is the **Clack env**. Hunchentoot is the default backend, and Woo is there for Unix.  
   **Brief:** [capabilities/http-server.md](capabilities/http-server.md) · cookbook [http-server.md](cookbooks/http-server.md)

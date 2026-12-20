@@ -7,7 +7,7 @@
 Brief: [csv-protocol.md](../capabilities/csv-protocol.md).
 
 ```lisp
-(cl-repo:load-system "csv-protocol" :version "0.1.0")
+(cl-repo:load-system "csv-protocol" :version "0.3.0")
 ;; nick: stack-csv — registers serdes :csv and :tsv
 ```
 
@@ -22,7 +22,16 @@ Brief: [csv-protocol.md](../capabilities/csv-protocol.md).
 | row, `:header nil` | vector of strings |
 | field | string (`:quoting :nonnumeric` may yield numbers) |
 
-`encode` takes a **sequence of rows** (not a lone hash-table).
+`encode` takes a sequence of rows. For field values, it writes `nil` as an
+empty field and other symbols using their exact `symbol-name`. For example,
+`:|MiXeD|` becomes `MiXeD` and `t` becomes `T`. A double such as `1.5d0`
+becomes `1.5`. Symbol keys in mapped rows still produce lowercase headers.
+
+The reader skips blank lines by default. A quoted empty field (`""`) still
+counts as a record. To keep blank lines, pass `:skip-blank-lines nil`.
+For mapped rows, `csv-duplicate-header` and `csv-long-row` give you a chance
+to correct the names or fields with `use-value`. Invoking `continue` accepts
+the last column for a repeated name or drops extra fields.
 
 ---
 
@@ -80,7 +89,7 @@ Quoted fields may contain newlines, so do **not** use `read-line`.
 ## 4. Event / pull
 
 ```lisp
-(let ((p (stack-csv:make-csv-event-parser source)))
+(stack-serdes:with-event-parser (p source :format :csv)
   (loop
     (multiple-value-bind (event value) (serdes-protocol:parse-next-event p)
       (unless event (return))
@@ -88,4 +97,6 @@ Quoted fields may contain newlines, so do **not** use `read-line`.
       (print (list event value)))))
 ```
 
-`parse-next-element` returns the next complete row.
+`parse-next-element` returns the next complete row. The macro closes the
+parser even on an early exit. A stream you pass in remains yours to close.
+Use `:max-string-length` to bound the number of characters in a field.

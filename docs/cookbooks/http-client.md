@@ -15,12 +15,12 @@ The capability brief, with the decisions and the RFCs, is [http-protocol.md](../
 The pins below use the current OCI tags. Bump them with hub releases.
 
 ```lisp
-(cl-repo:load-system "cl-stack-http" :version "0.1.11")
+(cl-repo:load-system "cl-stack-http" :version "0.4.0")
 ;; soft CE codecs (optional):
 ;;   http-encoding-chipz / http-encoding-brotli / http-encoding-zstd / http-encoding-snappy
 ;; OAuth2 / JWT (optional):
-;;   (cl-repo:load-system "cl-stack-oauth2" :version "0.2.0")
-;;   (cl-repo:load-system "cl-stack-jwt" :version "0.3.3")
+;;   (cl-repo:load-system "cl-stack-oauth2" :version "0.4.0")
+;;   (cl-repo:load-system "cl-stack-jwt" :version "0.4.0")
 ```
 
 The nickname is `#:stack-http`. You can also use the local nickname `#:http` → `cl-stack-http`, as http-parity does.
@@ -58,7 +58,7 @@ The nickname is `#:stack-http`. You can also use the local nickname `#:http` →
 | `hooks=` / `event_hooks=` | `prepare-request` / `handle-response` + `:client-class` | **have** (cl-stack-http **0.1.5+**; see [§12](#12-hooks-via-clos-prepare-request--handle-response)) |
 | `r.elapsed` / `num_bytes_downloaded` | `response-elapsed` / `response-bytes-downloaded` | **have** (cl-stack-http **0.1.6+** / http-protocol **0.2.3+**; see [§13](#13-timing--byte-stats)) |
 | `PreparedRequest` / `build_request` mutability | build `http-request` + `send` | partial (CLOS, no httpx merge DSL) |
-| OAuth2 / JWT | [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2) / [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) | separate packages, **0.2.0** / **0.3.3** (see [§8](#8-auth)) |
+| OAuth2 / JWT | [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2) / [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) | separate packages, **0.4.0** / **0.4.0** (see [§8](#8-auth)) |
 
 ---
 
@@ -218,7 +218,7 @@ OAuth2 and JWT are **separate packages** (in Python: `requests-oauthlib` and PyJ
 They plug into stack-http through CLOS: `prepare-auth` / `handle-auth-response`.
 
 ```lisp
-(cl-repo:load-system "cl-stack-oauth2" :version "0.2.0")
+(cl-repo:load-system "cl-stack-oauth2" :version "0.4.0")
 
 (defvar *oauth*
   (stack-oauth2:make-oauth2-auth
@@ -249,17 +249,17 @@ OIDC (0.2) covers discovery, JWKS (with a `kid` cache) and ID-token validation t
 ```
 
 ```lisp
-(cl-repo:load-system "cl-stack-jwt" :version "0.3.3")
+(cl-repo:load-system "cl-stack-jwt" :version "0.4.0")
 (stack-jwt:encode :hs256 key '(("sub" . "u") ("exp" . 9999999999)))
-(stack-jwt:decode :hs256 key token)
+(stack-jwt:decode :hs256 key token)   ; 0.4.0: also checks exp / nbf (:leeway, :now, :verify-exp nil)
 (stack-jwt:inspect-token token)   ; unverified
-(stack-jwt:expired-p token :leeway 60)
+(stack-jwt:expired-p token :algorithm :hs256 :key key :leeway 60)   ; verifies first; :verify nil skips
 ```
 
 | Package | OCI | Role |
 |---------|-----|------|
-| [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2) | `0.2.0` | scopes, grants, PKCE, 401 refresh; OIDC discovery, JWKS, ID-token validation |
-| [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) | `0.3.3` | encode/decode/inspect (HS* via crypto-protocol:hmac; RS256/PS256/ES256/EdDSA) |
+| [`cl-stack-oauth2`](https://github.com/egao1980/cl-stack-oauth2) | `0.4.0` | scopes, grants, PKCE, 401 refresh; OIDC discovery, JWKS, ID-token validation |
+| [`cl-stack-jwt`](https://github.com/egao1980/cl-stack-jwt) | `0.4.0` | encode/decode/inspect (HS* via crypto-protocol:hmac; RS256/PS256/ES256/EdDSA) |
 
 ---
 

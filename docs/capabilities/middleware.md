@@ -139,7 +139,7 @@ The stack already works this way:
 | **`error-handler`** | `:error-type` (default `error`), `:error-function` (request, condition → response). `handler-bind` on `condition` filtered by `:error-type`. `handle-error` runs inside the handler, so inner restarts such as `use-value` work and cleanup runs after the decision. When `handle-error` returns, that value is the layer's response. The `decline` restart (and function) lets the same condition go on; `decline` with no restart active signals `control-error`, as `muffle-warning` does. With no `:error-function`, the handler declines. Conditions from `handle-error` itself are not handled. Since 0.4.0 (M2) conditions raised while a deferred response is produced get the same treatment through `map-response-errors` | D9; CLHS 9 names first (`use-value`, `control-error`), one domain restart for the one decision that is the handler's |
 | **`timing-handler`** (middleware-timing) | `:timing-report` (request, response, seconds) and `:timing-clock` (default: internal real time in seconds). The clock is read on entry and when the response is produced (for streaming, at the head; for a promise, at resolution). There is no report and no clock reading when the report is NIL. Errors are not reported; put it outside `error-handler` to time mapped errors | Logging and metrics to a function, with no logging dependency in the core |
 | **Clack bridge** (middleware-backend-clack) | `clack-app handler &key request-class` → `(lambda (env) …)`, a fresh `clack-request` per call, and the response returned as it is. `clack-handler` (`:app`) calls the app with `(list* :middleware.request request env)`; `env-request` reads it back. Layers that change the env install a new plist with `(setf clack-request-env)`. middleware-backend-clack loads no Clack system | http-server-protocol's app contract. Inner Clack apps reach the request's properties (a session) |
-| **`response-headers-handler`** (middleware-headers) | An `:around` on `(response-headers-handler clack-request)`: it adds each configured header whose name (STRING-EQUAL) the response lacks, in order, to a new list, also to streamed heads and to short-circuit answers. It does not apply to other request classes | Security headers on every response, like htmx-app's CSP |
+| **`response-headers-handler`** (middleware-headers) | An `:around` on `(response-headers-handler clack-request)`: it adds each configured header whose name (STRING-EQUAL) the response lacks, in order, to a new list, also to streamed heads and to short-circuit answers. It does not apply to other request classes. Since 0.2.0 it is a subclass of `error-handler`, so it sits outside it in every handler and 500s mapped from conditions carry the headers (listing `error-handler` first is a class precedence error). `:response-headers` with CR, LF or NUL, or not a plist of names and strings / integers, signals `invalid-response-header` | Security headers on every response, like htmx-app's CSP |
 | **Dependencies** | Core: closer-mop, bordeaux-threads. middleware-backend-clack: none. middleware-backend-blackbird: blackbird. headers, CORS: middleware-backend-clack. Core tests: rove, bordeaux-threads, closer-mop | "Nearly dependency-free"; promise support stays optional |
 
 ---
@@ -384,6 +384,26 @@ The options make the outer layer; `:cors-policy` is an inner layer, so it can on
 **Tests:** a spec table (the demo's cases, each row names its Fetch section) plus the issue tests and one explanation test (refused origin and refused method).
 
 **Contract:** [middleware-cors#7](https://github.com/egao1980/middleware-cors/pull/7) (draft): stubs, a 36-row spec table, issue and explanation tests. Upstream: [policy-protocol#2](https://github.com/egao1980/policy-protocol/issues/2) (`evaluate-policy` not thread-safe: lock for now), [policy-protocol#6](https://github.com/egao1980/policy-protocol/issues/6) (no literal pattern).
+
+### Host / Origin guard (`origin-guard-handler`, middleware-cors 0.4.0)
+
+**Gap:** every local HTTP server app (MCP Streamable HTTP, JSON-RPC over HTTP / SSE) needs a DNS-rebinding guard; mcp-backend-streamable-http had its own copy ([middleware-cors#18](https://github.com/egao1980/middleware-cors/issues/18)). Moved here with its test table; decisions on `policy-protocol`.
+
+```lisp
+(defclass origin-guard-handler (handler) ())
+;; initargs: :origin-guard-allowed-hosts   names beyond localhost / 127.0.0.1 / [::1], or :any
+;;           :origin-guard-allowed-origins exact origins; default: Origin must name the Host
+;;           :origin-guard-policy          extra inner layer (only tightens)
+(defun wrap-origin-guard (app &key allowed-hosts allowed-origins policy)) ; → Clack app
+(defgeneric origin-guard-policy (handler request))   ; → layered policy
+(defun origin-guard-decision (handler request))     ; → ORIGIN-GUARD-DECISION
+;; readers: -allowed-p -refusal (NIL :host :origin) -reason -policy-decisions
+;; conditions: origin-guard-refused (signalled, then 403), origin-guard-option-error (STORE-VALUE)
+```
+
+Refused: missing or malformed Host, a Host not in the list (with the bound port when the server has one), an Origin that is malformed, `null` or names another host. No Origin passes (non-browser clients). Used by rpc-backend-http 0.2.0 and rpc-backend-sse 0.2.0; mcp-backend-streamable-http moves to it ([#20](https://github.com/egao1980/mcp-backend-streamable-http/issues/20)).
+
+**Credentials (0.4.0, [#17](https://github.com/egao1980/middleware-cors/issues/17)):** `:cors-credentials t` with `:cors-origins :all` is a `cors-credentials-origins-error`. `:all-with-credentials` opts in and never covers `null`.
 
 ### Metrics and health (`metrics-handler`, `health-handler`, middleware-metrics)
 

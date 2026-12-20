@@ -1,7 +1,7 @@
 # serdes-protocol (P2)
 
 **Issues:** [#132](https://github.com/egao1980/cl-stack/issues/132) · impl [#133](https://github.com/egao1980/cl-stack/issues/133)  
-**Current (2026-12-06):** `serdes-protocol` **0.4.0**, `sexp-protocol` **0.3.0**, `json-protocol` **0.3.0**, `yaml-protocol` **0.3.0**.  
+**Current (2026-12-17):** `serdes-protocol` **0.5.0**, `sexp-protocol` **0.7.0** (safe read by default, bounded), `json-protocol` **0.3.0**, `yaml-protocol` **0.3.0**.  
 **Status:** wave-1 has **shipped**. It was `serdes-protocol` OCI **0.2.2** (media-type registry) and `sexp-protocol` **0.2.2**. The implementors at that point:
 
 - `json-protocol` OCI **0.2.1** implements `:json` (JSONL + event pull).
@@ -166,9 +166,10 @@ The protocol owns the base classes and the factory and value-stream GFs. Impleme
 (defun make-output-stream (underlying &key (format *serdes-format*) element-type) …)
 
 ;;; JSONL convenience (format :json — required for json implementor)
-(defun map-jsonl (function source &key (format :json))
-  "Call FUNCTION with each decoded top-level value from a JSONL SOURCE (stream/path/string).")
-(defmacro do-jsonl ((var source &key format) &body body) …)
+(defun map-jsonl (function source &key (format :json) max-line-length)
+  "Call FUNCTION with each decoded top-level value from a JSONL SOURCE (stream/path/string).
+Blank lines are skipped; a line past MAX-LINE-LENGTH characters is a SERDES-DECODE-ERROR.")
+(defmacro do-jsonl ((var source &key format max-line-length) &body body) …)
 ```
 
 ### Event / pull parse (large single documents) — protocol GFs, json implements
@@ -188,8 +189,8 @@ Events (JSON, jzon-aligned): :begin-array :end-array :begin-object :end-object
   (:documentation "Optional: consume next complete sub-value as one Lisp object (jzon:parse-next-element)."))
 
 (defun make-event-parser (source &key (format *serdes-format*) &allow-other-keys) …)
-(defmacro with-event-parser ((var source &key format) &body body) …)
-(defun map-events (function source &key format) …)
+(defmacro with-event-parser ((var source &key format max-depth max-string-length) &body body) …)
+(defun map-events (function source &key format max-depth max-string-length) …)
 ```
 
 **Wave-1 vs follow-on:**
@@ -224,6 +225,41 @@ The binary Gray classes ship in the protocol even though json and sexp only use 
 ;; prin1/read policies + character Gray streams + stream-*-value
 (serdes:register-format :sexp …)
 ```
+
+### SEXP safe read (`sexp-protocol` 0.4.0, serdes-protocol#10; 0.5.0 #20; 0.7.0 #37, #38)
+
+Plain `:sexp` decode is `read` with `*read-eval*` NIL. That is fine for trusted text only: `pkg::x` interns, `#S(...)` runs constructors, `#+`/`#-` consult `*features*`, other dispatch macros run reader code. The safe mode is for untrusted text (settings files, policies, request bodies).
+
+```lisp
+(sexp-protocol:safe-read-sexp source &key symbols (unknown-symbol :string) (max-depth 1000)
+                                     (max-digits 10000) (eof-error-p t) eof-value)
+  ;; => one datum
+(sexp-protocol:make-sexp-backend &key safe symbols unknown-symbol max-depth max-digits)
+(sexp-protocol:use-sexp-backend &key safe symbols unknown-symbol max-depth max-digits)
+(serdes:backend-decode backend source &key safe symbols unknown-symbol max-depth max-digits)
+  ;; keys given here override the backend's
+```
+
+**Locked decisions**
+
+| Topic | Decision |
+|-------|----------|
+| Reader | Built on **Eclector** (cl-stack-systems import `eclector`), with a client that never interns and never evaluates. No hand-written reader. |
+| Source | A string, an octet vector (UTF-8) or a character input stream. From a stream it reads one datum and leaves the stream right after it. |
+| Data that reads as usual | Integers, ratios, floats, strings, characters (`#\a`, `#\Space`), proper and dotted lists, `'x` as `(quote x)`, vectors `#(...)`, bit vectors `#*`, radix `#x #b #o #nR`, comments `;` and `#\| \|#`. |
+| `T`, `NIL`, `()` | Always `T` and `NIL`. |
+| Symbols | Never interned, in any package. A token is compared, after standard case conversion, with the `:symbols` allowlist (a list of symbols): a keyword token (`:foo`) matches only a keyword entry of that name; an unqualified token (`foo`) matches only a non-keyword entry of that name (first in the list wins). A match reads as that symbol. |
+| Unknown symbols | `:unknown-symbol :string` (default): the token reads as a string, its name as the standard reader would make it (`foo` and `:foo` → `"FOO"`, `\|Foo\|` → `"Foo"`). `:error`: `sexp-unsafe-syntax`, reason `:unknown-symbol`. A function (0.5.0, serdes-protocol#20): called as `(funcall f name keywordp)` with the converted name and `t` for `:foo`; its value is the datum (`(lambda (n k) (declare (ignore k)) (string-downcase n))` reads `plan-mode` as `"plan-mode"` and leaves the string `"MyPolicy"` alone). An error in it is a `serdes-decode-error`. Same key on the backend. |
+| Refused | `sexp-unsafe-syntax` with a reason: `pkg:x` / `pkg::x` (package existing or not) `:qualified-symbol`; `#.` `:read-eval`; `#S` `:structure`; `#+` / `#-` `:feature-expression`; `#:` `:uninterned-symbol`; `#n=` / `#n#` `:label`; any other dispatch macro (`#'`, `#P`, `#C`, `#A`, …) and backquote / comma `:dispatch-macro`; lists or vectors nested deeper than `:max-depth` `:depth`. Nothing is evaluated and no constructor runs before the condition is signalled. |
+| Depth | The number of enclosing open lists, vectors and `'` quotes (so `'(1)` needs 2). `:max-depth 3` accepts `(((1)))` and refuses `((((1))))`. Checked when a list opens, so deep input never exhausts the stack. |
+| Condition | `sexp-protocol:sexp-unsafe-syntax`, a subclass of `serdes-decode-error`, so `decode` passes it through untranslated. Reader: `sexp-unsafe-syntax-reason` (a keyword above). |
+| Restart | `use-value` (associated with the condition) for every reason except `:depth` and `:numeric-argument`: the value takes the place of the refused datum (the token, or the whole `#S(...)`, `#.(...)`, `#+f x` form) and reading goes on. |
+| Other bad input | Empty input, end of file inside a datum, an unbalanced `)`, a malformed token: `serdes-decode-error`. `safe-read-sexp` signals no other error class. |
+| Backend | `(make-sexp-backend :safe t)` decodes through the safe reader, then converts as the plain backend does (`(:object ...)` → hash table). Its allowlist is `:symbols` plus `:object :null :true :false`, so its own `encode` output decodes. Encode is unchanged. Since 0.6.0 (serdes-protocol#34) `:safe t` is the default and the backend registered at load is safe; `(make-sexp-backend :safe nil)` is the plain reader, for trusted text only. Loading `sexp-protocol` registers `:sexp` and selects nothing; `(use-sexp-backend)` selects it. |
+| Float exponents | 0.6.0 (serdes-protocol#32): an exponent past 1000 (`1e1000000000`) is `sexp-unsafe-syntax`, reason `:exponent`, before any arithmetic. |
+| Linear cost | 0.7.0 (serdes-protocol#38): no input costs more than linear time or memory. A `#(` / `#*` length prefix must equal the element count (`#2(1 2)` reads; `#3000000(0)` is `:vector-length`, before any allocation past the elements read). A number token or `#b` / `#o` / `#x` / `#r` digits past `:max-digits` (default 10000) are `:digits`; a `#` numeric argument past it is `:numeric-argument` (no `use-value`). Escaped tokens (`\|123\|`) are symbols and not counted. A character stream has no total cap yet (serdes-protocol#40): the caller frames it. |
+| End of input | 0.7.0 (serdes-protocol#37): `:eof-error-p nil` returns `:eof-value` when only whitespace and comments (`;`, `#\| \|#`) are left, as `cl:read`. Input that ends inside a datum still signals `serdes-decode-error`, its cause an `end-of-file`. |
+| Lists | 0.6.0 (serdes-protocol#33): plists are lists, as in JSON. Hash tables and alists encode as `(:object …)`; only `(:object …)` decodes to a hash table. |
 
 ### Conditions
 

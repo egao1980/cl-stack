@@ -19,7 +19,7 @@ The **agent loop** is described in [ai-agent.md](ai-agent.md) (`run-ai-agent`). 
 | **Default backend (A)** | `ag-ui-backend-sse` **0.2.1**: sse-protocol over http-server-protocol. |
 | **Second backend (B)** | `ag-ui-backend-protobuf` **0.4.0**. It sends JSON as well-known types (`google.protobuf.Value` via serdes `:wkt`), length-prefixed, as `application/vnd.ag-ui.event+proto`. The official `Event` oneof has its own media type, `application/vnd.ag-ui.event+oneof` (`encode-ag-ui-event-oneof` / `decode-ag-ui-event-oneof` in `ag-ui-protocol/proto`). This backend does **not** put JSON octets in SSE. |
 | **TUI sink** | `ag-ui-backend-tui` **0.1.0** folds events into a transcript. It is not a wire client. Painting is optional (`/tuition`). |
-| **Client reducer** | `ag-ui-protocol/client` provides `verify-events` and `apply-event` / `reduce-events`. `STATE_DELTA` is applied with [`json-patch`](https://github.com/egao1980/json-patch) **0.1.0**. |
+| **Client reducer** | `ag-ui-protocol/client` provides `verify-events` and `apply-event` / `reduce-events`. `STATE_DELTA` is applied with [`json-patch`](https://github.com/egao1980/json-patch) **0.1.0**, bounded by `*max-patch-operations*` / `*max-patch-nodes*`; a rejected patch is `state-patch-error` and leaves the state as it was (ag-ui-protocol 0.5.0). |
 | **Chunks** | `*_CHUNK` is a convenience for producers. `expand-ag-ui-chunks` (or a `chunk-expander`) rewrites chunks to START/CONTENT/END. |
 | **Unknown events** | `decode-ag-ui-event` returns an `unknown-ag-ui-event`, which keeps the table and re-encodes it verbatim. With `:strict t` it signals. `validate-ag-ui-json` stays strict. |
 | **Interrupts** | `RUN_FINISHED` with `outcome: "interrupt"` and `interrupts[]`. Resume goes through `RunAgentInput.resume`, checked by `validate-resume`. |
@@ -61,9 +61,12 @@ The reasoning, activity and subagent families are **shipped**. They are no longe
 (defgeneric encode-ag-ui-event (event &key format))   ; :json | :protobuf (WKT)
 (defgeneric decode-ag-ui-event (source &key format strict))
 (defgeneric serve-ag-ui (backend &key path host port))
-(defun make-ag-ui-app (agent &key path event-format))  ; Clack: POST → SSE / proto
+(defun make-ag-ui-app (agent &key path event-format
+                         allowed-hosts allowed-origins max-body-bytes))  ; Clack: POST → SSE / proto
 (defun expand-ag-ui-chunks (events))
 ```
+
+Guard (0.6.0): `make-ag-ui-app` answers 403 to a Host / Origin that does not name the server (`middleware-cors:wrap-origin-guard`, GET too), 415 to a POST that is not `application/json`, 413 to a body over `:max-body-bytes` (default `http-server-protocol:*max-request-body-bytes*`; NIL = no limit).
 
 `STATE_DELTA` is an RFC 6902 JSON Patch. The client reducer applies it with `json-patch`.
 

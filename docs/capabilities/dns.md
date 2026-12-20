@@ -43,6 +43,8 @@ How dnspython names map to this library:
 - `to_wire` / `from_wire` are `encode-message` / `decode-message`.
 - `NXDOMAIN` / `NoAnswer` / `NoNameservers` / `LifetimeTimeout` are `dns-name-error` / `dns-no-answer` / `dns-no-nameservers` / `dns-timeout`.
 
+Since dns-protocol **0.4.0**: the search list goes on after a NODATA answer (glibc `res_search`), and query ids come from `secrets-protocol:random-bytes`, so `make-query` without `:id` needs a secrets backend loaded (`crypto-backend-ironclad`; every DNS backend loads it).
+
 ## Private DNS: DoH and DoT (dns-protocol#3)
 
 dns-protocol **0.3.0** adds `server-resolver`. It holds a server list and handles retries, rotate, lifetime, the search list, ndots, EDNS padding (RFC 7830 / 8467, 128-octet query blocks) and the RFC 8310 privacy profiles. A backend implements only `resolver-exchange`: one query to one server.

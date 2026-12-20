@@ -2,7 +2,7 @@
 
 **Issue:** [#732](https://github.com/egao1980/cl-stack/issues/732)  
 **Repos:** [`value-protocol`](https://github.com/egao1980/value-protocol)  
-**Current (2026-12-10):** value-protocol **0.2.2**.  
+**Current (2026-12-18)** value-protocol **0.2.7**.
 **Demo:** [cl-stack-demos `harness/value-records`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/value-records).  
 **Status (2026-12-10):** shipped, alpha. CI on SBCL (Linux, macOS, Windows), ECL, CCL and ABCL. No separate backend repos: the SBCL and ABCL work came out as findings (see Backends). The measurements in the first sections were taken before the library existed, with throwaway scripts.
 
@@ -210,7 +210,7 @@ Rules:
 **CCL** (recommended) — in `value-protocol`
 - Leaf storage and value tables work as they are (`:test` + `:hash-function`, `:weak`).
 - Struct slots are boxed, so a record with float fields costs one object per field. Flat vectors remove that; the full GC went from 31 to 8 ms.
-- Field sums were no faster flat than boxed. Check the generated code before promising a speed-up there. The gain on CCL is memory and GC.
+- In 0.2.7, `do-value-vector` exposes the field type to CCL outside the local optimization declarations. Ten passes over two million three-double records took 79.8 and 94.2 ms in two [benchmark runs](https://github.com/egao1980/value-protocol/blob/main/bench/RESULTS.md), down from 1284.6 ms on 0.2.6. These figures measure flat reads on one machine.
 
 **ECL** (required smoke) — in `value-protocol`, native part optional
 - Leaf storage, value tables and `:weakness` all work.

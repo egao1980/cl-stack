@@ -54,6 +54,24 @@ noop-telemetry-backend · recording-telemetry-backend   ; in tree
 - Spans carry `start-unix-ns` / `end-unix-ns` for exporters.
 - Trace ids are 32 lowercase hex digits and span ids are 16. They are never all zero. They come from `secrets-protocol:token-hex` when `*secrets-backend*` is set, and otherwise from a random state seeded once per image (#4).
 
+### Redaction, limits and clock (0.4.0)
+
+Fixes from the 2026-12-17 review ([#19](https://github.com/egao1980/telemetry-protocol/issues/19), [#20](https://github.com/egao1980/telemetry-protocol/issues/20), [#21](https://github.com/egao1980/telemetry-protocol/issues/21)).
+
+```lisp
+*default-redaction-patterns*   ; password passwd secret authorization api-key token cookie set-cookie credential
+;; provider initargs / accessors (OTel SDK defaults)
+:attribute-count-limit         tracer-provider-attribute-count-limit          ; 128
+:attribute-value-length-limit  tracer-provider-attribute-value-length-limit   ; NIL
+:event-count-limit             tracer-provider-event-count-limit              ; 128
+(make-aggregating-telemetry-backend &key series-limit)  backend-series-limit  ; *default-series-limit* 2000
+```
+
+- Every stored attribute (start, end, set, event, `record`) is redacted, truncated and count-limited the same way. Keys match with camelCase split (`apiKey`, `accessToken`).
+- Past the series limit, points go to one `otel_metric_overflow="true"` series per instrument.
+- A histogram attribute `le` is exported as `exported_le`; empty label names are dropped.
+- `telemetry-unix-nano` reads `datetime-protocol:now` once (sub-second on SBCL), so timestamps do not go back.
+
 ### Conditions
 
 - `telemetry-error` (`message`). It is signalled for a `:parent` that is not a span, for an unknown instrument kind, and for an instrument re-registered with another kind. In that last case the `use-value` restart lets you supply the instrument.

@@ -1,7 +1,7 @@
 # rpc-protocol (P1)
 
 **Issues:** [#170](https://github.com/egao1980/cl-stack/issues/170) · related [#106](https://github.com/egao1980/cl-stack/issues/106)  
-**Current (2026-12-06):** `rpc-protocol` **0.2.0**, `rpc-protocol-json` **0.1.2**, stdio **0.4.1**, http **0.1.2**, sse **0.1.3**.  
+**Current** `rpc-protocol` **0.4.0**, `rpc-protocol-json` **0.2.0**, stdio **0.8.0**, http **0.3.0**, sse **0.3.0**.
 **Status:** wave-1 **done**: modes **0.2.0**, JSON-RPC codec **0.1.0**, in-process **0.1.0**, stdio/http/sse **0.1.1**. Cookbook: [rpc.md](../cookbooks/rpc.md)
 
 `rpc-protocol` defines the shapes a remote call can take (its modes). Codecs and transports are separate packages:
@@ -67,8 +67,9 @@ The default stream methods on `rpc-transport` signal unimplemented, so unary tra
 (defun rpc-close (stream-or-transport &key) …)
 (defun rpc-invoke (method params &key mode timeout id metadata transport) …)
 
-(defun rpc-serve (handler &key transport) …)
-(defun rpc-serve-stream (handler &key transport) …)
+(defun rpc-serve (handler &rest options &key transport &allow-other-keys) …)        ; 0.3.0: options → backend
+(defun rpc-serve-stream (handler &rest options &key transport &allow-other-keys) …)
+(defvar *rpc-principal* nil)   ; 0.3.0: the caller, bound by the serving transport
 
 ;; codec GFs — methods live in rpc-protocol-json (and later codecs)
 (defun encode-request (method params &key id codec) …)
@@ -79,6 +80,50 @@ The default stream methods on `rpc-transport` signal unimplemented, so unary tra
 ```
 
 Stdio framing (backend B) is **newline-delimited** JSON-RPC, as in MCP. Length-prefix framing is an optional escape hatch.
+
+## Shared JSON-RPC checks (rpc-protocol-json 0.2.0)
+
+Transports classify bodies and replies through one place ([rpc-protocol-json#9](https://github.com/egao1980/rpc-protocol-json/issues/9)):
+
+```lisp
+(defun classify-request (text &key (batch t) (params :any))) ; → (values kind value code)
+;; kind :request / :notification / :batch (list of (kind value)) / :error (wire answer, -32700 / -32600)
+;; params :any | :structured (object or array, JSON-RPC 4.2) | :object
+(defun response-result (message))          ; result, or RPC-ERROR for any other shape
+(defun encode-condition-response (condition &key id)) ; RPC-ERROR keeps its code; else -32603
+(defvar *expose-internal-errors* nil)      ; T: condition text on the wire
+```
+
+Server apps of rpc-backend-http / rpc-backend-sse 0.2.0 also refuse (before the handler) a Host / Origin that does not name the server (403, `middleware-cors:wrap-origin-guard`, keys `:allowed-hosts` / `:allowed-origins`) and a Content-Type other than `application/json` (415). stdio follows in [rpc-backend-stdio#33](https://github.com/egao1980/rpc-backend-stdio/issues/33).
+
+## Transport failures (rpc-protocol 0.4.0)
+
+Handle the most specific condition first.
+
+```lisp
+(handler-case (stack-rpc:rpc-call "list" nil :transport client :timeout 5)
+  (stack-rpc:rpc-timeout () :timeout)
+  (stack-rpc:rpc-transport-error () :disconnected)
+  (stack-rpc:rpc-error (condition) (stack-rpc:rpc-error-code condition)))
+```
+
+A timeout is a transport error. Both inherit the message, code and data
+from `rpc-error`. An error response sent by the peer stays outside the
+transport hierarchy. A timeout alone cannot tell you whether the peer
+executed the request, so check that repeating the call is safe.
+
+Stdio 0.8.0 keeps its existing condition names. `stdio-rpc-timeout`
+inherits from `rpc-timeout` and `stdio-rpc-peer-closed` inherits from
+`rpc-transport-error`. The [stdio demo](https://github.com/egao1980/cl-stack-demos/tree/main/harness/rpc-stdio-serve) exercises all three handlers.
+
+## Who is calling (rpc-protocol 0.3.0)
+
+- `*rpc-principal*`: the caller as the serving transport authenticated them (opaque, `equal`-comparable; never the raw credential). `NIL` = anonymous.
+- The transport binds it around each handler call, in the handler's thread, from its own auth step only. rpc-backend-http / rpc-backend-sse 0.3.0: `:authenticate`, a function of the Clack env → principal or `NIL`, called once per request after the checks. `NIL` is served anonymously; refusing is a gate's job (middleware in front).
+- Handlers read it and never take a principal from the payload. A handler that hands work to another thread captures it first.
+- `rpc-serve` passes its other options to `backend-rpc-serve`. Backend generic lambda lists are unchanged; an option a backend does not take is an error.
+- rpc-protocol-grpc 0.3.0: the same `:authenticate`, a function of the incoming call (`grpc-protocol:grpc-accept-stream`; read its metadata) → principal or `NIL`, called once per call in the handler's thread. Its `rpc-serve` returns the stop function and the `grpc-server`.
+- Not yet: stdio and in-process do not authenticate.
 
 ## Non-goals
 
