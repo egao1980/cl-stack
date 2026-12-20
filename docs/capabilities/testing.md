@@ -1,9 +1,10 @@
 # testing (Rove fork)
 
-**Status:** **published**. [`egao1980/rove`](https://github.com/egao1980/rove) is at OCI **0.13.3** (`ghcr.io/egao1980/cl-systems/rove`).
+**Status:** **published**. [`egao1980/rove`](https://github.com/egao1980/rove) is at OCI **0.14.0** (`ghcr.io/egao1980/cl-systems/rove`).
 
 - Property tests with shrinking (`rove/property`) shipped in 0.12.0 ([rove#9](https://github.com/egao1980/rove/pull/9), [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589)). 0.12.1 lowers equal choices together.
 - Function and method mocks (`rove/mock`) shipped in 0.13.0 ([rove#12](https://github.com/egao1980/rove/pull/12), [cl-stack#590](https://github.com/egao1980/cl-stack/issues/590)). 0.13.1 puts `closer-mop` in the package metadata. 0.13.2 writes that entry so qlot reads it ([cl-repository#345](https://github.com/egao1980/cl-repository/issues/345)).
+- 0.14.0 merges upstream master (hooks, new result model, CLI) and drops the built-in fixtures ([rove#19](https://github.com/egao1980/rove/pull/19), [cl-stack#999](https://github.com/egao1980/cl-stack/issues/999)). Fork additions: [docs/fork.md](https://github.com/egao1980/rove/blob/master/docs/fork.md).
 
 The stack's test runner is Rove. The fork carries what pytest and JUnit users expect, and each piece is also an upstream PR. The gap table is in [ROVE-GAPS.md](../ROVE-GAPS.md). The parametrize design is in [ROVE-PARAMETRIZE.md](../ROVE-PARAMETRIZE.md).
 
@@ -17,7 +18,7 @@ The stack's test runner is Rove. The fork carries what pytest and JUnit users ex
 | `pytest-xdist` sharding | `run` `:shard` / `:shards` | #77 |
 | JUnit XML | `:style :junit`, `:junit-file` | [#78](https://github.com/fukamachi/rove/pull/78) |
 | assertion diffs | A diff of expected and actual for `equal` `equalp` `string=` `=` `eql` | #78 |
-| pytest fixtures | `deffixture` / `with-fixture` (`:test` `:suite` `:session`) | [#79](https://github.com/fukamachi/rove/pull/79) |
+| pytest fixtures | Upstream hooks: `suite-around`, `each-around`, `each-setup` / `each-teardown`, `system-around` / `-setup` / `-teardown` (0.14.0). Named fixtures (`deffixture` / `with-fixture`) were dropped from the fork; they move to `rove-fixtures` (pending, [cl-stack#1000](https://github.com/egao1980/cl-stack/issues/1000)) | [#79](https://github.com/fukamachi/rove/pull/79) closed for hooks ([#119](https://github.com/fukamachi/rove/pull/119), [#121](https://github.com/fukamachi/rove/pull/121)) |
 | — | `rove:run` inside an ASDF action skips the nested load (0.11.2) | — |
 
 ## Property tests (`rove/property`) — Hypothesis role
