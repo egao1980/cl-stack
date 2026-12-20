@@ -1,0 +1,4160 @@
+{
+ "date": "2026-12-20",
+ "owner": "egao1980",
+ "public_repos": 499,
+ "weekly": [
+  {
+   "week": "2026-10-26",
+   "partial": false,
+   "prs_merged": 7,
+   "issues_opened": 0,
+   "issues_closed": 0
+  },
+  {
+   "week": "2026-11-02",
+   "partial": false,
+   "prs_merged": 111,
+   "issues_opened": 4,
+   "issues_closed": 0
+  },
+  {
+   "week": "2026-11-09",
+   "partial": false,
+   "prs_merged": 37,
+   "issues_opened": 0,
+   "issues_closed": 0
+  },
+  {
+   "week": "2026-11-16",
+   "partial": false,
+   "prs_merged": 436,
+   "issues_opened": 315,
+   "issues_closed": 175
+  },
+  {
+   "week": "2026-11-23",
+   "partial": false,
+   "prs_merged": 619,
+   "issues_opened": 580,
+   "issues_closed": 295
+  },
+  {
+   "week": "2026-11-30",
+   "partial": false,
+   "prs_merged": 568,
+   "issues_opened": 363,
+   "issues_closed": 261
+  },
+  {
+   "week": "2026-12-07",
+   "partial": false,
+   "prs_merged": 999,
+   "issues_opened": 645,
+   "issues_closed": 640
+  },
+  {
+   "week": "2026-12-14",
+   "partial": false,
+   "prs_merged": 638,
+   "issues_opened": 956,
+   "issues_closed": 689
+  }
+ ],
+ "open_issues": 818,
+ "open_prs": 3,
+ "upstream_prs": [
+  {
+   "repo": "armedbear/abcl",
+   "number": 810,
+   "title": "SUBTYPEP: a DEFTYPE that names a class is not a subtype of the class's superclasses",
+   "state": "open",
+   "created": "2026-12-16",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/pull/810"
+  },
+  {
+   "repo": "armedbear/abcl",
+   "number": 811,
+   "title": "clos: pass all initargs on from SHARED-INITIALIZE of a slot definition",
+   "state": "open",
+   "created": "2026-12-16",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/pull/811"
+  },
+  {
+   "repo": "armedbear/abcl",
+   "number": 812,
+   "title": "make-array: check all dimensions and the displaced range",
+   "state": "open",
+   "created": "2026-12-16",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/pull/812"
+  },
+  {
+   "repo": "armedbear/abcl",
+   "number": 813,
+   "title": "adjust-array: check dimensions, rank and displaced range like make-array",
+   "state": "open",
+   "created": "2026-12-17",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/pull/813"
+  },
+  {
+   "repo": "armedbear/abcl",
+   "number": 815,
+   "title": "Fill the new slots when VECTOR-PUSH-EXTEND grows a vector",
+   "state": "open",
+   "created": "2026-12-17",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/pull/815"
+  },
+  {
+   "repo": "armedbear/abcl",
+   "number": 816,
+   "title": "Keep the contents when ADJUST-ARRAY copies a specialised vector",
+   "state": "open",
+   "created": "2026-12-17",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/pull/816"
+  },
+  {
+   "repo": "armedbear/abcl",
+   "number": 818,
+   "title": "FLOAT-SIGN: take the sign of a zero into account",
+   "state": "open",
+   "created": "2026-12-18",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/pull/818"
+  },
+  {
+   "repo": "cffi/cffi",
+   "number": 444,
+   "title": "Pass C names on macOS, no leading underscore (CCL, Allegro)",
+   "state": "merged",
+   "created": "2026-12-10",
+   "closed": "2026-12-10",
+   "url": "https://github.com/cffi/cffi/pull/444"
+  },
+  {
+   "repo": "cffi/cffi",
+   "number": 446,
+   "title": "cffi-abcl: copy vector data by element size",
+   "state": "merged",
+   "created": "2026-12-10",
+   "closed": "2026-12-14",
+   "url": "https://github.com/cffi/cffi/pull/446"
+  },
+  {
+   "repo": "Clozure/ccl",
+   "number": 773,
+   "title": "Hash all characters of a string for EQUALP",
+   "state": "closed",
+   "created": "2026-12-15",
+   "closed": "2026-12-15",
+   "url": "https://github.com/Clozure/ccl/pull/773"
+  },
+  {
+   "repo": "Clozure/ccl-tests",
+   "number": 64,
+   "title": "Add tests for EQUALP hashing of long strings",
+   "state": "merged",
+   "created": "2026-12-15",
+   "closed": "2026-12-15",
+   "url": "https://github.com/Clozure/ccl-tests/pull/64"
+  },
+  {
+   "repo": "coalton-lang/miser",
+   "number": 62,
+   "title": "Accept LOOP REPEAT after main clauses",
+   "state": "merged",
+   "created": "2026-12-18",
+   "closed": "2026-12-18",
+   "url": "https://github.com/coalton-lang/miser/pull/62"
+  },
+  {
+   "repo": "coalton-lang/miser",
+   "number": 63,
+   "title": "Keep built-in classes as the classes of kernel structures",
+   "state": "closed",
+   "created": "2026-12-18",
+   "closed": "2026-12-18",
+   "url": "https://github.com/coalton-lang/miser/pull/63"
+  },
+  {
+   "repo": "coalton-lang/miser",
+   "number": 67,
+   "title": "Windows: long file names and foreign symbols from loaded modules",
+   "state": "closed",
+   "created": "2026-12-18",
+   "closed": "2026-12-19",
+   "url": "https://github.com/coalton-lang/miser/pull/67"
+  },
+  {
+   "repo": "coalton-lang/miser",
+   "number": 68,
+   "title": "Accept Bel as a name of the bell character",
+   "state": "merged",
+   "created": "2026-12-18",
+   "closed": "2026-12-18",
+   "url": "https://github.com/coalton-lang/miser/pull/68"
+  },
+  {
+   "repo": "coalton-lang/miser",
+   "number": 73,
+   "title": "Add MISER-SOCKET:WITH-SOCKET-DESCRIPTOR",
+   "state": "open",
+   "created": "2026-12-19",
+   "closed": "0001-01-01",
+   "url": "https://github.com/coalton-lang/miser/pull/73"
+  },
+  {
+   "repo": "CommonLispNext/cl-repository",
+   "number": 4,
+   "title": "OCI client: cl-stack async HTTP on libuv by default, dexador as fallback",
+   "state": "closed",
+   "created": "2026-11-07",
+   "closed": "2026-11-07",
+   "url": "https://github.com/CommonLispNext/cl-repository/pull/4"
+  },
+  {
+   "repo": "edicl/cl-fad",
+   "number": 42,
+   "title": "Add support for the Miser implementation",
+   "state": "open",
+   "created": "2026-12-18",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/cl-fad/pull/42"
+  },
+  {
+   "repo": "edicl/cl-unicode",
+   "number": 41,
+   "title": "Fix NFC and NFKC of empty input",
+   "state": "open",
+   "created": "2026-12-13",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/cl-unicode/pull/41"
+  },
+  {
+   "repo": "edicl/cl-unicode",
+   "number": 42,
+   "title": "Update Unicode data to 18.0.0, add emoji properties",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/cl-unicode/pull/42"
+  },
+  {
+   "repo": "edicl/cl-unicode",
+   "number": 43,
+   "title": "Derive algorithmic character names from DerivedName.txt",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/cl-unicode/pull/43"
+  },
+  {
+   "repo": "edicl/cl-unicode",
+   "number": 44,
+   "title": "Use two-stage tables for per-code-point properties",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/cl-unicode/pull/44"
+  },
+  {
+   "repo": "edicl/cl-unicode",
+   "number": 45,
+   "title": "Use EQUAL hash tables for character names",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/cl-unicode/pull/45"
+  },
+  {
+   "repo": "edicl/cl-unicode",
+   "number": 47,
+   "title": "Use the cdr of `(from . to)` ranges in derived properties",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/cl-unicode/pull/47"
+  },
+  {
+   "repo": "edicl/cl-unicode",
+   "number": 48,
+   "title": "Add Quick_Check and NFKC_Casefold from DerivedNormalizationProps.txt",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/cl-unicode/pull/48"
+  },
+  {
+   "repo": "edicl/flexi-streams",
+   "number": 54,
+   "title": "Decoders: accept U+xD800..U+xDFFF above the BMP",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/flexi-streams/pull/54"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 212,
+   "title": "Make test-op signal an error when a test fails",
+   "state": "merged",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/pull/212"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 213,
+   "title": "Support LISTEN on keep-alive body streams without blocking",
+   "state": "merged",
+   "created": "2026-12-10",
+   "closed": "2026-12-12",
+   "url": "https://github.com/fukamachi/dexador/pull/213"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 215,
+   "title": "Leave userinfo out of the Host header",
+   "state": "merged",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/pull/215"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 217,
+   "title": "Send the absolute-form request target to an HTTP proxy",
+   "state": "merged",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/pull/217"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 219,
+   "title": "Signal end-of-file when the connection closes before the response head",
+   "state": "merged",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/pull/219"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 221,
+   "title": "Signal http-proxy-connect-failed when a proxy refuses CONNECT",
+   "state": "merged",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/pull/221"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 223,
+   "title": "Do not resend a request after a read timeout",
+   "state": "merged",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/pull/223"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 225,
+   "title": "WinHTTP: handle a NIL or short Content-Type header",
+   "state": "merged",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/pull/225"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 234,
+   "title": "Signal END-OF-FILE when the connection closes before the end of the body",
+   "state": "open",
+   "created": "2026-12-17",
+   "closed": "0001-01-01",
+   "url": "https://github.com/fukamachi/dexador/pull/234"
+  },
+  {
+   "repo": "fukamachi/quri",
+   "number": 94,
+   "title": "Allow an IP literal host after userinfo",
+   "state": "open",
+   "created": "2026-11-24",
+   "closed": "0001-01-01",
+   "url": "https://github.com/fukamachi/quri/pull/94"
+  },
+  {
+   "repo": "fukamachi/quri",
+   "number": 95,
+   "title": "Keep the base query when merging a reference with an empty path",
+   "state": "open",
+   "created": "2026-12-06",
+   "closed": "0001-01-01",
+   "url": "https://github.com/fukamachi/quri/pull/95"
+  },
+  {
+   "repo": "fukamachi/rove",
+   "number": 84,
+   "title": "Count each deftest in the test summary",
+   "state": "merged",
+   "created": "2026-12-14",
+   "closed": "2026-12-14",
+   "url": "https://github.com/fukamachi/rove/pull/84"
+  },
+  {
+   "repo": "fukamachi/tomlet",
+   "number": 3,
+   "title": "Reject surrogate code points in PARSE",
+   "state": "open",
+   "created": "2026-12-18",
+   "closed": "0001-01-01",
+   "url": "https://github.com/fukamachi/tomlet/pull/3"
+  },
+  {
+   "repo": "fukamachi/tomlet",
+   "number": 4,
+   "title": "float-utils: add a miser branch for infinity and NaN",
+   "state": "open",
+   "created": "2026-12-18",
+   "closed": "0001-01-01",
+   "url": "https://github.com/fukamachi/tomlet/pull/4"
+  },
+  {
+   "repo": "joaotavora/sly",
+   "number": 724,
+   "title": "Fix #723: Don't choke on ECL definitions without a source file",
+   "state": "open",
+   "created": "2026-12-13",
+   "closed": "0001-01-01",
+   "url": "https://github.com/joaotavora/sly/pull/724"
+  },
+  {
+   "repo": "phmarek/yason",
+   "number": 91,
+   "title": "Decode lone surrogate escapes, encode them as \\uXXXX",
+   "state": "open",
+   "created": "2026-12-13",
+   "closed": "0001-01-01",
+   "url": "https://github.com/phmarek/yason/pull/91"
+  },
+  {
+   "repo": "qitab/cl-protobufs",
+   "number": 567,
+   "title": "Sign-extend negative int32 and enum values to ten-byte varints",
+   "state": "merged",
+   "created": "2026-12-10",
+   "closed": "2026-12-14",
+   "url": "https://github.com/qitab/cl-protobufs/pull/567"
+  },
+  {
+   "repo": "qitab/cl-protobufs",
+   "number": 570,
+   "title": "Fix loading and wire decoding on ECL",
+   "state": "merged",
+   "created": "2026-12-15",
+   "closed": "2026-12-16",
+   "url": "https://github.com/qitab/cl-protobufs/pull/570"
+  },
+  {
+   "repo": "qitab/cl-protobufs",
+   "number": 571,
+   "title": "Bound every wire decoder by the end of the data being decoded",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/qitab/cl-protobufs/pull/571"
+  },
+  {
+   "repo": "qitab/cl-protobufs",
+   "number": 572,
+   "title": "Reject map entries whose fields run past the end of the entry",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/qitab/cl-protobufs/pull/572"
+  },
+  {
+   "repo": "roswell/roswell",
+   "number": 630,
+   "title": "quote arguments by msvcrt rules in exec_arg on windows",
+   "state": "open",
+   "created": "2026-12-14",
+   "closed": "0001-01-01",
+   "url": "https://github.com/roswell/roswell/pull/630"
+  },
+  {
+   "repo": "roswell/roswell",
+   "number": 633,
+   "title": "leave room for the terminator in download_simple on windows",
+   "state": "merged",
+   "created": "2026-12-18",
+   "closed": "2026-12-19",
+   "url": "https://github.com/roswell/roswell/pull/633"
+  },
+  {
+   "repo": "sharplispers/chipz",
+   "number": 15,
+   "title": "Decode a short final code at the end of the input (fixes #3)",
+   "state": "merged",
+   "created": "2026-11-29",
+   "closed": "2026-12-19",
+   "url": "https://github.com/sharplispers/chipz/pull/15"
+  },
+  {
+   "repo": "sharplispers/chipz",
+   "number": 17,
+   "title": "Decode the input a stream has ready instead of waiting for a full buffer",
+   "state": "merged",
+   "created": "2026-12-04",
+   "closed": "2026-12-19",
+   "url": "https://github.com/sharplispers/chipz/pull/17"
+  },
+  {
+   "repo": "sharplispers/chipz",
+   "number": 18,
+   "title": "Stop decompressing streams at the end of the compressed data",
+   "state": "merged",
+   "created": "2026-12-06",
+   "closed": "2026-12-19",
+   "url": "https://github.com/sharplispers/chipz/pull/18"
+  },
+  {
+   "repo": "sharplispers/chipz",
+   "number": 20,
+   "title": "Signal chipz conditions for damaged bzip2, gzip and deflate data",
+   "state": "merged",
+   "created": "2026-12-13",
+   "closed": "2026-12-19",
+   "url": "https://github.com/sharplispers/chipz/pull/20"
+  },
+  {
+   "repo": "sharplispers/chipz",
+   "number": 21,
+   "title": "Add ABCL gray-stream support",
+   "state": "merged",
+   "created": "2026-12-15",
+   "closed": "2026-12-19",
+   "url": "https://github.com/sharplispers/chipz/pull/21"
+  },
+  {
+   "repo": "sharplispers/chipz",
+   "number": 22,
+   "title": "Add Miser gray-stream support",
+   "state": "merged",
+   "created": "2026-12-18",
+   "closed": "2026-12-19",
+   "url": "https://github.com/sharplispers/chipz/pull/22"
+  },
+  {
+   "repo": "sharplispers/ironclad",
+   "number": 92,
+   "title": "Check the length of GCM authentication tags",
+   "state": "merged",
+   "created": "2026-12-17",
+   "closed": "2026-12-18",
+   "url": "https://github.com/sharplispers/ironclad/pull/92"
+  },
+  {
+   "repo": "TeMPOraL/cl-sqlite",
+   "number": 26,
+   "title": "Finalize the statement when prepare-statement refuses multi-statement SQL",
+   "state": "open",
+   "created": "2026-12-17",
+   "closed": "0001-01-01",
+   "url": "https://github.com/TeMPOraL/cl-sqlite/pull/26"
+  },
+  {
+   "repo": "usocket/usocket",
+   "number": 154,
+   "title": "[SBCL] Refused connect with :timeout signals CONNECTION-REFUSED-ERROR (#148)",
+   "state": "open",
+   "created": "2026-12-14",
+   "closed": "0001-01-01",
+   "url": "https://github.com/usocket/usocket/pull/154"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 18,
+   "title": "Remove duplicate definitions that fail compilation on CCL",
+   "state": "closed",
+   "created": "2026-12-04",
+   "closed": "2026-12-06",
+   "url": "https://github.com/zellerin/http2/pull/18"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 19,
+   "title": "Read SETTINGS frames that do not start at offset 0",
+   "state": "open",
+   "created": "2026-12-04",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/19"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 20,
+   "title": "Ignore unknown SETTINGS without a warning",
+   "state": "open",
+   "created": "2026-12-04",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/20"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 21,
+   "title": "Enforce the flow-control window limit (RFC 9113 §6.9.1, §6.9.2)",
+   "state": "open",
+   "created": "2026-12-04",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/21"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 22,
+   "title": "Announce and enforce SETTINGS_MAX_CONCURRENT_STREAMS",
+   "state": "open",
+   "created": "2026-12-04",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/22"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 23,
+   "title": "Answer PUSH_PROMISE with a PROTOCOL_ERROR connection error",
+   "state": "open",
+   "created": "2026-12-04",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/23"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 24,
+   "title": "Do not send WINDOW_UPDATE with increment 0",
+   "state": "open",
+   "created": "2026-12-04",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/24"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 25,
+   "title": "Apply header limits per header block",
+   "state": "open",
+   "created": "2026-12-05",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/25"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 26,
+   "title": "Decode the whole header block before signalling a stream error",
+   "state": "open",
+   "created": "2026-12-05",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/26"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 27,
+   "title": "Accept pseudo-headers sent with literal names",
+   "state": "open",
+   "created": "2026-12-05",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/27"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 28,
+   "title": "Keep certificate and key files given as initargs",
+   "state": "merged",
+   "created": "2026-12-05",
+   "closed": "2026-12-06",
+   "url": "https://github.com/zellerin/http2/pull/28"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 29,
+   "title": "Collect DATA in amortised O(N)",
+   "state": "open",
+   "created": "2026-12-05",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/29"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 30,
+   "title": "STOP ends the connection threads of a threaded server",
+   "state": "open",
+   "created": "2026-12-05",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/30"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 31,
+   "title": "Stream slot types that CCL accepts",
+   "state": "merged",
+   "created": "2026-12-05",
+   "closed": "2026-12-06",
+   "url": "https://github.com/zellerin/http2/pull/31"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 32,
+   "title": "Pass the ARG parameter of SSL_CTX_set_alpn_select_cb",
+   "state": "merged",
+   "created": "2026-12-05",
+   "closed": "2026-12-05",
+   "url": "https://github.com/zellerin/http2/pull/32"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 33,
+   "title": "Load libssl by absolute path on macOS",
+   "state": "open",
+   "created": "2026-12-05",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/33"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 34,
+   "title": "Drop the unused let-over-lambda dependency",
+   "state": "closed",
+   "created": "2026-12-05",
+   "closed": "2026-12-06",
+   "url": "https://github.com/zellerin/http2/pull/34"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 35,
+   "title": "Fix two documentation sections that PAX cannot render",
+   "state": "open",
+   "created": "2026-12-05",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/pull/35"
+  },
+  {
+   "repo": "Zulu-Inuoe/jzon",
+   "number": 98,
+   "title": "Fix surrogate pairs decoding to the wrong code point past plane 1",
+   "state": "open",
+   "created": "2026-12-12",
+   "closed": "0001-01-01",
+   "url": "https://github.com/Zulu-Inuoe/jzon/pull/98"
+  },
+  {
+   "repo": "Zulu-Inuoe/jzon",
+   "number": 100,
+   "title": "ABCL: keep characters past U+FFFF as surrogate pairs",
+   "state": "open",
+   "created": "2026-12-13",
+   "closed": "0001-01-01",
+   "url": "https://github.com/Zulu-Inuoe/jzon/pull/100"
+  }
+ ],
+ "upstream_issues": [
+  {
+   "repo": "armedbear/abcl",
+   "number": 806,
+   "title": "Java calls narrow out-of-range integers without an error (`jcall` with `long`, `int`, `short`, `byte` parameters)",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/issues/806"
+  },
+  {
+   "repo": "armedbear/abcl",
+   "number": 807,
+   "title": "A handled stack overflow can leave the thread's frame stack damaged (ClassCastException ... LispThread$StackMarker)",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/issues/807"
+  },
+  {
+   "repo": "armedbear/abcl",
+   "number": 808,
+   "title": "`open :if-exists :rename-and-delete` leaves the `.bak` file behind",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/issues/808"
+  },
+  {
+   "repo": "armedbear/abcl",
+   "number": 809,
+   "title": "`probe-file` of a relative pathname kills the interpreter thread when `*default-pathname-defaults*` is a jar pathname (`UnsupportedOperationException` in `ZipPath.toFile`)",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/issues/809"
+  },
+  {
+   "repo": "armedbear/abcl",
+   "number": 814,
+   "title": "VECTOR-PUSH-EXTEND leaves Java null in the new slots of a grown vector",
+   "state": "open",
+   "created": "2026-12-17",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/issues/814"
+  },
+  {
+   "repo": "armedbear/abcl",
+   "number": 817,
+   "title": "FLOAT-SIGN with two arguments ignores the sign of a zero",
+   "state": "open",
+   "created": "2026-12-18",
+   "closed": "0001-01-01",
+   "url": "https://github.com/armedbear/abcl/issues/817"
+  },
+  {
+   "repo": "cffi/cffi",
+   "number": 443,
+   "title": "CCL on macOS: `foo` resolves to a `_foo` twin when a library exports both",
+   "state": "closed",
+   "created": "2026-12-10",
+   "closed": "2026-12-10",
+   "url": "https://github.com/cffi/cffi/issues/443"
+  },
+  {
+   "repo": "cffi/cffi",
+   "number": 445,
+   "title": "ABCL: with-pointer-to-vector-data copies one byte per element (16- and 32-bit vectors are corrupted)",
+   "state": "closed",
+   "created": "2026-12-10",
+   "closed": "2026-12-14",
+   "url": "https://github.com/cffi/cffi/issues/445"
+  },
+  {
+   "repo": "Clozure/ccl",
+   "number": 768,
+   "title": "The first key of a weak-key hash table is never collected",
+   "state": "closed",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/Clozure/ccl/issues/768"
+  },
+  {
+   "repo": "Clozure/ccl",
+   "number": 769,
+   "title": "Foreign threads entering Lisp at the same time: no applicable method for PROCESS-WHOSTATE-CELL",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/Clozure/ccl/issues/769"
+  },
+  {
+   "repo": "Clozure/ccl",
+   "number": 770,
+   "title": "macOS: image stops when a foreign thread exits during a GC",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/Clozure/ccl/issues/770"
+  },
+  {
+   "repo": "Clozure/ccl",
+   "number": 771,
+   "title": "LISTEN returns T at end of file on a TCP stream",
+   "state": "open",
+   "created": "2026-12-13",
+   "closed": "0001-01-01",
+   "url": "https://github.com/Clozure/ccl/issues/771"
+  },
+  {
+   "repo": "Clozure/ccl",
+   "number": 772,
+   "title": "`equalp` hash tables: string keys that share their first 11 characters all collide",
+   "state": "closed",
+   "created": "2026-12-15",
+   "closed": "2026-12-15",
+   "url": "https://github.com/Clozure/ccl/issues/772"
+  },
+  {
+   "repo": "cxxxr/clairn",
+   "number": 329,
+   "title": "Proposal: joining efforts on the platform layer with cl-stack / プラットフォーム層での協力のご提案",
+   "state": "open",
+   "created": "2026-12-06",
+   "closed": "0001-01-01",
+   "url": "https://github.com/cxxxr/clairn/issues/329"
+  },
+  {
+   "repo": "edicl/chunga",
+   "number": 17,
+   "title": "LISTEN on a chunked input stream blocks until the next chunk arrives",
+   "state": "open",
+   "created": "2026-12-06",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/chunga/issues/17"
+  },
+  {
+   "repo": "edicl/cl-unicode",
+   "number": 46,
+   "title": "Derived properties: `(from . to)` ranges in `*derived-map*` only exclude `from`",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/cl-unicode/issues/46"
+  },
+  {
+   "repo": "edicl/flexi-streams",
+   "number": 53,
+   "title": "Decoders signal \"Illegal code point\" for U+1D800..U+1DFFF, U+2D800..U+2DFFF, …",
+   "state": "open",
+   "created": "2026-12-15",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/flexi-streams/issues/53"
+  },
+  {
+   "repo": "edicl/hunchentoot",
+   "number": 256,
+   "title": "TLS: connections are closed without close_notify (clients see \"unexpected eof\")",
+   "state": "closed",
+   "created": "2026-12-15",
+   "closed": "2026-12-15",
+   "url": "https://github.com/edicl/hunchentoot/issues/256"
+  },
+  {
+   "repo": "edicl/hunchentoot",
+   "number": 257,
+   "title": "Requests with conflicting or invalid length headers are served (RFC 9112 6.3)",
+   "state": "open",
+   "created": "2026-12-17",
+   "closed": "0001-01-01",
+   "url": "https://github.com/edicl/hunchentoot/issues/257"
+  },
+  {
+   "repo": "fukamachi/cl-cookie",
+   "number": 21,
+   "title": "Max-Age=0 cookie stays in the jar for up to a second; Set-Cookie is written with \"Max-age\"; no request Cookie header parser",
+   "state": "open",
+   "created": "2026-12-08",
+   "closed": "0001-01-01",
+   "url": "https://github.com/fukamachi/cl-cookie/issues/21"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 211,
+   "title": "LISTEN on a `:want-stream t` body signals NO-APPLICABLE-METHOD with keep-alive",
+   "state": "closed",
+   "created": "2026-12-06",
+   "closed": "2026-12-12",
+   "url": "https://github.com/fukamachi/dexador/issues/211"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 214,
+   "title": "Host header includes the URI's userinfo (`Host: user:pass@host`)",
+   "state": "closed",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/issues/214"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 216,
+   "title": "Plain-HTTP requests through an HTTP proxy use origin-form instead of absolute-form",
+   "state": "closed",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/issues/216"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 218,
+   "title": "Connection closed before the response head gives \"maybe invalid header\" (simple-error)",
+   "state": "closed",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/issues/218"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 220,
+   "title": "A non-2xx answer to CONNECT goes on to the TLS handshake (unclear SSL error)",
+   "state": "closed",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/issues/220"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 222,
+   "title": "A read timeout on a reused keep-alive connection resends the request",
+   "state": "closed",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/issues/222"
+  },
+  {
+   "repo": "fukamachi/dexador",
+   "number": 224,
+   "title": "WinHTTP backend: a NIL or short Content-Type header signals a bounding-indices error",
+   "state": "closed",
+   "created": "2026-12-10",
+   "closed": "2026-12-11",
+   "url": "https://github.com/fukamachi/dexador/issues/224"
+  },
+  {
+   "repo": "fukamachi/qlot",
+   "number": 368,
+   "title": "Dependencies are dropped when `:depends-on` has `(:feature <expr> (:version ...))`",
+   "state": "closed",
+   "created": "2026-12-07",
+   "closed": "2026-12-15",
+   "url": "https://github.com/fukamachi/qlot/issues/368"
+  },
+  {
+   "repo": "fukamachi/tomlet",
+   "number": 2,
+   "title": "Four parser findings: `[[a.b.c]]` rejected, `1.23456e-4` read as a date, slow dotted keys, stack exhaustion",
+   "state": "open",
+   "created": "2026-12-17",
+   "closed": "0001-01-01",
+   "url": "https://github.com/fukamachi/tomlet/issues/2"
+  },
+  {
+   "repo": "fukamachi/websocket-driver",
+   "number": 76,
+   "title": "Client `close-connection`: `destroy-thread` on the read thread can crash the process, and races with the reader exiting",
+   "state": "open",
+   "created": "2026-11-27",
+   "closed": "0001-01-01",
+   "url": "https://github.com/fukamachi/websocket-driver/issues/76"
+  },
+  {
+   "repo": "fukamachi/woo",
+   "number": 139,
+   "title": "set-fd-nonblock never sets O_NONBLOCK; on macOS a request that exactly fills the 64 KiB read buffer blocks the event loop",
+   "state": "open",
+   "created": "2026-12-08",
+   "closed": "0001-01-01",
+   "url": "https://github.com/fukamachi/woo/issues/139"
+  },
+  {
+   "repo": "gwangjinkim/cl-excel",
+   "number": 3,
+   "title": "read-file fails on a formula cell with an empty cached value (<v />) and on an empty inline string (<t/>)",
+   "state": "open",
+   "created": "2026-12-08",
+   "closed": "0001-01-01",
+   "url": "https://github.com/gwangjinkim/cl-excel/issues/3"
+  },
+  {
+   "repo": "joaotavora/sly",
+   "number": 723,
+   "title": "ECL: find-definitions signals \"Too few arguments\" for a function defined at the REPL",
+   "state": "open",
+   "created": "2026-12-12",
+   "closed": "0001-01-01",
+   "url": "https://github.com/joaotavora/sly/issues/723"
+  },
+  {
+   "repo": "joaotavora/sly",
+   "number": 725,
+   "title": "ECL 26: eval-in-frame crashes with a segmentation violation",
+   "state": "open",
+   "created": "2026-12-14",
+   "closed": "0001-01-01",
+   "url": "https://github.com/joaotavora/sly/issues/725"
+  },
+  {
+   "repo": "joaotavora/sly",
+   "number": 726,
+   "title": "ABCL: eval-in-frame, restart-frame and return-from-frame are not implemented",
+   "state": "open",
+   "created": "2026-12-14",
+   "closed": "0001-01-01",
+   "url": "https://github.com/joaotavora/sly/issues/726"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 5,
+   "title": "02. Граф связей на Apache AGE и запросы через инструменты Cypher",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/5"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 6,
+   "title": "02. Исследовать граф в PostgreSQL с языком запросов и контролем доступа при недоступности AGE",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/6"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 7,
+   "title": "Исследовать OPA для сквозного контроля доступа в NoHub",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/7"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 8,
+   "title": "Управление правилами доступа как кодом в Forgejo",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/8"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 9,
+   "title": "02. Дедупликация редакций до шифрования, запись в бакет филиала и репликация",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/9"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 10,
+   "title": "Минимальная архитектура NoHub: согласовать компоненты до сборки стенда",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/10"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 11,
+   "title": "01. Описать центральный сервер, доверенный приём и границы установки",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/11"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 12,
+   "title": "02. Согласовать профиль Keycloak для рабочего места и API NoHub",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/12"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 13,
+   "title": "03. Описать минимальный каталог PostgreSQL и жизненный цикл редакции",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/13"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 14,
+   "title": "04. Задать минимальные правила OPA для каталога и файлов",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/14"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 15,
+   "title": "05. Определить профиль бакетов, службы ключей и восстановления",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/15"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 16,
+   "title": "06. Согласовать минимальный MCP-клиент и HTTP-транспорт файлов",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/16"
+  },
+  {
+   "repo": "McTrah/nohub",
+   "number": 17,
+   "title": "07. Свести архитектуру, порядок развёртывания и критерии допуска стенда",
+   "state": "open",
+   "created": "2026-12-10",
+   "closed": "0001-01-01",
+   "url": "https://github.com/McTrah/nohub/issues/17"
+  },
+  {
+   "repo": "phmarek/yason",
+   "number": 90,
+   "title": "Lone surrogate escape (`\"\\ud83d\"`) signals \"Lead Surrogate without Tail Surrogate\"",
+   "state": "open",
+   "created": "2026-12-13",
+   "closed": "0001-01-01",
+   "url": "https://github.com/phmarek/yason/issues/90"
+  },
+  {
+   "repo": "qitab/cl-protobufs",
+   "number": 566,
+   "title": "Negative int32 and enum values are not sign-extended on the wire",
+   "state": "closed",
+   "created": "2026-12-09",
+   "closed": "2026-12-14",
+   "url": "https://github.com/qitab/cl-protobufs/issues/566"
+  },
+  {
+   "repo": "sharplispers/chipz",
+   "number": 16,
+   "title": "A decompressing stream over a socket holds back data until 4 KiB have arrived",
+   "state": "closed",
+   "created": "2026-12-04",
+   "closed": "2026-12-19",
+   "url": "https://github.com/sharplispers/chipz/issues/16"
+  },
+  {
+   "repo": "sharplispers/chipz",
+   "number": 19,
+   "title": "Damaged input signals TYPE-ERROR / SIMPLE-ERROR, not a chipz-error",
+   "state": "closed",
+   "created": "2026-12-13",
+   "closed": "2026-12-19",
+   "url": "https://github.com/sharplispers/chipz/issues/19"
+  },
+  {
+   "repo": "sharplispers/ironclad",
+   "number": 90,
+   "title": "SBCL: \"redefining IRONCLAD:BLOCK-LENGTH in DEFGENERIC\" on every load",
+   "state": "open",
+   "created": "2026-12-09",
+   "closed": "0001-01-01",
+   "url": "https://github.com/sharplispers/ironclad/issues/90"
+  },
+  {
+   "repo": "sharplispers/ironclad",
+   "number": 91,
+   "title": "GCM decryption accepts a truncated or empty authentication tag",
+   "state": "closed",
+   "created": "2026-12-17",
+   "closed": "2026-12-18",
+   "url": "https://github.com/sharplispers/ironclad/issues/91"
+  },
+  {
+   "repo": "sionescu/bordeaux-threads",
+   "number": 140,
+   "title": "`bt2:join-thread` signals `abnormal-exit` after a thread that signalled a condition and then returned normally",
+   "state": "open",
+   "created": "2026-12-06",
+   "closed": "0001-01-01",
+   "url": "https://github.com/sionescu/bordeaux-threads/issues/140"
+  },
+  {
+   "repo": "TeMPOraL/cl-sqlite",
+   "number": 25,
+   "title": "`prepare-statement` leaks the statement when SQL has more than one statement, so `disconnect` fails",
+   "state": "open",
+   "created": "2026-12-17",
+   "closed": "0001-01-01",
+   "url": "https://github.com/TeMPOraL/cl-sqlite/issues/25"
+  },
+  {
+   "repo": "usocket/usocket",
+   "number": 149,
+   "title": "CCL, ABCL: datagram sockets for IPv4 addresses are opened as IPv6; IPv4 multicast options fail",
+   "state": "open",
+   "created": "2026-12-07",
+   "closed": "0001-01-01",
+   "url": "https://github.com/usocket/usocket/issues/149"
+  },
+  {
+   "repo": "usocket/usocket",
+   "number": 150,
+   "title": "ECL: unconnected datagram socket (socket-connect nil nil :protocol :datagram) fails with CASE-FAILURE",
+   "state": "open",
+   "created": "2026-12-07",
+   "closed": "0001-01-01",
+   "url": "https://github.com/usocket/usocket/issues/150"
+  },
+  {
+   "repo": "usocket/usocket",
+   "number": 151,
+   "title": "ABCL: wait-for-input with :timeout 0 (or under 1 ms) waits forever",
+   "state": "open",
+   "created": "2026-12-07",
+   "closed": "0001-01-01",
+   "url": "https://github.com/usocket/usocket/issues/151"
+  },
+  {
+   "repo": "usocket/usocket",
+   "number": 152,
+   "title": "socket-option :broadcast does nothing on ECL and ABCL; CCL on macOS reads boolean options back as NIL",
+   "state": "open",
+   "created": "2026-12-07",
+   "closed": "0001-01-01",
+   "url": "https://github.com/usocket/usocket/issues/152"
+  },
+  {
+   "repo": "usocket/usocket",
+   "number": 153,
+   "title": "SBCL: name-service-error, EAFNOSUPPORT and a mixed-family bind escape socket-connect unmapped",
+   "state": "open",
+   "created": "2026-12-08",
+   "closed": "0001-01-01",
+   "url": "https://github.com/usocket/usocket/issues/153"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 16,
+   "title": "Duplicate definitions fail compilation on CCL",
+   "state": "open",
+   "created": "2026-12-04",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/issues/16"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 17,
+   "title": "A stream error in a header block leaves HPACK state out of sync",
+   "state": "open",
+   "created": "2026-12-04",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/issues/17"
+  },
+  {
+   "repo": "zellerin/http2",
+   "number": 36,
+   "title": "Peer SETTINGS_HEADER_TABLE_SIZE is applied to the decoder, not the encoder",
+   "state": "open",
+   "created": "2026-12-08",
+   "closed": "0001-01-01",
+   "url": "https://github.com/zellerin/http2/issues/36"
+  },
+  {
+   "repo": "Zulu-Inuoe/jzon",
+   "number": 97,
+   "title": "Surrogate pairs from `\\uD840` up decode to the wrong code point",
+   "state": "open",
+   "created": "2026-12-12",
+   "closed": "0001-01-01",
+   "url": "https://github.com/Zulu-Inuoe/jzon/issues/97"
+  },
+  {
+   "repo": "Zulu-Inuoe/jzon",
+   "number": 99,
+   "title": "Lone UTF-16 surrogate escapes (\"\\ud83d\") signal json-parse-error",
+   "state": "open",
+   "created": "2026-12-13",
+   "closed": "0001-01-01",
+   "url": "https://github.com/Zulu-Inuoe/jzon/issues/99"
+  },
+  {
+   "repo": "Zulu-Inuoe/jzon",
+   "number": 101,
+   "title": "`parse` hangs on a number with a large exponent (`1e1000000000`)",
+   "state": "open",
+   "created": "2026-12-17",
+   "closed": "0001-01-01",
+   "url": "https://github.com/Zulu-Inuoe/jzon/issues/101"
+  }
+ ],
+ "queue": {
+  "items": 2532,
+  "tracks": {
+   "calendars": {
+    "done": 6,
+    "ready": 150
+   },
+   "harness": {
+    "done": 111,
+    "ready": 52
+   },
+   "music": {
+    "done": 6,
+    "ready": 46
+   },
+   "stack": {
+    "done": 1581,
+    "ready": 551,
+    "claimed": 7
+   },
+   "upstream": {
+    "done": 7,
+    "ready": 15
+   }
+  },
+  "backlog": {
+   "bug": {
+    "P0": 1,
+    "P1": 36,
+    "P2": 108,
+    "P3": 1
+   },
+   "data-loss": {
+    "P1": 5,
+    "P2": 2
+   },
+   "design": {
+    "P2": 1,
+    "P3": 22
+   },
+   "docs": {
+    "P2": 2,
+    "P3": 7
+   },
+   "epic": {
+    "P3": 17
+   },
+   "feature": {
+    "P1": 2,
+    "P2": 80,
+    "P3": 63
+   },
+   "follow-up": {
+    "P2": 75,
+    "P3": 344
+   },
+   "parity": {
+    "P2": 38,
+    "P3": 11
+   },
+   "red-ci": {
+    "P0": 1,
+    "P1": 1
+   },
+   "security": {
+    "P0": 1,
+    "P1": 2,
+    "P2": 1
+   }
+  },
+  "streams": [
+   {
+    "lane": "core-readability",
+    "done": 67,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 25,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "wasm-3",
+    "done": 38,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 5,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "miser-windows",
+    "done": 20,
+    "claimed": 2,
+    "ready": 0,
+    "repos": 8,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "fix-slow-ci",
+    "done": 10,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "wasm-print",
+    "done": 10,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 5,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "fix-binary-formats",
+    "done": 9,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-exec",
+    "done": 9,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-misc",
+    "done": 9,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 5,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-protobuf",
+    "done": 9,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "p0-contracts",
+    "done": 9,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 5,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "async-image-dump",
+    "done": 8,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "fix-agents2",
+    "done": 8,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-core-small",
+    "done": 8,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-dexador-limits",
+    "done": 8,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 6,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-rpc-followups",
+    "done": 8,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-rpc-http",
+    "done": 8,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-schema-protocol-json",
+    "done": 8,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "rpc-principal",
+    "done": 8,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 6,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "template-round-3",
+    "done": 8,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 5,
+    "last": "2026-12-12"
+   },
+   {
+    "lane": "fix-crypto-secrets",
+    "done": 7,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-encoding",
+    "done": 7,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-llm-protocol",
+    "done": 7,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-llm-providers",
+    "done": 7,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-pathlib",
+    "done": 7,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-singles",
+    "done": 7,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 6,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-sql",
+    "done": 7,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-sse-ws",
+    "done": 7,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "jzon-abcl-nonbmp",
+    "done": 7,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 6,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "repl-swank-frame-mcp",
+    "done": 7,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "template-operators",
+    "done": 7,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 5,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "client-pkg-variance",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "fix-agent-exports",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 5,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-dexador",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-html-protocol",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-oauth2",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-safe-reader",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-ssl",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-task-protocol",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-template-backend-jinja",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-template-backends",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-xml-protocol",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "mcp-concurrent-pins",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "repl-concurrency",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 5,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "sexp-unknown-word",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "wasm-engine",
+    "done": 6,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "code-index",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "fix-avro-protocol",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-datetime",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-http-backend-async",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-http-server-protocol",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-io-protocol",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-linux-sandbox",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-mq-cache",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-template-protocol",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-tls-followups",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-ws-backend",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fork-cl-sqlite",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "json-abcl-flaky",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "p0-agents",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "process-miser",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "windows-ps",
+    "done": 5,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "cl-unicode-perf",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "dex-41",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "fix-agent-tools",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-ai-agent-protocol",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-asn1-protocol",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-brotli",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-compression-protocol",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-crypto-ironclad",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-diff",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-idna",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-mcp-protocol",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-mcp-transports",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-mime-mail",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-mysql-protocol",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-serdes-protocol",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-sql-followups",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-stack-http",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-steer",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-template-exports",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-tls-callers",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-yaml-protocol",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "grpc-principal",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "idna-options",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 4,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "mcp-pins-0111",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "merge-headers",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "miser-async",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-20"
+   },
+   {
+    "lane": "p0-schema",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "quri-whatwg",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "rove-fixtures-lisps",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-20"
+   },
+   {
+    "lane": "usock-81",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "wasm-3rest",
+    "done": 4,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "ag-ui-backends",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "asdf-registry",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "canvas-el-style",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "cmdline-spaces",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "fix-dns",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-json-protocol",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-jwt",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-ldap",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-object-store-backend-s3",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-telemetry-protocol",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-toml",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "flexi-fix",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "http-default-ua",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "io-tls-deadline",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "lisp-mcp-log-gate",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "main-rove78",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "mcp-readtables",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "micro-fix",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "mt-18",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "p0-readers",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "pool-eviction",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "repl-base-string",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "repl-portable",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "rove-sync",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-20"
+   },
+   {
+    "lane": "schema-emit-oneof",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-12"
+   },
+   {
+    "lane": "ucd-update",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "wasm-debug",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "wasm-micro",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 3,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "wasm-valid",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "win-usock-141",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "yason-surrogate",
+    "done": 3,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "abcl-atomic-write",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-20"
+   },
+   {
+    "lane": "abcl-nonbmp",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "agent-prune",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "agui-empty-data",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "async-abcl-tls",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "async-flakes",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "async-keepalive-flaky",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "binary-unpack-scan",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "cal-283",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "check-dependents",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "ci-stale-fasls",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "cl-repo-resolve",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "concurrency-contract",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "cov-header",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "date-counts",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "datetime-demo",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "datetime-pins",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "fix-crypto-followups",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-p1-followups",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-pathlib-followups",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "http-client-backend",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "idna-backend",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "idna16",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "io-win-heap",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "json-lone-surrogate",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "main",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "mcp-stability",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "mcp-stdio-concurrent",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "miser-sync",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "miser-upstream",
+    "done": 1,
+    "claimed": 1,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "music-s4-leap",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "pathlib-atomic-write",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "pathlib-ecl-case-rename",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "pathlib-nfd-names",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "repl-helpers-turn",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "repo-lisp",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "repo-lock-digest-swap",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "repo-publish-deps",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "repo-ustar-prefix",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "safe-contexts",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-12"
+   },
+   {
+    "lane": "schema-abcl",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "serdes-republish",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "shared-concurrency-11",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "shared-concurrency-9",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "sigma-perf",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "single-server",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "ssl-bio-errors",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "ssl-darwin-amd64",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-07"
+   },
+   {
+    "lane": "ssl-reload-macos",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "symlink-race",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "uiop-concurrency",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "uiop-portability",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "unicode-icu",
+    "done": 1,
+    "claimed": 1,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "value-abcl-bytes",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "wasm-forms",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "wasm-redefine",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "wasm-snapshot",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 2,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "win-async-73",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "win-py-10",
+    "done": 2,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "abcl-jna",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-10"
+   },
+   {
+    "lane": "ag-ui-sse-body",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "anthropic-thinking-blocks",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-11"
+   },
+   {
+    "lane": "arrow-ipc-schema",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-12"
+   },
+   {
+    "lane": "asdf-wasm",
+    "done": 0,
+    "claimed": 1,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-20"
+   },
+   {
+    "lane": "async-lazy-encoding",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-08"
+   },
+   {
+    "lane": "brotli-amd64",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "buffer-abcl-zero",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "cache-values",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "calendars-locks",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-10"
+   },
+   {
+    "lane": "cancel-error",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "ccl-connect",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "ccl-loops",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-06"
+   },
+   {
+    "lane": "chdir-efault",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-11"
+   },
+   {
+    "lane": "chipz-abcl",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "chipz-lookahead",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "chrome-mac-ci",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-08"
+   },
+   {
+    "lane": "cl-repo-target-features",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "compression-trailing",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "core-compress",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "core-diff-tree",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "core-html",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "core-mysql-tls",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "core-pathlib-conflict",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "cov-twice",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "crypto-order",
+    "done": 0,
+    "claimed": 1,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "datetime-rfc3339",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-07"
+   },
+   {
+    "lane": "datetime-validate",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "diff-histogram",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "drafts-load-order",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "ecl-cjk",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-08"
+   },
+   {
+    "lane": "encoding-abcl-utf8",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-12"
+   },
+   {
+    "lane": "encoding-octets",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "encoding-streams",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "fix-ip-protocol",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "fix-schema-protocol",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "frame-eval-70",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "harness-readme",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "html-publish",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-12"
+   },
+   {
+    "lane": "http-fallback",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-06"
+   },
+   {
+    "lane": "http-loader-demo",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "http-retry-after",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "http2-headers",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "idna-to-ascii",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-07"
+   },
+   {
+    "lane": "json-surrogates",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "json-utf8",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "load-review",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "logic-win-flaky",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-06"
+   },
+   {
+    "lane": "mail-addr-spec",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-07"
+   },
+   {
+    "lane": "main-leb128",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "markdown-roundtrip",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "mcp-atomic-counter",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "mcp-ecl-order",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "mcp-launcher-bump",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "mime-boundary",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "miser-callback",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "miser-deps",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "miser-floats",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "miser-set-timeouts",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "miser-tests",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "mysql-io-deadlines",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "openai-reasoning-items",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-11"
+   },
+   {
+    "lane": "os-random",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "p2cl-updates",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "pathlib-case",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "pathlib-ccl",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-08"
+   },
+   {
+    "lane": "pathlib-literal",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "pathlib-suffixes",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "pb-upstream",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "pins-audit",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "pins-bump",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "pins-schema-json",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "posix-blank",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "process-exit-hooks",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "process-signal-names",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "process-signal-range",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "progress-site",
+    "done": 0,
+    "claimed": 1,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-20"
+   },
+   {
+    "lane": "proto-fields",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "pwsh-lookups",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-06"
+   },
+   {
+    "lane": "python-lookups",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-06"
+   },
+   {
+    "lane": "reader-demo",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "reader-pins",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "reader-stream",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "readme-human",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "redis-values",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "repl-40",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-12"
+   },
+   {
+    "lane": "repl-48",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-12"
+   },
+   {
+    "lane": "repl-75",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "repl-eval-in-frame",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-10"
+   },
+   {
+    "lane": "repl-source-line",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-12"
+   },
+   {
+    "lane": "repl-tty",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "repo-coverage-cold",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-06"
+   },
+   {
+    "lane": "repo-feature-deps",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-10"
+   },
+   {
+    "lane": "repo-latest-anchor",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-06"
+   },
+   {
+    "lane": "ros-opts",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "route-plist",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "rove-env",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "rove-fixtures",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-20"
+   },
+   {
+    "lane": "rove-fixtures-abcl",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-20"
+   },
+   {
+    "lane": "rove-junit",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "rove-plan",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-06"
+   },
+   {
+    "lane": "rove-sync2",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-20"
+   },
+   {
+    "lane": "rpc-io-syntax",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "rpc-stdio-ccl-lock",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "rrule-count",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "rules-internals",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "sbcl-titlecase",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "schema-ccl",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "secrets-demo",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "secrets-pins",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "serdes-close",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "serdes-depth",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "serdes-encoding",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "sexp-newlines",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "shared-concurrency-1",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "shared-concurrency-3",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "shared-concurrency-4",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "shared-concurrency-5",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "shared-concurrency-7",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "shell-builtins",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-06"
+   },
+   {
+    "lane": "signal-portable",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-08"
+   },
+   {
+    "lane": "slynk-default",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "source-in-contexts",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-12"
+   },
+   {
+    "lane": "sql-columns",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-17"
+   },
+   {
+    "lane": "sql-ecl-red",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-08"
+   },
+   {
+    "lane": "ssl-handshake-demo",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-07"
+   },
+   {
+    "lane": "stdio-concurrent",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "stream-forwarders",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "supervisor-exit",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "task-lock",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "task-payload",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "telemetry-instruments",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "telemetry-locks",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "template-demo",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "titlecase",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-13"
+   },
+   {
+    "lane": "tls-close",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-07"
+   },
+   {
+    "lane": "trailing-data",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "tui-control-chars",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-08"
+   },
+   {
+    "lane": "uiop-public-tests",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "uiop-win-locks",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-06"
+   },
+   {
+    "lane": "unicode-empty",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-12"
+   },
+   {
+    "lane": "uv-timer",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-16"
+   },
+   {
+    "lane": "wasm-8",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "wasm-bin",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "wasm-leb128",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "wasm-publication",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-20"
+   },
+   {
+    "lane": "wasm-repl",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-19"
+   },
+   {
+    "lane": "wasm-wat",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-18"
+   },
+   {
+    "lane": "win-connect",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-14"
+   },
+   {
+    "lane": "xid-ranges",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-15"
+   },
+   {
+    "lane": "xlsx-type-attrs",
+    "done": 1,
+    "claimed": 0,
+    "ready": 0,
+    "repos": 1,
+    "last": "2026-12-08"
+   }
+  ],
+  "claimed": [
+   {
+    "repo": "cl-stack",
+    "number": 1011,
+    "title": "Provide Wasm assets to Lisp images with a standalone asdf-wasm component",
+    "url": "https://github.com/egao1980/cl-stack/issues/1011",
+    "lane": "asdf-wasm",
+    "tier": "P3"
+   },
+   {
+    "repo": "cl-stack",
+    "number": 933,
+    "title": "Crypto backends: OpenSSL first, ironclad as fallback; no consumer names ironclad",
+    "url": "https://github.com/egao1980/cl-stack/issues/933",
+    "lane": "crypto-order",
+    "tier": "P2"
+   },
+   {
+    "repo": "cl-stack",
+    "number": 928,
+    "title": "Try the demos on Miser (new ANSI CL implementation)",
+    "url": "https://github.com/egao1980/cl-stack/issues/928",
+    "lane": "miser-upstream",
+    "tier": "P3"
+   },
+   {
+    "repo": "cl-stack-systems",
+    "number": 168,
+    "title": "Miser: fset and cl-fad (left out of #159)",
+    "url": "https://github.com/egao1980/cl-stack-systems/issues/168",
+    "lane": "miser-windows",
+    "tier": "P3"
+   },
+   {
+    "repo": "cl-stack-systems",
+    "number": 169,
+    "title": "Miser: chipz, float-features, tomlet have no Miser branch",
+    "url": "https://github.com/egao1980/cl-stack-systems/issues/169",
+    "lane": "miser-windows",
+    "tier": "P3"
+   },
+   {
+    "repo": "cl-stack",
+    "number": 1010,
+    "title": "Site: blog-like progress site (work streams, upstream PRs) on GitHub Pages",
+    "url": "https://github.com/egao1980/cl-stack/issues/1010",
+    "lane": "progress-site",
+    "tier": "P3"
+   },
+   {
+    "repo": "cl-stack",
+    "number": 932,
+    "title": "Use the ICU Unicode backend in place of cl-unicode across the stack",
+    "url": "https://github.com/egao1980/cl-stack/issues/932",
+    "lane": "unicode-icu",
+    "tier": "P2"
+   }
+  ]
+ }
+}

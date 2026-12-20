@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 430" width="760" height="430" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title>How a change moves</title><desc>Flow of one change: queue, lane, PR, publish, demo; and the upstream path with the owner&#x27;s approval.</desc>
+<rect width="760" height="430" rx="8" fill="#ffffff"/>
+<text x="20" y="30" font-size="16" font-weight="600" fill="#191919">How a change moves</text>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#666666"/></marker></defs>
+<text x="20" y="64" font-size="12" font-weight="600" fill="#666666">FIRST-PARTY REPOSITORIES</text>
+<rect x="20" y="76" width="128" height="54" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<text x="84.0" y="98" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Issue</text>
+<text x="84.0" y="116" font-size="11" fill="#666666" text-anchor="middle">filed and ranked</text>
+<rect x="168" y="76" width="128" height="54" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<text x="232.0" y="98" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Queue</text>
+<text x="232.0" y="116" font-size="11" fill="#666666" text-anchor="middle">top item, claimed</text>
+<rect x="316" y="76" width="128" height="54" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<text x="380.0" y="98" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Lane</text>
+<text x="380.0" y="116" font-size="11" fill="#666666" text-anchor="middle">one agent, one item</text>
+<rect x="464" y="76" width="128" height="54" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<text x="528.0" y="98" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">PR</text>
+<text x="528.0" y="116" font-size="11" fill="#666666" text-anchor="middle">tests, CI green</text>
+<rect x="612" y="76" width="128" height="54" rx="6" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<text x="676.0" y="98" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Merge</text>
+<text x="676.0" y="116" font-size="11" fill="#666666" text-anchor="middle">no human review</text>
+<line x1="148" y1="103" x2="168" y2="103" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="296" y1="103" x2="316" y2="103" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="444" y1="103" x2="464" y2="103" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="592" y1="103" x2="612" y2="103" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="316" y="170" width="128" height="54" rx="6" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<text x="380.0" y="192" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Report</text>
+<text x="380.0" y="210" font-size="11" fill="#666666" text-anchor="middle">names queue items</text>
+<rect x="464" y="170" width="128" height="54" rx="6" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<text x="528.0" y="192" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Demo</text>
+<text x="528.0" y="210" font-size="11" fill="#666666" text-anchor="middle">runs on the release</text>
+<rect x="612" y="170" width="128" height="54" rx="6" fill="#ffffff" stroke="#00b894" stroke-width="2"/>
+<text x="676.0" y="192" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Publish</text>
+<text x="676.0" y="210" font-size="11" fill="#666666" text-anchor="middle">OCI package, GHCR</text>
+<line x1="676" y1="130" x2="676" y2="170" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="666" y="154" font-size="11" fill="#666666" text-anchor="end">then, when it ships a package</text>
+<line x1="612" y1="197" x2="592" y2="197" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="464" y1="197" x2="444" y2="197" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M316 197 H84 V132" fill="none" stroke="#666666" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
+<text x="96" y="189" font-size="11" fill="#666666">findings are filed, not fixed in passing</text>
+<text x="20" y="276" font-size="12" font-weight="600" fill="#666666">UPSTREAM (THIRD-PARTY) PROJECTS</text>
+<rect x="20" y="288" width="128" height="54" rx="6" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<text x="84.0" y="310" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Failure</text>
+<text x="84.0" y="328" font-size="11" fill="#666666" text-anchor="middle">found by a sweep</text>
+<rect x="168" y="288" width="128" height="54" rx="6" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<text x="232.0" y="310" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Repro</text>
+<text x="232.0" y="328" font-size="11" fill="#666666" text-anchor="middle">minimal, vanilla upstream</text>
+<rect x="316" y="288" width="128" height="54" rx="6" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<text x="380.0" y="310" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Fork carry</text>
+<text x="380.0" y="328" font-size="11" fill="#666666" text-anchor="middle">fix lives in our fork</text>
+<rect x="464" y="288" width="128" height="54" rx="6" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<text x="528.0" y="310" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Draft</text>
+<text x="528.0" y="328" font-size="11" fill="#666666" text-anchor="middle">owner approves the text</text>
+<rect x="612" y="288" width="128" height="54" rx="6" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<text x="676.0" y="310" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Posted</text>
+<text x="676.0" y="328" font-size="11" fill="#666666" text-anchor="middle">PR or issue upstream</text>
+<line x1="148" y1="315" x2="168" y2="315" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="296" y1="315" x2="316" y2="315" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="444" y1="315" x2="464" y2="315" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="592" y1="315" x2="612" y2="315" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="464" y="366" width="276" height="48" rx="6" fill="#ffffff" stroke="#f47230" stroke-width="2"/>
+<text x="602.0" y="388" font-size="13" font-weight="600" fill="#191919" text-anchor="middle">Review round</text>
+<text x="602.0" y="406" font-size="11" fill="#666666" text-anchor="middle">maintainer asks, new draft, approval, reply</text>
+<line x1="676" y1="342" x2="676" y2="366" stroke="#666666" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="20" y="396" font-size="11" fill="#666666">Until upstream merges, the stack installs the fork through a pinned import.</text>
+<text x="20" y="412" font-size="11" fill="#666666">Agents never post upstream on their own.</text>
+</svg>
