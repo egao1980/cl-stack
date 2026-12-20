@@ -18,7 +18,7 @@ The stack's test runner is Rove. The fork carries what pytest and JUnit users ex
 | `pytest-xdist` sharding | `run` `:shard` / `:shards` | #77 |
 | JUnit XML | `:style :junit`, `:junit-file` | [#78](https://github.com/fukamachi/rove/pull/78) |
 | assertion diffs | A diff of expected and actual for `equal` `equalp` `string=` `=` `eql` | #78 |
-| pytest fixtures | Upstream hooks: `suite-around`, `each-around`, `each-setup` / `each-teardown`, `system-around` / `-setup` / `-teardown` (0.14.0). Named fixtures (`deffixture` / `with-fixture`) were dropped from the fork; they move to `rove-fixtures` (pending, [cl-stack#1000](https://github.com/egao1980/cl-stack/issues/1000)) | [#79](https://github.com/fukamachi/rove/pull/79) closed for hooks ([#119](https://github.com/fukamachi/rove/pull/119), [#121](https://github.com/fukamachi/rove/pull/121)) |
+| pytest fixtures | Upstream hooks: `suite-around`, `each-around`, `each-setup` / `each-teardown`, `system-around` / `-setup` / `-teardown` (0.14.0). Named fixtures (`deffixture` / `with-fixture`) were dropped from the fork; they live in [`rove-fixtures`](#named-fixtures-rove-fixtures--pytest-fixtures-role) ([cl-stack#1000](https://github.com/egao1980/cl-stack/issues/1000)) | [#79](https://github.com/fukamachi/rove/pull/79) closed for hooks ([#119](https://github.com/fukamachi/rove/pull/119), [#121](https://github.com/fukamachi/rove/pull/121)) |
 | — | `rove:run` inside an ASDF action skips the nested load (0.11.2) | — |
 
 ## Property tests (`rove/property`) — Hypothesis role
@@ -72,6 +72,65 @@ Conditions and restarts, all under `property-error`:
 | **Threads** | Global, like `patch`: all threads see the mock and are recorded. One name is not mocked from two threads at once |
 | **Compiled-in calls** | Documented, not worked around. Callers that were inlined, or that use a compiler macro or a source transform, keep the original (with a warning). So does code compiled while the mock runs: SBCL still inlines, and a constant `(funcall 'accessor x)` is a direct call. A `notinline` call, the symbol in a variable, or `fdefinition` see the mock. SBCL may trust a same-file function's derived return type (CLHS 3.2.2.3) |
 | **Matching** | Arguments compare with `equal`. No matchers (`ANY`) or auto-specced attribute mocks in v1 |
+
+## Named fixtures (`rove-fixtures`) — pytest fixtures role
+
+**Gap:** Rove's hooks wrap a whole system, package or test. They give no named, reusable fixture with a value and a teardown. Upstream closed the fixtures PR ([fukamachi/rove#79](https://github.com/fukamachi/rove/pull/79)) to keep Rove small, so fixtures are a separate library: [`egao1980/rove-fixtures`](https://github.com/egao1980/rove-fixtures), system `rove-fixtures`, package `rove-fixtures` ([cl-stack#1000](https://github.com/egao1980/cl-stack/issues/1000)). It works with plain upstream Rove as well.
+
+```lisp
+(deffixture tmp-dir ()
+  (let ((dir (make-temp-dir)))
+    (yield dir)                       ; the value WITH-FIXTURE binds
+    (delete-directory-tree dir)))     ; teardown: runs on any exit
+
+(deffixture repo (tmp-dir)            ; depends on TMP-DIR; the variable holds its value
+  (yield (init-repo tmp-dir)))
+
+(deftest writes-file
+  (with-fixture (dir tmp-dir)
+    (ok (probe-file dir))))
+
+(with-fixtures ((dir tmp-dir) (r repo)) ...)
+
+(use-fixtures :each tmp-dir)                  ; rove:each-around of this package
+(use-fixtures :suite test-db)                 ; rove:suite-around of this package
+(use-system-fixtures "myapp/tests" test-db)   ; rove:system-around of that system
+
+(fixture-value 'test-db)                      ; innermost active value
+(rove:each-around (run)                       ; combine with a hand-written hook
+  (let ((*mode* :strict))
+    (call-with-fixtures '(tmp-dir) run)))
+```
+
+API (all exported from `rove-fixtures`):
+
+- `deffixture name (dependency*) [docstring] form*`: defines or replaces the fixture NAME (a symbol) and returns NAME. The body calls `(yield [value])` exactly once, as a top-level form of the body or inside `let`, `let*`, `progn` or `locally` (nested). Forms before `yield` are setup; the forms after it are teardown. Each dependency is a fixture name; the variable of the same name holds that fixture's value in setup and teardown (declared ignorable).
+- `yield`: only valid inside a `deffixture` body.
+- `with-fixture (var name) form*`, `with-fixtures ((var name)*) form*`: set up, bind VAR to the value, run the forms, tear down. The forms may start with declarations about the variables. Return the forms' values. `with-fixtures` sets up left to right (one after the other, like `let*`) and tears down right to left.
+- `call-with-fixtures names thunk`: the function behind them. Sets up the fixtures named in the list NAMES (evaluated), left to right, calls THUNK with no arguments inside them, tears down, returns THUNK's values.
+- `fixture-value name`: the value of the innermost active instance of NAME.
+- `use-fixtures scope name*` (macro, names not evaluated): `:each` defines the current package's `rove:each-around`, `:suite` its `rove:suite-around`, to run the tests inside `call-with-fixtures`.
+- `use-system-fixtures system name*` (macro): defines `rove:system-around` for SYSTEM the same way. Rove's rule holds: the form must sit in a file of that system.
+
+Conditions, all under `fixture-error` (an `error`; reader `fixture-error-name`, the fixture name or NIL):
+
+- `fixture-definition-error`: a malformed `deffixture` (`yield` nested anywhere else, a non-symbol name or dependency), `yield` outside `deffixture`, or a `use-fixtures` scope other than `:each` / `:suite`. Signalled at macroexpansion time. Subclasses: `fixture-did-not-yield` (no `yield` in the body), `fixture-yielded-twice` (more than one).
+- `undefined-fixture`: a name with no `deffixture`, signalled when it is set up. Restart `use-value` (a fixture name to set up instead).
+- `fixture-not-active`: `fixture-value` outside every active instance of the name. Restart `use-value` (the value to return).
+- A dependency cycle signals a plain `fixture-error` when it is set up.
+
+| Decision | Choice |
+|---|---|
+| **Yield** | Split at macroexpansion time (the #79 shape): the forms after `yield` become a teardown closure that runs under `unwind-protect`, so it keeps the setup's lexical bindings and runs on errors, `throw` and `return-from` too. Hence the yield placement rule and the macroexpansion-time conditions |
+| **Active** | An instance is active from its `yield` until the wrapped code exits; not during its own setup or teardown. The active set is a dynamic binding: per thread, visible in Rove hooks and `:timeout` tests on SBCL, not in threads a test makes itself |
+| **Fresh vs reused** | `with-fixture`, `with-fixtures`, `call-with-fixtures` and `use-fixtures` always set up a new instance; the innermost one wins for `fixture-value`. A dependency reuses the innermost active instance of its name, otherwise one is set up for the dependent's extent and torn down after it |
+| **Teardown** | Reverse order of setup. Every instance that yielded is torn down, also when setup of a later one or an inner teardown signals. A fixture whose setup signals is not torn down (it never yielded) |
+| **Scopes** | No scope argument on `deffixture`: the scope is where it is used. `:each` = a fresh instance per `deftest`, `:suite` = one per package run, `use-system-fixtures` = one per system run |
+| **One hook per package** | Rove keeps one `each-around` and one `suite-around` per package (and one `system-around` per system). `use-fixtures` replaces an earlier hook of that scope, a hand-written one included, and a later one replaces it. To combine, write the hook by hand around `call-with-fixtures` |
+| **Rove interface** | Only Rove's exported hooks (`suite-around`, `each-around`, `system-around`). No runner internals |
+| **Dependencies** | `rove` only |
+
+Out of scope (v1): parametrized fixtures, autouse, fixture introspection (`fixture-active-p`, listing), a session scope beyond `use-system-fixtures`.
 
 ## Coverage (`cl-repo test --coverage`) — coverage.py / JaCoCo role
 
