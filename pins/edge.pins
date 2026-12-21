@@ -283,7 +283,7 @@
   ("lisp-source-protocol" "0.5.1")
   ("repl-protocol" "0.14.1")
   ("wasm-protocol" "0.18.0")
-  ("wasm-backend-lisp" "0.14.0")
+  ("wasm-backend-lisp" "0.15.0")
   ("repl-backend-swank" "0.3.1")
   ("repl-backend-slynk" "0.3.1")
   ("repl-backend-python" "0.4.1")
