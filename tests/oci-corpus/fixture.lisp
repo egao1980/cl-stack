@@ -2,10 +2,6 @@
 
 ;;; Minimal cleartext HTTP/1.1 origin for OCI consumer redirect/CE checks.
 
-(defvar *fixture-thread* nil)
-(defvar *fixture-socket* nil)
-(defvar *fixture-port* nil)
-
 (defun %read-line-octets (stream)
   (let ((out (make-array 0 :element-type '(unsigned-byte 8)
                            :adjustable t :fill-pointer 0)))
@@ -105,43 +101,31 @@
               (force-output stream)))))
     (error () nil)))
 
-(defun start-fixture ()
-  (when *fixture-thread* (stop-fixture))
+(deffixture local-origin ()
+  "Serve the OCI corpus vectors over cleartext HTTP/1.1 on 127.0.0.1; yields its port."
   (let* ((server (usocket:socket-listen "127.0.0.1" 0
                                         :reuseaddress t
                                         :element-type '(unsigned-byte 8)))
-         (port (usocket:get-local-port server)))
-    (setf *fixture-socket* server
-          *fixture-port* port
-          *fixture-thread*
-          (bt:make-thread
-           (lambda ()
-             (loop
-               (when (null *fixture-socket*) (return))
-               (handler-case
-                   (let ((client (usocket:socket-accept
-                                  server :element-type '(unsigned-byte 8))))
-                     (unwind-protect
-                          (%serve-one (usocket:socket-stream client))
-                       (usocket:socket-close client)))
-                 (error ()
-                   (when (null *fixture-socket*) (return))))))
-           :name "cl-stack-oci-corpus-fixture"))
-    port))
+         (port (usocket:get-local-port server))
+         (stopping nil)
+         (thread
+           (bt:make-thread
+            (lambda ()
+              (loop
+                (handler-case
+                    (let ((client (usocket:socket-accept
+                                   server :element-type '(unsigned-byte 8))))
+                      (unwind-protect
+                           (%serve-one (usocket:socket-stream client))
+                        (usocket:socket-close client)))
+                  (error ()
+                    (when stopping (return))))))
+            :name "cl-stack-oci-corpus-fixture")))
+    (yield port)
+    (setf stopping t)
+    (ignore-errors (usocket:socket-close server))
+    (when (bt:thread-alive-p thread)
+      (ignore-errors (bt:destroy-thread thread)))))
 
-(defun stop-fixture ()
-  (let ((s *fixture-socket*))
-    (setf *fixture-socket* nil *fixture-port* nil)
-    (when s (ignore-errors (usocket:socket-close s)))
-    (when (and *fixture-thread* (bt:thread-alive-p *fixture-thread*))
-      (ignore-errors (bt:destroy-thread *fixture-thread*))
-      (setf *fixture-thread* nil))))
-
-(defun fixture-url (path)
-  (format nil "http://127.0.0.1:~A~A" *fixture-port* path))
-
-(defmacro with-fixture (() &body body)
-  `(progn
-     (start-fixture)
-     (unwind-protect (progn ,@body)
-       (stop-fixture))))
+(defun fixture-url (port path)
+  (format nil "http://127.0.0.1:~A~A" port path))

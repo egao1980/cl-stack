@@ -72,7 +72,7 @@
 
 (defsystem "cl-stack/oci-corpus"
   :description "OCI consumer: decode/redirect corpus via GHCR-installed HTTP stack"
-  :depends-on ("rove" "uiop" "alexandria" "babel" "ironclad"
+  :depends-on ("rove" "rove-fixtures" "uiop" "alexandria" "babel" "ironclad"
                "usocket" "bordeaux-threads"
                "http-protocol" "http-encoding-chipz" "http-backend-dexador"
                "cl-repository-client")

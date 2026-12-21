@@ -105,8 +105,8 @@
  (:system "crypto-protocol" :version "0.10.0" :index-digest
   "sha256:f79ad63e879e119df1d215b9bd9f809356a838208dd8d524537377a32bd021a7"
   :registry "https://ghcr.io")
- (:system "dexador" :version "0.9.16.5" :index-digest
-  "sha256:bf94539e136bcbad71a11d55d561c19c285e94a0dfeff56f244311c62e6feb47"
+ (:system "dexador" :version "0.9.16.8" :index-digest
+  "sha256:327d0516feb57ee84e07b713150b154cd7428ccc4a1c15af5ffaa1d1fdfc45be"
   :registry "https://ghcr.io")
  (:system "dissect" :version "1.0.0" :index-digest
   "sha256:64c43441ed71b129ec7972e9f62279bfdb0c781a1c95441e781be98732ad9c6b"
@@ -156,8 +156,8 @@
  (:system "ip-protocol" :version "0.2.0" :index-digest
   "sha256:ec2b1d11750f48c1478175828775a0f98698a9760d8bc8deb83a0031aba20ae3"
   :registry "https://ghcr.io")
- (:system "ironclad" :version "0.61" :index-digest
-  "sha256:af99d167864e163269c429653072a9250e98e53c5ca7e2d55161b5ea9a3d030d"
+ (:system "ironclad" :version "0.61.0.1" :index-digest
+  "sha256:b0af1247e5edb446eed9bc46b5863436b06b4174fe7949b10f8584ebb601f9f5"
   :registry "https://ghcr.io")
  (:system "json-backend-jzon" :version "0.3.4" :index-digest
   "sha256:a339f9f9964f65e632685768733bc19b881bc2c3405313e9ac5b01b3ef5b3034"
@@ -180,8 +180,11 @@
  (:system "quri" :version "0.7.4" :index-digest
   "sha256:7ea62f200ffcfa79011232e5fc90e354490b59d170b621c85d325adedfa9f95a"
   :registry "https://ghcr.io")
- (:system "rove" :version "0.13.3" :index-digest
-  "sha256:0091f1a087230a6e0b7f916c4a6305b4d601ed5ac44029f2b92a3eaed7a5b51e"
+ (:system "rove" :version "0.15.0" :index-digest
+  "sha256:838bc6e32533f8edb8c94ce711a228c09554e4ebce86301751c5d73857686679"
+  :registry "https://ghcr.io")
+ (:system "rove-fixtures" :version "0.1.1" :index-digest
+  "sha256:6627b521e7990301dd3d8b53e87a951f4b626e0c714807a03e3ef70eab9cb7b7"
   :registry "https://ghcr.io")
  (:system "salza2" :version "2.1" :index-digest
   "sha256:fd2ad51e3ead3b3e0e886a288659776eca7e8281bd66f36d6aff753df44827c9"
@@ -216,8 +219,8 @@
  (:system "trivial-mimes" :version "1.1.0" :index-digest
   "sha256:32e7770eb6cda405e1305852bbf62df3b34f47cb87b0a8a1995af5221122b370"
   :registry "https://ghcr.io")
- (:system "usocket" :version "0.9.0.2" :index-digest
-  "sha256:77d69802f4a391939b8919f34d50db46a911dd598a54ad07ccb7f42f6814d684"
+ (:system "usocket" :version "0.9.0.3" :index-digest
+  "sha256:fd8500d752553ddb7d8023e53a9922597a7e8085c6e8e5f2a3684371f470e6a3"
   :registry "https://ghcr.io")
  (:system "vom" :version "0.1.4" :index-digest
   "sha256:f071b67ead154a5cdc9f56e9349041b668faacfbc10464f1b9553f94abb433ef"
@@ -237,6 +240,6 @@
 ;;; the project files this lock was resolved from
 (:inputs
  (("cl-stack.asd"
-   "sha256:0f1d169e25a82677147fd645c4906e23ff1dea9c3a16cfa145452c7595085c1c")
+   "sha256:c017a3003257e651b79959c907c2c50d7310ebe85f27e7f3ac43220800488007")
   ("qlfile"
    "sha256:5bcea735db89f48a56b790b57cc09e3b75ce63b4c061b91544826ebf0967d1c4")))

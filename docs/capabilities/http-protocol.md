@@ -231,7 +231,7 @@ Modern clients advertise and decode **br** and **zstd** as well as gzip. This is
 
 Skip the obsolete `compress` (LZW). Dictionary transport (`dcb` / `dcz`, RFC 9842) is **P2**.
 
-**Layout (same as event-protocol):** `http-protocol` holds the generics, the parsing, the soft-load probe (`*content-coding-systems*`) and the shared `http-protocol/conformance`. Encoding backends are **separate repos** that specialize `decode-content-coding` / `encode-content-coding` for octets **and** Gray streams. There is no plugin registry: load the ASDF system and the methods appear. Natives stay in `cl-stack-brotli` / `cl-stack-zstd` / `cl-stack-snappy` (the overlays do not depend on `http-protocol`).
+**Layout (same as event-protocol):** `http-protocol` holds the generics, the parsing, the probe of already loaded coding backends (`*content-coding-systems*`) and the shared `http-protocol/conformance`. Encoding backends are **separate repos** that specialize `decode-content-coding` / `encode-content-coding` for octets **and** Gray streams. There is no plugin registry: load the ASDF system and the methods appear; backends and apps load or declare the encoding systems they want — the probe never soft-loads `http-encoding-*` at request time. Natives stay in `cl-stack-brotli` / `cl-stack-zstd` / `cl-stack-snappy` (the overlays do not depend on `http-protocol`).
 
 ### Client policy
 
@@ -250,7 +250,7 @@ HTTP Content-Encoding uses distinct names:
 ```lisp
 (defgeneric decode-content-coding (coding input &key)) ; octets/stream → octets/stream
 (defgeneric encode-content-coding (coding input &key level quality))
-(defun content-coding-supported-p (coding) …)   ; soft-loads http-encoding-* systems
+(defun content-coding-supported-p (coding) …)   ; identity or an already loaded http-encoding-* backend
 (defun default-accept-encoding () …)
 ;; cl-mime (package mime): decode-content / encode-content remain CTE only
 ```
