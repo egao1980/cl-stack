@@ -1,13 +1,43 @@
 # telemetry-protocol
 
-**Issues:** [telemetry-protocol#4](https://github.com/egao1980/telemetry-protocol/issues/4) (random ids, fixed in 0.2.1) · [telemetry-protocol#5](https://github.com/egao1980/telemetry-protocol/issues/5) (Prometheus exposition) · epic [#587](https://github.com/egao1980/cl-stack/issues/587)  
-**Status:** **published**. `telemetry-protocol` OCI **0.3.2** has traces, instruments, Prometheus text exposition and a thread-safe id fallback. `telemetry-backend-otlp` is at **0.4.0**.
+**Issues:** [telemetry-protocol#4](https://github.com/egao1980/telemetry-protocol/issues/4) (random ids, fixed in 0.2.1) · [telemetry-protocol#5](https://github.com/egao1980/telemetry-protocol/issues/5) (Prometheus exposition) · [telemetry-protocol#8](https://github.com/egao1980/telemetry-protocol/issues/8) (scoped attributes, 0.5.0) · epic [#587](https://github.com/egao1980/cl-stack/issues/587)  
+**Status:** **published**. `telemetry-protocol` OCI **0.5.0** has scoped attributes, traces, instruments, Prometheus text exposition and a thread-safe id fallback. `telemetry-backend-otlp` is at **0.4.0**.
 
 `telemetry-protocol` provides traces, spans and metric instruments for libraries and applications. Libraries call `with-span` and `record` unconditionally, and the default backend does nothing. Logs stay in [log-protocol](logging.md). To correlate them, put `current-trace-id` and `current-span-id` into `log-protocol:with-context`.
 
 Repo: [`egao1980/telemetry-protocol`](https://github.com/egao1980/telemetry-protocol) (package `telemetry-protocol`, nickname `stack-telemetry`). Exporter: [`telemetry-backend-otlp`](https://github.com/egao1980/telemetry-backend-otlp) (OTLP/HTTP JSON). Conventions: [API.md](../API.md). Ids: [secrets.md](secrets.md).
 
 ---
+
+## Scoped attributes
+
+```lisp
+(stack-telemetry:with-telemetry-attributes
+    ("tenant.id" tenant "session.id" session (:metrics "region") region)
+  (serve-request))
+```
+
+Flat key and value pairs are evaluated once, left to right. Ordinary keys
+apply to both spans and metrics. **Default ID routing:** `user.id`,
+`session.id` and `gen_ai.conversation.id` stay on spans, so IDs do not
+create a metric series each. **Tagged keys** select a destination
+explicitly: `(:spans "request.id") request (:metrics "region") region` or
+`(:both "tenant.id") tenant`. The tag changes the context key's
+destination; attributes passed directly to a span or measurement are not
+rerouted.
+
+**Nested scopes** shadow: an inner binding replaces the outer value and
+destination of the same key, and the last binding wins within a scope.
+The macro returns the body's values and restores the outer scope on exit.
+Explicit call attributes take priority, including when the attribute
+limit is tight. Redaction and provider limits apply when recording; a
+span captures the context when it starts.
+
+**Propagation:** when dispatching work to a thread, capture and rebind
+`*telemetry-attributes*` with the other telemetry specials; its value is
+opaque. `ai-agent-protocol/telemetry` 0.2.1 (`ai-agent-protocol` 0.23.5)
+does this for model and tool workers, so their spans and metrics see the
+active scope.
 
 ## Prior art
 
