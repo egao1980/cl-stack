@@ -221,7 +221,7 @@ What each README states:
 | [repl-backend-python#3](https://github.com/egao1980/repl-backend-python/issues/3) | `repl-trace :all` reports a call that raises as a return. |
 | [repl-backend-shell#2](https://github.com/egao1980/repl-backend-shell/issues/2) | `connection-info` has no version for dash. |
 | [repl-backend-cdp#2](https://github.com/egao1980/repl-backend-cdp/issues/2) | A browser page has no pid and an empty context name. |
-| [process-protocol#14](https://github.com/egao1980/process-protocol/issues/14) | `kill` with a chosen signal. The shell backend sends SIGINT through a second `sh` today. |
+| [repl-backend-shell#11](https://github.com/egao1980/repl-backend-shell/issues/11) | Interrupt the shell's process group with process-protocol 0.13.0 `kill :signal :int` / `:cont` instead of a second `sh` today. |
 
 Also known:
 
