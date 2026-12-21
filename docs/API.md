@@ -142,7 +142,7 @@ MCP sampling is `ai-agent-protocol/mcp:make-mcp-sampling-handler`. It is **not**
 - `tui-markdown` (OCI **0.2.1**): markdown and diff rendering for `tui-protocol` (`stack-tui-md`). It has a CommonMark-subset parser (plain-list AST) and a renderer to styled runs, a `markdown-stream` whose completed blocks never re-render, and a unified / side-by-side diff renderer for `diff-protocol` values and unified text, with word-level highlighting. H1c contract.
   **Brief:** [capabilities/tui-markdown.md](capabilities/tui-markdown.md)
 
-- `markdown-protocol` (OCI **0.2.0**): a CommonMark-subset markdown parser (`stack-markdown`) with GFM tables, `~~strike~~` and images. `parse-markdown` gives a plain-list block / inline AST that is compared with `EQUAL`. No dependencies. Used by `tui-markdown`, `html-markdown` and `doc-extract-protocol`'s `parse-markup`.
+- `markdown-protocol` (OCI **0.5.0**): a CommonMark 0.31.2 (652/652) + GFM (tables, strikethrough, autolinks, task lists, footnotes; 23/23) parser and writer (`stack-markdown`). `parse-markdown` / `parse-markdown-document` take `:html`, `:titles`, `:extensions`, `:code-metadata` and `:max-nesting` and give a plain-list block / inline AST that is compared with `EQUAL`; `write-markdown` writes it back, keeping recorded code block style. No dependencies. Used by `tui-markdown`, `html-markdown` and `doc-extract-protocol`'s `parse-markup`.
   **Brief:** [capabilities/markdown.md](capabilities/markdown.md)
 
 - `html-markdown` (OCI **0.1.0**): the markdown AST (from markdown or Org) as html-protocol nodes (`stack-html-markdown`). The HTML is CommonMark-shaped. It has a URL function (default `safe-url`), heading offsets and ids, and `unknown-markdown-node` with `continue` / `use-value`.

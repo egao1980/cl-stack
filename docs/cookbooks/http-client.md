@@ -230,22 +230,41 @@ They plug into stack-http through CLOS: `prepare-auth` / `handle-auth-response`.
 (http:get "https://api.example/v1/me" :auth *oauth*)
 ;; auto-fetches token, refreshes on expiry / 401
 
-;; Auth code + PKCE
-(stack-oauth2:oauth2-authorization-uri *oauth* :pkce t)
-(stack-oauth2:oauth2-exchange-code! *oauth* :code "…")
+;; Auth code + PKCE: fresh state and PKCE S256 per authorization URI
+(defvar *oauth-code*
+  (stack-oauth2:make-oauth2-auth
+   :authorize-url "https://as.example/oauth/authorize"
+   :token-url "https://as.example/oauth/token"
+   :client-id "cid" :client-secret "sec"
+   :redirect-uri "https://app/cb"
+   :scope "openid profile"))
+
+(stack-oauth2:oauth2-authorization-uri *oauth-code*)
+;; → authorization URL; :pkce nil omits PKCE (plain is refused)
+;; redirect user → callback with ?code=…&state=…
+(stack-oauth2:oauth2-exchange-code! *oauth-code* :code code :state state)
+;; :state is checked in constant time against the stored one, then cleared;
+;; missing or wrong state signals oauth2-error before any request
 ```
 
-OIDC (0.2) covers discovery, JWKS (with a `kid` cache) and ID-token validation through `cl-stack-jwt`. The default `alg` allowlist is `("RS256")`.
+OIDC covers discovery (issuer + https checks), JWKS (`make-jwks-cache`: lazy fetch, keys chosen by `kid` / `alg`, size and key caps, rate-limited refresh, `use-cached-keys` restart) and ID-token validation through `cl-stack-jwt` ≥ 0.4.0. `validate-id-token` requires `iss`, `sub`, `aud`, `exp`, `iat` (`azp` when several audiences); the default `alg` allowlist is `("RS256")`, and `:leeway` / `:now` go to `cl-stack-jwt`. Claim failures signal `oidc-claim-error`, other token failures `oidc-id-token-error`, JWKS fetch failures `oidc-jwks-error`; the `cl-stack-jwt` condition is `oauth2-error-cause`.
 
 ```lisp
 (defvar *disc* (stack-oauth2:fetch-oidc-discovery "https://idp.example"))
-(defvar *oidc* (stack-oauth2:make-oidc-auth :client-id "cid" :redirect-uri "https://app/cb" :scope "profile"))
+(defvar *oidc* (stack-oauth2:make-oidc-auth
+                :client-id "cid" :redirect-uri "https://app/cb" :scope "profile"))
 (stack-oauth2:apply-oidc-discovery! *oidc* *disc*)
-(stack-oauth2:oidc-authorization-url *oidc* :pkce t)   ; scope gains openid; nonce kept on *OIDC*
+(stack-oauth2:oidc-authorization-url *oidc*)
+;; scope includes openid; fresh state, nonce and PKCE S256 stored on *oidc*
+;; callback: (stack-oauth2:oauth2-exchange-code! *oidc* :code code :state state)
+
+(defvar *jwks* (stack-oauth2:make-jwks-cache
+                :uri (stack-oauth2:oidc-jwks-uri *disc*)))
 (stack-oauth2:validate-id-token id-token
-  :jwks (stack-oauth2:fetch-jwks (stack-oauth2:oidc-jwks-uri *disc*))
-  :issuer (stack-oauth2:oidc-issuer *disc*) :audience "cid"
-  :nonce (stack-oauth2:oauth2-nonce *oidc*))
+  :jwks *jwks* :algorithms '("RS256" "ES256")
+  :auth *oidc* :discovery *disc*)
+;; :auth supplies the client-id (audience) and stored nonce, :discovery the issuer.
+;; A single key or JWK can be passed instead: :key key-or-jwk
 ```
 
 ```lisp

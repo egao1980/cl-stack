@@ -1,7 +1,7 @@
 # wasm: WebAssembly modules, text, binary and an engine
 
 **Epic:** [cl-stack#946](https://github.com/egao1980/cl-stack/issues/946). **3.0 features:** [wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4).
-**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Slice 6 (snapshots) as `wasm-protocol` 0.6.0 and `wasm-backend-lisp` 0.3.0 ([wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)). Slice 7 (the REPL) as `repl-backend-wasm` 0.1.0 ([#981](https://github.com/egao1980/cl-stack/issues/981)), save as `.wasm` in 0.2.0 ([repl-backend-wasm#2](https://github.com/egao1980/repl-backend-wasm/issues/2)). Slice 8 (WAT mode of the micro harness) as `cl-stack-micro` 0.10.0 ([cl-stack-micro#33](https://github.com/egao1980/cl-stack-micro/issues/33)), with `split-wat-input` in `wasm-protocol` 0.7.0. WebAssembly 3.0 complete in `wasm-protocol` 0.17.0 and `wasm-backend-lisp` 0.10.0 ([wasm-protocol#44](https://github.com/egao1980/wasm-protocol/issues/44)): all 258 frozen wg-3.0 files pass. Slice 9 (WAT as Lisp forms) as `wasm-protocol` 0.18.0 ([wasm-protocol#56](https://github.com/egao1980/wasm-protocol/issues/56)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
+**Status:** slice 1 shipped as `wasm-protocol` 0.1.0 ([wasm-protocol#1](https://github.com/egao1980/wasm-protocol/issues/1)), slice 2 as 0.2.0 ([wasm-protocol#2](https://github.com/egao1980/wasm-protocol/issues/2)), slice 3 (validation) as 0.3.0 ([wasm-protocol#3](https://github.com/egao1980/wasm-protocol/issues/3)); slice 1 follow-ups: 0.3.2 `use-value` takes the target's name ([wasm-protocol#16](https://github.com/egao1980/wasm-protocol/pull/16)), 0.4.1 `read-wat-input :redefine` ([wasm-protocol#17](https://github.com/egao1980/wasm-protocol/pull/17)). Slice 4 (engine protocol, conformance runner) as 0.4.0 ([wasm-protocol#13](https://github.com/egao1980/wasm-protocol/issues/13)); slice 4b (the interpreter) as `wasm-backend-lisp` 0.1.0 ([wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1)): the whole wg-2.0 suite passes. Slice 5 (the debugger) as `wasm-protocol` 0.5.0 ([wasm-protocol#19](https://github.com/egao1980/wasm-protocol/issues/19), [#18](https://github.com/egao1980/wasm-protocol/issues/18)) and `wasm-backend-lisp` 0.2.0 ([wasm-backend-lisp#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)). Slice 6 (snapshots) as `wasm-protocol` 0.6.0 and `wasm-backend-lisp` 0.3.0 ([wasm-backend-lisp#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)). Slice 7 (the REPL) as `repl-backend-wasm` 0.1.0 ([#981](https://github.com/egao1980/cl-stack/issues/981)), save as `.wasm` in 0.2.0 ([repl-backend-wasm#2](https://github.com/egao1980/repl-backend-wasm/issues/2)). Slice 8 (WAT mode of the micro harness) as `cl-stack-micro` 0.10.0 ([cl-stack-micro#33](https://github.com/egao1980/cl-stack-micro/issues/33)), with `split-wat-input` in `wasm-protocol` 0.7.0. WebAssembly 3.0 complete in `wasm-protocol` 0.17.0 and `wasm-backend-lisp` 0.10.0 ([wasm-protocol#44](https://github.com/egao1980/wasm-protocol/issues/44)): all 258 frozen wg-3.0 files pass. Slice 9 (WAT as Lisp forms) as `wasm-protocol` 0.18.0 ([wasm-protocol#56](https://github.com/egao1980/wasm-protocol/issues/56)). Demo: [cl-stack-demos `harness/wasm`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm).
 
 A WebAssembly session behind [`repl-protocol`](repl.md), so `cl-stack-micro` can run a loop where the model's reply is annotated WAT. The engine is our own interpreter, in-process, with no native library and no helper process. A session saves as a standard `.wasm` file.
 
@@ -26,10 +26,16 @@ Scope: the WebAssembly **2.0** core text format without SIMD, plus `.wast` scrip
 (read-wat source) → wasm-module
   ;; SOURCE: string, character stream, octet vector (UTF-8) or pathname (read as octets).
   ;; "(module …)" or bare module fields (an implicit module); anything else is malformed.
-(read-wat-input source &key module) → (values object kind)
+(read-wat-input source &key module redefine) → (values object kind replaces)
   ;; kind :module → a wasm-module
   ;; kind :fields → list of fields, ids resolved as if appended to MODULE
   ;; kind :instructions → list of instructions (folded or flat), ids resolved against MODULE
+  ;; REDEFINE T (0.4.1): a field whose $name MODULE defines in the same index space and
+  ;; class redefines it and takes its index (adds none); an import is not redefined by
+  ;; a definition, and a name defined twice in SOURCE is still a duplicate.
+  ;; Third value for :fields: the alist ((new . old) ...) in input order, NEW the field
+  ;; read and OLD MODULE's field, ready for VALIDATE-FIELDS :REPLACES; NIL when nothing
+  ;; is redefined (always NIL for :module and :instructions).
 (read-wast source) → list of wast-command
 
 ;;; printing
@@ -142,7 +148,7 @@ CLOS classes with readers. Every field, every instruction and the module are `wa
 | `wat-unknown-identifier` | `wat-syntax-error` | `wat-unknown-identifier-name` (no `$`), `wat-unknown-identifier-space` (`:func :local :label :type :table :memory :global :elem :data`) | `use-value` (an integer index) |
 
 - `skip-field` is offered for an error found while parsing a top-level module field whose parentheses balance (unexpected token, unknown operator, bad number or string): the field is dropped and reading goes on with the next field. Not offered for unbalanced parentheses, errors outside a field, or errors of identifier resolution and type-use checks, which need the whole module.
-- `use-value` resolves the unknown identifier to the given index, keeping the name.
+- `use-value` resolves the unknown identifier to the entry at the given index, taking that entry's name (or none, printed as the number); the printed WAT reads back (0.3.2, [wasm-protocol#16](https://github.com/egao1980/wasm-protocol/pull/16)).
 - Malformed `.wast` command structure is a `wat-syntax-error` too.
 
 ### Check
@@ -324,7 +330,9 @@ Scope: the WebAssembly **2.0** core validation algorithm without SIMD ([wasm-pro
 
 (validate-fields fields module &key replaces) → FIELDS
   ;; FIELDS: one field, or a list of fields in order, as (read-wat-input text :module MODULE)
-  ;;   returns for kind :fields (a func with an inline export is two fields).
+  ;;   returns for kind :fields (a func with an inline export is two fields). With
+  ;;   REDEFINE T (0.4.1) a same-name, same-class field replaces MODULE's field and takes
+  ;;   its index; read-wat-input's third value is then REPLACES.
   ;; MODULE: the context, not modified, assumed valid (validate-module ran on it).
   ;; REPLACES: alist ((new . old) …): NEW (a member of FIELDS) redefines OLD (a member of
   ;;   (module-fields MODULE), same class): NEW takes OLD's place and index. Other fields
@@ -854,8 +862,11 @@ Scope: the engine operations a live debugger needs, so `repl-backend-wasm` (slic
   ;; params or several results, call_indirect). The validator and binary writer use it.
 
 ;;; additions to slice 1 and 3
-(read-wat-input source &key module redefine func)   ; FUNC: ids of locals ($x) resolve
-                                                    ; against FUNC's params and locals
+(read-wat-input source &key module redefine func)   ; FUNC (0.5.0): ids of locals ($x) resolve
+                                                    ; against FUNC's params and locals. REDEFINE
+                                                    ; and the third value are slice 1's (0.4.1):
+                                                    ; ((new . old) ...) goes to validate-fields
+                                                    ; :replaces
 (type-instructions instructions &key module results locals)  ; LOCALS: list of val-types
                                                     ; the sequence's local.* see
 (invoke instance function args &key fuel max-depth step)  ; STEP: call STEP-CALL
@@ -919,7 +930,7 @@ A **stop** is a condition signalled while the call's frames are in place. Its cl
 
 `redefine-fields` (the protocol; capability `:redefine`, else `wasm-not-supported`):
 
-1. Reads SOURCE with `read-wat-input :module (instance-module instance) :redefine t`; kind `:fields` (else `wasm-access-error` `"not module fields"`).
+1. Reads SOURCE with `read-wat-input :module (instance-module instance) :redefine t`; kind `:fields` (else `wasm-access-error` `"not module fields"`), and its third value is the `((new . old) ...)` alist passed as `:replaces` in step 3.
 2. Refuses with `wasm-access-error`: an import (`"cannot add an import to a live instance"`), a start (`"cannot add a start to a live instance"`), and a redefinition that changes a type: function type (params and results, compared as the validator compares function types), global value type or mutability, table ref type (`"type of a live field cannot change"`). Other instances may be linked to the field; frames run it.
 3. `validate-fields fields module :replaces replaces` (`wasm-validation-error` as in slice 3).
 4. `engine-redefine-fields instance fields replaces merged-module`, then the instance's module is MERGED-MODULE: MODULE's fields with each OLD replaced by its NEW, the other fields appended.
