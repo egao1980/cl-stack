@@ -67,17 +67,17 @@
 
 (deftest oci-dexador-cleartext-ok
   "OCI http-backend-dexador GET against local fixture."
-  (with-fixture ()
+  (with-fixture (port local-origin)
     ;; Avoid MAKE-DEXADOR-BACKEND soft-load of optional br/zstd from local trees.
     (let ((*http-backend* (make-instance 'dexador-backend)))
-      (let ((res (http:get (fixture-url "/ok"))))
+      (let ((res (http:get (fixture-url port "/ok"))))
         (ok (= 200 (response-status res)))
         (ok (equalp (babel:string-to-octets "ok") (response-body res)))))))
 
 (deftest oci-redirect-policy-corpus
   "Drive redirect-policy vectors through OCI dexador (follow / max-redirects)."
   (let ((rows (%read-form (%corpus-file "http/redirect-policy/vectors.lisp"))))
-    (with-fixture ()
+    (with-fixture (port local-origin)
       (let ((*http-backend* (make-instance 'dexador-backend)))
         (dolist (row rows)
           (testing (princ-to-string (getf row :id))
@@ -85,7 +85,7 @@
                    (follow (getf row :follow-method))
                    (path (format nil "/redirect/~A" status))
                    (max (if (eq follow :none) 0 5))
-                   (res (http:get (fixture-url path) :max-redirects max)))
+                   (res (http:get (fixture-url port path) :max-redirects max)))
               (ecase follow
                 (:none
                  (ok (= status (response-status res))))
