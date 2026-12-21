@@ -1,8 +1,8 @@
 # process-protocol (P2) — subprocess
 
 **Issues:** [#106](https://github.com/egao1980/cl-stack/issues/106)  
-**Current (2026-12-06):** `process-protocol` **0.4.2**, `process-backend-uiop` **0.3.5**.  
-**Status:** brief **locked**. The CLOS protocol and the UIOP backend are **shipped** (OCI protocol **0.3.0** / uiop **0.2.0**). Versions **0.4.0** / **0.3.0** add process groups and tree kill ([process-protocol#9](https://github.com/egao1980/process-protocol/issues/9)). Cookbook: [process.md](../cookbooks/process.md)
+**Current (2026-12-21):** `process-protocol` **0.13.0**, `process-backend-uiop` **0.5.0**.  
+**Status:** brief **locked**. The CLOS protocol and the UIOP backend are **shipped** (OCI protocol **0.13.0** / uiop **0.5.0**). Versions **0.4.0** / **0.3.0** add process groups and tree kill ([process-protocol#9](https://github.com/egao1980/process-protocol/issues/9)); **0.13.0** / **0.5.0** add explicit child signals ([process-protocol#14](https://github.com/egao1980/process-protocol/issues/14)). Cookbook: [process.md](../cookbooks/process.md)
 
 A portable way to spawn a process, talk to it through pipes, wait for it and kill it. Python has `subprocess`, Java has `ProcessBuilder`, and UIOP has `run-program`. This protocol gives apps one interface. Backends wrap UIOP (the default) or implementation-private escapes.
 
@@ -29,6 +29,7 @@ Conventions: [API.md](../API.md).
 | **User interrupt** (0.8.0) | `user-interrupt` is a `deftype` over the native class, plus `user-interrupt-supported-p`. The `continue` restart resumes. | Existing `handler-case` code keeps working. SBCL and CCL need a handler to get there, and ABCL a SIGINT handler. |
 | **Unsupported Lisp** | `add-exit-hook` signals `process-error`; the `-supported-p` predicates say NIL | Never a silent no-op (cl-stack#882) |
 | **Command lines** (0.12.0) | One pure `parse-command-line` turns a command string into the argv list `run` / `launch` take. Two grammars: `:posix` (shell words, no expansion) and `:windows` (MSVC CRT rules), plus `command-line-words` with each word's span and quoted flag. No file probes: the CreateProcess program search is cl-stack-pathlib's `resolve-command-line`, which depends on process-protocol. | Callers split strings on spaces themselves and break on `C:/Program Files/…` (lisp-mcp#129). The string → argv step belongs next to the argv API, once. |
+| **Explicit child signals** (0.13.0) | `kill :signal` sends a chosen signal (name or number via `signal-number`), takes precedence over `:force`, and never falls back to termination. `process-send-signal` is a separate generic with a default `process-not-supported` method. `:tree t` targets the process group, with `process-group-error` and a `continue` restart for a handle launched without one. | `kill` only sent TERM or KILL, so a REPL shell backend had to send SIGINT and SIGCONT through a second `sh -c 'kill -INT -PGID'` (process-protocol#14). A separate generic keeps older backends that ignore extra `process-kill` keywords from turning an explicit signal into a termination. |
 
 ```lisp
 (defclass process-backend () ())
@@ -41,6 +42,7 @@ Conventions: [API.md](../API.md).
 (defgeneric backend-launch (backend command &key …) → process-handle)
 (defgeneric process-wait (handle &key timeout) → exit-code)
 (defgeneric process-kill (handle &key force tree))   ; tree: 0.4.0
+(defgeneric process-send-signal (handle signum &key tree &allow-other-keys)) ; 0.13.0 → T
 (defgeneric process-alive-p (handle))
 (defgeneric process-stdin (handle))
 (defgeneric process-stdout (handle))
@@ -166,6 +168,26 @@ Pure. `parse-command-line` is `(mapcar #'command-line-word-text (command-line-wo
 
 **Tests** (`tests/command-line-test.lisp`): both grammars and the word spans on every platform.
 
+### Explicit child signals (0.13.0)
+
+[process-protocol#14](https://github.com/egao1980/process-protocol/issues/14). `kill` only sent TERM or KILL (`:force`). A REPL shell backend that needs SIGINT (and SIGCONT) for the session's process group did it through a second `sh -c 'kill -INT -PGID; kill -CONT -PGID'`.
+
+```lisp
+(kill handle :signal :int)             ; → T, the direct child
+(kill handle :signal :cont :tree t)    ; → T, the process group
+(kill handle :signal 15)               ; explicit signal numbers too
+
+(define-condition process-not-supported (process-error) ())  ; unsupported delivery
+(defgeneric process-send-signal (handle signum &key tree &allow-other-keys)) ; → T
+```
+
+`kill` accepts an explicit `:signal`: the names and numbers `signal-number` understands (an unknown name signals `process-signal-error` with its `use-value` restart). It takes precedence over `:force` and never falls back to termination: the signal is delivered once through `process-send-signal`. Omitting `:signal` keeps the existing `process-kill` behaviour unchanged.
+
+- `process-send-signal` is the separate backend operation, taking a numeric signal as `signal-number` returns. Its default method signals `process-not-supported`, a `process-error`. Backends implement it apart from `process-kill`, so an older backend that ignores extra keywords to `process-kill` never treats an explicit signal as a termination request.
+- `:tree t` targets the process group created by `:process-group t`. A handle launched without a group signals `process-group-error` with a `continue` restart that sends the same signal to the direct child only.
+- UIOP backend (0.5.0): Unix SBCL, ECL and CCL deliver the signal to the direct child with `kill(2)`; SBCL with `:tree t` sends to the group with `killpg(2)`, also after the leader exited, using the same group-lifetime check as tree kill. Signaling a child already reaped does nothing and returns T. Windows: UIOP / SBCL cannot yet launch a child in a new console process group, so delivery signals `process-not-supported`; targeted Ctrl+Break as `:signal :break :tree t` waits for that group. Ctrl+C cannot be targeted.
+- Tests (`process-protocol/tests/tree-test.lisp`: numeric and named signals, force precedence, restart reuse, zero kills on unsupported delivery; `process-backend-uiop/tests/signal-test.lisp`: direct delivery, ignored signal stays alive, grandchild isolation, group delivery live and after leader exit, missing-group continue, signal after reap, Windows unsupported).
+
 ---
 
 ## Non-goals
@@ -186,4 +208,5 @@ Pure. `parse-command-line` is `(mapcar #'command-line-word-text (command-line-wo
 - [ ] Process trees: `:process-group` / `kill :tree` / `process-pid` / `supports-p` ([process-protocol#9](https://github.com/egao1980/process-protocol/issues/9)). Protocol **0.4.0** ([#10](https://github.com/egao1980/process-protocol/pull/10)) comes first, then uiop **0.3.0** ([#12](https://github.com/egao1980/process-backend-uiop/pull/12)).
 - [ ] Exit hooks + `user-interrupt` on SBCL, CCL, ECL and ABCL ([process-protocol#23](https://github.com/egao1980/process-protocol/issues/23)). The contract is `tests/exit-test.lisp`.
 - [ ] `parse-command-line` + `command-line-words` + `command-line-syntax-error` ([process-protocol#37](https://github.com/egao1980/process-protocol/issues/37)). The contract is `tests/command-line-test.lisp`. Then pathlib's `resolve-command-line`, then lisp-mcp `repl-spawn` ([lisp-mcp#129](https://github.com/egao1980/lisp-mcp/issues/129)).
+- [x] Explicit child signals: `kill :signal`, `process-send-signal` and `process-not-supported` ([process-protocol#14](https://github.com/egao1980/process-protocol/issues/14)) — protocol **0.13.0** ([#41](https://github.com/egao1980/process-protocol/pull/41)), then UIOP **0.5.0** ([process-backend-uiop#44](https://github.com/egao1980/process-backend-uiop/pull/44)).
 - [ ] Move the users over (cl-stack#882): supervisor-protocol, browser-protocol, http-backend-async, llama-cpp and tui-backend-tty to `add-exit-hook`; cl-stack-micro, cl-stack-code and lisp-mcp to `user-interrupt`.
