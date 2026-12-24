@@ -68,11 +68,13 @@ With [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) **0.1.8+**, wh
     (stack-http:response-json res)))    ; hash-table; null → :null
 ```
 
-As an escape hatch you can bind yason:
+Plain `http-protocol` takes `:json` bodies once `json-protocol/http` is loaded (json-protocol 0.8.0): it registers `:json` with `http-protocol:register-data-codec`, and the codec follows `*json-backend*`. As an escape hatch you can bind yason:
 
 ```lisp
-(asdf:load-system "json-backend-yason")  ; sets *json-backend*
-(stack-json:install-http-json-hooks)
+(asdf:load-system "json-protocol/http")
+(asdf:load-system "json-backend-yason")
+(let ((stack-json:*json-backend* (json-backend-yason:make-yason-backend)))
+  …)                                     ; or (json-backend-yason:use-yason-backend)
 ```
 
 ---
