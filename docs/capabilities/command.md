@@ -1,6 +1,8 @@
 # command-protocol (K0–K4) — declared commands
 
 **Research:** [flutter.md](../research/flutter.md) (F6, F7, F14: scope, standard commands, typed calls both ways) · [clim.md](../research/clim.md) (M1, M2, M6, M8: CLIM's `define-command`, command tables, translators, input context)
+**Research (open-source libraries):** [ui-oss-libraries.md](../research/ui-oss-libraries.md) (O19–O22: key-binding resolution, slots, an argument picker, Embark's lessons for presentations)
+**Decided (user, 2026-12-24):** O19–O22 are accepted with the rest of that note (ui.md decision 24). See [Accepted from the open-source library check](#accepted-from-the-open-source-library-check).
 **Decided (user, 2026-12-12):** declared commands, in a first-party `command-protocol`; argument types are schema-protocol; the UI is async and distributed from the start. See [ui.md](ui.md), decisions 16–18.
 **Builds on:** [schema](schema.md) (argument and result types, validation, coercion) · [logic](logic.md) (`policy-protocol`: permit / ask / forbid) · [i18n](i18n.md) (labels)
 **Consumers:** [ui](ui.md) · [tui](tui.md) · [agent-tools](agent-tools.md) and [mcp](mcp.md) · [cli](cli.md) · [cl-stack-code](cl-stack-code.md) slash commands
@@ -61,8 +63,22 @@ palette                    (JSON schema) (argv)
 | **Data form** | `(invocation->data invocation)` and back: a plain tree (strings, numbers, lists, alists) through the argument schemas. JSON, MessagePack and the rest come from the serdes stack | One wire form for tools, MCP, logs and replay |
 | **Text form** | Not in K0. A one-line text form (`rename-item --name Draft`) is the cli adapter's job | cli-protocol owns dialects (POSIX, PowerShell, CMD); no second syntax here |
 | **Labels and help** | `:label` and `:documentation` are strings or i18n keys. The default label comes from the name | i18n-protocol already resolves keys |
-| **Shortcuts** | `:shortcut` is a hint (a chord name string). Consumers bind it or ignore it | Key handling belongs to ui-protocol and tui-protocol |
+| **Shortcuts** | `:shortcut` is a chord name string: the command's default binding. Which binding wins is resolved here (O19, below); delivering key events stays with ui-protocol and tui-protocol | One resolution rule for composed UIs |
 | **Redefinition** | Re-evaluating `define-command` replaces the declaration in place and bumps a registry generation number | Live images: consumers re-derive menus and tool lists when the generation changes (ui-protocol's `redefined` subscription) |
+
+## Accepted from the open-source library check
+
+User, 2026-12-24 (ui.md decision 24). Sources and reasoning are in [ui-oss-libraries.md](../research/ui-oss-libraries.md). The details are proposals until the slice's contract is written; which slice carries them is open question 8.
+
+- **O19. Key-binding resolution.** This replaces the "Shortcuts" row above: a shortcut is no longer only a hint.
+  - A binding is data: a chord or chord sequence, a command, optional arguments, a context rule. A declaration's `:shortcut` is the command's default binding.
+  - The context is the scope. A binding in a deeper scope wins; among equals, the later definition wins.
+  - A user layer comes last. It can rebind and unbind.
+  - A chord prefix that is also a complete binding waits a short time; consumers show the pending prefix.
+  - Context rules are logic-protocol rules over scope facts. command-protocol resolves; ui-protocol and tui-protocol deliver key events and show the result.
+- **O20. Slots.** A slot is a named place that another system can contribute to. A contribution is data: a command (for a menu, toolbar or status slot) or a UI part (for a view slot), with an order and an availability rule. command-protocol owns the registry of slots and command contributions; the `slot` node is ui-protocol's.
+- **O21. An argument picker.** `missing-arguments` already says what is missing. A consumer fills a missing argument with a picker when its schema is a choice from a source (possibly asynchronous), and with a form otherwise. The picker has single or multiple choice, a step counter and a back step; the steps are the pending invocation.
+- **O22. Requirements for presentations (K4).** From Embark and Raycast: a default command per argument type; running a command on a selected set; cycling between candidate targets when several types fit; exporting a candidate set to a view; confirmation for `:destructive` commands; a primary and a secondary command per item.
 
 ---
 
@@ -229,3 +245,4 @@ Demo (with K0, extended per slice): the fixture command set driven three ways wi
 5. **Existing declarations:** migrate cl-stack-code's slash commands and the agent tool schemas onto commands (behaviour unchanged), or only new code?
 6. **Async results:** should `run-command` have a sibling that returns a promise (event-protocol), or is that always the consumer's job?
 7. **Scope of a registry:** one global registry per image (proposed, like classes), or registries as objects so two programs in one image can use the same name differently?
+8. **O19 and O20** (key-binding resolution, slots): in the first contract (K0), or a slice of their own after it?
