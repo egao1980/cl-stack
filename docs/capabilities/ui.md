@@ -1307,7 +1307,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 **Generated names and types.**
 
 - Name: `-` goes before an upper-case letter that follows a lower-case letter or a digit, and before the last letter of an upper-case run that a lower-case letter follows; then the name is folded to one case. `IupSetStrAttribute` → `iup-set-str-attribute`, `IupSetRGBId2` → `iup-set-rgb-id2`, `IupConvertXYToPos` → `iup-convert-xy-to-pos`, `IupVboxv` → `iup-vboxv`. `IUP_CLOSE` → `+iup-close+`.
-- Types: `const char*` parameter → `:string` (NIL is NULL); `char*` result → `:string` (NULL is NIL; IUP owns the memory); every other pointer, `Icallback` and `Iparamcb` → `:pointer`; `int`, `float`, `double`, `unsigned char`, `void` as themselves.
+- Types: `const char*` parameter → `:string` (NULL is `(cffi:null-pointer)`; CFFI 0.24.1 refuses NIL there); `char*` result → `:string` (NULL is NIL; IUP owns the memory); every other pointer, `Icallback` and `Iparamcb` → `:pointer`; `int`, `float`, `double`, `unsigned char`, `void` as themselves.
 - Stored pointers. IUP keeps the `value` pointer of `IupSetAttribute`, `IupSetAttributeId`, `IupSetAttributeId2` and `IupSetGlobal`, and `str` of `IupSetLanguageString`: these are `:pointer`. Strings go through the copying `IupSetStrAttribute` family.
 - A callback is a `cffi:defcallback` passed to `iup-set-callback`. The binding keeps no registry: dispatch by handle is the backend's.
 
@@ -1443,7 +1443,7 @@ The handle of an `Ihandle*` is not kept in an IUP attribute: the table is the on
 
 - `backend-start`: `open-iup` on the calling thread, which becomes the UI thread, and one hidden element with `POSTMESSAGE_CB`. An `iup-open-error` is signalled as it is.
 - `backend-run-loop`: `iup-main-loop` under masked float traps. `backend-quit`: any thread; the loop returns after the callback that is running. `backend-stop`: destroys what is left and `close-iup`; a second call does nothing.
-- `backend-wake` and `backend-call`: any thread, through `iup-post-message` to the message element. The posted message runs the queued calls, then `ui-run-step`.
+- `backend-wake` and `backend-call`: any thread, through `iup-post-message` to the message element. The posted message runs the queued calls, then `ui-run-step`. A message that arrives while an op or a commit is on the stack (`IupShow` pumps messages) is deferred and posted again when the outermost op returns; inside `backend-wait` it runs the queued calls and choosers and leaves the step to the driver.
 - `backend-wait backend run seconds`: pumps IUP events (`iup-loop-step`) until something is queued for the run or the time passed. A driver with no main loop (the tests) steps a run with `ui-run-step` and `backend-wait`.
 - `backend-schedule`: an IUP `timer`; no event-protocol loop is needed. `backend-clock`: real time.
 - `backend-ui-thread-p`: true on the thread of `backend-start`. `backend-requires-main-thread-p`: true on macOS only.
