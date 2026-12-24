@@ -4,7 +4,7 @@
 **Requested (user, 2026-12-24):** "we have sat / logic solver add linear / quadric programming / optimization to implement layout constraints and other similar problem solving (as protocol with backends)".
 **Builds on:** the [logic family](logic.md) (same conventions: problems as data, cores, certificates, sessions, exact rationals) · [conditions](conditions.md) · [API.md](../API.md)
 **First consumer:** layout constraints in [ui-protocol](ui.md#layout-constraints) (decision 27).
-**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). OP2–OP8 are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0 and OP1 contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
+**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). **OP5a built** (2026-12-24, [cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): `cl-stack-highs` **1.16.1.0** and `optimize-backend-highs` **0.1.0**, linear problems, with the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs). OP2–OP8, OP5a apart, are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0, OP1 and OP5a contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
 
 The logic family answers questions over facts (Datalog) and over Booleans (SAT, with pseudo-Boolean objectives). It has no numbers to solve for. This brief adds them: find values for real variables under linear constraints that minimise a linear or convex quadratic objective.
 
@@ -17,7 +17,7 @@ The logic family answers questions over facts (Datalog) and over Booleans (SAT, 
 | integer variables | in `optimize-backend-simplex` | Branch and bound over the simplex; `:integer` and `:boolean` variables | **OP3** |
 | `optimize-protocol/sat` | in `egao1980/optimize-protocol` (separate system) | The bridge to [sat-protocol](logic.md): a 0–1 problem as a pseudo-Boolean `minimize`, and back | **OP3** |
 | `logic-protocol/optimize` | in `egao1980/logic-protocol` (separate system) | The bridge to Datalog: variables, constraints and objective terms derived as facts; the delta of facts becomes add and remove in a session | **OP4** |
-| native backends | a binding and a backend repo per library, see [Native libraries](#native-libraries) | Existing solvers wrapped behind the same protocol (user, 2026-12-24: "wrap existing native optimization libraries too"): HiGHS first, then OSQP; Clarabel, SCIP, Ipopt and NLopt after | **OP5a–OP5f** |
+| native backends | a binding and a backend repo per library, see [Native libraries](#native-libraries) | Existing solvers wrapped behind the same protocol (user, 2026-12-24: "wrap existing native optimization libraries too"): HiGHS first, then OSQP; Clarabel, SCIP, Ipopt and NLopt after. Built: `cl-stack-highs` 1.16.1.0 and `optimize-backend-highs` 0.1.0 (OP5a, linear problems) | **OP5a–OP5f** |
 | ui-protocol layout | [ui.md](ui.md#layout-constraints) | Layout constraints as data, solved here | **UY** in ui.md |
 
 ---
@@ -584,11 +584,11 @@ Callbacks (`Highs_setCallback`, `Highs_startCallback`, `Highs_stopCallback`, the
 
 ### OP5a contract: optimize-backend-highs 0.1.0
 
-This section is the contract for the backend half of slice OP5a ([cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): the repository [`egao1980/optimize-backend-highs`](https://github.com/egao1980/optimize-backend-highs), system and package `optimize-backend-highs`, version 0.1.0. It is a backend of the published `optimize-protocol` 0.1.0 for linear problems, on the safe layer of `cl-stack-highs` 1.16.1.0. Everything here is a locked decision. Where it differs from "Shape of a native backend" and "Trust and exactness" above, this section decides for 0.1.0 (see the table at its end).
+This section is the contract for the backend half of slice OP5a ([cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): the repository [`egao1980/optimize-backend-highs`](https://github.com/egao1980/optimize-backend-highs), system and package `optimize-backend-highs`, version 0.1.0. It is a backend of `optimize-protocol` for linear problems, on the safe layer of `cl-stack-highs` 1.16.1.0. Everything here is a locked decision. Where it differs from "Shape of a native backend" and "Trust and exactness" above, this section decides for 0.1.0 (see the table at its end). The section was sealed against `optimize-protocol` 0.1.0 and amended after the build to what was built; the amendments are marked "as built".
 
 #### Surface
 
-Depends on `optimize-protocol` 0.1.0 and `cl-stack-highs` 1.16.1.0, and uses only what they export.
+Depends on `optimize-protocol` 0.2.0 (as built; sealed and built against 0.1.0) and `cl-stack-highs` 1.16.1.0, and uses only what they export.
 
 ```lisp
 (make-instance 'highs-backend &key (tolerance 1d-9)) → backend
@@ -599,6 +599,7 @@ Depends on `optimize-protocol` 0.1.0 and `cl-stack-highs` 1.16.1.0, and uses onl
 ```
 
 - **Capabilities.** No `:exact` (HiGHS computes in doubles), no `:integer` (0.1.0 is linear; `solve` itself refuses an `:integer` variable with `optimize-unsupported` and its `use-backend` restart, before the backend runs), no `:core` (the protocol's default core method). `solution-exact-p` is false on every answer, `:budget` included: the backend passes `:exact-p nil` to `make-solution`.
+- **Strengths, `:lex` and sessions (as built).** The backend declares none of them. Under `optimize-protocol` 0.2.0 they work through the protocol's defaults: the stages and the re-solving session.
 - **`tolerance`** is a non-negative real; anything else is a `type-error` from `make-instance`. It is the caller's statement of how far a double from HiGHS may be from the number it stands for.
 - **Loading never changes `*optimize-backend*`**, set or NIL. The caller names the backend with `:backend` or binds the variable.
 - **The native library** is the binding's business: missing, `(asdf:load-system "optimize-backend-highs")` fails with the binding's `asdf-native:native-library-not-found`. The backend adds no fall-back.
@@ -629,7 +630,16 @@ The model, from `problem-rows` and `problem-objective-terms`:
 
 - **Columns**: the variables in declaration order, with their bounds as HiGHS column bounds (NIL: none), and the objective coefficients as costs. No objective: zero costs, minimised.
 - **Rows**: the constraint rows that have terms, in order: `<=` is `(-inf, rhs]`, `>=` is `[rhs, +inf)`, `=` is `[rhs, rhs]`. The protocol's bound rows `(:lower x)` / `(:upper x)` are not HiGHS rows.
-- **Sense** as given. Numbers go to HiGHS as the nearest doubles.
+- **Sense** as given. Numbers go to HiGHS as the nearest doubles, after the scaling below.
+
+**Scaling (as built).** HiGHS treats costs of 1e20 and more as infinite, fails between about 1e18 and 1e20, and refuses row coefficients above 1e15 and right-hand sides of 1e20 and more. So the backend scales, exactly and in rationals, before the doubles are made:
+
+- **Costs.** With m the largest absolute objective coefficient: no scaling when m = 0 or `1/10000 <= m <= 1000000`; otherwise every cost is divided by m.
+- **Rows.** Each row is scaled the same way by its largest absolute coefficient: its coefficients and its right-hand side.
+- **Back.** Row duals are scaled back exactly: times the cost scale, divided by the row scale. Duals of bounds are residuals over the caller's own numbers, as below. Farkas multipliers are divided by the row scale and normalised again. Values and rays are untouched.
+- **Not handled.** A bound of 1e20 and more is no bound to HiGHS. Variables are not scaled. Coefficients more than `10^9` apart inside one row stay as they are.
+
+**Cost range (as built).** If a non-zero cost, as given to HiGHS, is below `10^-7` of the largest (HiGHS's dual feasibility tolerance), `backend-solve` signals an `optimize-error` (its class, `highs-cost-range`, is not exported) before HiGHS runs: `10^30 x + y` is refused, `10^30 x + 10^23 y` is not. With such a spread HiGHS returned wrong optima, and an answer to a problem with soft constraints carries no certificate in 0.2.0 that would show it. The error is the only honest answer.
 
 Answered **without HiGHS** (0 iterations, statistics status `:notset`), checked in this order:
 
@@ -648,6 +658,7 @@ Back, per status:
 
 - `presolve` `"off"` and `solver` `"simplex"`: the answer is a vertex with a basic dual solution (an interior point would not reconstruct), rays come with infeasible and unbounded answers, and the iteration count and limit are the simplex's own. `simplex_iteration_limit` carries the budget. Output stays off. Any other option is the backend's choice, provided the iteration count of a problem stays the same from run to run.
 - `:optimal`, `:infeasible` and `:unbounded` are answered as above. **A status HiGHS did not decide is resolved, never passed on as an answer:** on `:unbounded-or-infeasible` the backend runs the same rows with zero costs (feasible: the problem is unbounded, and a primal simplex run, `simplex_strategy` 4, gives the point and the ray; infeasible: that run's dual ray is the certificate). An `:infeasible` answer without a dual ray is run again with zero costs and the dual simplex (`simplex_strategy` 1): the rows and so the infeasibility are the same, the dual is trivially feasible, and the dual simplex ends with a ray. An `:unbounded` answer without a primal ray is run again with the primal simplex. The iterations of every run count.
+- **Spanning row (as built).** A model with no rows that HiGHS ends `:unbounded` without a primal ray gets, in the resolution run only, one extra free row: the sum of all columns, with no bound on either side. With a row HiGHS runs its simplex and returns a point and a ray. The row constrains nothing and its dual is never returned.
 - If HiGHS still gives no ray, or ends in any other status (`:solve-error`, `:unknown`, …), the backend signals `optimize-error` with the status in its report. It never returns an `:optimal`, `:infeasible` or `:unbounded` answer without its certificate.
 - A `cl-stack-highs:highs-error` passes through as it is: not caught, not turned into a status.
 
@@ -667,16 +678,57 @@ A step is one HiGHS simplex iteration, plus one closing step. A solve whose HiGH
 
 | Sketch | 0.1.0 | Why, and the follow-up |
 |---|---|---|
-| `check-certificate` "within a tolerance the caller sets" | the tolerance is the backend's, used once, in the reconstruction; `check-certificate` stays exact | `check-certificate` 0.1.0 has no tolerance argument and the conformance suite is exact for every backend. A tolerance in the checker and a tolerance-aware suite are a protocol change (design issue on optimize-protocol) |
-| exact repair from HiGHS's basis, `(solve … :exact t)` | absent | optimize-backend-simplex 0.1.0 exports no way to start from a basis (design issue there). Until then: problems with small denominators are exact through the reconstruction, others are answered with a certificate the checker may refuse |
-| "loading a native backend registers it"; `default-backend` picks by size and capability | loading does nothing to `*optimize-backend*` | the protocol has no registry: `(default-backend)` is `*optimize-backend*`. A registry is a protocol change |
+| `check-certificate` "within a tolerance the caller sets" | the tolerance is the backend's, used once, in the reconstruction; `check-certificate` stays exact | `check-certificate` 0.1.0 and 0.2.0 have no tolerance argument and the conformance suite is exact for every backend. A tolerance in the checker and a tolerance-aware suite are a protocol change: [optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6) |
+| exact repair from HiGHS's basis, `(solve … :exact t)` | absent | optimize-backend-simplex exports no way to start from a basis and the protocol has no hint: [optimize-backend-simplex#4](https://github.com/egao1980/optimize-backend-simplex/issues/4). Until then: problems with small denominators are exact through the reconstruction, others are answered with a certificate the checker may refuse |
+| "loading a native backend registers it"; `default-backend` picks by size and capability | loading does nothing to `*optimize-backend*` | the protocol has no registry: `(default-backend)` is `*optimize-backend*`. A registry is a protocol change: [optimize-protocol#7](https://github.com/egao1980/optimize-protocol/issues/7) |
 | "a float backend is tested within a stated tolerance" | the published conformance suite passes unmodified, exactly; larger generated problems are compared with the exact simplex within `1/1000000` of the objective | the suite's problems have small denominators |
+| numbers go to HiGHS as they are | costs and rows scaled, a cost range refused, a spanning row for a model with no rows (as built; see above) | HiGHS's limits on large numbers; an unbounded model with no rows gave no ray |
 
 #### Tests
 
-`optimize-backend-highs/tests` (Rove, 206 cases, then the protocol's conformance suite, unmodified, on `(make-instance 'highs-backend)`): `simplest-rational` on numbers whose answer was computed by trying every denominator; capabilities, tolerance, statistics, `:integer` refused with the restart; loading leaves `*optimize-backend*` alone; fixed problems with their values, duals of rows and of bounds, Farkas multipliers and rays, each certificate accepted by the exact checker and refused when tampered with; `1/3` reconstructed exactly, and not reached at tolerance 0, where the checker says why; status and objective equal to `optimize-backend-simplex` on generated 4 x 5 problems, status and objective within `1/1000000` on 8 x 10 and 12 x 14; transportation and assignment problems with the optimum, the only optimal point and a dual proof known by construction, from 12 to 15000 variables, each certificate accepted by the exact checker, in under 20 seconds up to 625 variables and under 60 above; the budget law on twelve problems.
+`optimize-backend-highs/tests` (Rove, 206 cases as sealed and 216 as built, then the protocol's conformance suite, unmodified, on `(make-instance 'highs-backend)`): `simplest-rational` on numbers whose answer was computed by trying every denominator; capabilities, tolerance, statistics, `:integer` refused with the restart; loading leaves `*optimize-backend*` alone; fixed problems with their values, duals of rows and of bounds, Farkas multipliers and rays, each certificate accepted by the exact checker and refused when tampered with; `1/3` reconstructed exactly, and not reached at tolerance 0, where the checker says why; status and objective equal to `optimize-backend-simplex` on generated 4 x 5 problems, status and objective within `1/1000000` on 8 x 10 and 12 x 14; transportation and assignment problems with the optimum, the only optimal point and a dual proof known by construction, from 12 to 15000 variables, each certificate accepted by the exact checker, in under 20 seconds up to 625 variables and under 60 above; the budget law on twelve problems.
 
-Measured while writing them (SBCL 2.6.11, Windows x86-64): optimize-backend-simplex 0.1.0 solves these integral problems far beyond the hundred rows found for generated problems in "As built" above: 600 variables in 0.06 s, 2400 in 1.2 s, 6000 in 7.5 s. A 100 x 150 transportation problem (15000 variables) was not finished after 8 minutes; that one is the problem beyond its reach in the tests.
+Measured while writing them (SBCL 2.6.11, Windows x86-64): optimize-backend-simplex 0.1.0 solves these integral problems far beyond the hundred rows found for generated problems in "As built" above: 600 variables in 0.06 s, 2400 in 1.2 s, 6000 in 7.5 s. A 100 x 150 transportation problem (15000 variables) is the largest in the tests. Corrected after the build: the sealed text said the exact simplex "was not finished after 8 minutes" on it and called it beyond its reach. What stopped it was the heap, not the time. With SBCL's default 1 GB heap the exact simplex exhausts the heap after about 4 s; inside an image that shows as a solve that never returns. With an 8 GB heap it finishes in 38.8 s and 22254 iterations. So the problem is beyond its reach only at the default heap.
+
+### OP5a as built (2026-12-24)
+
+**The binding, [`cl-stack-highs`](https://github.com/egao1980/cl-stack-highs) 1.16.1.0** (published 2026-12-24):
+
+- HiGHS is pinned at tag `v1.16.1` and built from source in the repository's CI. No prebuilt binaries are taken. Overlays: linux amd64, linux arm64, darwin arm64, darwin amd64, windows amd64.
+- Tested in CI (302 tests) on linux amd64, linux arm64, darwin arm64 and windows amd64. darwin amd64 is built by cross-compiling and is not tested. The Windows library was also built and tested locally (MSVC 19.52, static runtime: `highs.dll` depends on KERNEL32 only).
+- Build options: a shared library, `BUILD_SHARED_EXTRAS_LIB=OFF` (one file), no executable, no tests or examples, ZLIB off, HIPO off.
+- 171 exports: the raw layer (71 fixed-prototype C functions, 63 constants) and the safe layer (`with-highs`, `load-lp`, typed options, `run`, `solution`, `basis`, `dual-ray`, `primal-ray`, `info`).
+- Found on the real library and built into the binding: `Highs_run` trips SBCL's float traps, so traps are masked around calls, on SBCL only ([cl-stack-highs#3](https://github.com/egao1980/cl-stack-highs/issues/3)). `Highs_getDualRay` on a model that is not infeasible solves again and resets the model status, so rays are asked only in the matching status. The string option setter accepts a number for a double option, so the typed accessors check the type themselves.
+- A missing native library is `asdf-native:native-library-not-found` at ASDF load. Its report lists the paths tried (`native/…`, `lib/<os>-<arch>/…`) and `CL_STACK_HIGHS_NATIVE`; the restarts are `use-value` and `continue`. The platform is named only inside those paths: [asdf-native#13](https://github.com/egao1980/asdf-native/issues/13).
+
+**The backend, [`optimize-backend-highs`](https://github.com/egao1980/optimize-backend-highs) 0.1.0:**
+
+- Built with team-solve from the contract above, against optimize-protocol 0.1.0: 206 own tests and the 152 conformance tests of 0.1.0. optimize-protocol 0.2.0 was published during the run. Its conformance suite (303 tests) failed one case: a weight of `10^30` that arrives as a cost. Fixed after the run: the dependency is now optimize-protocol 0.2.0, and 216 own tests and 303 of 303 conformance tests pass.
+- Capabilities `(:linear :duals :certificate)`; `solution-exact-p` is false. Exports: `highs-backend` (`:tolerance`, default `1d-9`), `highs-backend-tolerance`, `highs-backend-statistics`, `simplest-rational`. Strengths, `:lex` and sessions work through the protocol's stages and re-solving sessions; the backend declares none of them.
+- Three departures from the sealed contract are written into it above: the spanning row, the scaling of costs and rows, and the refused cost range.
+- **No tolerance in the checker.** `check-certificate` in 0.1.0 and 0.2.0 is exact and takes no tolerance. The reconstruction makes it accept certificates where the answer has small denominators: all conformance problems, and integral problems of any size. On generated problems from about 20 x 20 the checker refuses the certificate (`:infeasible-point`, worst row missed by about 1e-7), although the objective agrees with the exact one to about 1e-10. Follow-up: [optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6).
+- **Exact repair is not built.** optimize-backend-simplex exports no way to start from a basis and the protocol has no hint. Follow-up: [optimize-backend-simplex#4](https://github.com/egao1980/optimize-backend-simplex/issues/4).
+- **No registry.** Loading the backend leaves `*optimize-backend*` alone; the caller names it. Follow-up: [optimize-protocol#7](https://github.com/egao1980/optimize-protocol/issues/7).
+- Integer and quadratic problems on HiGHS are not in 0.1.0.
+
+**Measured** by the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs) (SBCL 2.6.11, Windows x86-64), on the generated problems of the OP0 demo, variables x constraints, one run each:
+
+| problem | exact simplex | HiGHS | HiGHS iterations | objective | exact checker on HiGHS's certificate |
+|---|---|---|---|---|---|
+| 5 x 5 | 0.1 ms | 0.3 ms | 1 | equal | accepts |
+| 10 x 10 | 0.3 ms | 0.4 ms | 6 | equal | accepts |
+| 20 x 20 | 11.8 ms | 0.7 ms | 14 | within 1e-10 | refuses |
+| 30 x 40 | 115.7 ms | 1.4 ms | 27 | within 1e-10 | refuses |
+| 40 x 60 | 958.0 ms | 2.2 ms | 48 | within 1e-10 | refuses |
+| 60 x 80 | 3989.4 ms | 3.4 ms | 58 | within 1e-10 | refuses |
+
+Statuses agree on every row.
+
+The 100 x 150 transportation problem (15000 variables, integral, optimum known by construction): HiGHS takes 0.40 s and 568 iterations, and the exact checker accepts its certificate in 0.20 s. The exact simplex on it exhausts SBCL's default 1 GB heap after about 4 s. With an 8 GB heap it finishes in 38.8 s and 22254 iterations, 97 times as long as HiGHS. Heap, not time, is the simplex's limit there. The exact simplex also solves integral transportation problems far beyond the "about a hundred rows" measured for generated problems: 600 variables in 0.06 s, 2400 in 1.2 s, 6000 in 7.5 s.
+
+**Open questions answered.** Question 8: natives are built from source in CI for every platform. Question 9: exact repair is a later item.
+
+**Open after OP5a:** [optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6) (a tolerance for `check-certificate` and the conformance suite), [optimize-protocol#7](https://github.com/egao1980/optimize-protocol/issues/7) (a backend registry), [optimize-backend-simplex#4](https://github.com/egao1980/optimize-backend-simplex/issues/4) (start from a basis), [cl-stack-highs#2](https://github.com/egao1980/cl-stack-highs/issues/2) (a real beyond double range escapes as `floating-point-overflow`; `load-lp` docs), [cl-stack-highs#3](https://github.com/egao1980/cl-stack-highs/issues/3) (float traps on other Lisps), [asdf-native#13](https://github.com/egao1980/asdf-native/issues/13), [cl-stack#1101](https://github.com/egao1980/cl-stack/issues/1101) (rove), [lisp-mcp#150](https://github.com/egao1980/lisp-mcp/issues/150).
 
 ---
 
@@ -733,7 +785,7 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 | **OP2** | protocol 0.3.0: quadratic objectives, `:violation :squared`. `optimize-backend-qp` 0.1.0 | OP0 |
 | **OP3** | `:integer` and `:boolean` variables by branch and bound; `optimize-protocol/sat` | OP0; sat-protocol |
 | **OP4** | `logic-protocol/optimize`: problems from facts, deltas into sessions, `explain` through a core | OP1; logic-protocol |
-| **OP5a** | `cl-stack-highs` (binding, native overlays) and `optimize-backend-highs`: linear problems first, then integer and quadratic as OP3 and OP2 add them to the protocol; exact repair | OP0 |
+| **OP5a** | `cl-stack-highs` (binding, native overlays) and `optimize-backend-highs`: linear problems first, then integer and quadratic as OP3 and OP2 add them to the protocol; exact repair. **Built (2026-12-24):** `cl-stack-highs` 1.16.1.0 and `optimize-backend-highs` 0.1.0, linear problems, demo `harness/optimize/highs`. Not in it: integer and quadratic problems, exact repair | OP0 |
 | **OP5b** | `cl-stack-osqp` and `optimize-backend-osqp`; sessions through OSQP's updates | OP2; OP1 for sessions |
 | **OP5c–OP5f** | Clarabel (`:conic`), SCIP, Ipopt and NLopt (`:nonlinear`), each with its binding | the protocol minor that adds the capability; a consumer |
 | **OP7** | protocol minor: `project` (eliminate variables), `entails-p`, `implied-bounds`, on the simplex backend. What [constraint-logic](constraint-logic.md) needs | OP0 |
