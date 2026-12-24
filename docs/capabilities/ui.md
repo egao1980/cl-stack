@@ -6,7 +6,7 @@
 **Research (CLIM, McCLIM):** [clim.md](../research/clim.md): architecture, applicability, proposals M1–M14; the user's picks are decisions 16–20
 **Research (Flutter, Flet, A2UI):** [flutter.md](../research/flutter.md): design lessons, proposals F1–F16; all accepted (decision 23)
 **Research (open-source libraries):** [ui-oss-libraries.md](../research/ui-oss-libraries.md): what live frameworks, native toolkits, component and accessibility libraries, app shells and agent UI protocols offer that this brief lacks; proposals O1–O27; all accepted (decision 24)
-**Research (concurrent modification):** [ui-concurrent-modification.md](../research/ui-concurrent-modification.md): sync engines, presence, locks, conflicts, suggestions; proposals X1–X14, **none decided** (open question 23)
+**Research (concurrent modification):** [ui-concurrent-modification.md](../research/ui-concurrent-modification.md): sync engines, presence, locks, conflicts, suggestions; proposals X1–X14; all accepted (decision 25), built as decision 26 directs
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
 **Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. When the user approves it, the U0 contract is written and sealed through **team-solve**.
 
@@ -89,6 +89,8 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 | # | Decision | Where in this brief |
 |---|----------|---------------------|
 | 24 | **The open-source library check's proposals O1–O27 are accepted**, all of them: the wider node vocabulary, node states, the event and latency rules, recovery, the command and key-binding items (in [command.md](command.md)), the agent-access vocabulary and lints, the secrets path, MCP Apps in both directions, and the platform items | [From the open-source library check](#from-the-open-source-library-check) |
+| 25 | **The concurrent-modification proposals X1–X14 are accepted**, all of them: stale rules and event results, conflicts kept in the overlay, presence, attribution, follow mode, claims, the `:suggest` access level, checkpoints, expiring approvals, a checked model of the protocol | [Concurrent modification](#concurrent-modification) |
+| 26 | **Direction: use the full power of Lisp, Datalog and SAT; steer towards recomposable dynamic applications and AI agent interaction; take into account that the stack has a WASM toolchain.** Mechanisms are built from the logic family and from Lisp, not copied from JavaScript libraries; each is defined per part so it survives recombination, also at run time; agents are participants from the start; view-side logic may be a WebAssembly module | [How it is built](#how-it-is-built), [Recomposition](#recomposition), [Agents as participants](#agents-as-participants), [View-side logic in WebAssembly](#view-side-logic-in-webassembly) |
 
 ## Proposed decisions (this brief, for review)
 
@@ -814,6 +816,106 @@ Decision 24. Each item is in [ui-oss-libraries.md](../research/ui-oss-libraries.
 
 ---
 
+## Concurrent modification
+
+Decision 25: X1–X14 of [ui-concurrent-modification.md](../research/ui-concurrent-modification.md) are accepted. Decision 26 says how they are to be built. The first subsection states what was accepted. The four after it are **this brief's reading of decision 26, for review**; details are proposals until the slices' contracts are written.
+
+One run owns one model, and every view and agent feeds one queue in arrival order. That order decides which change wins. It does not say whether the sender had seen the state it replaces. Most of what follows is about that.
+
+### What was accepted
+
+- **X1.** Changes are applied in arrival order. For one value the last writer wins unless a rule below says otherwise. Nothing is merged silently.
+- **X2. A stale rule per handler**, beside the offline rule and the rate rule: `:last-wins`, or `:if-unchanged` (apply only if the value the event changes is the one the sender saw). `:if-unchanged` is the default for value changes that waited in an outbox, and for agents; `:last-wins` for a connected view.
+- **X3. A result for every event:** applied, or refused with a reason (`:stale`, `:gone`, `:denied`, `:invalid`). Events sent as one group are refused together.
+- **X4. Losers are kept.** A refused or overtaken value stays in the view's local model with its base, the local value and the current one. The node shows a `:conflict` state with the other value and who set it: keep mine, take theirs, or edit.
+- **X5. Positions name keys, never indexes.** A move is one event with the new parent and the position.
+- **X6. Presence** is opt-in view facts: who, the focused key path, the selection, whether editing. Ephemeral; not in the model or in commits.
+- **X7. Showing presence is a UI overlay** (decision 22). The gallery has the standard ones.
+- **X8. Attribution on commits:** each op says which view and principal caused it.
+- **X9. Follow mode:** a view applies another's location and restoration record as they change, until its own user acts.
+- **X10. Claims:** a view or agent claims a key path. A claim ends on release, detach or inactivity, and can be taken over, with notice to the displaced holder. What a claim means is a rule.
+- **X11. A `:suggest` access level** between `:read` and `:act`: actions go to an overlay as pending changes with their author; others keep or reject each.
+- **X12. Checkpoints:** the saved model at a commit; one is taken when an agent's turn starts, and a declared command restores it.
+- **X13. Approval requests** carry an expiry and, beyond approve or deny, a schema for the answer.
+- **X14. A checked model:** a `defspec` of run, views and outbox with invariants, replayed against the headless backend.
+
+### How it is built
+
+Decision 26, first part. Nothing here is a hand-written rule table or precedence code.
+
+**The run's history is a fact base.** Commits, events with the commit they were made against, their origin (view, principal, person or agent), results, claims and presence are relations in a logic-protocol program. It is updated incrementally, and `update` returns the delta of derived facts, which is what to re-render (the spreadsheet-style revalidation of decision 23).
+
+| Mechanism | As | What that gives |
+|-----------|----|-----------------|
+| Stale rules (X2) | Datalog rules over events and changes. `:last-wins` and `:if-unchanged` are two named rule sets; a program adds its own ("not stale if the same person changed it from another device") | One place for the rule; new rules without protocol changes |
+| Event results (X3) | `explain` on the refusal | The reason is a proof, shown as text: "refused: Ada changed Name in commit 41". The why-not trace says what would have made it apply |
+| Attribution (X8), "what changed since" | Queries over the same facts | The answer an agent needs after a refusal, and the "changed by" marker, with no extra bookkeeping |
+| Claims (X10) | Claim facts; derived facts say who sees a part read-only or with a warning. Expiry is a time-step rule (logic-backend-datalog has them) | Lock, warn and ignore are three rule sets, not three mechanisms |
+| Presence (X6, X7) | Facts; overlays query them | Only changed indicators re-render |
+| Access (X11) | policy-protocol: permit, ask or forbid per principal, part, command and effect class; a permit may carry the obligation "as a suggestion" | `:suggest` is a policy answer, not a mode. Layers combine by `:forbid-overrides` |
+| Take-over of a claim | A policy decision; `:ask` asks the holder | The same approval path as agent actions |
+| Checks before use | The Datalog-to-SAT bridge on a rule set | "This part can never be edited by anyone", "this claim can never be released" are found statically |
+
+**Selection is SAT.** Where the question is "which of these can stand together", sat-protocol answers it and names the reason when they cannot:
+- **Keeping suggestions.** Pending changes from several people and agents, some conflicting, plus the model's invariants: the largest consistent set to keep, with preferences as soft constraints (a person's over an agent's, newer over older, by lexicographic objectives). The final-conflict core says which two cannot both be kept.
+- **A returning outbox.** The largest set of queued events that can still be applied together, in place of first-refusal-stops-the-rest; the core names the blockers.
+- **Recomposition.** Which contributions fit which slots (O20) and which key bindings clash (O19) when an application is assembled from parts: an assignment, or the core that names the two parts that clash.
+
+**The rest is Lisp.**
+- **`ui-update` is a pure function, so the run can speculate.** It applies events to the model value without committing, checks the rules, then commits or refuses. Uses:
+  - a third stale rule, `:rebase`: the message is run again against the current model and applied if the update accepts it. Messages are intents with arguments ("rename item 42"), not values, so running one again is meaningful. Other systems replay client-side code for this (Replicache's mutators); here it is a function call in the run;
+  - previewing a suggestion: reconciling the mirror against the view of the speculative model gives the ops the change would cause. Reviewers see its effect on the UI, not only a value;
+  - atomic groups (X3): all events of a group are applied to a copy, and the copy is committed or dropped.
+- **Merging is a generic function.** `(merge-values base mine theirs)` dispatches on the value's type, or on a strategy its schema names. Methods: strings through diff-protocol's `three-way-diff` (two people editing different parts of one text merge with no conflict); sets by union; counters by adding both deltas; property lists key by key; the default method reports a conflict. A stale event whose value merges cleanly is applied merged. This is what CRDT types give, without replication: one merge, in the run, where a method exists, and a conflict where none does.
+- **Conditions and restarts at the edges.** The run loop never blocks (decision 16), so inside the run a conflict is data (X4). For a caller on a worker thread or an agent, `ui-act` signals `ui-stale-change` (a `ui-not-actionable`) with restarts `use-current`, `rebase`, `merge`, `suggest` (send it as a suggestion) and `force` (send as `:last-wins`, where policy permits). The restart window shows them to a person; the agent tree offers them as actions.
+- **Checkpoints (X12)** are values. A model built from persistent data (FSet, which spec-protocol already uses) forks at no cost; any model can use O18's state functions.
+- **Messages and rules are data:** recorded, replayed, shown to agents, checked by X14's model.
+
+### Recomposition
+
+Decision 26, second part. An application is assembled from parts, by composing models and UIs (decision 22), and may be reassembled while people and agents are using it. Each mechanism above therefore belongs to a part.
+
+- **Facts are per part.** Key paths are namespaced by part; commit numbers are per run. An event against a composed UI carries a base commit for each part it read, and each owner judges staleness for its own part.
+- **Rules layer as composition does.**
+  - The owner of a part sets its stale rules, claims and access (the existing rule: access is checked by the owner).
+  - An **aggregate** may add a layer over its parts that tightens them, never loosens.
+  - A **facade** narrows what is visible: it may hide presence or claims of the part behind it.
+  - An **overlay** is where pending work lives: suggestions (X11), conflict losers (X4) and a view's unsent changes are all overlays, with the same keep and reject.
+  - A **proxy** forwards events with their bases and returns the owner's results.
+- **Presence composes.** In an aggregate it is the union of the parts' presence, through whatever their facades show.
+- **Changing the composition is a change.** Adding, removing or replacing a part is a commit with attribution, like any other. Claims on a removed part are released with notice. Pending suggestions and queued events against it are refused as `:gone`, and stay in their overlays. A part replaced by a compatible one (same keys and schemas) keeps them.
+- **Composition is checked before it happens.** Slots, bindings and rule layers go through the SAT check above; an inconsistent composition is refused with the reason.
+- **A composition can be proposed.** A recomposition is itself a suggestion: speculation previews it, and people keep or reject it.
+
+### Agents as participants
+
+Decision 26, third part. An agent is a view whose principal is of kind agent. Every rule can mention the kind; nothing else is special.
+
+- **Read with a version.** `ui-tree` returns the commit it shows. `ui-act` takes the base commit (default: the agent's last read of that node), and so falls under the stale rules.
+- **Results an agent can plan with.** Applied, or refused with the `explain` text and the current value. `(ui-changes-since commit)` answers "what changed since I looked" from the fact base, so an agent re-reads only that.
+- **Intent first.** Before a task of several steps an agent claims the part with a stated purpose. People see "the agent is filling this form". Taking the claim over is how a person steers or stops it: the agent's next action is refused as displaced.
+- **Suggest or act is decided by rules.** The proposed default rule set: an agent acts directly where no person is present in the part, and suggests where one is. Presence changes the answer while the agent works.
+- **Several agents.** Their suggestions go through the same selection (SAT), and policy says whether one agent may keep another's.
+- **Checkpoint per turn** (X12), with a restore command people and agents can run.
+- **Agents assemble applications.** An agent proposes a composition from parts and slots; it is checked, previewed and kept or rejected like any suggestion.
+- **MCP.** The lisp-mcp tools take the base commit and return results; `lisp-ui://{run}/changes` is the subscribable change resource.
+
+### View-side logic in WebAssembly
+
+Decision 26, fourth part. The stack has [wasm-protocol](wasm.md): WebAssembly written as Lisp forms and built with backquote, a validator, a writer of standard `.wasm` files that browsers load, and an interpreter in Lisp (`wasm-backend-lisp`) with fuel, a debugger and snapshots. The canvas-wasm demo already replaces a module in an open page from the REPL.
+
+Decision 21 says logic next to a widget is a local worker: a small program with its own model. A WebAssembly module is a concrete, portable form of that worker's program.
+
+- **Rules compile to it.** The rules a view must apply without a round trip are data in an analysable subset: `choose` alternatives (F12), enabled, visible and required states, command availability, rate rules (O12), offline rules, schema validation and input masks (O6, O7), outbox coalescing, the stale check against the last known state. A compiler from that rule data to WebAssembly forms gives the view its evaluator. The view stays thin: it runs a module it was handed.
+- **The run stays the authority.** A module only anticipates. Every event is judged again by the run under the rules of this section. A view without an engine does without, and behaves the same, with a round trip more.
+- **The same module is tested headless.** The headless backend runs it on `wasm-backend-lisp`, deterministically and with fuel, so the offline and conflict scripts cover what a browser would do.
+- **It is a sandbox, which recomposition needs.** A module with no imports can do nothing but compute. A part may bring its own view-side logic, and so may an agent, without being trusted with the page: what it can reach is exactly its imports, granted by policy.
+- **It updates live.** A redefinition (the `redefined` message) recompiles the rules and replaces the module in attached views, as the demo does.
+- **Where it runs.** In a webview or browser view, by the engine. In a view in the same process as the run it is not needed. For other remote views it is part of the wire contract's attach message: whether the view has an engine.
+- **Cost to check:** a strict content security policy needs `wasm-unsafe-eval` to compile a module; nothing else is loosened.
+
+---
+
 ## Testing
 
 ### U0: headless
@@ -941,6 +1043,17 @@ Added 2026-12-24 (decision 24; no efforts estimated yet):
 
 O11, O12, O17 and O18 join UD. O13, O14 and the new `app-event` kinds join U0.x. O15 and the platform services join UW. O20 and O21 join UC; O19 is command-protocol's.
 
+Added 2026-12-24 (decisions 25 and 26; no efforts estimated yet):
+
+| Slice | Delivers | Needs |
+|-------|----------|-------|
+| **UR** | the run's fact base and the rules on it: stale rules with `:rebase`, event results with `explain`, attribution and `ui-changes-since`, speculation and atomic groups, `merge-values`, the conflict state, `ui-stale-change` and its restarts (X1–X5, X8) | UD; logic-protocol, policy-protocol, diff-protocol |
+| **UP** | presence, the gallery's presence overlays, follow mode, claims with expiry and take-over (X6, X7, X9, X10) | UR; UV |
+| **UG** | suggestions: the `:suggest` policy answer, the suggestion overlay with keep and reject, selection of a consistent set through sat-protocol, previews by speculation, checkpoints, expiring approvals (X11–X13); the agent side: versioned reads, intent claims, the MCP tools | UR, UP; UA; sat-protocol |
+| **UO** | composition rules: facts and bases per part, rule layers, presence across parts, changing a composition as a commit, the composition check | UR; the answer to open question 16 |
+| **UE** | view-side logic in WebAssembly: the compiler from rule data to wasm forms, the module in the attach message, replacement on redefinition, the headless backend running modules on wasm-backend-lisp | UL (`choose`), UW; wasm-protocol |
+| **UM** | the checked model (X14): a `defspec` of run, views, outbox, stale rules and claims; Quint invariants; traces replayed against the headless backend | UD; spec-protocol. Written with UD and UR, extended by each later slice |
+
 The webview backend rules are part of U1. Raw input on `drawing-view` is part of U4.
 
 U1 and U2 are independent once U0 is published. UA needs only U0, and comes before U1 so each backend's probes can drive the gallery through `ui-act`. U4 does not need U1 or U2 for a standalone SDL3 window.
@@ -956,7 +1069,9 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 3. **Two ways to render canvas components.** Canvas pages stay hypermedia, while ui windows are message-driven ([§4.1](../research/native-ui.md#41-layers), "one vocabulary, two event models"). A canvas minor that changes markup changes the webview backend's DOM. U1's probes catch it.
 4. **Native modal loops** (IUP file dialogs) are the one place where a toolkit runs its own nested loop. The no-re-entry rule must hold, or the reconciler corrupts its mirror.
 5. **webview/webview's slow releases** (risk 4). The HTTP transport keeps Saucer, or the `:browser` mode, as fallbacks without a protocol change.
-6. **An agent acting in a window a person is using.** Both feed one queue, so the model stays consistent, but the person can be surprised. The default is read-only, `:ask` exists for risky actions, and every agent action is logged.
+6. **An agent acting in a window a person is using.** Both feed one queue, so the model stays consistent, but the person can be surprised. The default is read-only, `:ask` exists for risky actions, and every agent action is logged. Since decision 25: stale rules, intent claims, the `:suggest` level and checkpoints ([Agents as participants](#agents-as-participants)).
+7. **The fact base on every event.** Stale rules, claims and presence run on each event and each presence change. logic-backend-datalog is incremental, but the cost at pointer and typing rates is not measured. UR measures it first; presence changes are coalesced.
+8. **Two evaluators of one rule set.** A rule compiled to WebAssembly for the view and evaluated by Datalog in the run must agree. The run is the authority, so a disagreement costs a refused event, not wrong state; UE's tests run both on the same facts.
 
 ---
 
@@ -980,7 +1095,7 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 16. **Composition** (decision 22): where do facade, overlay, proxy and aggregate live, for models and for UIs: helper classes in ui-protocol, or a model-composition protocol of its own (shared with tui-protocol, blackboard, session)? And for proxies across images: how runs and models are named and found, and what transport carries their messages.
 17. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
 18. **Outbox cap:** should a program be able to cap a view's outbox (count or age)? Uncapped by default.
-19. *(closed: local state is held by a local model; views need no rule evaluator.)*
+19. *(closed: local state is held by a local model; views need no rule evaluator of their own. Since decision 26 the local model's program may be a WebAssembly module the view is handed: [View-side logic in WebAssembly](#view-side-logic-in-webassembly).)*
 20. **Wire contract (F15):** part of ui-protocol, or a layer of its own between the protocol and the backends?
 21. **A2UI bridge (F16):** which direction first: our tree out to A2UI renderers, or agent-made A2UI surfaces in as UI parts?
 22. **Left open by the open-source library check** (O1–O27 themselves are decision 24):
@@ -990,10 +1105,12 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
     - **Several locales in one run:** is the locale part of the view class, or do strings travel as message references resolved on the view's side through i18n-protocol?
     - **MCP Apps out:** before or after the A2UI bridge?
     - **Record and replay:** a message recorder and a time-travel tool window in the gallery (slice UT)?
-23. **Concurrent modification.** Several views and agents feed one queue in arrival order; a stale event is refused and reported; O11 protects in-flight typing. Not covered: merging simultaneous edits to one value, edit locks or "someone else is editing" indicators, and a version check when an overlay is accepted. Surveyed 2026-12-24 in [ui-concurrent-modification.md](../research/ui-concurrent-modification.md): proposals X1–X14, **none decided**. In short:
-    - **Stale changes (X1–X5):** state that the last writer wins; a stale rule per handler (`:last-wins` or `:if-unchanged`, the latter by default for outbox value changes and for agents); a result for every event; refused or overtaken values kept in the view's overlay and shown as a `:conflict` state, with a three-way merge for text through diff-protocol; positions named by key.
-    - **Seeing the others (X6–X9):** presence as opt-in view facts; presence shown by UI overlays; attribution on commits; follow mode.
-    - **Claims (X10):** advisory locks as facts for rules, with inactivity expiry and take-over.
-    - **Suggestions and agents (X11–X13):** a `:suggest` access level whose actions go to an overlay for keep or reject; checkpoints before an agent's turn; approval requests with expiry and a schema.
-    - **Testing (X14):** a checked `defspec` model of run, views and outbox, replayed against the headless backend.
-    - Character-level merging of text is given up by the single queue; the note's question 3 lists the ways to get it back.
+23. **Left open in [Concurrent modification](#concurrent-modification)** (X1–X14 are decision 25; the direction is decision 26):
+    - **The reading of decision 26:** the four subsections after "What was accepted" are this brief's interpretation. Right, or to be corrected?
+    - **Text edited by two people at once.** `merge-values` on strings merges edits to different parts of a text. For edits to the same part: leave it a conflict; or have a text input report edits (insert and delete at a position) that the run transforms in arrival order; or wrap a co-editing editor as a canvas component (decision 13)?
+    - **Suggest or act for agents:** is "act where no person is present in the part, suggest where one is" the right default rule set? It would replace the fixed default of question 12.
+    - **Groups across parts:** a group of events that touches parts with different owners: applied atomically (each owner speculates, then all commit), or not supported at first?
+    - **Presence:** off by default and enabled per run; may a person hide theirs?
+    - **Claims:** claimed on focus for some nodes (a form, a long text), or only by a command?
+    - **The same person on several devices:** told "active elsewhere"? May one view detach the others?
+    - **The rule compiler to WebAssembly:** its own system (rule data to wasm forms, usable by canvas pages too), and how large a subset first: `choose` and enabling rules only?

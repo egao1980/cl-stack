@@ -37,7 +37,7 @@ palette                    (JSON schema) (argv)
 - A parser for `argv` (cli-protocol does that) or a line editor.
 - A type system. Types are schema-protocol schemas.
 - Blocking argument reads, nested command loops, closures as testers (what CLIM does and we do not take).
-- Undo and redo. Invocations as data make it possible later; nothing here commits to it.
+- Undo and redo. Invocations as data make it possible later; nothing here commits to it. Requirements recorded for that later work ([ui-concurrent-modification.md](../research/ui-concurrent-modification.md), ui.md decision 25): undo only the caller's own changes when several people and agents share a model, and undoing several steps then redoing them all leaves the model as it was.
 - Presentations (objects on screen that can fill arguments). Still open in ui.md (question 8); K4 is reserved for it.
 
 ---
