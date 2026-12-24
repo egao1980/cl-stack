@@ -618,7 +618,7 @@ On macOS today: **288 existing test cases pass; the 56 new ones fail on the stub
 
 ## File locks and mapped files (0.25.0) — locked
 
-[cl-stack-pathlib#52](https://github.com/egao1980/cl-stack-pathlib/issues/52). Python `fcntl.flock` / `msvcrt.locking` / `mmap`, Java `FileChannel.lock` / `FileChannel.map`; Node has neither built in. Demo: cl-stack-demos `harness/file-locks/`. Open: ABCL lock family ([#142](https://github.com/egao1980/cl-stack-pathlib/issues/142)), wrapper filesystems ([#145](https://github.com/egao1980/cl-stack-pathlib/issues/145)), read-only lock files ([#144](https://github.com/egao1980/cl-stack-pathlib/issues/144)).
+[cl-stack-pathlib#52](https://github.com/egao1980/cl-stack-pathlib/issues/52). Python `fcntl.flock` / `msvcrt.locking` / `mmap`, Java `FileChannel.lock` / `FileChannel.map`; Node has neither built in. Demo: cl-stack-demos `harness/file-locks/`. Lock families: [below](#lock-families-0260--locked) (#142). Open: wrapper filesystems ([#145](https://github.com/egao1980/cl-stack-pathlib/issues/145)), read-only lock files ([#144](https://github.com/egao1980/cl-stack-pathlib/issues/144)).
 ### Decisions
 
 | Decision | Choice |
@@ -654,7 +654,7 @@ On macOS today: **288 existing test cases pass; the 56 new ones fail on the stub
 (file-lock-timeout-mode c) (file-lock-timeout-timeout c)
 
 ;; backend generics
-(fs-lock-file fs pathname mode timeout)  ; → FILE-LOCK, or NIL when TIMEOUT expired
+(fs-lock-file fs pathname mode timeout family)  ; → FILE-LOCK, or NIL when TIMEOUT expired (FAMILY since 0.26.0)
 (fs-unlock-file fs lock)                 ; → T / NIL
 
 ;; mapped files
@@ -691,3 +691,26 @@ On macOS today: **288 existing test cases pass; the 56 new ones fail on the stub
 - map-file `:read`: bytes equal the file; OFFSET / LENGTH slice (unaligned offset); empty file → empty buffer; range past the end, a missing file, a directory are refused; writing a `:read` buffer signals `buffer-read-only-error`.
 - map-file `:write`: set bytes, `sync-mapped-file`, `read-bytes` shows them; the file size is unchanged.
 - memory: `map-file` signals `unsupported-operation`.
+
+## Lock families (0.26.0) — locked
+
+[cl-stack-pathlib#142](https://github.com/egao1980/cl-stack-pathlib/issues/142). Python `fcntl.flock` vs `fcntl.lockf`; Java `FileChannel.lock` is the record kind. Demo: cl-stack-demos `harness/file-locks/` (lock families section).
+
+| Decision | Choice |
+|----------|--------|
+| **Two levels, caller picks** | `:family :flock` (full level, default): `flock(2)` semantics, one lock per open file. `:family :record` (weaker level): POSIX `fcntl(F_SETLK)` whole-file record locks, owned by the process. Both on SBCL, CCL, ECL and ABCL; not tied to the Lisp. |
+| **ABCL** | `:flock` = `open(2)` + `flock(2)` through CFFI (already a dependency for `map-file`); `:record` = `FileChannel#tryLock`. `:flock` is listed only when CFFI can call `flock`. |
+| **Record locks and close** | A record lock drops when the process closes any fd of the file, so the image keeps one fd per file while it holds `:record` locks, with an in-image table between its own locks. Your own `open` / `close` of that file still drops it (POSIX). |
+| **Families against each other** | As the OS: Linux independent; macOS and Windows exclude each other. Memory backend: one table, they exclude. |
+| **Missing family** | `file-lock-family-unavailable` (an `unsupported-operation`; slots `family`, `available`) before any lock is tried; restart `use-value` (a family). |
+
+```lisp
+(lock-file designator &key (mode :exclusive) timeout (family :flock))
+(with-file-lock (var designator &key mode timeout (family :flock)) &body body)
+(file-lock-family lock)                  ; :FLOCK or :RECORD
+(file-lock-families &optional fs)        ; (:FLOCK :RECORD) local / memory, NIL zip
+(fs-lock-families fs)                    ; backend generic
+(file-lock-family-unavailable-family c) (file-lock-family-unavailable-available c)
+```
+
+Contract: `tests/lock-family-test.lisp` (21 cases: arguments, reported families, the refusal and its restart, record exclusion and retry, python3 `flock` / `lockf` children holding and taking, both families in one image per OS).
