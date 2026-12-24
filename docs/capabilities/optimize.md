@@ -1053,6 +1053,108 @@ The 100 x 150 transportation problem (15000 variables, integral, optimum known b
 
 **Open after OP5a:** [optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6) (a tolerance for `check-certificate` and the conformance suite), [optimize-protocol#7](https://github.com/egao1980/optimize-protocol/issues/7) (a backend registry), [optimize-backend-simplex#4](https://github.com/egao1980/optimize-backend-simplex/issues/4) (start from a basis), [cl-stack-highs#2](https://github.com/egao1980/cl-stack-highs/issues/2) (a real beyond double range escapes as `floating-point-overflow`; `load-lp` docs), [cl-stack-highs#3](https://github.com/egao1980/cl-stack-highs/issues/3) (float traps on other Lisps), [asdf-native#13](https://github.com/egao1980/asdf-native/issues/13), [cl-stack#1101](https://github.com/egao1980/cl-stack/issues/1101) (rove), [lisp-mcp#150](https://github.com/egao1980/lisp-mcp/issues/150).
 
+### OP5b contract: cl-stack-osqp 1.0.0.0
+
+This section is the contract for the binding half of slice OP5b ([cl-stack#1069](https://github.com/egao1980/cl-stack/issues/1069)): the repository [`egao1980/cl-stack-osqp`](https://github.com/egao1980/cl-stack-osqp), system and package `cl-stack-osqp`. Everything here is a locked decision. `optimize-backend-osqp` is another system and uses only what this section exports. The shape follows `cl-stack-highs`; where OSQP differs, this section says so.
+
+**Pinned library.** OSQP release tag `v1.0.0` (Apache-2.0), built from source by `scripts/build-osqp.{sh,ps1}`. Two archives are fetched from the upstream repositories and checked against a pinned SHA-256 before they are unpacked: `osqp/osqp` `v1.0.0` (3265246 bytes, `dd6a1c2e7e921485697d5e7cdeeb043c712526c395b3700601f51d472a7d8e48`) and `osqp/qdldl` `v0.1.8` (21149 bytes, `ecf113fd6ad8714f16289eb4d5f4d8b27842b6775b978c39def5913f983f6daa`; Apache-2.0), the linear solver OSQP's own build would clone with git. CMake runs with FetchContent disconnected. Options, the same on every platform: Release, one shared library, the built-in algebra (QDLDL and AMD, BSD 3-clause, compiled in), `OSQP_USE_FLOAT=OFF` (doubles), `OSQP_USE_LONG=ON` (64-bit `OSQPInt`, upstream's default), printing and profiling on, `OSQP_ENABLE_INTERRUPT=OFF` (no Ctrl-C handler inside a Lisp image), `OSQP_CODEGEN=OFF`, no static library, demo or tests. The system version is the OSQP version plus a package revision, `1.0.0.0`. The binding is written from `include/public/osqp_api_{functions,types,constants}.h` at that tag.
+
+**Platforms.** linux amd64 and arm64, darwin arm64 and amd64, windows amd64 (MSVC, static C runtime: `osqp.dll` imports only `KERNEL32.dll`).
+
+**Finding the library.** An asdf-native component, `(:native-library "osqp" :env "CL_STACK_OSQP_NATIVE")`, loads it at ASDF load: from `$CL_STACK_OSQP_NATIVE`, then `native/` (the installed overlay), then `lib/<os>-<arch>/` (a checkout). It is not optional and has no fall-back to a system OSQP. Missing, `(asdf:load-system "cl-stack-osqp")` signals `asdf-native:native-library-not-found` (an `error`), whose report lists every path tried, the platform directory among them, and offers the restarts `use-value` (a pathname) and `continue`.
+
+**What the library exports.** The shared library exports exactly the functions its header marks `OSQP_API`, twenty of them. The allocators the header also declares (`OSQPCscMatrix_new`, `OSQPSettings_new`, `OSQPCodegenDefines_new`, their `_free` functions, the other `OSQPCscMatrix_*` constructors, `osqp_get_solution`) carry no `OSQP_API` mark and are not among the exports of `osqp.dll` (checked on the Windows build; the header is the same everywhere), so the binding relies on none of them on any platform: it allocates the structures itself and fills them with `osqp_set_default_settings` and `OSQPCscMatrix_set_data`.
+
+**Floating-point traps.** Every call the safe layer makes runs with traps masked, as in `cl-stack-highs` (on SBCL; [cl-stack-highs#3](https://github.com/egao1980/cl-stack-highs/issues/3) is the same gap here). Callers of the raw layer wrap their calls in `(without-float-traps …)`.
+
+#### Raw layer
+
+The exported C API one to one.
+
+- **Names.** `osqp_foo_bar` is `osqp-foo-bar`; `OSQPCscMatrix_set_data` is `osqp-csc-matrix-set-data`; the enumerator or macro `OSQP_FOO_BAR` is the constant `+osqp-foo-bar+`.
+- **Types.** `OSQPInt` is the foreign type `osqp-int` (64 bits, signed), `OSQPFloat` is `osqp-float` (`:double`). The structures are CFFI structures named `osqp-csc-matrix`, `osqp-settings`, `osqp-info`, `osqp-solution`, `osqp-solver` and `osqp-codegen-defines`, used as `(:struct cl-stack-osqp:osqp-info)`. Their slots are **keywords** named after the C fields: `:status-val`, `:eps-abs`, `:prim-inf-cert`; `(cffi:foreign-slot-value p '(:struct osqp-info) :iter)`. The `status` field of `osqp-info` is an array of 32 characters. The two enum-typed fields of `osqp-settings` (`:linsys-solver`, `:cg-precond`) are C `int`s. `(cffi:foreign-type-size '(:struct osqp-settings))` is 248, of `osqp-info` 168, of `osqp-csc-matrix` 64, of `osqp-solution` and `osqp-solver` 32.
+- **Arguments** are those of the header, in its order. Solvers, structures, arrays and out-parameters are `:pointer`; `const char*` arguments are `:string`. The functions return what C returns: an `OSQPInt` error flag, or for `osqp-version` and `osqp-error-message` a Lisp string. `osqp-cold-start`, `osqp-get-dimensions`, `osqp-set-default-settings`, `osqp-set-default-codegen-defines` and `osqp-csc-matrix-set-data` return nothing.
+- **Flags are returned, never signalled.**
+- `(osqp-version)` is `"1.0.0"`. `(osqp-capabilities)` is 25: `+osqp-capability-direct-solver+`, `-update-matrices+` and `-derivatives+`.
+
+Functions (20): `osqp-csc-matrix-set-data`, `osqp-capabilities`, `osqp-version`, `osqp-error-message`, `osqp-get-dimensions`, `osqp-setup`, `osqp-solve`, `osqp-cleanup`, `osqp-warm-start`, `osqp-cold-start`, `osqp-update-data-vec`, `osqp-update-data-mat`, `osqp-set-default-settings`, `osqp-update-settings`, `osqp-update-rho`, `osqp-adjoint-derivative-compute`, `osqp-adjoint-derivative-get-mat`, `osqp-adjoint-derivative-get-vec`, `osqp-set-default-codegen-defines`, `osqp-codegen` (exported by the library; with code generation off it answers `+osqp-func-not-implemented+`).
+
+Constants, with the header's values: the capabilities `+osqp-capability-direct-solver+` 1, `-indirect-solver+` 2, `-codegen+` 4, `-update-matrices+` 8, `-derivatives+` 16; the statuses `+osqp-solved+` 1, `+osqp-solved-inaccurate+`, `+osqp-primal-infeasible+`, `+osqp-primal-infeasible-inaccurate+`, `+osqp-dual-infeasible+`, `+osqp-dual-infeasible-inaccurate+`, `+osqp-max-iter-reached+`, `+osqp-time-limit-reached+`, `+osqp-non-cvx+`, `+osqp-sigint+`, `+osqp-unsolved+` 11; the polish statuses `+osqp-polish-linsys-error+` -2, `+osqp-polish-failed+` -1, `+osqp-polish-not-performed+` 0, `+osqp-polish-success+` 1, `+osqp-polish-no-active-set-found+` 2; `+osqp-unknown-solver+` 0, `+osqp-direct-solver+` 1, `+osqp-indirect-solver+` 2; `+osqp-no-preconditioner+` 0, `+osqp-diagonal-preconditioner+` 1; the errors `+osqp-no-error+` 0, `+osqp-data-validation-error+` 1, `+osqp-settings-validation-error+`, `+osqp-linsys-solver-init-error+`, `+osqp-noncvx-error+`, `+osqp-mem-alloc-error+`, `+osqp-workspace-not-init-error+`, `+osqp-algebra-load-error+`, `+osqp-fopen-error+`, `+osqp-codegen-defines-error+`, `+osqp-data-not-initialized+`, `+osqp-func-not-implemented+` 11; `+osqp-adaptive-rho-update-disabled+` 0, `-iterations+` 1, `-time+` 2, `-kkt-error+` 3; and `+osqp-infty+`, `1d30`.
+
+#### Safe layer
+
+A handle that owns the solver, Lisp sequences in, fresh Lisp vectors out, conditions for failures. Reals of any kind are accepted and coerced; every double that comes back is a `double-float`, every vector of doubles a `(simple-array double-float (*))`. The problem is OSQP's: minimise `½ xᵀ P x + qᵀ x` subject to `l <= A x <= u`.
+
+```lisp
+;; the handle: OSQP has no empty solver, so making the handle is osqp_setup
+(make-osqp &key q l u p-start p-index p-value a-start a-index a-value settings) → osqp   ; type OSQP
+(close-osqp osqp) → T | NIL                 ; osqp_cleanup; NIL when already closed (harmless)
+(osqp-open-p osqp) → T | NIL
+(osqp-pointer osqp) → foreign pointer       ; the OSQPSolver*, for raw calls on a safe handle
+(with-osqp (var &rest make-osqp-arguments) &body body)   ; a fresh handle, closed on any exit; the values of BODY
+(call-with-osqp function &rest make-osqp-arguments)      ; what WITH-OSQP expands into
+(without-float-traps &body body)            ; for raw calls; the values of BODY
+(call-without-float-traps function)
+(num-variables osqp) (num-constraints osqp) → integers
+(infinity) → 1d30                           ; OSQP's infinity: a bound of this size or more is no bound
+(version) → "1.0.0"
+(capabilities) → (:direct-solver :update-matrices :derivatives)   ; in the order of the bits
+
+;; settings: NAME is a keyword, the C field's name: :eps-abs :max-iter :polishing …
+(default-settings) → plist                  ; every setting and OSQP's default, in the order of the C structure
+(settings osqp) → plist                     ; as they stand in the solver
+(setting osqp name) → value                 ; SETF-able
+(update-settings osqp &rest plist) → osqp   ; several at once
+
+;; solving and answers
+(solve osqp) → status, polish status        ; keywords
+(status osqp) → keyword                     ; :unsolved before the first solve
+(solution osqp) → x, y                      ; primal values, one per variable; multipliers, one per row
+(primal-infeasibility-certificate osqp) → vector | NIL, exists-p   ; one double per row
+(dual-infeasibility-certificate osqp) → vector | NIL, exists-p     ; one double per variable
+(info osqp) → plist      (info osqp key) → value
+(iterations osqp) → integer                 ; (info osqp :iter)
+(objective-value osqp) → double-float       ; (info osqp :obj-val)
+
+;; warm starts and changes that keep the factorisation's pattern
+(warm-start osqp &key x y) → osqp           ; either may be left out
+(cold-start osqp) → osqp
+(update-vectors osqp &key q l u) → osqp     ; any subset; l and u may be given together or alone
+(update-matrices osqp &key p-value p-index a-value a-index) → osqp
+(status-keyword code) (polish-status-keyword code) (error-keyword code) → keyword   ; for raw integers
+```
+
+- **`make-osqp`.** The number of variables `n` is the length of `q`, of rows `m` the length of `l`, which `u` must share. `P` is given by its **upper triangle** in compressed columns: `p-start` has one entry per column, or one more, the number of non-zeros; `p-index` row indices; `p-value` the values. All three NIL (the default) is `P = 0`, a linear problem. `A` likewise, by columns, `m` by `n`; all three NIL with `m = 0` is a problem with no rows. Sequences are lists or vectors. A bound of NIL is no bound on that side. Lengths that do not fit each other are an `osqp-argument-error` before the C API is reached. OSQP copies the data: the binding frees every buffer it allocated before `make-osqp` returns, on a failed setup too.
+- **`settings`** in `make-osqp` is a plist over OSQP's defaults, with one difference: `:verbose` is NIL unless given, so OSQP prints nothing.
+- **Setting names and values.** The keywords are the fields of `OSQPSettings`: `:device :linsys-solver :allocate-solution :verbose :profiler-level :warm-starting :scaling :polishing :rho :rho-is-vec :sigma :alpha :cg-max-iter :cg-tol-reduction :cg-tol-fraction :cg-precond :adaptive-rho :adaptive-rho-interval :adaptive-rho-fraction :adaptive-rho-tolerance :max-iter :eps-abs :eps-rel :eps-prim-inf :eps-dual-inf :scaled-termination :check-termination :check-dualgap :time-limit :delta :polish-refine-iter`. Booleans (`:allocate-solution :verbose :warm-starting :polishing :rho-is-vec :scaled-termination :check-dualgap`) take a generalized boolean and read as T or NIL. Floats (`:rho :sigma :alpha :cg-tol-fraction :adaptive-rho-fraction :adaptive-rho-tolerance :eps-abs :eps-rel :eps-prim-inf :eps-dual-inf :time-limit :delta`) take any real and read as doubles. `:linsys-solver` is `:direct` or `:indirect`; `:cg-precond` is `:none` or `:diagonal`; `:adaptive-rho` is `:disabled`, `:iterations`, `:time` or `:kkt-error`. The rest are integers. An unknown name is an `osqp-argument-error`; a value of the wrong Lisp type is a `type-error`; a value OSQP refuses (a negative tolerance) is an `osqp-error` with the code `:settings-validation`. `:allocate-solution` cannot be given (the handle needs the solution): an `osqp-argument-error`.
+- **Changing a setting** on a handle: `(setf (setting osqp name) value)` and `update-settings` go through `osqp_update_settings`, and `:rho` through `osqp_update_rho`. The settings OSQP reads only at setup (`:device :linsys-solver :allocate-solution :scaling :rho-is-vec :sigma :adaptive-rho :adaptive-rho-interval :adaptive-rho-fraction :adaptive-rho-tolerance`) are an `osqp-argument-error` there: OSQP itself would ignore them in silence. `setf` returns the value given. A change that signals leaves the settings as they were.
+- **Statuses are values**: `:solved :solved-inaccurate :primal-infeasible :primal-infeasible-inaccurate :dual-infeasible :dual-infeasible-inaccurate :max-iter-reached :time-limit-reached :non-convex :interrupted :unsolved` (codes 1 to 11). Polish statuses: `:linsys-error :failed :not-performed :success :no-active-set` (-2 to 2). `solve` returns both. Nothing is signalled for an infeasible problem or a limit.
+- **`solution`** returns fresh vectors when the status is `:solved`, `:solved-inaccurate`, `:max-iter-reached` or `:time-limit-reached` (the last iterate). In any other status OSQP has no point to give and `solution` signals `osqp-error` (status NIL, operation `"solution"`).
+- **Multipliers** are OSQP's: `P x + q + Aᵀ y = 0` at the optimum, `y_i <= 0` where the lower bound of row `i` is active, `y_i >= 0` where the upper one is, 0 where neither.
+- **Certificates.** `primal-infeasibility-certificate` returns a vector only in the statuses `:primal-infeasible` and `:primal-infeasible-inaccurate`, `dual-infeasibility-certificate` only in `:dual-infeasible` and `:dual-infeasible-inaccurate`; otherwise both return `NIL, NIL`. (Outside those statuses OSQP fills the arrays with a marker, `OSQP_NAN`, which in 1.0.0 is the number 2143289344.0 and not a NaN; the safe layer never returns it.) The primal certificate `v` is OSQP's `δy`: `Aᵀ v = 0` and `Σ_{v_i>0} u_i v_i + Σ_{v_i<0} l_i v_i < 0`, to OSQP's `:eps-prim-inf`. The dual certificate `d` is OSQP's `δx`: `P d = 0`, `qᵀ d < 0`, and `(A d)_i` is 0 on a row with two finite bounds, `>= 0` where only the lower is finite and `<= 0` where only the upper is, to `:eps-dual-inf`.
+- **`info`** is a plist, or one value by key: `:status` (the keyword), `:status-string` (OSQP's text, `"solved"`), `:status-polish` (the keyword), `:obj-val :dual-obj-val :prim-res :dual-res :duality-gap :iter :rho-updates :rho-estimate :setup-time :solve-time :update-time :polish-time :run-time :primdual-int :rel-kkt-error`. Integers for `:iter` and `:rho-updates`, doubles for the rest. An unknown key is an `osqp-argument-error`. These are what OSQP measured: `:prim-res` and `:dual-res` are the norms of its residuals, `:duality-gap` the primal less the dual objective.
+- **`warm-start`** takes `x` of length `n` and `y` of length `m`; **`update-vectors`** new `q` (length `n`) and bounds (length `m`, NIL entries as in `make-osqp`); **`update-matrices`** new values for the stored non-zeros of `P` (its upper triangle) and `A`, in their stored order: the whole vector, or with `p-index` / `a-index` the positions to change. The sparsity pattern cannot change. A wrong length is an `osqp-argument-error`; what OSQP refuses (a lower bound above an upper one) is an `osqp-error`. After a change the status stays what the last solve left; the next `solve` starts from the previous point when `:warm-starting` is on (the default).
+- **A closed handle** never reaches the C API: every operation on it signals `osqp-closed-error`, except `close-osqp` and `osqp-open-p`.
+- There is no finalizer: close what you make.
+
+#### Conditions
+
+| Condition | Is | Readers | When |
+|---|---|---|---|
+| `osqp-error` | `error` | `osqp-error-status` (the C error flag, an integer; NIL when the C API was not called), `osqp-error-code` (its keyword: `:data-validation :settings-validation :linsys-solver-init :non-convex :mem-alloc :workspace-not-init :algebra-load :fopen :codegen-defines :data-not-initialized :func-not-implemented`; NIL with a NIL status), `osqp-error-operation` (a string, the C function that failed, e.g. `"osqp_setup"`), `osqp-error-message` (OSQP's own text for the flag, from `osqp_error_message`; NIL with a NIL status); the report names the operation and the message | the C API answered a non-zero flag: data it refuses (`l > u`, a `P` that is not upper triangular), settings it refuses, a `P` that is not positive semidefinite (`:non-convex`, at setup); or no solution to give |
+| `osqp-closed-error` | `osqp-error` | | an operation on a closed handle |
+| `osqp-argument-error` | `osqp-error` | status NIL | sequences whose lengths do not fit, an unknown setting or info name, a setup-only setting changed on a handle; nothing was changed |
+
+An argument of the wrong Lisp type is a `type-error`, raised before the C API is reached. Statuses, polish results and missing certificates are values, not conditions. There are no restarts in this version: none of these failures has a recovery the binding could perform.
+
+#### Not bound in 1.0.0.0
+
+Nothing the shared library exports is left out of the raw layer. The safe layer does not cover the adjoint derivatives or code generation (off in this build); both are reachable through the raw layer on `(osqp-pointer o)`. The indirect (conjugate gradient) solver, MKL and CUDA algebras are not in this build.
+
+#### Tests
+
+`cl-stack-osqp/tests` (Rove): the stage-A smoke test; the version and capabilities; every constant and every raw function against the library; structure sizes and the defaults read back through the raw structures; a raw-layer solve; the handle and `with-osqp` on normal, thrown, returned and error exits, 300 handles in a row; settings: defaults, round trips per kind, unknown names, refused values, setup-only settings; small convex problems solved to hand-computed values, multipliers, objective and info, with and without polishing, a linear problem, a problem with no rows; an infeasible and an unbounded problem with their certificates checked by arithmetic; a non-convex `P`, bad data and bad lengths as conditions; the iteration limit; warm starts (fewer iterations from the solution than from cold); `update-vectors` and `update-matrices` against fresh handles on the changed problem; a closed handle; generated strictly convex problems of 200 variables and 300 rows with an optimum known by construction.
+
 ---
 
 ## Heuristic optimization
