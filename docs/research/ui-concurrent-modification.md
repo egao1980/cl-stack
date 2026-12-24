@@ -15,7 +15,7 @@ Follows [ui-oss-libraries.md](ui-oss-libraries.md). Constraints that stand (user
 **Accepted (user, 2026-12-24):** all of X1–X14 (ui.md decision 25). With them the user gave a direction (decision 26): "use full power of Lisp, datalog, sat etc", "steer towards recomposable dynamic applications and AI agent interaction", "take into account that we have WASM compiler / DSL". How the proposals are built under that direction is in ui.md, [Concurrent modification](../capabilities/ui.md#concurrent-modification). It goes beyond this note in three places:
 - a third stale rule, `:rebase`, and merging through a generic function, so §4's "client-side mutators replayed" is still not taken but its effect is had in the run, by speculation;
 - selection problems (which suggestions to keep, which queued events still apply, which parts compose) go to sat-protocol;
-- view-side logic can be a WebAssembly module compiled from the rules.
+- view-side logic can be a WebAssembly module compiled from the rules, only when needed ("use webassembly when needed only", "for example when UI is in browser").
 
 The text below is the note as written before that answer.
 
