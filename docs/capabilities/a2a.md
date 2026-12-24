@@ -52,6 +52,16 @@ A task moves from `submitted` to `working`, and then ends in one of `completed`,
 
 Callers (a2a-protocol 0.3.0): a binding passes the authenticated caller as `dispatch-a2a-method … :principal`. A local agent shows a task only to its creator and serves the extended card only to an authenticated caller. The task store is locked and capped. `returnImmediately` runs the handler in the background (`:executor`). 0.4.0: `make-a2a-agent :task-ttl` drops terminal tasks that old on access and insert (NIL = keep). 0.5.0: `serve-a2a` runs each call as `rpc-protocol:*rpc-principal*` (bound by the transport's `:authenticate`) and passes its options to `rpc-serve`; a2a-backend-jsonrpc / a2a-backend-httpjson 0.3.0 take `:authenticate` on their apps and client `:headers`. a2a-backend-grpc 0.3.0: `serve-a2a` on `grpc-a2a-listen` takes the same `:authenticate` (a function of the gRPC call), clients send credentials with `make-grpc-a2a-backend :metadata`; the wire is the A2A JSON as UTF-8 octets (not the a2a.proto messages yet), A2A errors travel as gRPC statuses, unary methods only ([rpc-protocol-grpc#8](https://github.com/egao1980/rpc-protocol-grpc/issues/8)).
 
+## Restarts and retry (a2a-protocol 0.6.0)
+
+Every operation offers `use-value`. `a2a-protocol:retry` is offered only where `(a2a-backend-retryable-p backend)` is true: a transport backend, where the request may not have arrived. The in-memory `a2a-agent` gets none, because a second call would run its handler again.
+
+`with-auto-retry` follows `*a2a-retry-policy*` (`make-a2a-retry-policy :max-attempts :delay :retryable-p`). The default is three attempts, no delay, and only errors `a2a-retryable-p` accepts: `a2a-transport-error`. An answer from the agent (task not found, unsupported) is not retried. After the last attempt the error reaches the caller. A backend signals `a2a-transport-error` (transport condition as `:cause`) or adds an `a2a-retryable-p` method for its transport's conditions.
+
+A handler's error leaves the task `failed` with the condition's text as its status message, in blocking, streaming and background mode. A blocking or streaming caller still gets the error; in the background it is a warning. `use-value` around the handler supplies a result in its place.
+
+Demo: [`cl-stack-demos` `harness/a2a-retry`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/a2a-retry).
+
 ## Non-goals (wave-1)
 
 - Push-notification webhooks
