@@ -128,7 +128,7 @@ e           ::= real | name | (+ e…) | (- e e…) | (* e…) | (/ e d…)
 - **Linear only.** `(* e…)` may have at most one factor that mentions a variable; every `d` in `(/ e d…)` must be constant and non-zero. `(+)` is 0, `(*)` is 1, `(- e)` negates. Constant sub-expressions fold: `(* 2 (+ 1 1) x)` is `4x`. Anything else (a product of two variables, a variable in a divisor, an unknown operator, `(square e)`) is an `optimize-syntax-error`.
 - **Variables are free** unless bounded: no implied `x >= 0`. `:lower` / `:upper` are real numbers or NIL (no bound). `lower > upper` is not a syntax error; the problem is infeasible. A duplicate name, a name used in an expression but not declared, an unknown key or an unknown kind is an `optimize-syntax-error`. `:kind :integer` is data in 0.1.0: no OP0 backend solves it (see `optimize-unsupported`). `:boolean` arrives with OP3.
 - **Ids.** A constraint written `(:constraint id relation)` has that id. A bare relation has its 0-based position in `:constraints` as id. Ids must be distinct (`eql`), explicit and positional together; a clash is an `optimize-syntax-error`. A bound has the id `(:lower name)` or `(:upper name)`. Ids are compared with `equal`.
-- **Not in 0.1.0** (each an `optimize-syntax-error` until its slice): `:strength` in a constraint, `(:lex …)`, quadratic terms, `levels`, `violation`.
+- **Not in 0.1.0** (each an `optimize-syntax-error` until its slice): `:strength` in a constraint, `(:lex …)`, quadratic terms, and the keys `:levels` and `:violation` in a `read-problem` form (as any key other than `:variables`, `:constraints`, `:objective`). `make-problem` has no such keyword arguments.
 
 ### Surface (0.1.0)
 
