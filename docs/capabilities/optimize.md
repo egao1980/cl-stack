@@ -750,6 +750,16 @@ optimize-not-accepted          ; an optimize-error; reader optimize-not-accepted
 - **Widths and slacks in rules** need arithmetic in rule bodies, which logic-protocol does not have; until it does, vagueness is limited through the accuracy (`:accuracy-limit`).
 - **Not judged:** duals, Farkas multipliers and rays have no facts. A caller who needs the proof uses `check-certificate`.
 
+### As built (acceptance, 2026-12-24)
+
+- **Published:** `optimize-protocol` 0.4.0 on GHCR, with the systems `optimize-protocol`, `optimize-protocol/acceptance` and `optimize-protocol/conformance` ([optimize-protocol#12](https://github.com/egao1980/optimize-protocol/pull/12), fixes #6). Built as a team-solve run: the contract (this section, failing tests and stubs) first, then the implementation.
+- **Design chosen:** one logic-protocol program per judgement, made inside `judge` on its own `make-datalog-backend`; criteria are plain immutable data, so a rule the logic refuses surfaces at `judge`. The goal is compiled to one relation per node, each atom its own node. The verdict, every result and the explanation come from `holds-p`, `query` and `explain`; Lisp measures and prints.
+- **Tests** (SBCL 2.6.11, Windows x86-64, `cl-repo test` in a fresh process): 911 own tests (868 at 0.3.0), 457 exact conformance tests (unchanged), 164 accepted conformance tests on the reference backend and on an inexact stand-in; the accepted suite fails, as it must, on a stand-in whose noise is beyond its stated accuracy and on one coarser than the suite's limit.
+- **No CI test leg ran**: the test workflows were disabled by the owner. Linux, macOS, and CCL, ECL and ABCL were never run for 0.4.0.
+- **Demo:** `cl-stack-demos/harness/optimize/highs`, section 9: the HiGHS answer `check-certificate` refuses, accepted by the default criteria with its explanation, refused with one added fact, and `accept` with `optimize-not-accepted` and `use-backend`.
+- **Where the build departs from or adds to the contract:** only `(:lower x)` and `(:upper x)` are bound rows; a row with another list id, as a session's `(:edit x)`, gives a fact logic-protocol refuses, so judging it is logic-protocol's error ([optimize-protocol#14](https://github.com/egao1980/optimize-protocol/issues/14)).
+- **Found, filed:** the interval ends of a float answer print as very long fractions ([optimize-protocol#13](https://github.com/egao1980/optimize-protocol/issues/13)); the types `solution` and `problem` and `read-backend` are not exported (#14); no arithmetic in rule bodies ([logic-protocol#34](https://github.com/egao1980/logic-protocol/issues/34)); `optimize-backend-highs` 0.1.0 states no accuracy and its `run-conformance` call now defaults to the accepted suite ([optimize-backend-highs#3](https://github.com/egao1980/optimize-backend-highs/issues/3)).
+
 ---
 
 ## Backends
@@ -1096,6 +1106,7 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 | **OP0** | `optimize-protocol` 0.1.0: the problem model, `solve`, statuses, duals, `infeasible-core`, certificates and `check-certificate`, conditions, the reference backend in tests. `optimize-backend-simplex` 0.1.0: exact LP. Demo | — |
 | **OP1** | protocol 0.2.0: strengths and levels, `:lex` objectives, sessions with `update` deltas and edit variables; strengths, `:lex` and sessions on every `:linear` backend through the protocol. `optimize-backend-cassowary` 0.1.0. Demo: a layout session with a scripted sequence of window sizes and a dragged divider | OP0 |
 | **OP2** | protocol 0.3.0: quadratic objectives, `:violation :squared`. `optimize-backend-qp` 0.1.0 | OP0 |
+| **Acceptance** | protocol 0.4.0 ([optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6)): the accuracy of a solution, `optimize-protocol/acceptance` (interval facts, criteria as Datalog rules and a Boolean goal, `judge`, `accept`), the accepted conformance suite for inexact backends. **Built (2026-12-24)** | OP2; logic-protocol |
 | **OP3** | `:integer` and `:boolean` variables by branch and bound; `optimize-protocol/sat` | OP0; sat-protocol |
 | **OP4** | `logic-protocol/optimize`: problems from facts, deltas into sessions, `explain` through a core | OP1; logic-protocol |
 | **OP5a** | `cl-stack-highs` (binding, native overlays) and `optimize-backend-highs`: linear problems first, then integer and quadratic as OP3 and OP2 add them to the protocol; exact repair. **Built (2026-12-24):** `cl-stack-highs` 1.16.1.0 and `optimize-backend-highs` 0.1.0, linear problems, demo `harness/optimize/highs`. Not in it: integer and quadratic problems, exact repair | OP0 |
