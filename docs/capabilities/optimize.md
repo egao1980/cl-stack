@@ -108,6 +108,160 @@ optimize-budget-exceeded (restart STORE-VALUE, as in sat-protocol)
 
 ---
 
+## OP0 contract: optimize-protocol 0.1.0, optimize-backend-simplex 0.1.0
+
+This section is the contract for slice OP0 ([cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065)). Where it differs from the sketch above, this section decides for 0.1.0; the sketch stays the picture for OP1 and later. Everything here is a locked decision.
+
+### Problem grammar (0.1.0)
+
+```
+variable    ::= name | (name &key lower upper kind)     ; kind :real (default) | :integer
+name        ::= a symbol that is not NIL and not a keyword
+constraint  ::= relation | (:constraint id relation)
+relation    ::= (<= e e) | (>= e e) | (= e e)           ; exactly two expressions
+id          ::= a non-NIL symbol | a non-negative integer
+objective   ::= NIL | (:minimize e) | (:maximize e)
+e           ::= real | name | (+ e…) | (- e e…) | (* e…) | (/ e d…)
+```
+
+- **Numbers.** A rational is taken as it is. A float is read as `(rational x)`. A float infinity or NaN, and a complex number, are an `optimize-syntax-error`.
+- **Linear only.** `(* e…)` may have at most one factor that mentions a variable; every `d` in `(/ e d…)` must be constant and non-zero. `(+)` is 0, `(*)` is 1, `(- e)` negates. Constant sub-expressions fold: `(* 2 (+ 1 1) x)` is `4x`. Anything else (a product of two variables, a variable in a divisor, an unknown operator, `(square e)`) is an `optimize-syntax-error`.
+- **Variables are free** unless bounded: no implied `x >= 0`. `:lower` / `:upper` are real numbers or NIL (no bound). `lower > upper` is not a syntax error; the problem is infeasible. A duplicate name, a name used in an expression but not declared, an unknown key or an unknown kind is an `optimize-syntax-error`. `:kind :integer` is data in 0.1.0: no OP0 backend solves it (see `optimize-unsupported`). `:boolean` arrives with OP3.
+- **Ids.** A constraint written `(:constraint id relation)` has that id. A bare relation has its 0-based position in `:constraints` as id. Ids must be distinct (`eql`), explicit and positional together; a clash is an `optimize-syntax-error`. A bound has the id `(:lower name)` or `(:upper name)`. Ids are compared with `equal`.
+- **Not in 0.1.0** (each an `optimize-syntax-error` until its slice): `:strength` in a constraint, `(:lex …)`, quadratic terms, `levels`, `violation`.
+
+### Surface (0.1.0)
+
+Package `optimize-protocol`, nickname `stack-optimize`. No dependencies.
+
+```lisp
+;; the problem (immutable)
+(make-problem &key variables constraints objective) → problem   ; validates everything; optimize-syntax-error
+(problem-variables p) (problem-constraints p) (problem-objective p)   ; the forms as given
+(problem-form p)   → (:problem :variables V :constraints C :objective O) ; V C O as given
+(read-problem form) → problem        ; the inverse; keys in any order, a missing key is NIL
+(variable-name v) (variable-lower v) (variable-upper v) (variable-kind v)   ; of a variable form; bounds as rationals or NIL
+
+;; normal forms
+(linear-form e) → terms, constant    ; terms: ((name . coefficient) …), order of first occurrence, no zero coefficients
+(problem-rows p) → ((id relation terms rhs) …)
+   ;; one row per constraint, in order: lhs - rhs as a linear form, constant moved right: Σ terms REL rhs.
+   ;; then, per variable in order, ((:lower x) >= ((x . 1)) L) and ((:upper x) <= ((x . 1)) U) where bounded.
+(problem-objective-terms p) → sense, terms, constant   ; sense :minimize | :maximize | NIL (no objective: NIL NIL 0)
+(problem-requirements p) → (:linear) | (:linear :integer)
+(restrict-problem p ids) → problem   ; same variables, kinds and objective; its rows are exactly p's rows
+                                     ; whose id is in IDS (equal), same ids, same order. Unknown ids are ignored.
+
+;; solving
+*optimize-backend*                   ; NIL until a backend system is loaded or the caller binds it
+(default-backend) → *optimize-backend*
+(solve problem &key backend budget) → solution
+(infeasible-core problem &key backend (minimal t)) → ids, infeasible-p
+(check-certificate problem certificate) → T | NIL, reason
+
+;; solutions (immutable)
+(solution-problem s) (solution-status s)       ; :optimal :infeasible :unbounded :budget
+(solution-values s)      ; ((name . value) …) every variable, declaration order; NIL unless :optimal
+(solution-value s name)  ; → value, T | NIL, NIL
+(solution-objective s)   ; the objective at the values, its constant included; NIL unless :optimal with an objective
+(solution-duals s)       ; ((row-id . dual) …) non-zero duals only, in row order; NIL unless :optimal
+(solution-certificate s) ; data, see below; NIL when the backend gave none
+(solution-exact-p s)
+
+;; for backends
+(backend-solve backend problem &key budget) → solution          ; GF
+(backend-capabilities backend) → list                           ; GF; subset of (:linear :integer :exact :duals :certificate :core)
+(backend-infeasible-core backend problem &key minimal) → ids, infeasible-p   ; GF with a default method
+(make-solution problem status &key values duals multipliers ray (exact-p t)) → solution
+(signal-budget-exceeded budget) → further steps | NIL
+(use-backend backend &optional condition)                       ; invokes the restart, as cl:use-value does
+```
+
+**`solve`.** The backend is `:backend`, else `(default-backend)`; none is an `optimize-no-backend`. If `(problem-requirements p)` is not a subset of `(backend-capabilities b)`, `solve` signals `optimize-unsupported` before the backend runs. Both conditions offer the restart `use-backend` (one argument, a backend), and the checks run again on the backend it gives. `budget` is NIL or a non-negative integer. The value is what `backend-solve` returns. A problem with no objective is solved as a feasibility problem: any feasible point is `:optimal`, `solution-objective` is NIL.
+
+**Statuses are values.** `:infeasible` and `:unbounded` are normal answers, not conditions.
+
+**Budget.** A step is one iteration of the backend's main loop: one simplex iteration (the last one, which proves the answer, included), one candidate examined in the reference backend. Every solve takes at least one step, so `:budget 0` always runs out. Before a step that would pass the budget the backend calls `(signal-budget-exceeded budget)`. It signals `optimize-budget-exceeded` (a `condition`, not an error, with `signal`) inside a `store-value` restart. `(store-value n)` with a positive integer allows `n` further steps and the solve goes on; the function then returns `n`. With no handler it returns NIL and the backend returns a `:budget` solution (no values, no certificate). `timeout` and `hint` are not in 0.1.0.
+
+**Duals.** The dual of a row is the rate of change of the optimal objective, in the problem's own sense, per unit of the row's right-hand side. With bounds as rows every variable is free, so for objective coefficients `c`, rows `a_i · x REL b_i` and duals `y`: `Σ y_i a_i = c` exactly, and `Σ y_i b_i + constant` is the optimal objective. Signs: under `:minimize`, `y >= 0` on `>=` rows and `y <= 0` on `<=` rows; under `:maximize` the reverse; free on `=` rows. No objective counts as minimising 0.
+
+**Certificates** are plain data. Entries equal to zero may be left out of `:duals`, `:multipliers` and `:ray`; `:values` lists every variable.
+
+```lisp
+(:optimal    :values ((name . v) …) :duals ((row-id . y) …))
+(:infeasible :multipliers ((row-id . y) …))                 ; Farkas
+(:unbounded  :values ((name . v) …) :ray ((name . d) …))
+```
+
+`check-certificate` uses exact rational arithmetic, no backend and no search. It returns T, or NIL and a reason:
+
+| Claim | Accepted when | Reasons |
+|---|---|---|
+| `:optimal` | the values satisfy every row (`:infeasible-point`); the dual signs are right (`:dual-sign`); `Σ y_i a_i = c` for every variable (`:stationarity`); `c · x = Σ y_i b_i` (`:duality-gap`) | in that order |
+| `:infeasible` | `y >= 0` on `<=` rows, `y <= 0` on `>=` rows (`:dual-sign`); `Σ y_i a_i = 0` for every variable and `Σ y_i b_i < 0` (`:not-a-contradiction`) | |
+| `:unbounded` | the values satisfy every row (`:infeasible-point`); the ray keeps every row: `a · d <= 0` on `<=`, `>= 0` on `>=`, `= 0` on `=` (`:not-a-ray`); `c · d < 0` under `:minimize`, `> 0` under `:maximize`, never without an objective (`:not-improving`) | |
+| any | the data has that shape, names every variable once in `:values`, and uses only known variables and row ids, each once (`:malformed`); the problem needs only `:linear` (`:unsupported`) | checked first |
+
+**`make-solution`** is how a backend answers. It normalises (values in declaration order; duals and multipliers in row order, zeros dropped; ray in declaration order, zeros dropped), computes `solution-objective` itself, and builds the certificate: `:optimal` when `:duals` is supplied (NIL included), `:infeasible` when `:multipliers` is supplied, `:unbounded` when both `:values` and `:ray` are. `:optimal` needs a value for every variable, else `optimize-error`. It does not check the answer; `check-certificate` does.
+
+**`infeasible-core`** runs the same backend checks as `solve`. Feasible (`:optimal` or `:unbounded`): `NIL, NIL`. Infeasible: a list of row ids in row order and T, such that `(restrict-problem p ids)` is infeasible. With `:minimal t` (the default) the core is irreducible: without any one of its ids the rest is feasible. "A smallest set" in the sketch would be NP-hard; irreducible is the contract. With `:minimal nil` any infeasible subset will do. The default method of `backend-infeasible-core` starts from the rows with a non-zero Farkas multiplier (all rows when the backend gives no certificate) and, for `:minimal t`, drops rows one by one while the rest stays infeasible. A backend with `:core` has its own method.
+
+**Capabilities.** `:linear` real variables and linear rows; `:integer` integer variables; `:exact` rational answers; `:duals` every `:optimal` answer has duals; `:certificate` every `:optimal`, `:infeasible` and `:unbounded` answer has a certificate; `:core` its own core method. `(default-backend)` is `*optimize-backend*` in 0.1.0; picking among registered backends by requirement waits for a second real backend.
+
+### Conditions
+
+| Condition | Is | Readers | Restart |
+|---|---|---|---|
+| `optimize-error` | `error` | | |
+| `optimize-syntax-error` | `optimize-error` | `optimize-syntax-error-form` (the offending form), `optimize-syntax-error-reason` (a string) | |
+| `optimize-no-backend` | `optimize-error` | | `use-backend` |
+| `optimize-unsupported` | `optimize-error` | `optimize-unsupported-backend`, `optimize-unsupported-missing` (the capabilities it lacks) | `use-backend` |
+| `optimize-budget-exceeded` | `condition` | `optimize-budget-exceeded-budget` | `store-value` |
+
+### Systems and tests
+
+- `optimize-protocol`: the above. Files under `src/`.
+- `optimize-protocol/conformance` (package `optimize-protocol/conformance`, `tests/conformance/`): the suite every backend runs on itself, `(run-conformance backend) → boolean`, and `reference-backend`, the oracle. It uses only the protocol's exports. The reference backend turns the rows into standard form (`x = x⁺ - x⁻`, slacks) and enumerates basic solutions with exact Gaussian elimination: optimum, unboundedness (a second enumeration over the normalised recession cone), duals and Farkas multipliers (enumeration over the dual system). Capabilities `(:linear :exact :duals :certificate)`. Exponential; for problems of a few variables. Also exported for backend tests: `random-problem`.
+- `optimize-protocol/tests`: the protocol's own tests, and the conformance suite on `reference-backend`.
+
+The conformance suite checks, on the backend under test: statuses and optima of fixed problems; equality of status and optimal objective with the reference on generated problems (`deftest-parametrize` over seeds); every `:optimal`, `:infeasible` and `:unbounded` answer carries a certificate that `check-certificate` accepts when the backend declares `:certificate`; duals on non-degenerate problems when it declares `:duals`; irreducible cores; exact `1/3`; budget and `store-value`.
+
+### optimize-backend-simplex 0.1.0
+
+Package `optimize-backend-simplex`. Depends on `optimize-protocol` only.
+
+```lisp
+(make-instance 'simplex-backend)
+(backend-capabilities b) → (:linear :exact :duals :certificate)
+(simplex-backend-statistics b) → (:iterations n :pivots n)     ; of the last solve on B
+```
+
+- Exact rational arithmetic throughout: no floats, no tolerance.
+- The method is the backend's choice (tableau or revised, two phases or big-M free), under these requirements: it terminates on degenerate problems (Bland's rule or a lexicographic rule; Beale's cycling example is in the tests), handles free variables, bounds, equalities, redundant and constant rows, and returns duals and a certificate with every `:optimal`, a Farkas certificate with every `:infeasible`, a point and a ray with every `:unbounded`.
+- Budget: one step per simplex iteration, as above.
+- Loading the system sets `*optimize-backend*` to a `simplex-backend` when it is NIL.
+- Tests: the protocol's conformance suite on a `simplex-backend`; Beale's example; status and optimum equal to the reference backend on generated problems; larger generated problems (beyond the reference's reach) whose certificates `check-certificate` accepts; statistics.
+- Warm starts, a dual simplex and sessions arrive with OP1; integer variables with OP3.
+
+### Where 0.1.0 departs from the sketch
+
+| Sketch | 0.1.0 | Why |
+|---|---|---|
+| `make-problem … levels violation`, `:strength`, `(:lex …)`, quadratic objectives, `solution-violations`, sessions | absent; the syntax is refused | OP1 and OP2 |
+| `solve … timeout hint` | `budget` only | a timeout and a warm-start hint belong with sessions (OP1) |
+| `:kind :boolean` | `:real` and `:integer` | `:boolean` with the SAT bridge (OP3) |
+| `(default-backend)` "picks by what the problem needs" | returns `*optimize-backend*` | one real backend exists; a registry waits for the second |
+| `infeasible-core`: "a smallest set" | an irreducible set | smallest is NP-hard; irreducible is what the test asks ("removing any one makes the rest feasible") |
+| core of "required constraints" | row ids, bounds included as `(:lower x)` / `(:upper x)` | a bound can be half of a conflict; Farkas multipliers need an id for it |
+| `linear-form` → "alist, constant" | two values | |
+| `problem-rows`, `problem-objective-terms`, `problem-requirements`, `restrict-problem`, `variable-*` | added | the normal form backends, the checker and core tests share |
+| `make-solution`, `signal-budget-exceeded`, `backend-infeasible-core`, `use-backend`, `optimize-no-backend` | added | the backend side of the protocol |
+| `optimize-budget-exceeded` | a non-error `condition`; unhandled, the answer is a `:budget` solution | statuses are values; as sat-protocol's `sat-budget-reached` |
+| `backend-session`, capability `:sessions`, `:quadratic` | absent | OP1, OP2 |
+| reference backend "in the protocol's tests" | in `optimize-protocol/conformance`, a published secondary system | backend repos run the suite and compare with the oracle, as with `sat-protocol/conformance` |
+
+---
+
 ## Backends
 
 | Backend | Method | Numbers | Has | For |
