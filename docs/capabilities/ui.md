@@ -1550,7 +1550,7 @@ Slice **UV**, after U1. U0's mirror and op log do not change; the run engine gai
 
 ### UV contract
 
-**Contract (slice UV, ui-protocol 0.7.0, 2026-12-24; written before the code, sealed when the solve starts).** This subsection and the two after it are the UV contract ([cl-stack#1102](https://github.com/egao1980/cl-stack/issues/1102)): a mirror per view class in use, a frame for every view at every commit, subtree views, reported values per view, the end of a run as a last frame, a transport's seam with one in-process transport, the view a request goes to (open question 17), and access per view. It is built on the [UD contract](#ud-contract) and the [UR contract](#ur-contract), and lands on top of 0.6.0 (UL). What it decided is in [UV contract decisions](#uv-contract-decisions), with what it needs from UL and what it leaves to the backends and to UW.
+**Contract (slice UV, ui-protocol 0.7.0, 2026-12-24; written before the code; built and published as 0.7.0 on 2026-12-24, see [As built](#uv-as-built-070)).** This subsection and the two after it are the UV contract ([cl-stack#1102](https://github.com/egao1980/cl-stack/issues/1102)): a mirror per view class in use, a frame for every view at every commit, subtree views, reported values per view, the end of a run as a last frame, a transport's seam with one in-process transport, the view a request goes to (open question 17), and access per view. It is built on the [UD contract](#ud-contract) and the [UR contract](#ur-contract), and lands on top of 0.6.0 (UL). What it decided is in [UV contract decisions](#uv-contract-decisions), with what it needs from UL and what it leaves to the backends and to UW.
 
 Everything is an addition. A program with no view class of its own, views attached without the new keys and a run made without the new options behave as in 0.6.0, with three exceptions: a run that ends gives its views up (their links read `:detached`, and an event sent after the end is refused `:detached`, not `:gone`); `ui-resync` on a run that has ended answers `:end`; and a request is cancelled when a detach leaves no view *that shows it* (the same thing while every view shows the whole tree).
 
@@ -1693,7 +1693,7 @@ Decided by the UV contract where the proposal left it open; for the owner's revi
 | 28 | The agent functions stay on the run's mirror | An agent that wants another class attaches as a view, as [Agents as participants](#agents-as-participants) says |
 | 29 | **Deferred.** A choice of `choose` and a window of a `collection` per view (UL's "waits for UV": they need per-view state inside a mirror, which a mirror per class does not give); value conflicts across mirrors (the `:changed` facts are per handle: slice UO); `ui-changes-since` and `ui-tree` for another mirror; a transport with no view hears nothing of the end (it asks `ui-run-live-p`); `query` | Each stands on what is here |
 
-**For the owner: the default of decision 11.** Making per-view echo the default needs three sealed UR expectations changed (a commit where there was none, so `(:changed … 2 "Bo")` becomes 3, and a returning view's own queued value is overwritten by the frame it gets first, which wants UR.2's `:conflict` state). The contract ships both rule sets; flipping the default is one line and that test change.
+**The default of decision 11: decided.** The owner decided on 2026-12-24 that per-view echo stays opt-in (recorded on [ui-protocol#37](https://github.com/egao1980/ui-protocol/issues/37)). Making it the default would change three sealed UR expectations (a commit where there was none, so `(:changed … 2 "Bo")` becomes 3, and a returning view's own queued value is overwritten by the frame it gets first, which wants UR.2's `:conflict` state). The default can be looked at again after UR.2 ([ui-protocol#28](https://github.com/egao1980/ui-protocol/issues/28)); flipping it is then one line and that test change.
 
 **What UV needs from UL (0.6.0), and does not assume.**
 
@@ -1702,6 +1702,8 @@ Decided by the UV contract where the proposal left it open; for the owner's revi
 - UV adds keys to `ui-attach-view` (`:root`, `:transport`) and to `ui-view-back` (`:commit`), and options to the run (`:view-class`, `:audience-rules`, `:view-access`). It takes none of UL's names: `:view-rules`, `:choose-rules`, `:restoration`.
 - Commits: UL adds commits made outside a batch (a view fact that changes a choice). UV's rule is stated on commits, not on batches: every connected view is owed a frame for each. In 0.7.0 a `choose` is still decided once per run, for `:display`, in every mirror.
 - Restoration records are per view id and stay so; a subtree view's record uses full key paths.
+- Checked against 0.6.0 as built (2026-12-24): the facts, the designator and the signatures above are as the draft said; no UV test changed at the rebase.
+- **[cl-stack#1132](https://github.com/egao1980/cl-stack/issues/1132) (UL.2) after UV.** 0.7.0 takes one of its parts: the echo per view for rows, since a row is a node of its mirror and the audience rules apply to it as to any node (no test of its own for rows). The others stay on #1132: a choice per view (with a mirror per class it becomes a choice per mirror: `?view` bound to the class's views, not built), a window per view with range requests answered per view, keep-alive per view, and the wire parts for UW.
 
 What the next slices and the backends get from UV:
 
@@ -1723,6 +1725,19 @@ What the next slices and the backends get from UV:
 | `transport-test` | what a transport is pushed and when: attach, commits, away, back with and without a commit, detach, a timeout, the end; a subtree and a class view; `ui-transport-error` and its restarts; the local transport, also from another thread; `ui-view-offline-rules` |
 | `view-access-test` | the default; `:none` and `ui-view-denied`; a read-only view; a policy by root, view class and principal; `use-value` |
 | `request-view-test` | the default order, a cause, a named view, an away view, the display; a program's rule |
+| `uv-review-test` | added by the review, after the seal: a child that stays in a subtree view when its parent leaves it, in a frame and in a resync; a kept node that moves into a node arriving in the same commit; random moves of nested run-keyed nodes across three subtree views |
+
+### UV as built (0.7.0)
+
+Published as `ui-protocol` 0.7.0 on 2026-12-24 ([ui-protocol#38](https://github.com/egao1980/ui-protocol/pull/38)); 441 tests. Demo: [`harness/ui-views`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-views) in cl-stack-demos. No UV contract test changed between the contract and the release. What the code does where the contract was silent:
+
+- **The op order of a subtree view's frame.** When a node leaves the view's subtree in a commit and some of its descendants stay (run keys), the view is sent the removes of those descendants first and the `(:destroy H)` of the node that left after the frame's last op, in remove order. A node the view already has is never created again, also when it moves into a node that arrives in the same commit. A model of the frames (UM) and the wire (UW) follow this order.
+- **A resync from before the attach** answers `:tree`, also for a view of the run's whole mirror where `:ops` would be exact. `:tree` is always right.
+- **The log.** The run's commit log keeps its 0.5.0 shape; the ops of the other mirrors, the projections of subtree views (one per distinct class and root in use, not per view) and the echo ops with their audience are kept beside it, for the same `:commit-history`.
+- **Rules.** The audience rules, the `:ask` selection (lowest rank, the display first, then attach order), `(:outside ID)` and `(:denied ID)` are logic-protocol rules queried on the run's fact base; access is one policy-protocol evaluation shared with agent access. A run made with its own `:event-rules` that leave out the two new default rules refuses neither `:outside` nor `:denied`: build on `(ui-event-rules)`.
+- **Restoration records** of a view of another mirror follow that mirror's movers; a subtree view's record keeps full key paths.
+- **Cost** (headless, SBCL 2.6.11, a two-node window): a batch with no view 44.5 µs, with three views 64.8 µs. Not compared with 0.6.0 by measurement.
+- **Not run:** the published `ui-backend-webview`, `ui-backend-tui`, `ui-backend-iup` and `ui-spec` were not run on 0.7.0; only SBCL on Windows ran the suite; no CI test leg ran.
 
 ## Webview backend rules (U1)
 
@@ -2808,7 +2823,7 @@ Added 2026-12-12 (no efforts estimated yet):
 |-------|----------|-------|
 | **U0.x** | ui-protocol minor: `query`, `notify`, the `redefined` subscription, the new `window` slots | U0 |
 | **UT** | `ui-protocol/debugger` and the gallery tool windows | U0; UA for the agent side |
-| **UV** | several views per run: a mirror per view class in use, a frame per view per commit, per-view echo suppression, subtree views, the end of a run as a last frame, a transport's seam, access per view. Contract written ([UV contract](#uv-contract), [cl-stack#1102](https://github.com/egao1980/cl-stack/issues/1102)); built as ui-protocol 0.7.0 after UL | U1 |
+| **UV** | several views per run: a mirror per view class in use, a frame per view per commit, per-view echo suppression, subtree views, the end of a run as a last frame, a transport's seam, access per view. Done: ui-protocol 0.7.0 ([UV contract](#uv-contract), [as built](#uv-as-built-070), [cl-stack#1102](https://github.com/egao1980/cl-stack/issues/1102)) | U1 |
 | **UF** | `ui-protocol/forms` | U1; schema-protocol |
 | **UD** | ui-protocol 0.4.0 ([UD contract](#ud-contract)): the async, distributed and offline rules in the run engine: views with ids, classes and link states (`:connected`, `:away`, `:detached`), `view-event`, the outbox contract (`ui-deliver`: event ids, base commits, at most once, a result for every event, the event rules as a logic-protocol rule set), offline rules, numbered commits and `ui-resync`, `:away-timeout` and the cancel forms, the headless views that script it; ui-protocol#14. Before UV, which builds on its view list | U0; logic-protocol, logic-backend-datalog |
 | **UC** | First part (= command.md K0, [cl-stack#1095](https://github.com/egao1980/cl-stack/issues/1095)): `command-protocol` 0.1.0: declarations, groups, enabling, parse and unparse, pending-argument state. Second part (the ui half of command.md K3): `:command` on `menu-item` and `button`, the command palette, and command actions in the agent tree | First part: schema-protocol, policy-protocol; no ui-protocol. Second part: the first part and U0. Before UT, which uses it |
