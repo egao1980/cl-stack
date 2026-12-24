@@ -1,7 +1,7 @@
 # serdes-protocol (P2)
 
 **Issues:** [#132](https://github.com/egao1980/cl-stack/issues/132) · impl [#133](https://github.com/egao1980/cl-stack/issues/133)  
-**Current (2026-12-24):** `serdes-protocol` **0.6.0** (reference events, partial documents), `sexp-protocol` **0.7.0** (safe read by default, bounded), `json-protocol` **0.16.0** (partial documents), `yaml-protocol` **0.11.0** (serdes events).  
+**Current (2026-12-24):** `serdes-protocol` **0.6.0** (reference events, partial documents), `sexp-protocol` **0.7.0** (safe read by default, bounded), `json-protocol` **0.16.0** (partial documents), `yaml-protocol` **0.12.0** (reference events, partial documents).  
 **Status:** wave-1 has **shipped**. It was `serdes-protocol` OCI **0.2.2** (media-type registry) and `sexp-protocol` **0.2.2**. The implementors at that point:
 
 - `json-protocol` OCI **0.2.1** implements `:json` (JSONL + event pull).
@@ -268,6 +268,25 @@ The binary Gray classes ship in the protocol even though json and sexp only use 
 - Rules: strings kept as read; trailing comma, key without value, cut escape, half literal, number not complete in the grammar dropped; cut at the first rejected character.
 - jzon event parser: `:aliases` (no effect) and `:partial t` (reads the whole source).
 - Brief: json-protocol `docs/refs-partial.md`. Demo: cl-stack-demos `harness/json-partial/`.
+
+### YAML reference events and partial documents (`yaml-protocol` 0.12.0, yaml-protocol#63, #64)
+
+```lisp
+(serdes:map-events fn "&a [*a]" :format :yaml :aliases :reference)
+;; (:anchor "a") (:begin-array nil) (:reference "a") (:end-array nil)
+(yaml-protocol:decode "a: [1, 2" :partial t)   ; → typed, raw, #<yaml-syntax-error>
+(yaml-protocol:decode-all text :partial t)      ; → docs, raws, incomplete
+(handler-bind ((yaml-protocol:yaml-syntax-error #'serdes:close-document))
+  (yaml-protocol:decode "[1, 2"))               ; → #(1 2)
+```
+
+- `:aliases :reference`: `(:anchor name)` before every anchored node, `(:reference name)` at each alias, a recursive one too. Latest anchor wins; anchors per document.
+- Keys stay `:object-key` strings: key anchors not announced, aliases to them replayed. `<<` merges stay expanded.
+- Rebuilding from the events (name table, same object at each reference) gives what `decode` gives, cycles included.
+- `yaml-syntax-error` = `yaml-parse-error` + `json-syntax-error` (so `serdes-syntax-error`, shared position readers, `eof-p`). An undefined tag handle is a plain `yaml-parse-error`.
+- Closing follows YAML rules: `{a: 1, b` → `{a: 1, b: null}`, `[tru` → `["tru"]`, cut escape dropped, complete documents kept. Nothing began (`]`): no restart. Unknown aliases, duplicates, tags, limits never close.
+- `:partial t` adds a third value INCOMPLETE to `decode` / `decode-all` / `decode-octets`; the event parser takes it with `:aliases` too.
+- Brief: yaml-protocol `docs/refs-partial.md`. Demo: cl-stack-demos `harness/serdes-events/` (sections 5, 6).
 
 ### SEXP implementor (sketch)
 
