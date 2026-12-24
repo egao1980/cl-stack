@@ -40,7 +40,7 @@ ui-protocol/headless   ui-backend-webview      ui-backend-iup          later: ui
 - A widget toolkit drawn by us. Self-drawn widgets need layout, focus, text editing, IME and AccessKit: about a year of work for a non-native look ([§7](../research/native-ui.md#7-googles-low-level-stack-a-gpu-canvas-backend)). U4 adds GPU **drawing surfaces**, not widgets.
 - A CAPI-compatible facade (`define-interface`). Not now; revisit after U2 (decision 7).
 - A binding as the product. `cl-stack-iup` and `cl-stack-webview` exist to serve backends. Apps do not call them.
-- Layout engines (constraints, flexbox). Layout is the canvas containers (`stack`, `grid`) and whatever the backend's native layout does with them.
+- A layout engine of our own inside ui-protocol. Layout is the canvas containers (`stack`, `grid`) and whatever the backend's native layout does with them. Since decision 27, layout constraints are data on a container, solved by [optimize-protocol](optimize.md): [Layout constraints](#layout-constraints).
 - Mobile. rfw (U5) is an experiment, and the spike happens separately.
 - Evaluating rules. `enabled` / `visible` / `required` are booleans on nodes. Programs compute them with the logic family (see [Rules](#rules-and-enabling-logic)).
 - Delivery inside ui-protocol. It is `cl-repo bundle` (U3), shared by every app.
@@ -91,6 +91,7 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 | 24 | **The open-source library check's proposals O1–O27 are accepted**, all of them: the wider node vocabulary, node states, the event and latency rules, recovery, the command and key-binding items (in [command.md](command.md)), the agent-access vocabulary and lints, the secrets path, MCP Apps in both directions, and the platform items | [From the open-source library check](#from-the-open-source-library-check) |
 | 25 | **The concurrent-modification proposals X1–X14 are accepted**, all of them: stale rules and event results, conflicts kept in the overlay, presence, attribution, follow mode, claims, the `:suggest` access level, checkpoints, expiring approvals, a checked model of the protocol | [Concurrent modification](#concurrent-modification) |
 | 26 | **Direction: use the full power of Lisp, Datalog and SAT; steer towards recomposable dynamic applications and AI agent interaction; take into account that the stack has a WASM toolchain.** Mechanisms are built from the logic family and from Lisp, not copied from JavaScript libraries; each is defined per part so it survives recombination, also at run time; agents are participants from the start. **WebAssembly is used only when needed**, for example when the UI is in a browser (user, same day) | [How it is built](#how-it-is-built), [Recomposition](#recomposition), [Agents as participants](#agents-as-participants), [View-side logic in WebAssembly](#view-side-logic-in-webassembly) |
+| 27 | **Layout constraints are solved by an optimization protocol.** The stack gains linear and quadratic programming as a protocol with backends, beside SAT and logic, "to implement layout constraints and other similar problem solving" | [optimize.md](optimize.md), [Layout constraints](#layout-constraints) |
 
 ## Proposed decisions (this brief, for review)
 
@@ -766,7 +767,7 @@ Decision 24. Each item is in [ui-oss-libraries.md](../research/ui-oss-libraries.
 
 **Vocabulary** (slice UN; added to [The tree](#the-tree)). New components are canvas-protocol components first, with ui subclasses as for the existing ones.
 - **O1. Leaf nodes:** `slider`, `progress` (a value, or indeterminate), `switch`, `radio-group`, `image`, `icon` (an asset name), `link`, `heading` (with a level), `list` with items, `separator`, `toolbar`, `status-bar`.
-- **O2. Containers:** `scroll` and `split` (resizable panes; the divider position is view-local state). No layout engine: the non-goal stands.
+- **O2. Containers:** `scroll` and `split` (resizable panes; the divider position is view-local state). No layout engine in ui-protocol; constraints go through optimize-protocol (decision 27).
 - **O3. Collections:** `tree` (lazy children, a windowed collection per parent), `listbox`, and a searchable `combobox` whose options are a windowed collection.
 - **O4. Anchored to a node:** `:tooltip` (a string) and `:context-menu` (a `menu`) as common slots; a `popover` node, non-modal, shown while in the tree; a radio kind of `menu-item`. Placement is the backend's.
 - **O5. Dismissal:** `dialog` and `popover` take `:dismiss`: `:any`, `:request` or `:none`. Focus trapping and focus return are the backend's and are not props.
@@ -922,6 +923,42 @@ Decision 21 says logic next to a widget is a local worker: a small program with 
 
 ---
 
+## Layout constraints
+
+Decision 27. The solver is [optimize-protocol](optimize.md) (brief, not built). This section is **this brief's reading of how ui-protocol uses it, for review**.
+
+`stack` and `grid` stay, and cover most windows. Constraints are for what they cannot say: relations between nodes that are not siblings, priorities when space runs out, sizes that depend on content measured by the view.
+
+- **A `constrained` container.** Its children are placed by constraints, not by order. Each child has four variables named by its key: `left`, `top`, `width`, `height`; the container has its own. Constraints are data on the container, in optimize-protocol's form:
+
+```lisp
+(constrained
+  (list (tree … :key 'nav) (editor … :key 'main) (panel … :key 'side))
+  :constraints '((= (left nav) 0)
+                 (= (left main) (+ (right nav) 8))
+                 (= (right side) (width :self))
+                 (>= (width main) 400)
+                 (:constraint equal-sides (= (width nav) (width side)) :strength :medium)
+                 (:constraint nav-wide    (= (width nav) 240)          :strength :weak)))
+```
+
+- **Shorthands expand to constraints**: `right`, `bottom`, `center-x`, `center-y`, and helpers for the common cases (a row with gaps, equal widths, aligned edges, an aspect ratio). `stack` and `grid` themselves can be read as constraint sets, so the gallery can check one against the other.
+- **Content sizes are view facts.** The view measures a node's natural, minimum and maximum size (text in its font, an image's size) and reports them, like the breakpoint and theme facts. They enter the problem as constraints with strengths: Auto Layout's content hugging and compression resistance.
+- **Priorities are strengths.** Required constraints must hold. `:strong`, `:medium` and `:weak` give way in that order. This is where "if it does not fit, drop the equal widths first" is said.
+- **An impossible layout is reported, not guessed.** The infeasible core names the constraints by node and attribute ("`main` at least 400, `nav` equal to 240, window 500 wide"). It goes to the gallery's lints, to the restart window in development, and to an agent as text. In a shipped app the last feasible layout stays and the failure is logged.
+- **Rules produce constraints.** Which constraints apply depends on facts: the view class, a breakpoint, a mode, which parts are composed. With `logic-protocol/optimize` those are Datalog rules, and a changed fact adds and removes constraints in the solver's session. Responsive layout is then rules over view facts, not a second set of trees.
+- **Recomposition.** A part brings its own constraints, over its own keys and the slot it fills. The composition check (SAT for slots and bindings) gains a feasibility check: do the parts' required constraints fit together at the view classes declared?
+- **Agents.** An agent reads the constraints as data, proposes a change as a suggestion, and sees its preview by speculation. A layout an agent breaks is refused with the core.
+- **Interaction.** Dragging a divider or resizing a window is one `suggest-value` and `update` on the session; the delta is the set of rectangles that moved.
+
+**Who solves.** A constraint is meaning; where it is solved is the backend's business:
+- A backend whose toolkit has a constraint layout hands the constraints to it.
+- A backend with no layout of its own (the GPU drawing surface, the terminal, the headless backend) solves through optimize-protocol in the run or next to the view, and sets rectangles.
+- The webview backend translates what CSS can say and solves the rest. Solving next to a browser view at resize speed is a case where a WebAssembly module may be needed; that is decided when measured.
+- The headless backend always solves, so tests assert rectangles and cores on every platform.
+
+---
+
 ## Testing
 
 ### U0: headless
@@ -1058,6 +1095,7 @@ Added 2026-12-24 (decisions 25 and 26; no efforts estimated yet):
 | **UG** | suggestions: the `:suggest` policy answer, the suggestion overlay with keep and reject, selection of a consistent set through sat-protocol, previews by speculation, checkpoints, expiring approvals (X11–X13); the agent side: versioned reads, intent claims, the MCP tools | UR, UP; UA; sat-protocol |
 | **UO** | composition rules: facts and bases per part, rule layers, presence across parts, changing a composition as a commit, the composition check | UR; the answer to open question 16 |
 | **UE** | view-side logic in WebAssembly, **only when a browser view needs it**: the compiler from rule data to wasm forms, the module in the attach message, replacement on redefinition, the headless backend running modules on wasm-backend-lisp. Not started until a stated need (latency or offline use of a browser view) names the rules to compile | UL (`choose`), UW; wasm-protocol |
+| **UY** | layout constraints (decision 27): the `constrained` container, shorthands, content sizes as view facts, strengths, the core as a report, solving in the headless backend | UN; optimize-protocol OP1. Rules producing constraints need OP4 |
 | **UM** | the checked model (X14): a `defspec` of run, views, outbox, stale rules and claims; Quint invariants; traces replayed against the headless backend | UD; spec-protocol. Written with UD and UR, extended by each later slice |
 
 The webview backend rules are part of U1. Raw input on `drawing-view` is part of U4.
@@ -1119,3 +1157,8 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
     - **Claims:** claimed on focus for some nodes (a form, a long text), or only by a command?
     - **The same person on several devices:** told "active elsewhere"? May one view detach the others?
     - **The rule compiler to WebAssembly** (only when needed, so only once a browser view shows the need): its own system (rule data to wasm forms, usable by canvas pages too), and how large a subset first: `choose` and enabling rules only?
+24. **Left open in [Layout constraints](#layout-constraints)** (decision 27):
+    - **The reading:** is the `constrained` container, with constraints as data and content sizes as view facts, what was meant? Or should `stack` and `grid` themselves be defined by constraints?
+    - **Where a remote view's layout is solved:** in the run with a round trip per resize, or next to the view?
+    - **Pixels:** round the solver's rationals in the backend, or ask for integer variables?
+    - **Which native constraint layouts to use** where a toolkit has one, or always our solver for the same result everywhere?
