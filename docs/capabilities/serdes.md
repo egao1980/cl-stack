@@ -1,7 +1,7 @@
 # serdes-protocol (P2)
 
 **Issues:** [#132](https://github.com/egao1980/cl-stack/issues/132) · impl [#133](https://github.com/egao1980/cl-stack/issues/133)  
-**Current (2026-12-17):** `serdes-protocol` **0.5.0**, `sexp-protocol` **0.7.0** (safe read by default, bounded), `json-protocol` **0.3.0**, `yaml-protocol` **0.11.0** (serdes events).  
+**Current (2026-12-24):** `serdes-protocol` **0.6.0** (reference events, partial documents), `sexp-protocol` **0.7.0** (safe read by default, bounded), `json-protocol` **0.3.0**, `yaml-protocol` **0.11.0** (serdes events).  
 **Status:** wave-1 has **shipped**. It was `serdes-protocol` OCI **0.2.2** (media-type registry) and `sexp-protocol` **0.2.2**. The implementors at that point:
 
 - `json-protocol` OCI **0.2.1** implements `:json` (JSONL + event pull).
@@ -236,6 +236,25 @@ The binary Gray classes ship in the protocol even though json and sexp only use 
 - The text is composed when the parser is made; events are walked from that tree.
 - Demo: cl-stack-demos `harness/serdes-events/`.
 
+### Reference events and partial documents (`serdes-protocol` 0.6.0, serdes-protocol#47, #48)
+
+```lisp
+(serdes:map-events fn source :format f :aliases :reference) ; + :anchor / :reference events
+(serdes:decode source :format f :partial t)          ; → (values value incomplete)
+(serdes:decode-octets octets :format f :partial t)   ; same
+(serdes:with-event-parser (p source :format f :partial t) …)
+(serdes:event-parser-incomplete p)                   ; after EOF: the closed condition or NIL
+(serdes:close-document &optional condition)          ; restart function, as CL:CONTINUE
+```
+
+- `:aliases` is `:replay` (default, the 0.5.0 events) or `:reference`; anything else is a `type-error`. `:anchor` (value: the name) comes right before the node it names; `:reference` (the name) stands where a whole node would. Latest anchor of that name wins; anchors reset per root. The façade passes the events through untouched.
+- `:aliases :reference` and `:partial t` reach `backend-make-event-parser` only when asked; its lambda list is unchanged. A backend that supports them adds the keys to its method; one that does not fails with an unknown-keyword `program-error`.
+- `serdes-parse-error` (position 0-based, line 1-based, column 0-based) → `serdes-syntax-error` (`eof-p`), both `serdes-decode-error`s, so `decode` passes them untranslated.
+- A parser that signals a `serdes-syntax-error` and has begun a value offers `close-document`, associated with the condition: it returns what was read, open strings and collections closed at the cut. Never offered for limits, duplicates, unknown aliases, or a cut before any value.
+- `decode :partial t` is a `handler-bind` over that restart, no backend key; a backend without it fails as strict. One knob: closes at end of input and at the first syntax error.
+- `:partial t` event parsers emit the end events of the open collections, then EOF; the events are those of the partial `decode` value.
+- Format sides: json-protocol#93, yaml-protocol#63, #64. Brief with prior art: serdes-protocol `docs/refs-partial.md`. Demo: cl-stack-demos `harness/serdes-partial/`.
+
 ### SEXP implementor (sketch)
 
 ```lisp
@@ -285,6 +304,8 @@ Plain `:sexp` decode is `read` with `*read-eval*` NIL. That is fine for trusted 
 serdes-error
 ├── serdes-encode-error
 ├── serdes-decode-error
+│   └── serdes-parse-error        position line column (0.6.0)
+│       └── serdes-syntax-error   eof-p; close-document restart
 └── serdes-unsupported-format
 ```
 
