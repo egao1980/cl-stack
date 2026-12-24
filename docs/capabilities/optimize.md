@@ -4,7 +4,7 @@
 **Requested (user, 2026-12-24):** "we have sat / logic solver add linear / quadric programming / optimization to implement layout constraints and other similar problem solving (as protocol with backends)".
 **Builds on:** the [logic family](logic.md) (same conventions: problems as data, cores, certificates, sessions, exact rationals) · [conditions](conditions.md) · [API.md](../API.md)
 **First consumer:** layout constraints in [ui-protocol](ui.md#layout-constraints) (decision 27).
-**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). OP2–OP8 are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0 and OP1 contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
+**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). **OP5a built** (2026-12-24, [cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): `cl-stack-highs` **1.16.1.0** and `optimize-backend-highs` **0.1.0**, linear problems, with the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs). OP2–OP8, OP5a apart, are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0, OP1 and OP5a contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
 
 The logic family answers questions over facts (Datalog) and over Booleans (SAT, with pseudo-Boolean objectives). It has no numbers to solve for. This brief adds them: find values for real variables under linear constraints that minimise a linear or convex quadratic objective.
 
@@ -17,7 +17,7 @@ The logic family answers questions over facts (Datalog) and over Booleans (SAT, 
 | integer variables | in `optimize-backend-simplex` | Branch and bound over the simplex; `:integer` and `:boolean` variables | **OP3** |
 | `optimize-protocol/sat` | in `egao1980/optimize-protocol` (separate system) | The bridge to [sat-protocol](logic.md): a 0–1 problem as a pseudo-Boolean `minimize`, and back | **OP3** |
 | `logic-protocol/optimize` | in `egao1980/logic-protocol` (separate system) | The bridge to Datalog: variables, constraints and objective terms derived as facts; the delta of facts becomes add and remove in a session | **OP4** |
-| native backends | a binding and a backend repo per library, see [Native libraries](#native-libraries) | Existing solvers wrapped behind the same protocol (user, 2026-12-24: "wrap existing native optimization libraries too"): HiGHS first, then OSQP; Clarabel, SCIP, Ipopt and NLopt after | **OP5a–OP5f** |
+| native backends | a binding and a backend repo per library, see [Native libraries](#native-libraries) | Existing solvers wrapped behind the same protocol (user, 2026-12-24: "wrap existing native optimization libraries too"): HiGHS first, then OSQP; Clarabel, SCIP, Ipopt and NLopt after. Built: `cl-stack-highs` 1.16.1.0 and `optimize-backend-highs` 0.1.0 (OP5a, linear problems) | **OP5a–OP5f** |
 | ui-protocol layout | [ui.md](ui.md#layout-constraints) | Layout constraints as data, solved here | **UY** in ui.md |
 
 ---
@@ -490,6 +490,246 @@ A native solver works in doubles and is code we did not write. The protocol's ce
 - **Statuses agree.** In the conformance suite a native backend's status on every generated problem equals the exact backend's; a disagreement within tolerance of a boundary is reported as such, not hidden.
 - **Non-linear backends** (Ipopt, NLopt) have no such certificate. Their answers are local optima and are marked so (`:local-optimum`); the problem model gains non-linear expressions only when OP5e starts, behind the `:nonlinear` capability, and no Lisp backend takes them.
 
+### OP5a contract: cl-stack-highs 1.16.1.0
+
+This section is the contract for the binding half of slice OP5a ([cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): the repository [`egao1980/cl-stack-highs`](https://github.com/egao1980/cl-stack-highs), system and package `cl-stack-highs`. Everything here is a locked decision. `optimize-backend-highs` is another system and uses only what this section exports.
+
+**Pinned library.** HiGHS release tag `v1.16.1`, built from source by `scripts/build-highs.{sh,ps1}`: CMake, Release, `BUILD_SHARED_LIBS=ON`, `BUILD_SHARED_EXTRAS_LIB=OFF` (the `highs_extras` plugin is linked in: one library file), no executable, tests or examples, `ZLIB=OFF`, `HIPO` off, 32-bit `HighsInt`. The system version is the HiGHS version plus a package revision, `1.16.1.0`. The binding is written from `highs/interfaces/highs_c_api.h` at that tag.
+
+**Platforms.** linux amd64 and arm64, darwin arm64 and amd64, windows amd64 (MSVC, static C runtime: `highs.dll` imports only `KERNEL32.dll`). Linux links the C++ runtime statically.
+
+**Finding the library.** An asdf-native component, `(:native-library "highs" :versions ("1.16") :env "CL_STACK_HIGHS_NATIVE")`, loads it at ASDF load: from `$CL_STACK_HIGHS_NATIVE`, then `native/` (the installed overlay), then `lib/<os>-<arch>/` (a checkout). It is not optional and has no fall-back to a system HiGHS (another version would not match the binding). Missing, `(asdf:load-system "cl-stack-highs")` signals `asdf-native:native-library-not-found` (an `error`), whose report lists every path tried, the platform directory among them, and offers the restarts `use-value` (a pathname) and `continue`.
+
+**Floating-point traps.** HiGHS computes with infinities and NaNs. Under a Lisp with traps enabled (SBCL) a raw call such as `Highs_run` then signals an `arithmetic-error` from inside C. Every call the safe layer makes runs with traps masked. Callers of the raw layer wrap their calls in `(without-float-traps …)`.
+
+#### Raw layer
+
+The C API one to one, for fixed-prototype functions only: no varargs, no callbacks in this version.
+
+- **Names.** `Highs_fooBar` is `highs-foo-bar`; `kHighsFooBar` is the constant `+highs-foo-bar+`.
+- **Arguments** are those of the header, in its order. `HighsInt` is the foreign type `highs-int` (32 bits); `double` is `:double`; `void* highs` and every array or out-parameter is `:pointer`; `const char*` arguments are `:string`. The functions return what C returns: a status integer, a `double`, or for `highs-version` and `highs-githash` a Lisp string. `highs-destroy` and `highs-reset-thread-scheduler` return nothing.
+- **Statuses are returned, never signalled**: `+highs-status-error+` -1, `+highs-status-ok+` 0, `+highs-status-warning+` 1.
+- `(highs-version)` is `"1.16.1"`.
+
+Functions (71): `highs-lp-call`, `highs-create`, `highs-destroy`, `highs-version`, `highs-version-major`, `highs-version-minor`, `highs-version-patch`, `highs-githash`, `highs-read-model`, `highs-write-model`, `highs-clear`, `highs-clear-model`, `highs-clear-solver`, `highs-presolve`, `highs-run`, `highs-write-solution`, `highs-write-solution-pretty`, `highs-pass-lp`, `highs-pass-mip`, `highs-pass-model`, `highs-pass-hessian`, `highs-set-bool-option-value`, `highs-set-int-option-value`, `highs-set-double-option-value`, `highs-set-string-option-value`, `highs-get-bool-option-value`, `highs-get-int-option-value`, `highs-get-double-option-value`, `highs-get-string-option-value`, `highs-get-option-type`, `highs-reset-options`, `highs-get-int-info-value`, `highs-get-double-info-value`, `highs-get-int64-info-value`, `highs-get-info-type`, `highs-get-solution`, `highs-get-basis`, `highs-get-model-status`, `highs-get-dual-ray`, `highs-get-dual-unboundedness-direction`, `highs-get-primal-ray`, `highs-get-objective-value`, `highs-set-basis`, `highs-set-logical-basis`, `highs-set-solution`, `highs-get-run-time`, `highs-add-col`, `highs-add-cols`, `highs-add-var`, `highs-add-vars`, `highs-add-row`, `highs-add-rows`, `highs-change-objective-sense`, `highs-change-objective-offset`, `highs-change-col-integrality`, `highs-change-col-cost`, `highs-change-col-bounds`, `highs-change-row-bounds`, `highs-change-coeff`, `highs-get-objective-sense`, `highs-get-objective-offset`, `highs-delete-cols-by-range`, `highs-delete-rows-by-range`, `highs-get-infinity`, `highs-get-sizeof-highs-int`, `highs-get-num-col`, `highs-get-num-row`, `highs-get-num-nz`, `highs-get-hessian-num-nz`, `highs-reset-thread-scheduler`, `highs-get-thread-scheduler-num-threads`.
+
+Constants: `+highs-maximum-string-length+` (512), and the groups `+highs-status-…+`, `+highs-var-type-…+`, `+highs-option-type-…+`, `+highs-info-type-…+`, `+highs-obj-sense-…+`, `+highs-matrix-format-…+`, `+highs-hessian-format-…+`, `+highs-solution-status-…+`, `+highs-basis-validity-…+`, `+highs-presolve-status-…+` (the eleven values up to `exception`), `+highs-model-status-…+` (all twenty) and `+highs-basis-status-…+`, with the header's values.
+
+#### Safe layer
+
+A handle that owns the solver, Lisp sequences in, fresh Lisp vectors out, conditions for failures. Reals of any kind are accepted and coerced; every double that comes back is a `double-float`, every vector of doubles a `(simple-array double-float (*))`.
+
+```lisp
+;; the handle
+(make-highs &key output) → highs            ; type HIGHS. HiGHS's log is off (output_flag false) unless OUTPUT
+(close-highs highs) → T | NIL               ; destroys the solver; NIL when already closed (harmless)
+(highs-open-p highs) → T | NIL
+(highs-pointer highs) → foreign pointer     ; for raw calls on a safe handle
+(with-highs (var &key output) &body body)   ; a fresh handle, closed on any exit; the values of BODY
+(call-with-highs function &key output)      ; what WITH-HIGHS expands into
+(without-float-traps &body body)            ; for raw calls; the values of BODY
+(call-without-float-traps function)
+
+;; the model
+(load-lp highs &key col-cost col-lower col-upper row-lower row-upper
+                    a-start a-index a-value (format :colwise) (sense :minimize) (offset 0)) → highs
+(num-col highs) (num-row highs) (num-nz highs) → integers
+(infinity) → double-float                   ; HiGHS's infinity
+
+;; options and info: NAME is HiGHS's own string, "presolve", "simplex_iteration_limit", …
+(option-type highs name) → :bool | :int | :double | :string
+(option highs name) → value, type           ; SETF-able; dispatches on the option's type
+(bool-option highs name) (int-option highs name) (double-option highs name) (string-option highs name)   ; SETF-able
+(info highs name) → value | NIL, type       ; type :int | :int64 | :double
+(simplex-iteration-count highs) → integer | NIL     ; (info highs "simplex_iteration_count")
+(objective-value highs) → double-float | NIL        ; (info highs "objective_function_value")
+
+;; solving and answers
+(run highs) → model status, :ok | :warning
+(model-status highs) → keyword
+(solution highs) → col-value, col-dual, row-value, row-dual
+(basis highs) → col-status, row-status      ; simple-vectors of :lower :basic :upper :zero :nonbasic
+(dual-ray highs) → ray | NIL, exists-p      ; one double per row; proves infeasibility
+(primal-ray highs) → ray | NIL, exists-p    ; one double per column; proves unboundedness
+(model-status-keyword code) (basis-status-keyword code) → keyword   ; for raw statuses
+```
+
+- **`load-lp`** replaces the model on the handle. The number of columns is the length of `col-cost`, of rows the length of `row-lower`, of non-zeros the length of `a-value`. Sequences are lists or vectors. A bound of NIL is no bound on that side (the infinity itself is accepted too). `format` is `:colwise` (compressed columns: `a-start` per column, `a-index` row indices) or `:rowwise`; `a-start` has one entry per column (row), or one more, the number of non-zeros. `sense` is `:minimize` or `:maximize`. A problem may have no rows.
+- **Model statuses** are values: `:notset :load-error :model-error :presolve-error :solve-error :postsolve-error :model-empty :optimal :infeasible :unbounded-or-infeasible :unbounded :objective-bound :objective-target :time-limit :iteration-limit :unknown :solution-limit :interrupt :memory-limit :highs-interrupt` (codes 0 to 19). Running a handle with no model gives `:model-empty`.
+- **A HiGHS warning is not an error.** The safe layer treats `kHighsStatusWarning` as success. `run` reports it as its second value: a run stopped by the iteration limit returns `:iteration-limit, :warning`. Nothing is signalled with `warn`.
+- **Duals** are HiGHS's: a row dual is the rate of change of the optimal objective per unit of the row's tight bound, in the problem's own sense; a column dual is the reduced cost `c_j - Σ_i y_i a_ij`.
+- **`solution` and `basis`** signal `highs-error` when HiGHS has none to give (before a run; after presolve alone proved infeasibility). The buffers of a failed call are never returned.
+- **Rays.** `dual-ray` asks HiGHS only when the model status is `:infeasible`, `primal-ray` only when it is `:unbounded`; otherwise both return `NIL, NIL` without calling the C API (asked at another time HiGHS solves again and the model status is lost). The dual ray `r` is HiGHS's, in this sign: with `z = rᵀA`, `Σ_{r_i>0} r_i L_i + Σ_{r_i<0} r_i U_i > Σ_{z_j>0} z_j u_j + Σ_{z_j<0} z_j l_j` for row bounds `L, U` and column bounds `l, u`, every bound used being finite. For optimize-protocol's `:infeasible` certificate the multipliers of rows are `-r`. With `:unbounded`, `solution`'s column values are a feasible point and the primal ray keeps every bound and improves the objective.
+- **Info** exists after a run; before one the value is NIL (HiGHS marks its info invalid). The simplex iteration count is the step count for optimize-protocol's budget; the limit is the option `simplex_iteration_limit`, and with presolve off a run stopped by it has made exactly that many iterations. A second `run` continues from where the first stopped.
+- **Options.** The typed accessors are strict: one used on an option of another type signals `highs-error` and changes nothing (HiGHS itself would parse a string into a numeric option). `bool` takes a generalized boolean and returns T or NIL; `double` takes any real. `setf` returns the value given. For the backend: `"presolve"` (`"off"`), `"solver"` (`"simplex"`), `"simplex_iteration_limit"`, `"output_flag"`.
+- **A closed handle** never reaches the C API: every operation on it signals `highs-closed-error`, except `close-highs` and `highs-open-p`.
+
+#### Conditions
+
+| Condition | Is | Readers | When |
+|---|---|---|---|
+| `highs-error` | `error` | `highs-error-status` (the C API status, -1; NIL when the C API was not called), `highs-error-operation` (a string, the C function that failed, e.g. `"Highs_passLp"`); the report names the operation | the C API answered `kHighsStatusError`: an unknown option or info name, a value HiGHS refuses, a model it refuses, no solution or basis |
+| `highs-closed-error` | `highs-error` | | an operation on a closed handle |
+| `highs-argument-error` | `highs-error` | status NIL | `load-lp` sequences whose lengths do not fit each other; the model on the handle is untouched |
+
+An argument of the wrong Lisp type (a string for an int option, a non-real cost, an unknown `sense` or `format`) is a `type-error`, raised before the C API is reached. Model statuses, a warning from a run and missing rays are values, not conditions. There are no restarts in this version: none of these failures has a recovery the binding could perform.
+
+#### Not bound in 1.16.1.0
+
+Callbacks (`Highs_setCallback`, `Highs_startCallback`, `Highs_stopCallback`, the callback solution functions, `Highs_passHessianOracle`); the functions the header marks deprecated (`Highs_call`, `Highs_runQuiet`, `Highs_setHighsLogfile`, the `Highs_…Highs…` aliases); the `…ByMask` and `…BySet` variants and the range getters (`Highs_getColsByRange`, `Highs_getRowsByRange`, `Highs_getModel`, `Highs_getLp` and the presolved, fixed and IIS LP getters); names of rows, columns and the model; the basis inverse and solve functions; ranging; IIS; crossover; feasibility relaxation; multiple linear objectives; `Highs_postsolve`; options files; `Highs_initializeExtras`; `Highs_compilationDate`. The safe layer covers linear programs only: integrality, Hessians and incremental changes are reachable through the raw layer on `(highs-pointer h)`.
+
+#### Tests
+
+`cl-stack-highs/tests` (Rove, 302 cases): the stage-A smoke test; the version; every constant and every raw function against the library; a raw-layer solve; the handle and `with-highs` on normal, thrown, returned and error exits, 300 handles in a row; option round trips per type, unknown and mistyped options, refused values; info before and after a run; three small programs solved to hand-computed values, duals, objective and basis, by columns and by rows, with and without presolve; duals checked as rates of change by re-solving; two infeasible programs whose dual ray is checked as a Farkas certificate by arithmetic; an unbounded program with its ray; the iteration limit at 0, 1, 5 and 50; generated programs of 300 rows and 200 columns with an optimum known by construction, each solved in under a second.
+
+### OP5a contract: optimize-backend-highs 0.1.0
+
+This section is the contract for the backend half of slice OP5a ([cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): the repository [`egao1980/optimize-backend-highs`](https://github.com/egao1980/optimize-backend-highs), system and package `optimize-backend-highs`, version 0.1.0. It is a backend of `optimize-protocol` for linear problems, on the safe layer of `cl-stack-highs` 1.16.1.0. Everything here is a locked decision. Where it differs from "Shape of a native backend" and "Trust and exactness" above, this section decides for 0.1.0 (see the table at its end). The section was sealed against `optimize-protocol` 0.1.0 and amended after the build to what was built; the amendments are marked "as built".
+
+#### Surface
+
+Depends on `optimize-protocol` 0.2.0 (as built; sealed and built against 0.1.0) and `cl-stack-highs` 1.16.1.0, and uses only what they export.
+
+```lisp
+(make-instance 'highs-backend &key (tolerance 1d-9)) → backend
+(highs-backend-tolerance b) → the tolerance as given
+(highs-backend-statistics b) → (:iterations n :status keyword) | NIL   ; of the last solve on B
+(backend-capabilities b) → (:linear :duals :certificate)
+(simplest-rational number tolerance) → rational                  ; the reconstruction rule, below
+```
+
+- **Capabilities.** No `:exact` (HiGHS computes in doubles), no `:integer` (0.1.0 is linear; `solve` itself refuses an `:integer` variable with `optimize-unsupported` and its `use-backend` restart, before the backend runs), no `:core` (the protocol's default core method). `solution-exact-p` is false on every answer, `:budget` included: the backend passes `:exact-p nil` to `make-solution`.
+- **Strengths, `:lex` and sessions (as built).** The backend declares none of them. Under `optimize-protocol` 0.2.0 they work through the protocol's defaults: the stages and the re-solving session.
+- **`tolerance`** is a non-negative real; anything else is a `type-error` from `make-instance`. It is the caller's statement of how far a double from HiGHS may be from the number it stands for.
+- **Loading never changes `*optimize-backend*`**, set or NIL. The caller names the backend with `:backend` or binds the variable.
+- **The native library** is the binding's business: missing, `(asdf:load-system "optimize-backend-highs")` fails with the binding's `asdf-native:native-library-not-found`. The backend adds no fall-back.
+- **One HiGHS handle per run**, closed on every exit from `backend-solve`, a non-local exit from a budget handler included. The backend object holds its tolerance and the last statistics, nothing native. HiGHS prints nothing.
+
+#### Rational reconstruction
+
+HiGHS answers in doubles; `make-solution` and `check-certificate` work in rationals. Every number the backend takes from HiGHS goes through one function:
+
+`(simplest-rational number tolerance)`: NUMBER is a real (a float is read as `(rational x)`, as everywhere in the protocol), TOLERANCE a non-negative real, taken the same way; another type is a `type-error`. The value is the fraction with the **smallest denominator** in the closed interval `[number - tolerance, number + tolerance]`. Among several fractions with that denominator: the nearest to NUMBER, then the one of smaller absolute value. With tolerance 0 the value is the number itself. So `0.3333333333333333d0` at `1d-9` is `1/3`, `1d-17` is `0`, `3.14159d0` at `1/100` is `22/7`, `5/2` at `1/2` is `2`.
+
+With τ the backend's tolerance:
+
+| Number from HiGHS | Reconstructed as |
+|---|---|
+| a value `x_j` (an optimum, or the point of an unbounded answer) | `(simplest-rational x_j (* τ (max 1 (abs x_j))))` |
+| the dual of a HiGHS row `y_i` | `(simplest-rational y_i (* τ (max 1 (abs y_i))))` |
+| the dual ray `r` (one entry per HiGHS row) | scale-free, so first divided, in rationals, by its largest absolute entry; then each `(simplest-rational (- r_i/m) τ)` |
+| the primal ray `d` (one entry per column) | likewise: `(simplest-rational d_j/m τ)` |
+
+Duals and multipliers of **bounds** are not taken from HiGHS at all: they are computed exactly from the reconstructed row numbers (next section). The objective is computed by `make-solution` from the values.
+
+What this gives, and no more: where the true answer has small denominators (below about `1/sqrt(2 τ |x|)`, some ten thousand at the default) the reconstruction is the exact answer, and the protocol's exact `check-certificate` accepts its certificate. Where it does not, the answer is still returned with its certificate, and `check-certificate` returns NIL and the reason. The backend never checks its own answer and never claims more than `solution-exact-p` false.
+
+#### From the problem to HiGHS and back
+
+The model, from `problem-rows` and `problem-objective-terms`:
+
+- **Columns**: the variables in declaration order, with their bounds as HiGHS column bounds (NIL: none), and the objective coefficients as costs. No objective: zero costs, minimised.
+- **Rows**: the constraint rows that have terms, in order: `<=` is `(-inf, rhs]`, `>=` is `[rhs, +inf)`, `=` is `[rhs, rhs]`. The protocol's bound rows `(:lower x)` / `(:upper x)` are not HiGHS rows.
+- **Sense** as given. Numbers go to HiGHS as the nearest doubles, after the scaling below.
+
+**Scaling (as built).** HiGHS treats costs of 1e20 and more as infinite, fails between about 1e18 and 1e20, and refuses row coefficients above 1e15 and right-hand sides of 1e20 and more. So the backend scales, exactly and in rationals, before the doubles are made:
+
+- **Costs.** With m the largest absolute objective coefficient: no scaling when m = 0 or `1/10000 <= m <= 1000000`; otherwise every cost is divided by m.
+- **Rows.** Each row is scaled the same way by its largest absolute coefficient: its coefficients and its right-hand side.
+- **Back.** Row duals are scaled back exactly: times the cost scale, divided by the row scale. Duals of bounds are residuals over the caller's own numbers, as below. Farkas multipliers are divided by the row scale and normalised again. Values and rays are untouched.
+- **Not handled.** A bound of 1e20 and more is no bound to HiGHS. Variables are not scaled. Coefficients more than `10^9` apart inside one row stay as they are.
+
+**Cost range (as built).** If a non-zero cost, as given to HiGHS, is below `10^-7` of the largest (HiGHS's dual feasibility tolerance), `backend-solve` signals an `optimize-error` (its class, `highs-cost-range`, is not exported) before HiGHS runs: `10^30 x + y` is refused, `10^30 x + 10^23 y` is not. With such a spread HiGHS returned wrong optima, and an answer to a problem with soft constraints carries no certificate in 0.2.0 that would show it. The error is the only honest answer.
+
+Answered **without HiGHS** (0 iterations, statistics status `:notset`), checked in this order:
+
+1. A constraint row with no terms that is false. The first in row order answers `:infeasible` with the one multiplier `1` on a `<=` row, `-1` on a `>=` row, and on an `=` row `-1` when its right-hand side is positive, `1` when it is negative. A constant row that holds is dropped: it is not passed to HiGHS and its dual is 0.
+2. A variable with `lower > upper`. The first in declaration order answers `:infeasible` with `((:lower x) . -1)` and `((:upper x) . 1)`.
+3. No variables: `:optimal`, no values, no duals.
+
+Back, per status:
+
+- **`:optimal`.** Values: the column values, reconstructed. Duals of constraint rows: HiGHS's row duals, reconstructed; they already have the protocol's meaning and sign (rate of change of the optimum, in the problem's own sense, per unit of right-hand side). Duals of bounds: for each variable the residual `r_j = c_j - Σ_i y_i a_ij`, in exact arithmetic over the reconstructed row duals, so that `Σ y a = c` holds by construction. A non-zero residual goes to `(:lower x_j)` when it is positive under `:minimize` (or no objective) or negative under `:maximize`, to `(:upper x_j)` otherwise: the side whose sign rule it meets. If the variable has no such bound the residual is left out, and the certificate then fails `check-certificate`, as it should. HiGHS's column duals are not used.
+- **`:infeasible`.** Multipliers of constraint rows: HiGHS's dual ray, normalised and negated as in the table. Multipliers of bounds: the residual `w_j = -Σ_i y_i a_ij` over those, to `(:upper x_j)` when positive and `(:lower x_j)` when negative; left out when the variable has no such bound. Multipliers of bounds can exceed 1: the scale is that of the rows.
+- **`:unbounded`.** `:values` the column values, reconstructed (HiGHS's point is feasible); `:ray` the primal ray, normalised.
+- Every answer goes through `(make-solution problem status … :exact-p nil)`: `:values` and `:duals` for an optimum, `:multipliers`, or `:values` and `:ray`.
+
+#### HiGHS options and statuses
+
+- `presolve` `"off"` and `solver` `"simplex"`: the answer is a vertex with a basic dual solution (an interior point would not reconstruct), rays come with infeasible and unbounded answers, and the iteration count and limit are the simplex's own. `simplex_iteration_limit` carries the budget. Output stays off. Any other option is the backend's choice, provided the iteration count of a problem stays the same from run to run.
+- `:optimal`, `:infeasible` and `:unbounded` are answered as above. **A status HiGHS did not decide is resolved, never passed on as an answer:** on `:unbounded-or-infeasible` the backend runs the same rows with zero costs (feasible: the problem is unbounded, and a primal simplex run, `simplex_strategy` 4, gives the point and the ray; infeasible: that run's dual ray is the certificate). An `:infeasible` answer without a dual ray is run again with zero costs and the dual simplex (`simplex_strategy` 1): the rows and so the infeasibility are the same, the dual is trivially feasible, and the dual simplex ends with a ray. An `:unbounded` answer without a primal ray is run again with the primal simplex. The iterations of every run count.
+- **Spanning row (as built).** A model with no rows that HiGHS ends `:unbounded` without a primal ray gets, in the resolution run only, one extra free row: the sum of all columns, with no bound on either side. With a row HiGHS runs its simplex and returns a point and a ray. The row constrains nothing and its dual is never returned.
+- If HiGHS still gives no ray, or ends in any other status (`:solve-error`, `:unknown`, …), the backend signals `optimize-error` with the status in its report. It never returns an `:optimal`, `:infeasible` or `:unbounded` answer without its certificate.
+- A `cl-stack-highs:highs-error` passes through as it is: not caught, not turned into a status.
+
+#### Budget
+
+A step is one HiGHS simplex iteration, plus one closing step. A solve whose HiGHS runs make N iterations in all takes **N + 1 steps**; an answer without HiGHS takes 1. N depends on the problem alone: not on the budget, and not on how the steps were allowed.
+
+- The allowance A is the `budget`, plus every number given to `store-value`. With no budget there is no limit.
+- The solve answers when `A >= N + 1`. Otherwise, when the allowance is used up (A iterations made and more needed, or the answer reached in exactly A iterations, so that the closing step would pass it; in particular at once when A is 0, without running HiGHS), the backend calls `(signal-budget-exceeded budget)` with the `budget` it was given. `(store-value n)` adds n to A and the solve goes on; unhandled, the answer is a `:budget` solution (no values, no certificate, not exact).
+- Mapping onto HiGHS: a run is given `simplex_iteration_limit` = A less the iterations of earlier runs of this solve. With presolve off a run stopped by the limit has made exactly that many. After `store-value` the backend may start HiGHS again from the model (the plain way to keep N the same) or let it continue, as long as the law above holds: allowed one step at a time from 0 the condition is signalled exactly N + 1 times; a budget of N + 1 is never exceeded; a budget of N is exceeded exactly once.
+
+#### Statistics
+
+`(highs-backend-statistics b)` is NIL before the first solve on B, then a plist of exactly `:iterations` and `:status` for the last one: the simplex iterations HiGHS made for the answer (all runs; with a budget, those of the last attempt), and the HiGHS model status of the last run: `:optimal`, `:infeasible` or `:unbounded` when HiGHS gave the answer, `:notset` with 0 iterations when HiGHS was not run. The same problem gives the same statistics on every solve.
+
+#### Where 0.1.0 departs from the sketch
+
+| Sketch | 0.1.0 | Why, and the follow-up |
+|---|---|---|
+| `check-certificate` "within a tolerance the caller sets" | the tolerance is the backend's, used once, in the reconstruction; `check-certificate` stays exact | `check-certificate` 0.1.0 and 0.2.0 have no tolerance argument and the conformance suite is exact for every backend. A tolerance in the checker and a tolerance-aware suite are a protocol change: [optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6) |
+| exact repair from HiGHS's basis, `(solve … :exact t)` | absent | optimize-backend-simplex exports no way to start from a basis and the protocol has no hint: [optimize-backend-simplex#4](https://github.com/egao1980/optimize-backend-simplex/issues/4). Until then: problems with small denominators are exact through the reconstruction, others are answered with a certificate the checker may refuse |
+| "loading a native backend registers it"; `default-backend` picks by size and capability | loading does nothing to `*optimize-backend*` | the protocol has no registry: `(default-backend)` is `*optimize-backend*`. A registry is a protocol change: [optimize-protocol#7](https://github.com/egao1980/optimize-protocol/issues/7) |
+| "a float backend is tested within a stated tolerance" | the published conformance suite passes unmodified, exactly; larger generated problems are compared with the exact simplex within `1/1000000` of the objective | the suite's problems have small denominators |
+| numbers go to HiGHS as they are | costs and rows scaled, a cost range refused, a spanning row for a model with no rows (as built; see above) | HiGHS's limits on large numbers; an unbounded model with no rows gave no ray |
+
+#### Tests
+
+`optimize-backend-highs/tests` (Rove, 206 cases as sealed and 216 as built, then the protocol's conformance suite, unmodified, on `(make-instance 'highs-backend)`): `simplest-rational` on numbers whose answer was computed by trying every denominator; capabilities, tolerance, statistics, `:integer` refused with the restart; loading leaves `*optimize-backend*` alone; fixed problems with their values, duals of rows and of bounds, Farkas multipliers and rays, each certificate accepted by the exact checker and refused when tampered with; `1/3` reconstructed exactly, and not reached at tolerance 0, where the checker says why; status and objective equal to `optimize-backend-simplex` on generated 4 x 5 problems, status and objective within `1/1000000` on 8 x 10 and 12 x 14; transportation and assignment problems with the optimum, the only optimal point and a dual proof known by construction, from 12 to 15000 variables, each certificate accepted by the exact checker, in under 20 seconds up to 625 variables and under 60 above; the budget law on twelve problems.
+
+Measured while writing them (SBCL 2.6.11, Windows x86-64): optimize-backend-simplex 0.1.0 solves these integral problems far beyond the hundred rows found for generated problems in "As built" above: 600 variables in 0.06 s, 2400 in 1.2 s, 6000 in 7.5 s. A 100 x 150 transportation problem (15000 variables) is the largest in the tests. Corrected after the build: the sealed text said the exact simplex "was not finished after 8 minutes" on it and called it beyond its reach. What stopped it was the heap, not the time. With SBCL's default 1 GB heap the exact simplex (0.1.1) dies of heap exhaustion after about 6 s; inside an image that shows as a solve that never returns. With an 8 GB heap it finishes in 37 s and 22254 iterations. So the problem is beyond its reach only at the default heap.
+
+### OP5a as built (2026-12-24)
+
+**The binding, [`cl-stack-highs`](https://github.com/egao1980/cl-stack-highs) 1.16.1.0** (published 2026-12-24):
+
+- HiGHS is pinned at tag `v1.16.1` and built from source in the repository's CI. No prebuilt binaries are taken. Overlays: linux amd64, linux arm64, darwin arm64, darwin amd64, windows amd64.
+- Tested in CI (302 tests) on linux amd64, linux arm64, darwin arm64 and windows amd64. darwin amd64 is built by cross-compiling and is not tested. The Windows library was also built and tested locally (MSVC 19.52, static runtime: `highs.dll` depends on KERNEL32 only).
+- Build options: a shared library, `BUILD_SHARED_EXTRAS_LIB=OFF` (one file), no executable, no tests or examples, ZLIB off, HIPO off.
+- 171 exports: the raw layer (71 fixed-prototype C functions, 63 constants) and the safe layer (`with-highs`, `load-lp`, typed options, `run`, `solution`, `basis`, `dual-ray`, `primal-ray`, `info`).
+- Found on the real library and built into the binding: `Highs_run` trips SBCL's float traps, so traps are masked around calls, on SBCL only ([cl-stack-highs#3](https://github.com/egao1980/cl-stack-highs/issues/3)). `Highs_getDualRay` on a model that is not infeasible solves again and resets the model status, so rays are asked only in the matching status. The string option setter accepts a number for a double option, so the typed accessors check the type themselves.
+- A missing native library is `asdf-native:native-library-not-found` at ASDF load. Its report lists the paths tried (`native/…`, `lib/<os>-<arch>/…`) and `CL_STACK_HIGHS_NATIVE`; the restarts are `use-value` and `continue`. The platform is named only inside those paths: [asdf-native#13](https://github.com/egao1980/asdf-native/issues/13).
+
+**The backend, [`optimize-backend-highs`](https://github.com/egao1980/optimize-backend-highs) 0.1.0:**
+
+- Built with team-solve from the contract above, against optimize-protocol 0.1.0: 206 own tests and the 152 conformance tests of 0.1.0. optimize-protocol 0.2.0 was published during the run. Its conformance suite (303 tests) failed one case: a weight of `10^30` that arrives as a cost. Fixed after the run: the dependency is now optimize-protocol 0.2.0, and 216 own tests and 303 of 303 conformance tests pass.
+- Capabilities `(:linear :duals :certificate)`; `solution-exact-p` is false. Exports: `highs-backend` (`:tolerance`, default `1d-9`), `highs-backend-tolerance`, `highs-backend-statistics`, `simplest-rational`. Strengths, `:lex` and sessions work through the protocol's stages and re-solving sessions; the backend declares none of them.
+- Three departures from the sealed contract are written into it above: the spanning row, the scaling of costs and rows, and the refused cost range.
+- **No tolerance in the checker.** `check-certificate` in 0.1.0 and 0.2.0 is exact and takes no tolerance. The reconstruction makes it accept certificates where the answer has small denominators: all conformance problems, and integral problems of any size. On generated problems from about 20 x 20 the checker refuses the certificate (`:infeasible-point`, worst row missed by about 1e-7), although the objective agrees with the exact one to about 1e-10. Follow-up: [optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6).
+- **Exact repair is not built.** optimize-backend-simplex exports no way to start from a basis and the protocol has no hint. Follow-up: [optimize-backend-simplex#4](https://github.com/egao1980/optimize-backend-simplex/issues/4).
+- **No registry.** Loading the backend leaves `*optimize-backend*` alone; the caller names it. Follow-up: [optimize-protocol#7](https://github.com/egao1980/optimize-protocol/issues/7).
+- Integer and quadratic problems on HiGHS are not in 0.1.0.
+
+**Measured** by the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs) on the published packages (optimize-protocol 0.2.0, optimize-backend-simplex 0.1.1; SBCL 2.6.11, Windows x86-64), on the generated problems of the OP0 demo, variables x constraints, one run each:
+
+| problem | exact simplex | HiGHS | HiGHS iterations | objective | exact checker on HiGHS's certificate |
+|---|---|---|---|---|---|
+| 5 x 5 | 0.0 ms | 0.2 ms | 1 | equal | accepts |
+| 10 x 10 | 0.3 ms | 0.4 ms | 6 | equal | accepts |
+| 20 x 20 | 12.5 ms | 0.8 ms | 14 | within 9.0e-11 | refuses |
+| 30 x 40 | 142.9 ms | 6.1 ms | 27 | within 4.6e-11 | refuses |
+| 40 x 60 | 1350.2 ms | 2.3 ms | 48 | within 3.4e-12 | refuses |
+| 60 x 80 | 5833.2 ms | 5.6 ms | 58 | within 4.4e-11 | refuses |
+
+Statuses agree on every row. The machine was running other work during the run, so the times are rough.
+
+The 100 x 150 transportation problem (15000 variables, integral, optimum known by construction): HiGHS takes 0.42 s and 568 iterations, and the exact checker accepts its certificate in 0.20 s. The exact simplex on it, in a child Lisp with SBCL's default 1 GB heap, dies of heap exhaustion after about 6 s. With an 8 GB heap it finishes in 37.0 s and 22254 iterations, 88 times as long as HiGHS. Heap, not time, is the simplex's limit there ([optimize-backend-simplex#6](https://github.com/egao1980/optimize-backend-simplex/issues/6)). The exact simplex also solves integral transportation problems far beyond the "about a hundred rows" measured for generated problems: 600 variables in 0.06 s, 2400 in 1.2 s, 6000 in 7.5 s.
+
+**Open questions answered.** Question 8: natives are built from source in CI for every platform. Question 9: exact repair is a later item.
+
+**Open after OP5a:** [optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6) (a tolerance for `check-certificate` and the conformance suite), [optimize-protocol#7](https://github.com/egao1980/optimize-protocol/issues/7) (a backend registry), [optimize-backend-simplex#4](https://github.com/egao1980/optimize-backend-simplex/issues/4) (start from a basis), [cl-stack-highs#2](https://github.com/egao1980/cl-stack-highs/issues/2) (a real beyond double range escapes as `floating-point-overflow`; `load-lp` docs), [cl-stack-highs#3](https://github.com/egao1980/cl-stack-highs/issues/3) (float traps on other Lisps), [asdf-native#13](https://github.com/egao1980/asdf-native/issues/13), [cl-stack#1101](https://github.com/egao1980/cl-stack/issues/1101) (rove), [lisp-mcp#150](https://github.com/egao1980/lisp-mcp/issues/150).
+
 ---
 
 ## Heuristic optimization
@@ -545,7 +785,7 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 | **OP2** | protocol 0.3.0: quadratic objectives, `:violation :squared`. `optimize-backend-qp` 0.1.0 | OP0 |
 | **OP3** | `:integer` and `:boolean` variables by branch and bound; `optimize-protocol/sat` | OP0; sat-protocol |
 | **OP4** | `logic-protocol/optimize`: problems from facts, deltas into sessions, `explain` through a core | OP1; logic-protocol |
-| **OP5a** | `cl-stack-highs` (binding, native overlays) and `optimize-backend-highs`: linear problems first, then integer and quadratic as OP3 and OP2 add them to the protocol; exact repair | OP0 |
+| **OP5a** | `cl-stack-highs` (binding, native overlays) and `optimize-backend-highs`: linear problems first, then integer and quadratic as OP3 and OP2 add them to the protocol; exact repair. **Built (2026-12-24):** `cl-stack-highs` 1.16.1.0 and `optimize-backend-highs` 0.1.0, linear problems, demo `harness/optimize/highs`. Not in it: integer and quadratic problems, exact repair | OP0 |
 | **OP5b** | `cl-stack-osqp` and `optimize-backend-osqp`; sessions through OSQP's updates | OP2; OP1 for sessions |
 | **OP5c–OP5f** | Clarabel (`:conic`), SCIP, Ipopt and NLopt (`:nonlinear`), each with its binding | the protocol minor that adds the capability; a consumer |
 | **OP7** | protocol minor: `project` (eliminate variables), `entails-p`, `implied-bounds`, on the simplex backend. What [constraint-logic](constraint-logic.md) needs | OP0 |
