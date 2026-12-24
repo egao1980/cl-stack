@@ -129,6 +129,24 @@ dns-protocol **0.8.0** types SVCB (64) and HTTPS (65, a subclass), RFC 9460. Nee
 - New dependency: `encoding-protocol` (base64 for ech, UTF-8 for dohpath).
 - Tests: RFC 9460 Appendix D vectors, DDR answers and 23 malformed RDATA, gold from dnspython 2.9.2. Demo: `cl-stack-demos/harness/dns`, section 16.
 
+## Designated resolvers, DDR (dns-protocol#8)
+
+dns-protocol **0.11.0**: RFC 9462. Ask the plain resolver, known by IP, for `_dns.resolver.arpa` SVCB; the DoH / DoT resolvers it names come back as data. Brief: `dns-protocol/docs/brief-ddr.md`.
+
+```lisp
+(dns-protocol:discover-designated-resolvers plain "192.168.1.1" :privacy :opportunistic)
+;; → (values designations skipped ttl): doh-designation / dot-designation, ((svcb-record . reason) …), min TTL
+(dns-protocol:designation-url d)                  ; "https://dns.example/dns-query{?dns}"
+(dns-protocol:make-designated-resolver d :privacy :strict)   ; GF: dns-backend-doh / -dot
+(dns-protocol:make-ddr-resolver plain "8.8.8.8")  ; discovers on the first query, again after the TTL
+```
+
+- Records → designations: alpn `dot` → DoT, `h2` / `http/1.1` → DoH; `h3` / `doq` give none (no QUIC). Skip reasons: `:alias-mode`, `:bad-target`, `:unknown-mandatory`, `:no-alpn`, `:no-dohpath`, `:unsupported-alpn`. Order: SvcPriority, answer order, alpn order.
+- Mode through `*dns-privacy-policy*`, action `"unverified-designation"`: `:opportunistic` only under `:privacy :opportunistic` and a private / ULA / link-local ADDRESS (loopback is not local); connects to ADDRESS only. Else `:verified`: hints, then glue; the backend checks the name and that the certificate lists ADDRESS.
+- No backend loaded: `dns-designation-unsupported`. `ddr-resolver` with no usable designation: `dns-no-designation`, restart `use-plain-resolver`. Its lock is not recursive (dns-protocol#40).
+- Backends: dns-backend-doh#7, dns-backend-dot#11 (IP check: cl-stack-ssl#72). Not yet: AliasMode chains, resolvers known by name (§5), DNR, re-discovery on network change.
+- Demo: `cl-stack-demos/harness/dns`, section 18.
+
 ## OS resolver (dns-protocol#2)
 
 [`dns-backend-system`](https://github.com/egao1980/dns-backend-system) **0.1.0** asks the operating system, like `getent hosts`, Python's `socket.getaddrinfo` or Java's `InetAddress`. It follows nsswitch, `/etc/hosts`, mDNS, VPN split DNS and the OS search list. Design: its `BRIEF.md`.
@@ -160,6 +178,6 @@ dns-protocol **0.8.0** types SVCB (64) and HTTPS (65, a subclass), RFC 9460. Nee
 
 ## Not yet
 
-- DNS over QUIC (dns-protocol#6), Oblivious DoH (#7), DDR discovery (#8). Serve-stale timers and EDE code 3 (RFC 8767, beyond #27).
+- DNS over QUIC (dns-protocol#6), Oblivious DoH (#7). DDR backends (dns-backend-doh#7, dns-backend-dot#11). Serve-stale timers and EDE code 3 (RFC 8767, beyond #27).
 - DNSSEC validation, more typed records (CAA, NAPTR, TLSA). SVCB presentation parsing.
 - Windows: per-adapter servers and the search list from the registry.
