@@ -88,7 +88,27 @@ dns-protocol **0.7.0** keeps answers on any `dns-resolver` (stub, DoH, DoT) when
 - Positive: smallest answer TTL, capped at `:max-ttl` (86400). NXDOMAIN / NODATA: min(SOA TTL, MINIMUM) (RFC 2308), capped at `:max-negative-ttl` (10800). TTL 0, TC, other rcodes and conditions are not kept.
 - A cached NXDOMAIN still signals `dns-name-error` with `use-value` and `retry`.
 - LRU bound `:max-entries` (4096); `dns-cache-size`, `-hits`, `-misses`; `:clock` for tests. Thread safe through `concurrency-protocol`.
-- Open: serve-stale (dns-protocol#27), DoH `cache-control` (dns-backend-doh#5), a `:cache` key on the factories (dns-backend-dot#8). Demo: `cl-stack-demos/harness/dns`, section 15.
+- Open: DoH `cache-control` (dns-backend-doh#5), a `:cache` key on the factories (dns-backend-dot#8). Demo: `cl-stack-demos/harness/dns`, section 15.
+
+### Serve-stale (dns-protocol#27)
+
+dns-protocol **0.10.0**: RFC 8767. Off by default.
+
+```lisp
+(dns-protocol:make-dns-cache :stale-window 86400 :stale-ttl 30)  ; keep expired entries one day
+(handler-bind ((dns-protocol:dns-stale-answer
+                 (lambda (w) (log-it (dns-protocol:dns-stale-answer-age w)
+                                     (dns-protocol:dns-stale-answer-cause w))
+                   (muffle-warning w))))
+  (dns-protocol:resolve "example.com" :a :resolver r))   ; old answer, TTL 30, if every server failed
+```
+
+- An entry goes stale at its lifetime and is dropped at lifetime + `:stale-window`. A stale lookup is a miss: the resolver is always asked first.
+- Served only after `dns-timeout`, `dns-no-nameservers`, `dns-transport-error` or a SERVFAIL response. REFUSED, NXDOMAIN, `dns-format-error` pass through.
+- Every record gets TTL `:stale-ttl`. A stale NXDOMAIN / NODATA still signals `dns-name-error` / `dns-no-answer`.
+- `dns-stale-answer` warning first: `-name`, `-rr-type`, `-age` (whole seconds), `-cause` (the condition, or a `dns-server-failure` with the response).
+- `dns-cache-stale-hits` counts them. Serving does not refresh the entry; a fresh answer replaces it.
+- Not yet: the client-response timer, the failure-recheck timer, EDE code 3. Demo: `cl-stack-demos/harness/dns`, section 17.
 
 ## SVCB and HTTPS records (dns-protocol#28)
 
@@ -140,6 +160,6 @@ dns-protocol **0.8.0** types SVCB (64) and HTTPS (65, a subclass), RFC 9460. Nee
 
 ## Not yet
 
-- DNS over QUIC (dns-protocol#6), Oblivious DoH (#7), DDR discovery (#8), serve-stale (#27).
+- DNS over QUIC (dns-protocol#6), Oblivious DoH (#7), DDR discovery (#8). Serve-stale timers and EDE code 3 (RFC 8767, beyond #27).
 - DNSSEC validation, more typed records (CAA, NAPTR, TLSA). SVCB presentation parsing.
 - Windows: per-adapter servers and the search list from the registry.
