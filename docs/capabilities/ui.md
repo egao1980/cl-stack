@@ -1026,6 +1026,262 @@ What the next slices get from UR:
 | `stale-rule-test` | the defaults for connected and queued events; a program's change; `:saw`; declared rules and their strictness; `:excused`; `:rebase`, `ui-refuse` and `*ui-speculating*`; `ui-explain` and the texts; the headless view's outbox |
 | `agent-base-test` | `ui-act` with `:commit` and `:saw`; `ui-stale-change`, its readers and restarts; `force` and the policy; 0.4.0 behaviour without a base |
 
+### UL contract
+
+**Contract (slice UL, ui-protocol 0.6.0, 2026-12-24).** This subsection and the two after it are the UL contract: re-parenting by run key (F1), a reconciler that is linear in the siblings ([ui-protocol#29](https://github.com/egao1980/ui-protocol/issues/29)), restoration records and the hand-off (F5), the windowed `collection` (F11), `choose` with facts about views (F12), and [ui-protocol#32](https://github.com/egao1980/ui-protocol/issues/32). It is built on the [UD contract](#ud-contract) and the [UR contract](#ur-contract). What it decided beyond the design is in [UL contract decisions](#ul-contract-decisions), with what waits for UV.
+
+Everything is an addition to 0.5.0. A tree that uses no run key, no `collection` and no `choose`, and a run made without the new options, give the ops, the plists and the facts of 0.5.0, with two exceptions, both from ui-protocol#32: what `ui-act` writes to the log, and one text of `ui-unknown-view`. The run now also keeps the facts `(:view VIEW CLASS)` and `(:link VIEW LINK)` for its UD views.
+
+**Run keys (F1).** A node keyed with a run key keeps its handle when the next tree holds it under another parent.
+
+| Function | Does |
+|----------|------|
+| `(run-key name)` | the key form `(:run-key NAME)`, given as any node's `:key`. NAME is a logic-protocol constant (a string, a number, a symbol; not a list), compared with `equal`; anything else is a `ui-tree-error` with reason `:run-key` |
+| `(run-key-p key)`, `(run-key-name key)` | is KEY such a form; its name, or NIL |
+| `(ui-run-key-path name &key run)` | the key path of the mounted node with that run key, or NIL. Any thread, read access, as `ui-tree` |
+
+- The effective key is the whole form, so it cannot collide with a plain sibling key. `ui-path-string` and `ui-tree-text` print the element as `@name`: `w/right/@editor`, `w/@7` (a string as it is, anything else as `prin1` prints it). Path strings are for reading; they are not parsed back.
+- A node whose key is a run key is unique in a tree. No constructor, slot or prop changes.
+- **Reconcile.** An old node is a *mover* when the new tree holds its run key on a node of the same class. The rules of [The reconciler](#the-reconciler) stand, and a run-keyed node that stays under its parent is an ordinary kept child (a move among siblings gives the 0.5.0 ops). Added:
+  1. DIFF-CHILDREN, the removals (old order). An old child that is not kept and is a mover: `(:remove parent h)`, no `:destroy`; nothing if it was taken out already. An old child that is not kept and is no mover: first every mover below it is taken out, in old tree order, without looking below a mover: `(:remove its-parent h)` each; then `(:remove parent h)`, `(:destroy h)` as before.
+  2. DIFF-CHILDREN and BUILD, a new child that is not a kept child and whose run key names a mover: `(:remove old-parent h)` unless it was taken out already, `(:insert parent h i)`, then DIFF-NODE of the mover against the new node (its `:set`s, its children). No `:create`.
+  3. A mover is taken out once, where the reconciler first meets it: among its old parent's removals, or right before its `:insert` when the new parent comes first.
+  4. The same run key on a node of another class: the old node is removed and destroyed, the new one built (rule 1 of the reconciler).
+
+```lisp
+;; window 1, left 2, editor 3 (run key), right 4
+old: (window (stack editor :key "left") (stack :key "right"))
+new: (window (stack :key "left") (stack (text "x" :key "x") editor :key "right"))
+ops: (:remove 2 3) (:create 5 text …) (:insert 4 5 0) (:insert 4 3 1)
+
+new: (window (stack editor :key "right"))            ; "left" is gone
+ops: (:remove 2 3) (:remove 1 2) (:destroy 2) (:insert 4 3 0)
+
+new: (window (stack) (stack) (card editor :key "card"))
+ops: (:remove 2 3) (:create 5 card …) (:insert 5 3 0) (:insert 1 5 2)
+```
+
+- Two nodes of one tree with one run key under different parents: `ui-duplicate-key` with reason `:duplicate-run-key`, the key path of the second one's parent and the key form, and the restart `use-plain-keys`: run keys are plain keys for this reconcile (nothing moves between parents). Two siblings with one run key are the 0.5.0 condition (reason `:duplicate-key`, restart `use-positions`).
+- What a move keeps: the handle; a value the mirror holds (no `:set` when the tree gives the echoed value); the node's facts (`:mounted`, `:enabled`, `:handler`, `:changed`: a move changes no fact); an event a view made against the handle before the move (`ui-deliver` applies it); its restoration entries (below).
+- Standing fact `(:run-key H NAME)` for each mounted node with a run key.
+- **Agent.** The agent node of such a node carries `:run-key NAME` right after `:path`. A commit report (`ui-act`, a watch) lists the new path under `:changed` and the old path under `:closed`, in op order among the `:destroy`s. `ui-changes-since` gains `(:commit N :change :moved :path NEW :from OLD :by … :views …)`, at the place of the `:insert` op. A move among siblings stays unreported.
+- `reconcile` stays a pure function of mirror and tree.
+
+**The reconciler is linear (ui-protocol#29).** One commit costs time linear in the number of siblings of each parent it diffs: the keyed lookup is by table, the check for duplicate keys too, and a kept child is found in its old place without walking the list. The op lists do not change by one op: the sealed golden lists stand, and `ui-duplicate-key` still names the first key, in sibling order, that another sibling has. Measured on SBCL 2.6.11 (Windows), a window of N keyed `text-input`s, N = 200 against 1600:
+
+| | 0.5.0 | linear |
+|---|-------|--------|
+| a whole headless commit, one prop changes | 30 to 31 times | 7.8 to 8.5 times |
+| `reconcile` alone, one prop changes | 50 to 58 times | 7.9 to 8.3 times |
+| `reconcile` alone, eight siblings out at the front, eight in at the end | 40 to 51 times | 7.9 to 8.1 times |
+
+The test pins the ratio under 16, not a time.
+
+**Restoration (F5).** What a view holds apart from the model (a scroll offset, a caret, an open panel) is a *restoration record*: an alist `(key-path . state)`, STATE a non-empty plist with keyword keys and values of readable data (the handler data rule). It holds identifiers and positions, never content:
+
+```lisp
+((("main" "list") :scroll-index 4711 :selected ("row-17"))
+ (("main" "name") :caret 3))
+```
+
+The run keeps one record per view and never interprets it. A record is not in the mirror, the ops, the fact base or a commit; a report causes no message, no `ui-view` call and no commit. A view designator here is a UD view id, or `:display` for the backend's own display.
+
+| Function (UI thread) | Does |
+|----------|------|
+| `(ui-report-restoration run view entries &key replace)` | put ENTRIES into VIEW's record → the record. An entry replaces the entry of its key path, whole, in its place; a new key path goes at the end; an entry with no state removes its key path. `:replace t`: ENTRIES are the record. A malformed entry (not a pair, no key path, a state that is no plist of keyword keys, data that is not readable) is a `type-error` and changes nothing. VIEW is `:display` or a view the run has, else `ui-unknown-view` |
+| `(ui-restoration run view)` | the record: a fresh alist in the order the key paths were first reported; NIL when there is none, also for a view the run never saw. It answers for a view the run gave up on: the record outlives the view |
+| `(ui-forget-restoration run view)` | drop the record → true when there was one |
+| `(ui-hand-off run from to)` | TO's record becomes FROM's entries laid over TO's own: FROM wins per key path, in its place; FROM's other entries follow, in FROM's order → TO's record. FROM has no record: NIL, and nothing happens. TO is `:display` or a view the run has, else `ui-unknown-view`; FROM is any view designator, given up or not |
+
+- **What a hand-off promises**: TO's record is the merge, FROM keeps its record, the backend is told (below). Nothing else: the run does not move focus, does not detach FROM, and does not promise that TO can apply an entry.
+- Command `(hand-off from to)` → `(:hand-off FROM TO)`: `ui-hand-off` when the command runs.
+- `(backend-view-restoration backend run view record)`: a new backend generic function, UI thread, default method nothing; a backend written for 0.5.0 needs no change. The run calls it with a fresh copy of VIEW's record, and only when that record is not empty:
+  - after a view attaches (`ui-attach-view`): a new id that has a record (from `:restoration`), after its `backend-view-link`; a live id that attaches again (a reload);
+  - after a view comes back (`:away` to `:connected`), after its `backend-view-link`;
+  - after a hand-off, for TO;
+  - for `:display`, once, after the first mount.
+- `make-ui-run`, `run-ui` and `make-headless-ui` take `:restoration`, an alist `(view . record)`: the records a program saved from an earlier run (window state between launches is `(ui-restoration run :display)`). Checked as a report is (`type-error`).
+- A re-parented node takes its entries with it: in every record, an entry at or under the old key path of a moved node gets the new path. Entries of nodes that are removed stay (a resync is not a reset, F4).
+- `ui-views` keeps its 0.4.0 plists.
+- **Headless view.** `(headless-view-note view key-path state)` reports one entry for the view; `(headless-view-restoration view)` is the record the run last handed to the view's id; `make-headless-view … :id` of a live id is the reload.
+
+**Collections (F11).** `collection` is a node for a window on a list: a subclass of ui `stack` (so a canvas `stack`), role `:list`. The mirror, the ops, a view's tree and the fact base hold the window, not the list.
+
+`(collection rows &key total offset indices on-range gap direction id attrs key enabled visible a11y)`
+
+- ROWS are the rows the program materialised: ordinary nodes. Row i has the index `offset + i` (`:offset` defaults to 0), or `(nth i indices)` when `:indices` is given in place of `:offset`: strictly increasing integers, one per row. That is how a row outside the window stays alive: the program keeps it among the rows with its own index. No marker.
+- `:total` is the number of items, or NIL while it is not known (lazy children).
+- Props, in order: `:gap` (`:m`), `:direction` (`:vertical`), `:total`, `:offset` (0; NIL with `:indices`), `:indices`, `:on-range`, then the common tail. Readers `collection-total`, `collection-offset`, `collection-indices`.
+- Checks at construction, `ui-tree-error` with these reasons: `:total` (not a non-negative integer or NIL), `:offset` (not a non-negative integer), `:indices` (given with `:offset`; not strictly increasing non-negative integers; not as many as rows), `:window` (an index at or beyond a known total), `:handler` (`:on-range` is not handler data).
+- **Row keys are item identities.** A row has an explicit key (`:key`, or the component id). A row without one is a `ui-tree-error` with reason `:row-key` and the row as its node, at reconcile, where keys are computed. Keyed rows survive re-windowing through the ordinary keyed diff: a row that stays keeps its handle, its echo and its native state.
+
+```lisp
+;; collection 2, rows 0..4 are handles 3..7; the window moves by two
+ops: (:set 2 :offset 2)
+     (:remove 2 3) (:destroy 3) (:remove 2 4) (:destroy 4)
+     (:create 8 button …) (:insert 2 8 3) (:create 9 button …) (:insert 2 9 4)
+```
+
+- **Range requests are messages.** `:on-range` is a handler; the event `:range` has the payload `offset count`: the view asks for those rows. `(ui-dispatch run handle :range offset count)` sends the handler with the two appended (`(:range 40 20)`, `(:scrolled "items" 40 20)`); headless `(ui-fire run path :range offset count)`. The program decides what to materialise and may not answer. A `:range` event reports no value: no echo, no target prop, so no stale rule refuses it. Its offline default is `:drop`. `:on-range` is a handler prop like the others (`(:handler H :range)`, `(:handler-set H :range N)`).
+- **The address of a row.** The key path through the row's key is the stable address: the same before, while and after the row is materialised. A handle exists only while a row is mounted and is never used again (UD decision 5): an event a view made against a row that left the window is refused `:gone`, also when the row is back under a new handle.
+- Standing facts: `(:total H N)` for a collection with a known total; `(:row COLLECTION-H ROW-H INDEX)` for each materialised row. One fact per row of the window.
+- **Agent.**
+  - `ui-tree`: a collection's state is `:total N` (when known), then `:offset N` or `:indices (…)`. Each row carries `:index N` after `:path` (after `:run-key` when it has one). Nothing is materialised to answer; `ui-find` finds materialised nodes only.
+  - `ui-tree-text`: a collection's line gets a rows note after its key path, a row `#INDEX`:
+
+    ```
+    list "Items" [w items] rows 40-44 of 100
+      button "Item 40" [w items item-40] #40
+    ```
+
+    The note is `rows A-B` (ASCII hyphen), runs separated by `, ` for indices (`rows 3, 40-41 of 100`), ` of TOTAL` when the total is known, `no rows` for an empty window. Cut by `:depth`, the offset form counts the children not shown.
+  - `(ui-row collection-path index &key run)` → `(values key-path total)`: the key path of the row at INDEX, or NIL when it is not materialised; the total (NIL when not known). Any thread, read access. A path that names no mounted collection is a `ui-error`.
+  - The action `:range`, for a collection with `:on-range`: `(ui-act path :range :value (offset count))`. VALUE is a list of two non-negative integers, else a `type-error`. In the fixed action order it comes after `:activate`.
+  - `ui-act` and a rooted `ui-tree` on a path that is not mounted, when the deepest mounted node on it is a collection that does not hold all its items (the total is not known, or is not the number of its rows): `ui-not-actionable` with the new reason `:outside-window`, not `:missing`. `(ui-error-collection condition)` is that collection's key path (NIL for every other reason): the agent asks it for a range, then acts. Restarts as before. Like `:missing`, it is not logged.
+- Resync and the outbox need nothing new: a window shift is a commit of ordinary ops, a headless view follows it, and a view that was away resyncs to the window as it is.
+- **Backends.** A published backend renders a collection as the stack it is and keeps working (`ui-backend-webview` 0.1.0 answers T to `backend-supports-p` for every class). A backend that knows collections places rows by index, shows placeholders for the rest, and reports `:range`.
+- **Gallery.** `ui-protocol/gallery` gets `:catalog`: a list of 5000 items, a window of 20, `:on-range`, with its script, checks and agent script (`(:act ("main" "items") :range (40 20))`). `(gallery-names)` keeps the seven names of 0.5.0; `(gallery-names :all t)` adds `:catalog`.
+- **Scale.** Measured on SBCL 2.6.11 (Windows), headless, one commit, text rows:
+
+| Tree | Reconciler | one row's prop changes | the window moves by one row |
+|------|------------|------------------------|-----------------------------|
+| `stack` of all 1000 rows | 0.5.0 | 25 ms | 25 ms |
+| `stack` of all 10000 rows | 0.5.0 | 2300 ms | 2300 ms |
+| `stack` of all 1000 rows | linear | 1.3 ms | 1.3 ms |
+| `stack` of all 10000 rows | linear | 14 ms | 16 ms |
+| a window of 20 as a plain `stack` | 0.5.0 | 0.06 to 0.08 ms | 0.08 to 0.11 ms |
+| `collection`, 20 of 1000 | linear | 0.06 ms | 0.09 ms |
+| `collection`, 20 of 10000 | linear | 0.06 ms | 0.09 ms |
+
+  For a stack that holds every row no child enters or leaves when the view scrolls: the second column is then a commit that changes the props of two rows. The linear reconciler makes the full stack 20 to 160 times cheaper; the window makes the cost independent of the list.
+
+**Choose (F12).** `choose` holds alternatives; the run mounts the one its rules choose.
+
+| Function | Does |
+|----------|------|
+| `(choose alternatives &key key)` | a place in a child list that one of ALTERNATIVES fills. Readers: `choose-alternatives` |
+| `(alternative node &key when name)` | NODE (a node, or NIL: show nothing) to mount when WHEN holds. No `:when`: always eligible. NAME is a constant; the default is the alternative's index in its choose (from 0). Readers: `alternative-node`, `alternative-when`, `alternative-name` |
+
+- `:when` is a logic-protocol body: one literal, or a list of literals (atoms, `(not atom)`, built-ins; no aggregates) over the run's facts and the relations its rules derive. A symbol named `?VIEW`, in any package, stands for the view the choice is made for.
+- Checks at construction, `ui-tree-error`: reason `:alternative` (an element of a choose that is no alternative; an alternative whose node is a `choose`; two alternatives of one name; a name that is no constant); reason `:when` (not such a body; a variable that only a negation or a built-in binds).
+- **The run resolves a choose where the reconciler computes keys.** The chosen node takes the choose's place under the choose's key: its `:key`, or `(choose POSITION)` (the symbol `ui-protocol:choose`) at its position. The chosen node's own key is not used. No eligible alternative: no node. The placement rules apply to the chosen node. So the mirror, the ops, the agent tree and every backend see only the chosen node, and there is no `choose` class in an op. Two alternatives of one class are diffed in place when the choice changes; of two classes, the node is replaced, and a run-keyed node both hold moves and keeps its handle.
+- `reconcile` called on a tree with a `choose` signals `ui-tree-error` with reason `:choose`: a choice needs a run's facts.
+
+Facts:
+
+| Fact | Meaning |
+|------|---------|
+| `(:view-fact VIEW NAME VALUE)` | a fact a view reported about itself (its width, its input kind). One value per view and name |
+| `(:fact NAME VALUE)` | a fact of the program's. One value per name |
+| `(:view VIEW CLASS)`, `(:link VIEW LINK)` | the run's UD views: kept from the attach, the link at each transition, both gone when the view is given up (with its `:view-fact`s) |
+| `(:alternative C I)`, `(:eligible C I)` | assumed while a choose is decided: its alternatives; those whose `:when` holds. C is the choose's key path as `ui-path-string` prints it, I the alternative's index |
+| `(:chosen C I)` | what the choose rules derive |
+
+| Function | Does |
+|----------|------|
+| `(ui-set-view-fact run view name value)` | UI thread. Set the fact → VALUE; NIL retracts it. NAME and VALUE are logic-protocol constants (`type-error`); VIEW is `:display` or a view the run has (`ui-unknown-view`). The same value again does nothing |
+| `(ui-view-facts run &optional view)` | UI thread. The `:view-fact` facts, or VIEW's |
+| `(set-fact name value)` | a command, `(:fact NAME VALUE)`: the program sets its fact (NIL retracts) |
+| `(view-fact name message)` | a subscription, `(:view-fact NAME MESSAGE)`: MESSAGE with the view and the value appended, as the run's own message, each time a view's fact NAME changes (NIL for a retraction) |
+| `(ui-run-view-rules run)`, `(ui-choose-rules)`, `(ui-run-choose-rules run)` | the run's view rules; the default choose rules (a fresh list); the run's |
+| `(ui-choices &key run)` | one plist per choose of the current tree, in tree order. Any thread, read access |
+
+- **Rules are data on the run.** `make-ui-run`, `run-ui` and `make-headless-ui` take `:view-rules` (default none) and `:choose-rules` (default `(ui-choose-rules)`): logic-protocol rule forms, added to the run's program beside the event rules. So an alternative names a derived relation, and the same rules serve event rules and `ui-query`. Width classes are not built in; a program writes them:
+
+```lisp
+:view-rules '((rule (:wide ?v) :- (:view-fact ?v :width ?w) (>= ?w 600)))
+(choose (list (alternative wide-layout :when '(:wide ?view) :name :wide)
+              (alternative narrow-layout :name :narrow))
+        :key "layout")
+```
+
+- **Which eligible alternative wins is a rule too.** The default choose rules: the lowest eligible index.
+
+```lisp
+(rule (:outranked ?c ?i) :- (:eligible ?c ?i) (:eligible ?c ?j) (< ?j ?i))
+(rule (:chosen ?c ?i) :- (:eligible ?c ?i) (not (:outranked ?c ?i)))
+```
+
+  A run's own choose rules derive `(:chosen C I)` from `(:alternative C I)`, `(:eligible C I)` and any fact of the base. Of several answers the lowest index is mounted; none: no node.
+- **0.6.0 decides once per run, for the view `:display`.** A run has one mirror (UD decision 1), so every view shows the same alternative. `?view` is `:display`; a rule may still read any view's facts. The facts and `ui-choices` carry the view from the start, so the per-view choice (UV) changes no shape.
+- **Revalidation.** A change of a fact is not a message: no `ui-update` and no `ui-view`; the run keeps the tree of the last view. After a change outside a batch (`ui-set-view-fact`, a view's attach or link transition) the run decides again the chooses whose `:depends` covers the changed fact. When a choice differs from the mounted one it reconciles the kept tree again and makes a commit: numbered, sent to views, reported by `ui-changes-since`, and attributed to the principal of the view that reported the fact (`(:person "user")` for `:display`). A fact no choose reads, and a fact that leaves every choice as it was, cause no commit. A `set-fact` command is part of its update's batch: the batch's commit decides with the fact, and is the batch's.
+- `ui-choices`:
+
+```lisp
+(:path ("w" "layout") :view :display :chosen :wide
+ :alternatives (:wide :editing :narrow)
+ :depends ((:fact :mode) (:view-fact :width))
+ :because ((:view-fact :display :width 800)))
+```
+
+  `:chosen` is the alternative's name, or NIL. `:depends` is read from the rules, not from a run of them: the base relations the choose rules and the `:when` bodies reach through the run's rules, sorted by `sort-facts`. `(:view-fact NAME)` and `(:fact NAME)` name one fact; `(RELATION)` covers the relation (also `(:view-fact)` and `(:fact)` when a rule has a variable for the name). `:because` is the base facts of logic-protocol's proof of `(:chosen C I)` (`proof-base-facts`), without the run's own `:alternative` facts; NIL when nothing is chosen or the choice rests on no fact.
+
+**The agent log, and two texts (ui-protocol#32).**
+
+1. `ui-act` writes one record per call that passed its own checks (missing, hidden, disabled, handler, outside the window: those write none, as in 0.4.0), by what became of the action. `"ui-act"` at info when it was performed. `"ui-act refused"` at warn, with the same fields and `:reason`, when the access policy or the event rules refused it: `:denied`; `:stale` when `ui-stale-change` was not answered, or was answered with `use-current`; the reason the action ended with after `rebase` (`:invalid`) or `force` (`:denied`). 0.5.0 wrote `"ui-act"` before the event rules judged.
+2. The text of `ui-unknown-view` for an id the run gave up on: `ui-protocol: the run "shelf" gave up the view "tab-7": a view id is not used again in a run`. An id the run never saw keeps `… has no view "tab-9"`.
+3. `(:handler H :close)` for the only window root, written without `:on-close`, is the contract: closing that window quits the run, so the run handles the event, and the agent tree gives the window `:actions (:close)`. With two windows neither has the fact; the one that is left gets it.
+
+**Conditions.** `ui-tree-error` reasons `:run-key`, `:row-key`, `:total`, `:offset`, `:indices`, `:window`, `:alternative`, `:when`, `:choose`; `ui-duplicate-key` reason `:duplicate-run-key` with the restart `use-plain-keys`; `ui-not-actionable` reason `:outside-window` with the reader `ui-error-collection`. Inside the run a refusal stays data.
+
+### UL contract decisions
+
+Decided by the UL contract where the design left it open, or against it where the source showed a better fit; for the owner's review.
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | A run key's name is a logic-protocol constant: a string, a number, a symbol | "Readable data compared with `equal`". The name is an argument of the fact `(:run-key H NAME)`, and logic-protocol has no list constants |
+| 2 | `ui-path-string` prints a run key as `@name` | The whole form in a path reads badly, and `@` cannot start a positional key's text. Path strings were never injective (`"7"` and `7`) |
+| 3 | Run keys are collected before the diff; two siblings with one run key stay the 0.5.0 `ui-duplicate-key` | One condition per mistake: the sibling check is the older one and its restart (`use-positions`) still applies |
+| 4 | A run-keyed node that stays under its parent is a kept child; only a change of parent is a move, and only that is reported (`:moved`, `:closed`) | The op lists of 0.5.0 trees with such keys under one parent do not change, and UR decided that sibling moves are not reported |
+| 5 | The linear reconciler normalises the new tree first (keys, checks, filter, in the 0.5.0 order), then diffs with tables | The conditions and restarts fire in the same order, which the sealed tests see |
+| 6 | A restoration state is a plist, replaced whole per key path; an entry with no state removes | A view reports what it holds for a node; merging keys would keep what the view dropped |
+| 7 | `backend-view-restoration` is called only with a record that is not empty | A backend for 0.5.0 never sees a call it does not expect; "nothing to restore" needs no message |
+| 8 | `:display` is not reserved: a UD view attached under the id `:display` is the same designator | Reserving it would refuse an id 0.5.0 accepts |
+| 9 | The reason `:window` for an index at or beyond the total; the row key check is at reconcile | One reason per check, as the tree checks have; a row's effective key exists only where keys are computed |
+| 10 | The agent text uses an ASCII hyphen: `rows 40-59 of 5000` | The design's example has an en dash; tool output and tests stay ASCII |
+| 11 | `ui-row` signals `ui-error` for a path that is no mounted collection | NIL already means "a row that is not materialised" |
+| 12 | `ui-act :range` takes the two numbers as `:value (offset count)` and passes them as the event's payload | `ui-act` has one `:value`; the event keeps the payload a view sends |
+| 13 | `(gallery-names)` keeps the seven names; `(gallery-names :all t)` adds `:catalog` | The sealed `gallery-names-listed` pins the list, and the published `ui-backend-webview` 0.1.0 probes iterate it: a new name would fail a published backend |
+| 14 | A choose's chosen node is mounted under the choose's key; alternatives of one class are diffed in place | "Takes the choose's place under the choose's key". The key and class rule of the reconciler decides between a diff and a replace, as everywhere |
+| 15 | `?VIEW` is matched by name, in any package, and bound by substitution | Rules are data written in the program's package; logic-protocol variables are symbols |
+| 16 | `reconcile` on a tree with a `choose` is a `ui-tree-error` | The first alternative without `:when` would mount something a run might never show |
+| 17 | Choose rules are added to the run's base and see every fact; the choose's identity in them is its path string | A program's priorities read facts (a view's class, a mode). A path string is a constant; a key path is a list |
+| 18 | Chooses are decided when the tree is reconciled; the base keeps no fact about a choice; `ui-choices` is the read | A choice is a function of the facts. A stored `(:chosen …)` would have to be kept in step with them |
+| 19 | `:depends` names base relations, with the fact's name for `:view-fact` and `:fact` | Revalidation by name: a change of `:height` does not ask a choose that reads `:width` |
+| 20 | A `set-fact` from an update belongs to its batch; a view's fact outside a batch makes its own commit | One commit per batch (UR decision 7). The design's "attributed to the program" holds when the batch is the program's |
+| 21 | A view that is given up loses its `:view-fact`s; the commit a link transition causes is the view's principal's | A width of a view that is gone is no fact |
+| 22 | A `view-fact` subscription delivers `(message… VIEW VALUE)` | As `view-event` appends what happened. The program that wants the fact in its model subscribes; one that only chooses does not |
+| 23 | NIL is no fact value: it retracts | logic-protocol has no NIL constant |
+| 24 | ui-protocol#32: one log record per call, by the final outcome; `use-current` logs a refusal with `:reason :stale` | Nothing was done. A record written before the judgement cannot be right for an action that is judged |
+| 25 | ui-protocol#32: `(:handler H :close)` for the only window root is the contract | UA gives that window `:actions (:close)` and `ui-dispatch` quits there; the fact says who handles the event |
+| 26 | **Deferred.** A static check of the alternatives through the Datalog-to-SAT bridge ("this alternative can never be shown", "these two overlap"); a node that moves into its own descendant; a restoration record per principal | None changes what is here |
+
+**Which parts wait for UV** (and UW):
+- the per-view choice of `choose`: two views of one run showing different alternatives needs a mirror per view class. Until then `?view` is `:display`;
+- a window per view: each view its own range of one collection, and range requests answered per view. In 0.6.0 a collection has one window and a `:range` from any view asks the program to move it;
+- an echo per view for rows;
+- **UW**: a restoration record over the wire (a frame for `backend-view-restoration`, a report in the outbox), and fact reports as outbox events, coalesced (the last width wins).
+
+What the next slices get from UL:
+- **UV**: the view argument is already in `(:view-fact VIEW …)`, `?view`, `ui-choices` and the restoration designators. A mirror per view class makes a move, a window and a choice per view without a change of shape.
+- **UN**: `listbox`, `tree` (a collection per parent; lazy children are an unknown total) and `combobox` options are built on `collection` and its data protocol: total, indices, `:on-range`, row keys, `ui-row`, `:outside-window`. UN adds the one selection model on top.
+- **UW**: the `:range` event with its `:drop` default; restoration records as plain data; `ui-set-view-fact` as what a width report calls.
+- **UY**: a `constrained` container can name run-keyed nodes across parents; `choose` is the breakpoint mechanism its layouts switch by.
+- **Backends**: one that wants real virtual scrolling implements the `collection` class and reports `:range`; one that does nothing keeps working and shows the materialised rows as a stack. `backend-view-restoration` is where a native backend restores scroll and caret.
+- **UM**: the op order of a move, "a mover is taken out once", and "a fact change commits only when a choice changed" are what the model checks next.
+
+### Tests (slice UL, headless)
+
+| Suite | Checks |
+|-------|--------|
+| `run-key-test` | the key form and its text; golden ops of a move to a later, an earlier, a new and out of a removed parent; another class; duplicates and `use-plain-keys`; in a run: the handle, the facts, a queued event, `ui-run-key-path`, the agent tree, `:closed` and `:moved` |
+| `reconcile-scale-test` | the ratio between 200 and 1600 siblings for a commit, a `reconcile` and a window shift; the ops and the duplicate key of long sibling lists (these two hold on 0.5.0) |
+| `restoration-test` | reports, order, removal, `:replace`, the checks; no message and no commit; records that outlive a view; the hand-off and its command; `:restoration`; what the backend is handed, and when; entries of a moved node |
+| `collection-test` | props and checks; row keys; golden ops of a window shift; `:range`; the facts; `:gone` for a row that left; a headless view and a resync; the agent tree and its text; `ui-row`; the `:range` action; `:outside-window`; the `:catalog` gallery program |
+| `choose-test` | the forms and their checks; the first eligible alternative; a view fact that changes the choice, and facts that do not; `set-fact`; a run key across alternatives; `:gone`; a headless view; no eligible alternative; tree order; `:depends`; view rules and choose rules; facts of UD views; the subscription |
+| `act-log-test` | ui-protocol#32: one record per `ui-act` for an unanswered `ui-stale-change`, `use-current`, `rebase` refused and accepted, `force` denied and permitted, a performed action; the text of `ui-unknown-view`; `(:handler H :close)` |
+
 ## Composed models and UIs
 
 Decision 22 (user, 2026-12-12): **models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombining apps, local workers and distribution are all the same move: one thing stands in front of others. What follows is a proposal for review. Models first.
