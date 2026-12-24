@@ -57,7 +57,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `plump` | **2.0.0** | lenient HTML/XML parser (html pin) |
 | `array-utils` | **1.3.0** | plump dep |
 | `io-protocol` | **0.3.2** | Object streams (`read-object` / `write-object`). Binary input reads each object in one pass. Both readers accept trailing comments. Nick `stack-io` · [cookbook](cookbooks/io.md) |
-| `io-socket` | **0.13.0** | deadline-bounded binary socket streams, `with-tls-io` for cl+ssl over the stream (`:unwrap-stream-p nil` on SBCL, CCL and ECL), listeners (accept, TLS accept), `tls-stream` on every Lisp but ABCL (0.13.0), UDP with multicast, Unix-domain sockets (SBCL, CCL, ECL, ABCL) and Windows named pipes: idle timeouts, absolute deadlines, io-protocol conditions · [io](capabilities/io.md) |
+| `io-socket` | **0.12.0** | deadline-bounded binary socket streams, `with-tls-io` for cl+ssl over the stream (`:unwrap-stream-p nil` on SBCL, CCL and ECL), listeners (accept, TLS accept), UDP with multicast, Unix-domain sockets (SBCL, CCL, ECL, ABCL) and Windows named pipes: idle timeouts, absolute deadlines, io-protocol conditions · [io](capabilities/io.md) |
 | `babel` | **0.5.0** | UTF-8 octets ↔ string ([text-unicode](capabilities/text-unicode.md)) |
 | `closer-mop` | **1.0.0.1** | MOP portability. egao1980/closer-mop fork: upstream + Miser's own port (cl-stack-systems#159) |
 | `usocket` | **0.9.0.3** | portable sockets. egao1980/usocket fork: SO_ERROR / win32 connect fixes + Miser backend (usocket/usocket#155) |
