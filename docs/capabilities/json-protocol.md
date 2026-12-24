@@ -93,6 +93,25 @@ The package nickname is `stack-json` (system `json-protocol`). It is not `json`,
 - Output is **compact** (no whitespace between tokens).
 - Conformance: `json-protocol/tests` `conformance-test.lisp` runs the same exact-string cases on every backend.
 
+**Values outside the mapping (json-protocol 0.14.0, egao1980/json-protocol#83):** every writer (jzon, yason, `:style :python`) writes any other value as its `json-value`, a generic in the protocol. The defaults are what jzon wrote:
+
+| Value | Written as |
+|-------|------------|
+| `cl:null` | `null` |
+| other symbol | its name, case kept, package dropped (`:foo` → `"FOO"`) |
+| character | one-character string |
+| pathname | native namestring |
+| array of rank 0 or ≥ 2 | nested arrays |
+| structure, standard object | object of its bound slots, `closer-mop:class-slots` order; name downcased unless it has a lower-case letter; NIL by slot type: `boolean` → `false`, `list` → `[]`, else `null` |
+| anything else (complex, dotted list, function) | `json-unsupported-value-error`, restart `use-value` |
+
+```lisp
+(defmethod stack-json:json-value ((m money))
+  `(("amount" . ,(money-text m)) ("currency" . ,(money-currency m))))
+```
+
+A method's result may again be outside the mapping. An object that contains itself signals `json-circular-value-error`. Backends write through `with-json-value` / `call-with-json-value`. Demo: [harness/json](https://github.com/egao1980/cl-stack-demos/tree/main/harness/json).
+
 **Boolean false vs empty:** encoding `(encode nil)` is **ambiguous** in CL. The locked rule:
 
 - `(encode nil :false-nil t)` or dedicated `(encode-false)` — **prefer** keyword arg on encode: `:null-nil` default **nil** meaning `nil` → JSON `false`; pass `:null` for JSON null.
