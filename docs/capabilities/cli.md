@@ -169,6 +169,15 @@ cli-error
 └── cli-exit                 ; :code slot
 ```
 
+### 0.4.0 additions
+
+- `cli-parse-error-cause`: the backend condition behind a parse error. `with-parse-errors` wraps a backend's parse step only; handler conditions pass through `run` unchanged (`main` exits 1).
+- `cli-missing-option` (a `cli-parse-error`, reader `cli-missing-option-option`): a `:required` option got no value from argv, `:env` or `:default`. Backends call `check-required-options`; skipped on `--help` / `--version`.
+- `:env` on a flag: `env-boolean` is the rule (`0`, `false`, `no`, `off`, empty → false). `option-env-value` reads the first set variable. Both backends honour `:env`.
+- `option-takes-value-p` (kind), `option-help-text` (help, required): for backends.
+- `normalize-token` (dialect token rest index): one method per style keyword; a new dialect is a method plus its keyword in `:styles`. `make-option-index` / `index-option` look options up by long name or short char.
+- Both backends: built-in `--help` / `--version`, no-handler `cli-usage-error`; subcommand handlers see their parents' options.
+
 ---
 
 ## Cookbook (with impl)
