@@ -1269,6 +1269,238 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 | 27 | `backend-focus` is an SSE event `focus` with the element id | Focus is not page state and must not be a swap |
 | 28 | The `:in-process` window test is skipped on macOS | It needs the initial thread, which the test runner does not give (the binding's follow-up) |
 
+## IUP binding and backend rules (U2)
+
+**Status (2026-12-24):** published as `cl-stack-iup` 4.0.0.2 and `ui-backend-iup` 0.1.0. The backend's 54 tests pass on Windows (Win32), Linux (GTK 3, under Xvfb) and macOS (Cocoa); the gallery probes agree with headless for 7 of 7 programs. The two subsections are the sealed contracts; their decision tables are for review. Demo: cl-stack-demos [`harness/ui-iup`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-iup). The natives are built from the pinned source (gen2brain/iup-go `iup/v0.40.0`) with three patches in `cl-stack-iup/patches/`: `0001-gtk-set-log-writer-once` (the GTK driver set GLib's log writer on every `IupOpen`, and GLib aborts the second time), `0002-cocoa-table-autosize-ticket` (a table's queued auto-size block wrote through a destroyed table: a memory fault, after which the main dispatch queue and so `IupPostMessage` went silent) and `0003-cocoa-setfocus-keeps-hidden-window-hidden` (`IupSetFocus` showed a dialog that was mapped and never shown; 4.0.0.1 was the release without the Cocoa patches). On GTK the tray has no `MENU` (IUP's XEmbed tray): the backend keeps the menu and pops it up on button 3. Open: the manual accessibility check (open question 1) is not done; follow-ups in [ui-backend-iup#1](https://github.com/egao1980/ui-backend-iup/issues/1).
+
+### cl-stack-iup contract
+
+`egao1980/cl-stack-iup` 4.0.0.2 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
+
+**Source and licence.** IUP is MIT (`iup/external/COPYRIGHT`: "Copyright (C) 1994-2025 Tecgraf/PUC-Rio. Copyright (C) 2022-2026 gen2brain."). The C sources are `iup/external/` of [gen2brain/iup-go](https://github.com/gen2brain/iup-go) at tag `iup/v0.40.0`, commit `a03fb31e19da965695760da8c3fdab20c9bab319` (`VERSION` 4.0.0). The build scripts fetch that commit with git and build it with CMake. The prebuilt binaries in `iup/libs/` are never fetched, used or run.
+
+**What is built.** The core `iup` library only (`IUP_BUILD_CTRL`, `GL`, `WEB`, `PLOT`, `MEDIA` off), shared, Release. It holds every control of the [canvas table](#canvas-components); `table` maps to `IupList` or the core `IupTable`, so `IupMatrixEx` and the CD library are not needed.
+
+| Overlay (`lib/<pair>/`, installed as `native/`) | Driver (`IUP_BACKEND`) | File | Needs on the machine |
+|---|---|---|---|
+| `windows-amd64` | `win32` | `iup.dll` (static CRT: system DLLs only) | nothing |
+| `darwin-arm64` | `cocoa` | `libiup.4.dylib` | system frameworks |
+| `linux-amd64`, `linux-arm64` | `gtk3` | `libiup.so.4` | GTK 3 (`libgtk-3-0`), a display |
+
+**Loading.** `(asdf:load-system "cl-stack-iup")` finds and loads the library, by absolute path, through an asdf-native `(:native-library "iup" …)` component (versions `("4")`, env `CL_STACK_IUP_NATIVE`), from which the publish builds the overlays. Order: `$CL_STACK_IUP_NATIVE`, `native/`, `lib/<pair>/`. Never `PATH`, `LD_LIBRARY_PATH` or the system library. A missing library ends the load with `iup-library-not-found` (below). After the load it checks `IupVersion` against the header's `IUP_VERSION`. Consumers call no `load-*` or `ensure-*`.
+
+**Two packages.**
+
+- `cl-stack-iup.ffi` is generated and never edited by hand. One function per fixed-arity `IUP_API` prototype of `iup.h` (225 of 247), one constant per integer macro and anonymous enum member (`+iup-close+`, `+iupaf-readonly+`), `(iup-bindings)` → an alist of C name → symbol in header order, and `(iup-header-version)` → `"4.0.0"`.
+- `cl-stack-iup` is written by hand:
+
+| Name | Does |
+|------|------|
+| `(iup-platform)` → string | the overlay pair of this image, such as `"windows-amd64"` |
+| `(iup-library-path)` → pathname or NIL | the library file that was loaded |
+| `(load-iup-library &key directory)` → pathname | loads the library and returns its path. With no `directory` it searches the three places above; with one, only there. The ASDF load runs the same search |
+| `(check-iup-version &optional expected)` → string | the library's `IupVersion` when it equals `expected` (default: the header's) |
+| `(open-iup)` → boolean | `IupOpen`, then `UTF8MODE` and `UTF8MODE_FILE` = `YES`. T when it opened IUP, NIL when IUP was open |
+| `(close-iup)` → boolean | `IupClose`. T when it closed IUP, NIL when IUP was not open |
+| `(call-with-iup-float-traps thunk)`, `(with-iup-float-traps &body)` | run with `:invalid :divide-by-zero :overflow :inexact` masked (float-features) |
+| `(call-with-handle-array handles function)`, `(with-handle-array (var handles) &body)` | a NULL-terminated `Ihandle*` array for the array constructors, freed on exit |
+| `(iup-attribute-pointer handle name)` → pointer | `IupGetAttribute` for attributes that hold a pointer (`WID`), not a string |
+
+**Generated names and types.**
+
+- Name: `-` goes before an upper-case letter that follows a lower-case letter or a digit, and before the last letter of an upper-case run that a lower-case letter follows; then the name is folded to one case. `IupSetStrAttribute` → `iup-set-str-attribute`, `IupSetRGBId2` → `iup-set-rgb-id2`, `IupConvertXYToPos` → `iup-convert-xy-to-pos`, `IupVboxv` → `iup-vboxv`. `IUP_CLOSE` → `+iup-close+`.
+- Types: `const char*` parameter → `:string` (NULL is `(cffi:null-pointer)`; CFFI 0.24.1 refuses NIL there); `char*` result → `:string` (NULL is NIL; IUP owns the memory); every other pointer, `Icallback` and `Iparamcb` → `:pointer`; `int`, `float`, `double`, `unsigned char`, `void` as themselves.
+- Stored pointers. IUP keeps the `value` pointer of `IupSetAttribute`, `IupSetAttributeId`, `IupSetAttributeId2` and `IupSetGlobal`, and `str` of `IupSetLanguageString`: these are `:pointer`. Strings go through the copying `IupSetStrAttribute` family.
+- A callback is a `cffi:defcallback` passed to `iup-set-callback`. The binding keeps no registry: dispatch by handle is the backend's.
+
+**The generator.** System `cl-stack-iup/generator`, package `cl-stack-iup.generator`; `cl-stack-iup` does not load it.
+
+- Input: `vendor/iup/include/iup.h`, the pinned header, committed unmodified with `COPYRIGHT` and `ORIGIN`. Output: `src/bindings.lisp`, committed.
+- `(generate-bindings &key stream include-directory)` writes the file's text. `(write-bindings-file)` replaces `src/bindings.lisp`. `(bindings-file)` and `(include-directory)` name the two paths.
+- A prototype with `...` is skipped, by that rule and not by a list: 22 in `iup.h`, the printf-style setters (`IupSetStrf`, `IupSetfAttribute`) among them. Their array forms are fixed-arity and bound (`IupVboxv`, `IupHboxv`, `IupGridBoxv`, `IupCreatev`, `IupGetParamv`).
+- Each binding names its C function as a string literal. No file under `src/` names a variadic one.
+- Re-run after a pin change: replace the vendored headers, call `(write-bindings-file)`, commit both. A test fails when the committed file is not the generator's output.
+
+**Conditions.** CLHS 9; `iup-error` is the root.
+
+| Condition | Slots (readers `<condition>-<slot>`) | Restarts |
+|-----------|--------------------------------------|----------|
+| `iup-error` (`error`) | — | — |
+| `iup-library-not-found` (`iup-error`) | platform (`"linux-arm64"`), overlay (`"lib/linux-arm64/"`), tried (pathnames) | `use-value` (a library file to load), `retry` (search again), `continue` (go on without the library; returns NIL) |
+| `iup-version-mismatch` (`iup-error`) | expected, actual | `continue` (use the loaded library; returns its version) |
+| `iup-open-error` (`iup-error`) | — | — (`IupOpen` failed: no display) |
+
+`iup-library-not-found` is signalled at ASDF load and by `load-iup-library`. Its report names the system, the platform and the overlay, and lists the files tried. `retry` is `cl-stack-iup:retry`.
+
+**Threading.**
+
+- IUP belongs to one thread: the one that calls `open-iup`. On macOS that is the initial thread. Every other call comes from it, callbacks run on it, and `close-iup` ends it. A later `open-iup` may pick another thread (checked on Win32).
+- `iup-post-message` is the one call for other threads. `POSTMESSAGE_CB` then runs on the UI thread inside `iup-main-loop`; a callback that returns `+iup-close+` ends the loop. `backend-wake` and `backend-call` stand on this.
+- The caller masks float traps: around `iup-main-loop`, each op and each callback body. `open-iup` and `close-iup` mask their own. Win32 ran unmasked in the contract's probe; WebKit did not in spike 5.1.
+- Dialogs in tests are mapped (`iup-map`), never shown: native state reads back and no window takes the focus.
+
+**Tests** (`cl-stack-iup/tests`, Rove): the library came from the overlay at ASDF load; version 4.0.0; the missing-library condition and its three restarts against an empty directory; no variadic prototype bound, checked against the header; every fixed prototype bound and resolving in the library; the committed bindings equal the generator's output; a mapped dialog with label, text and button read back through `iup-get-attribute`; a callback called with its handle; a wake from a second thread. GUI tests need a display: Linux CI runs them under Xvfb, and with no display they fail on `iup-open-error`. They are never skipped.
+
+**Decisions this contract made where the brief left it open.**
+
+| Topic | Decision |
+|-------|----------|
+| Libraries | core `iup` only; no `iupctrl`, so no CD; `table` uses `IupList` or `IupTable` |
+| Drivers (open question 9) | Win32, Cocoa, GTK3 for 0.1; WinUI and GTK4 are later named overlays |
+| Platforms | four overlays: `linux-amd64`, `linux-arm64`, `darwin-arm64`, `windows-amd64`. No `darwin-amd64` |
+| Windows CRT | static (`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`): the overlay needs no VC++ runtime |
+| Linux GTK | not bundled: the system's GTK 3 is a documented requirement |
+| Version | `4.0.0.2`: IUP version plus package revision (`.1` was the first release, `.2` adds the Cocoa patches) |
+| Packages | generated `cl-stack-iup.ffi`, hand-written `cl-stack-iup`; no re-export |
+| Generator input | `iup.h` only. `iupkey.h` (key codes), `iupdraw.h`, `iup_config.h`, `iupcbs.h` and string or character macros are not bound in 0.1 |
+| Headers | vendored in the repo, so the generator runs with no network and no build |
+| Missing library | an error (`iup-library-not-found`), not asdf-native's optional warning |
+| Float traps | the binding has its own macro, since it cannot depend on ui-protocol; raw calls are not wrapped |
+| Callbacks | plain `cffi:defcallback`; no registry in the binding |
+| macOS main thread | not checked by the binding in 0.1: `ui-backend-iup` owns `backend-requires-main-thread-p` |
+| No display | GUI tests fail; no skip switch |
+
+### ui-backend-iup contract
+
+`egao1980/ui-backend-iup` 0.1.0: a `ui-backend` for ui-protocol 0.3.0 that shows a program in native widgets through `cl-stack-iup` 4.0.0.2. Package `ui-backend-iup`. It depends on `ui-protocol`, `cl-stack-iup`, `cffi` and `bordeaux-threads` only. Decision 24 changes nothing here: the vocabulary is that of 0.3.0, and the slices that add nodes or props (UN and later) own their IUP mapping.
+
+**API.**
+
+| Name | Does |
+|------|------|
+| `iup-backend` | the backend class (a `ui-backend`), with the initargs `:show` and `:native-dialogs`. One started `iup-backend` per process, as IUP itself. Making one does not open IUP |
+| `(make-iup-backend &key (show t) (native-dialogs show))` | `show`: T windows are shown; `:inactive` shown without activation (`SHOWNOACTIVATE`, `SHOWNOFOCUS`); NIL mapped (`IupMap`) and never shown. `native-dialogs`: true lets a mounted `file-chooser` open the OS dialog |
+| `(iup-backend-show backend)`, `(iup-backend-native-dialogs-p backend)` | the two options |
+| `(iup-native-handle run key-path &key (part :control))` → pointer or NIL | the `Ihandle*` of the node mounted at `key-path`. UI thread only (`ui-wrong-thread`, operation `iup-native-handle`). NIL: no node there, or the node has no such part |
+| `(iup-control-class backend node)` → string or NIL | generic. The IUP class of `node`'s `:control` (the table below); NIL for a node the backend does not show. Specialise it on a subclass to map a class to another IUP class |
+| `(iup-choose-files backend handle)` → list of strings | generic. Called for a mounted `file-chooser` when `native-dialogs` is true: `handle` is its `filedlg`. The default method runs `IupPopup` and returns the chosen paths, NIL when cancelled. A subclass may answer some other way |
+| `iup-call-error` (`error`), reader `iup-call-error-function` | an IUP call failed; the reader gives the C name (`"IupCreate"`) |
+
+Parts of a node: `:outer` (the element that sits in the parent), `:control` (the element that carries its value, title and callbacks), `:container` (the element whose IUP children are the `:outer` elements of the node's in-flow children, in order) and `:label` (the caption of a labelled input; the text of an alert). Where the mapping names no other element, `:outer` is the control, and `:container` is the control for `stack`, `grid`, `form`, `menu-bar` and a tray's `menu`. A part a node does not have is NIL: `:container` of a leaf, `:label` of an unlabelled node. In-flow children are all children but `menu-bar`, `dialog`, `alert` and `file-chooser`, which become elements of their own; a tray's menu is its `MENU`, not a child.
+
+**Mapping.** Complete for the 0.3.0 vocabulary. `backend-supports-p` is true for each class named here and for the `canvas-protocol` class of the same name, and false for everything else.
+
+| Node | `:control` (IUP class) | Props → attributes |
+|------|------------------------|--------------------|
+| `window` | `dialog`; `:container` a `vbox` | title → `TITLE`; width, height → `RASTERSIZE`; min-width, min-height → `MINSIZE`; resizable → `RESIZE` |
+| `stack` | `vbox`, or `hbox` for `:horizontal` | gap → `GAP` |
+| `grid` | `gridbox` | columns → `NUMDIV` |
+| `card`, `fieldset` | `frame`; `:container` a `vbox` | title or legend → `TITLE`; a card's footer is a `label` after the container |
+| `details` | `expander`; `:container` a `vbox` | summary → `TITLE`; open → `STATE` `OPEN` / `CLOSE` |
+| `tabs` | `tabs` with one `vbox` pane per tab; `:container` is the active pane | tabs → `COUNT`, `TABTITLE<n>` (from 0); active → `VALUEPOS` |
+| `form` | `vbox` | — |
+| `text`, `badge` | `label` | string or text → `TITLE` |
+| `code-block` | `text` (`MULTILINE`, `READONLY`) | text → `VALUE` |
+| `kv-list` | `gridbox` (`NUMDIV` 2) of `label`s | pairs → the labels' `TITLE`, key then value |
+| `table` | `table` | columns → `NUMCOL`, `TITLE<col>` (from 1); rows → `NUMLIN` and the cells (`IupGetAttributeId2` with name `""`, line and column from 1); sort → `SORTSIGN<col>` |
+| `button`, `submit-button` | `button` | label → `TITLE` |
+| `text-input` | `text` | value → `VALUE` (`""` for NIL); placeholder → `CUEBANNER` |
+| `textarea` | `text` (`MULTILINE`) | value → `VALUE` |
+| `number-input` | `text` | value → `VALUE` as `princ` prints it (`""` for NIL) |
+| `date-input` | `datepick` | value `"2026-12-24"` → `VALUE` `2026/12/24` (Win32 reads `2027/1/2` back for January 2: no zero padding; `:change` sends the padded ISO date) |
+| `checkbox` | `toggle` | label → `TITLE`; checked → `VALUE` `ON` / `OFF` |
+| `select-input` | `list` (`DROPDOWN`) | options → `COUNT` and the items `1`…; value → `VALUE`, the item's number (`0`: none) |
+| `menu-bar` | `menu`, the window's `MENU` | — |
+| `menu` | under a bar or a menu: `submenu`, `:container` its `menu`. Under a `tray`: `menu`, the tray's `MENU` | label → the submenu's `TITLE` |
+| `menu-item` | `menuitem` | label → `TITLE` (label, a tab, then the shortcut when there is one); checked → `VALUE` `ON` |
+| `menu-separator` | `menuseparator` | — |
+| `dialog` | `dialog` with `PARENTDIALOG` the window; `:container` a `vbox` | title → `TITLE` |
+| `alert` | `dialog` with `PARENTDIALOG`; `:label` a `label`; `:container` an `hbox` with one `button` per button | title → `TITLE`; text → the label's `TITLE`; buttons → the buttons' `TITLE` |
+| `file-chooser` | `filedlg` | mode → `DIALOGTYPE` `OPEN` / `SAVE` / `DIR`; title → `TITLE`; multiple → `MULTIPLEFILES`; directory → `DIRECTORY`; filters `(("Lisp" "*.lisp" "*.asd"))` → `EXTFILTER` `Lisp\|*.lisp;*.asd\|` |
+| `tray` | `tray` | tooltip → `TIP` and `TITLE` (`TIP` cannot be read back: the tests read `TITLE`); icon → `IMAGE` when it names a loaded image |
+| `chart`, `drawing-view`, raw HTML, any other class | none | `ui-unsupported-node` with `use-placeholder` and `skip-node` (the protocol's) |
+
+- Every node: enabled → `ACTIVE` `YES` / `NO` on the control; visible NIL → `VISIBLE` `NO` and `FLOATING` `IGNORE`, so a hidden node takes no room.
+- A labelled input (`label` prop) is a `vbox` (`:outer`) of a `label` (`:label`) and the control. With no label, `:outer` is the control.
+- `&` in a title is written `&&`.
+- A dialog, an alert and a tray follow `show`: with NIL they are mapped and the tray has `VISIBLE` `NO`.
+- Not natively enforced in 0.1: `min`, `max`, `step` and `required` of inputs, `error` (no native slot), modality of `dialog` and `alert` (as [agent access](#agent-access-rules-ua) decision 7), table paging (the rows the node holds are the rows shown).
+
+**Callbacks.** One `cffi:defcallback` per C signature, not per node. Each finds its node by the `Ihandle*` in the backend's handle table and calls `ui-dispatch`; an element the table does not hold is ignored. Each body runs with float traps masked.
+
+| Element | Callback (signature) | Event |
+|---------|----------------------|-------|
+| `button`, `menuitem` | `ACTION` (`ih`) | `:click` |
+| `button` of a `submit-button` | `ACTION` (`ih`) | `:click`, then `:submit` on the nearest `form` above it with the field plist read from the controls in tree order: name as an upper-case keyword → `VALUE` (`""` when empty), a list's option value, a date in ISO form, a checkbox's `value` prop and only when it is on. The plist equals the one `ui-act` `:submit` builds |
+| `text` | `VALUECHANGED_CB` (`ih`) | `:change` with `VALUE` |
+| `text`, not multiline | `K_ANY` (`ih`, `int`) with 13 | `:submit` with `VALUE` |
+| `toggle` | `VALUECHANGED_CB` (`ih`) | `:change` with T or NIL |
+| `list` | `VALUECHANGED_CB` (`ih`) | `:change` with the option's value |
+| `datepick` | `VALUECHANGED_CB` (`ih`) | `:change` with the ISO date |
+| `expander` | `ACTION` (`ih`) | `:toggle` with T or NIL, from `STATE` |
+| `tabs` | `TABCHANGEPOS_CB` (`ih`, `int` new, `int` old) | `:select` with the tab's name |
+| `table` | `SORT_CB` (`ih`, `int` col), `ENTERITEM_CB` (`ih`, `int` lin, `int` col) | `:sort` with the column's name, or `-name` when the table is sorted by it ascending; `:activate` with the index of the row on that line |
+| window or dialog `dialog` | `CLOSE_CB` (`ih`) → `IUP_IGNORE` always | `:close`: the program closes it, or the run quits |
+| window `dialog` | `RESIZE_CB` (`ih`, `int`, `int`), `FOCUS_CB` (`ih`, `int`), `DROPFILES_CB` (`ih`, `char*`, `int` num, `int` x, `int` y) | `:resize` w h, `:focus` T or NIL, `:drop` with the file names, strings in the order IUP gave them (one message, when `num` reaches 0) |
+| alert `dialog` | `CLOSE_CB` (`ih`) → `IUP_IGNORE` | `:close` |
+| alert `button` | `ACTION` (`ih`) | `:button` with the label |
+| `tray` | `TRAYCLICK_CB` (`ih`, `int` but, `int` pressed, `int` dclick) | `:click` on a press of button 1 |
+| the message element | `POSTMESSAGE_CB` (`ih`, `char*`, `int`, `double`, `void*`) | none: runs the queued calls and one `ui-run-step` |
+
+The handle of an `Ihandle*` is not kept in an IUP attribute: the table is the only link, so a destroyed node's late callback finds nothing.
+
+**Echo.** A set made by the backend (`backend-set`, `backend-perform`) never dispatches: the backend marks the element while it writes, and a callback on a marked element returns at once. A native edit dispatches once; the engine records the echo, so a view that takes the value causes no `backend-set`, and a view that keeps the old value causes one that puts the control back.
+
+**Loop and threads.**
+
+- `backend-start`: `open-iup` on the calling thread, which becomes the UI thread, and one hidden element with `POSTMESSAGE_CB`. An `iup-open-error` is signalled as it is.
+- `backend-run-loop`: `iup-main-loop` under masked float traps. `backend-quit`: any thread; the loop returns after the callback that is running. `backend-stop`: destroys what is left and `close-iup`; a second call does nothing.
+- `backend-wake` and `backend-call`: any thread, through `iup-post-message` to the message element. The posted message runs the queued calls, then `ui-run-step`. A message that arrives while an op or a commit is on the stack (`IupShow` pumps messages) is deferred and posted again when the outermost op returns; inside `backend-wait` it runs the queued calls and choosers and leaves the step to the driver.
+- `backend-wait backend run seconds`: pumps IUP events (`iup-loop-step`) until something is queued for the run or the time passed. A driver with no main loop (the tests) steps a run with `ui-run-step` and `backend-wait`.
+- `backend-schedule`: an IUP `timer`; no event-protocol loop is needed. `backend-clock`: real time.
+- `backend-ui-thread-p`: true on the thread of `backend-start`. `backend-requires-main-thread-p`: true on macOS only.
+- `backend-focus`: `IupSetFocus`. `backend-clipboard-read` / `-write`: the IUP `clipboard` element, `TEXT`.
+- `backend-subscribe` and `backend-unsubscribe` accept every subscription and deliver nothing natively in 0.1: app events and `:shortcut` chords reach the program only through `ui-dispatch` on handle 0 (`iupkey.h` is not bound).
+- `backend-capabilities` → `(:multiple-windows t :tray t :native-file-dialog <native-dialogs>)`. No `:native-alert`: an alert is an IUP dialog built from the node. No `:raw-html`. No `:capture`: `iup.h` has no call that returns a window's pixels, so `ui-capture` refuses with `:unsupported`.
+
+**Dialogs without re-entry.** `dialog` and `alert` are non-modal IUP dialogs: no nested loop, and they close when the program takes the node out. A `file-chooser` creates and fills its `filedlg` at once. With `native-dialogs` true the backend then posts itself a message; from that message, outside every op and batch, it calls `iup-choose-files` once and dispatches `:choose` with the paths or `:cancel`. The run keeps queueing meanwhile, and a node that left while the dialog was open is destroyed after the call returns. With `native-dialogs` NIL nothing pops: the chooser waits for `ui-act` `:choose` or `:cancel`. On Win32 the OS file dialog cannot be closed from code, so an agent-driven run sets `native-dialogs` NIL.
+
+**`backend-perform`.** Native state first, under the echo mark, then the next method (the protocol's dispatch).
+
+| Action | Native state set first |
+|--------|------------------------|
+| `:change` | `text` `VALUE`; `toggle` `VALUE`; `list` `VALUE`; `datepick` `VALUE` |
+| `:toggle` | `expander` `STATE` |
+| `:select` | `tabs` `VALUEPOS` |
+| `:focus` | `IupSetFocus` (the protocol's default, through `backend-focus`) |
+| `:click`, `:submit`, `:sort`, `:page`, `:activate`, `:close`, `:dismiss`, `:choose`, `:cancel` | none |
+
+**Conditions.** An error inside an op or a service is wrapped by the protocol in `ui-backend-error` (operation, cause) with `continue` and `abort-run`. The backend signals `iup-call-error` for an IUP call that failed (`IupCreate` returned NULL: cause of the `backend-create` error); after `continue` the node is not mounted and its `iup-native-handle` is NIL. The binding's `iup-library-not-found` passes through unwrapped when the system loads.
+
+**Probes** (`ui-backend-iup/tests`). Every gallery program is mounted on IUP (`show` NIL) and on the headless backend, both with `chart` and `drawing-view` refused and `use-placeholder`. Both take `gallery-agent-script`: `:act` through `ui-act`, a window's `:fire` through the callback IUP holds for it (`iup-get-callback`), an app `:fire` through `ui-dispatch` on handle 0, `:advance` in real time on IUP. After each commit the native tree is read through `cl-stack-iup.ffi` and compared with the headless snapshot: the class of each control (`iup-get-class-name`), the attributes of the mapping table for the props the snapshot holds, `ACTIVE`, `FLOATING`, the number and order of in-flow children (`iup-get-child-count`, `iup-get-child`), and `ui-tree-text` of both runs. The test prints programs and steps as N of M. `VISIBLE` `YES` / `NO` is read in one test with `show` `:inactive`: a child of a hidden dialog reads `NO` on Win32 and GTK. Other tests: each callback of the table called through its pointer, echo, each `backend-perform` action against the headless messages, `ui-act` / `ui-tree` / `ui-send` / `ui-wait-for` from a second thread into a run blocked in `iup-main-loop`, the three ways out of the loop, alert and chooser by key path, placeholders, and a failed `IupCreate`. Every test stops its run and closes IUP, and has a watchdog. They need a display, as the binding's.
+
+**Checked with a prototype (2026-12-24, Win32, SBCL 2.6.11, the binding's own `iup.dll`).** A throwaway backend written to this contract passes all 53 cases, twice in one process (more than a hundred `open-iup` / `close-iup` cycles), with the gallery probes at 7 of 7 programs and 46 of 46 commits, and the foreground window unchanged. Programmatic sets of `VALUE`, `STATE` and `VALUEPOS` fire no callback; a posted message is delivered inside `iup-loop-step` as well as inside `iup-main-loop`. The default `show` T path and the OS file dialog were not run.
+
+**Open items.**
+
+- Accessibility: the manual screen-reader check (VoiceOver, NVDA; research §3.3 and open question 6) is **not done**. `a11y` labels reach `TIP` only. Nothing here claims that IUP's controls expose roles and names.
+- The OS file dialog is not exercised by a test: it needs a person.
+- GTK3 and Cocoa behaviour is checked by CI only; the attribute readbacks above were written against Win32.
+- Shortcuts are shown in menu items and not bound natively (needs `iupkey.h` in `cl-stack-iup`).
+- Pixel sizes are passed as they are: no HiDPI conversion in 0.1.
+
+**Decisions this contract made where the brief left it open.**
+
+| Topic | Decision |
+|-------|----------|
+| Windows in tests | `show` NIL: mapped, never shown; one test uses `:inactive` |
+| Probe access | `iup-native-handle` by key path and part; the tests read IUP themselves through `cl-stack-iup.ffi` |
+| Native events in tests | the registered callback is called through its pointer; no synthetic OS input |
+| `table` | the core `IupTable`, not `IupList` (accepted by the coordinator; proved on Win32: `NUMCOL`, `NUMLIN`, `TITLE<col>` and the cells read back, `SORT_CB` and `ENTERITEM_CB` register) |
+| `details` | `:container` is the `vbox` inside the `expander`: the expander's own first child is an internal box |
+| `tray` tooltip | set as `TIP` and as `TITLE`; `TIP` is write-only in IUP |
+| `alert` | an IUP dialog built from the node, not `IupMessageDlg`: no nested loop, same on three drivers |
+| `file-chooser` | `filedlg` behind `iup-choose-files`; off by option; never modal to the reconciler |
+| `number-input` | plain `text`: `SPIN` cannot show an empty value |
+| Labelled input | `vbox` of `label` and control |
+| Hidden node | `VISIBLE` `NO` and `FLOATING` `IGNORE` |
+| Close | `CLOSE_CB` always returns `IUP_IGNORE`; the program or the run closes the window |
+| Timers | IUP `timer`, not event-protocol |
+| `:capture` | left out: IUP has no screenshot call |
+| Shortcuts, app events | not delivered natively in 0.1 |
+| One backend per process | `backend-start` while another `iup-backend` is started signals `ui-error` |
+| Mapping extension | `iup-control-class` is generic; the other parts of a node are not public |
+
 ## File discovery
 
 Decision 15. `file-chooser` stays a protocol node: showing a place, its entries, filters and the pick is UI. Finding files is not. ui-protocol never lists a directory itself.
