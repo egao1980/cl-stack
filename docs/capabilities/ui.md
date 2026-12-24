@@ -1078,7 +1078,183 @@ Decision 8: one run can be shown in several views at once, on several devices, a
 - **Surfaces are the backend's business.** The protocol defines roots (`window`, `tray`) and views. How a backend or mode maps them to what the platform has (OS windows, helper windows, browser tabs, a switcher inside one page) is below the protocol (user, 2026-12-12). A backend states what it cannot show through `backend-capabilities` and `ui-unsupported-node`.
 - **Backends.** The webview backend serves many views from one run by construction (each is an SSE stream). A native backend is one view. Mixing them (an IUP window plus a browser tab on the same run) needs a run with several backends attached: `backend-apply` is called once per view.
 
-Slice **UV**, after U1. U0's mirror and op log do not change; the run engine gains a list of views.
+Slice **UV**, after U1. U0's mirror and op log do not change; the run engine gains a list of views. The bullets above are the proposal; what ui-protocol 0.7.0 does is the contract below.
+
+### UV contract
+
+**Contract (slice UV, ui-protocol 0.7.0, 2026-12-24; written before the code, sealed when the solve starts).** This subsection and the two after it are the UV contract ([cl-stack#1102](https://github.com/egao1980/cl-stack/issues/1102)): a mirror per view class in use, a frame for every view at every commit, subtree views, reported values per view, the end of a run as a last frame, a transport's seam with one in-process transport, the view a request goes to (open question 17), and access per view. It is built on the [UD contract](#ud-contract) and the [UR contract](#ur-contract), and lands on top of 0.6.0 (UL). What it decided is in [UV contract decisions](#uv-contract-decisions), with what it needs from UL and what it leaves to the backends and to UW.
+
+Everything is an addition. A program with no view class of its own, views attached without the new keys and a run made without the new options behave as in 0.6.0, with three exceptions: a run that ends gives its views up (their links read `:detached`, and an event sent after the end is refused `:detached`, not `:gone`); `ui-resync` on a run that has ended answers `:end`; and a request is cancelled when a detach leaves no view *that shows it* (the same thing while every view shows the whole tree).
+
+**Mirrors and view classes** (decision 19).
+
+| Name | Does |
+|------|------|
+| `(ui-view-classes program)` | generic function → the view classes (symbols) the program has a tree of its own for. Default: none |
+| `(ui-view-as program model class)` | generic function → the roots for CLASS, as `ui-view` returns them. The default method is `(ui-view program model)`, whatever the class. A program specializes on the class: `(defmethod ui-view-as ((p app) model (class (eql :compact))) …)` |
+| `:view-class` on `make-ui-run`, `run-ui`, `make-headless-ui` | the class of the run itself (a symbol, else `type-error`; default `:full`): what the backend's own display, the agent functions and a view of any class the program does not list are shown. `(ui-run-view-class run)` |
+| `(ui-run-mirrors run)` | UI thread. The classes that have a mirror now: the run's class first, then the others in the order their mirrors were made |
+
+- The run renders its own mirror with `(ui-view-as program model (ui-run-view-class run))`.
+- A view whose class is in `(ui-view-classes program)`, asked when the view attaches, and is not the run's class, is shown **the mirror of its class**. The run makes that mirror when the first such view attaches (one `ui-view-as`, reconciled from nothing) and drops it when the last view of the class is given up. Neither is a commit. Views of one class share its mirror: the same tree under the same handles.
+- A view of any other class is shown the run's mirror: the class is a label, as in UD.
+- **Handles are one sequence per run.** No two nodes of a run share a handle, whatever their mirrors. `ui-handle-key` answers for a handle of any mirror; `ui-handle`, `ui-tree`, `ui-find`, `ui-act`, `ui-watch`, `ui-changes-since`, the commit reports and every backend op are about the run's own mirror.
+- **One commit number per run.** After a batch the run calls `ui-view-as` once per mirror, the run's first. The batch is a commit when any mirror has ops (or a reported value is owed to someone, below); `ui-run-commit` counts those. The unsupported-node filter of the backend applies to the run's mirror only.
+- **The fact base holds every mirror.** `(:mounted H)`, `(:enabled H)`, `(:handler H NAME)`, `(:handler-set H NAME N)` and `(:changed H PROP N AUTHOR)` are given for the nodes of every mirror, and a node of a mirror other than the run's has `(:mirror H CLASS)` too. They go when the node or its mirror goes.
+- An event of a view names a handle of the view's own tree. A node that is mounted but not in the sender's tree (another mirror, outside its subtree) is refused `:gone`: the run assumes `(:outside ID)` for such an event, and the default event rules have `(rule (:refused ?e 10 :gone) :- (:outside ?e))`. Its text: `gone: node 12 is not in the tree of view 3`.
+
+**Frames.** A frame is `(kind ops commit)`, as in UD. What a view is owed is one function:
+
+`(ui-resync run commit &key view)` → `(values kind ops current)`, UI thread.
+
+- Without VIEW it is 0.5.0's: the run's own mirror, whole.
+- With VIEW (an id the run has, else `ui-unknown-view`): the ops of the view's mirror, inside its root (below), without the values the view itself reported. `:ops` while the run keeps every commit after COMMIT, else `:tree`: the mount ops of what the view shows.
+- **Every connected view is owed one frame per commit of the run**: `(:ops OPS N)`, with no op when the commit changed nothing the view shows. So a view's commit number never falls behind the run's while it is connected, and its events are not refused as older than the kept commits. No commit, no frame.
+- A run that has ended answers `(values :end nil N)`, with or without a view.
+
+**Subtree views.** `(ui-attach-view run &key id class principal root transport)`.
+
+- ROOT is a key path in the view's mirror (a proper, non-empty list; else `type-error`), or NIL: every root. `(ui-view-root run view)` → the key path, or NIL (also for a view the run does not have). `ui-views` keeps its 0.4.0 plists.
+- The view is shown the node mounted at ROOT as its one root: under the run's handles, inserted under handle 0 at index 0. Ops for nodes outside the subtree are not its ops. No node at ROOT: an empty tree and no error; the view stays and waits. A node mounted there later comes as its creates and the insert; one removed as `(:remove 0 H)`, `(:destroy H)`.
+- A window is a subtree whose root has one key.
+- **Requests.** UD cancels a pending request when a detach leaves the run with no view. UV: when it leaves no view that shows the request's node. A request still mounted is cancelled again the next time that happens.
+- A live id that attaches again is back, with the class, principal, root and transport it had.
+
+**Reported values (echo suppression).** A value a view, the display or an agent reports for a node is recorded in the node's mirror, as before. Who else is owed it is decided by the run's **audience rules**: a logic-protocol rule set, data like the event rules.
+
+| Name | Does |
+|------|------|
+| `(ui-audience-rules &key (echo :run))` | a fresh list of the default rules. ECHO `:run`: nobody is owed a reported value (0.5.0). ECHO `:per-view`: the same rules and one more, last: `(rule (:echo-to ?v) :- (:echo ?s ?h ?p) (:shows ?v) (/= ?v ?s))`. Anything else is a `type-error` |
+| `:audience-rules` on `make-ui-run`, `run-ui`, `make-headless-ui` | the run's rules (default `(ui-audience-rules)`); `(ui-run-audience-rules run)`. They are added to the run's program, so they see every fact of the base |
+
+Assumed while one reported value is judged: `(:echo SOURCE H PROP)`, SOURCE the reporting view's id, or `:display` for a native event and for an agent's action; and `(:shows V)` for each view not given up on (connected or away) whose tree holds the node, and for `:display` when the run's mirror holds it. The rules derive `(:echo-to V)`.
+
+- Each audience is owed the op `(:set H PROP VALUE)` **in the commit being made**. A batch with such an op is a commit also when no mirror has ops: the number UR gave the reported value ([UR contract decisions](#ur-contract-decisions) 3) is then that commit's.
+- The op is in the frames of its audience only, in a resync too (the run keeps the ops with their audience). The reporter gets a frame with no op for it. `:display` in the audience: `backend-set` is called, before the reconcile's ops, and a `ui-resync` without a view has the op.
+- Several reports of one node and prop in one batch: one op, the last value, owed to the audience of the last report. So an earlier reporter is owed the later value.
+- A tree that then carries another value gives the usual `:set` to everyone (rule 6 of the reconciler).
+- Another mirror learns a value through the model: its own tree changes, and its reconcile gives the op.
+- A program writes its own rules: `(rule (:echo-to ?v) :- (:echo ?s ?h ?p) (:shows ?v) (/= ?v ?s) (not (:view ?v :monitor)))`, with UL's fact `(:view VIEW CLASS)`.
+
+**The end of a run** (UD decision 28). When a run ends by `:quit`, by `ui-stop` or by closing its only window:
+
+1. every connected view is owed one last frame, `(:end OPS N)`: the removes and destroys of the roots the view shows, and the run's last commit. The quit has no number of its own;
+2. then every view is given up, the away ones too: links read `:detached`, `backend-view-link` and `transport-link` hear `:detached`, `ui-views` is empty. No `:detach` message and no cancel form follows: nothing handles a message after the quit;
+3. from then on `ui-resync` answers `:end`, and `ui-deliver` answers `:refused` with `:detached`.
+
+A run that is aborted (`abort-run`) gives its views up the same way, without the `:end` frame.
+
+**Transports.** A view attached with `:transport` is *pushed* its frames. Who calls what:
+
+```lisp
+(defclass ui-transport () ())
+(defgeneric transport-frame (transport run view kind ops commit))   ; required
+(defgeneric transport-link (transport run view link))               ; default method: nothing
+```
+
+- The run calls both on the UI thread, never inside an op. A method must not block: it hands the frame to its own thread or queue.
+- `transport-link` after each transition of the view, right after `backend-view-link`: `:connected` (attach, back), `:away`, `:detached` (closed, timed out, the run ended).
+- `transport-frame`:
+  - at the attach, after the link: `:tree`;
+  - after each commit, after `backend-commit`, for each connected view that has a transport, in attach order: `:ops`;
+  - each time the view goes from `:away` to `:connected`, after the link: what `(ui-resync run commit :view view)` answers. `(ui-view-back run view &key commit)` takes the commit the view says it has; without it, and for a view that a send brought back, the run counts from the last frame it handed to the transport;
+  - at the end of the run: `:end`.
+- An away view is pushed nothing. A view without a transport is pushed nothing and asks with `ui-resync`, as in 0.5.0.
+- **The other way** a transport uses what exists, from its own threads: `(ui-call (lambda () (ui-deliver run view events)) :run run :wait t)` returns the results; `ui-run-enqueue-call` when it does not wait; `ui-view-away`, `ui-view-back` and `ui-detach-view` the same way. So `ui-deliver` and `ui-resync` are only ever called on the UI thread, by the run or through its queue.
+- An error in a transport method is signalled as `ui-transport-error` (a `ui-error`; readers `ui-error-run`, `ui-error-transport`, `ui-error-view`, `ui-error-operation` (`transport-frame` or `transport-link`), `ui-error-cause`) with the restarts `continue` (skip that call) and `detach-view` (give the view up). The commit stands either way.
+- `(ui-view-transport run view)` → the transport, or NIL. `:transport` is a `ui-transport` or NIL, else `type-error`.
+- **The in-process transport**, in ui-protocol itself: `(make-local-transport)` → a `local-transport`, a thread-safe queue of what the run pushed. `(local-transport-take transport &key (timeout 0))`, from any thread → the oldest item, or NIL after TIMEOUT seconds of real time: `(:link VIEW LINK)` or `(:frame VIEW KIND OPS COMMIT)`. It is how a view on another thread of the image (a local worker, an agent, a test) follows a run.
+- **The offline rules of a view's tree, as data.** `(ui-view-offline-rules run view)`, UI thread → `((HANDLE EVENT RULE) …)`: for each node the view shows, in tree order, each handler prop that is set, in prop order, with what `ui-offline-rule` answers. Integers and keywords only, so a view that is not Lisp can be handed the table. Unknown view: `ui-unknown-view`.
+
+**Which view is asked** (open question 17). `(ui-request-view run key-path &key view (cause *ui-event-view*))`, UI thread → a view id, `:display`, or NIL. It is what `query` (U0.x) and view services (UW) call to address a request about a node.
+
+- A view shows the node when its own tree has a node at KEY-PATH (a path from the window root, also for a subtree view) and its link is `:connected`; `:display` when the run's mirror has it.
+- VIEW given: that view, or `:display`, when it shows the node; else NIL. A named view is never replaced by another.
+- Else the `:ask` rules of the audience rules decide. Assumed: `(:shows V)` for each one that shows the node, `(:causing CAUSE)`. The default rules:
+
+```lisp
+(rule (:ask 20 ?v) :- (:causing ?v) (:shows ?v))
+(rule (:ask 40 ?v) :- (:shows ?v))
+```
+
+  The lowest rank is asked; within a rank the display first, then the views in attach order. No answer: NIL, and the request is answered with NIL at once. A program adds its own: `(rule (:ask 5 ?v) :- (:shows ?v) (:view ?v :phone))`.
+
+**Access per view.** `:view-access` on `make-ui-run`, `run-ui`, `make-headless-ui`: `:none`, `:read`, `:act` or a policy-protocol policy, through `agent-access-policy`; anything else is a `type-error`. Default `:act`: a view may do everything, as in 0.5.0. `(ui-run-view-access run)`.
+
+- **Attaching** is the action `"read"`; the resource is the root as `ui-path-string` prints it, none without a root; the context has `(run NAME)`, `(view-class CLASS)`, `(principal NAME)` and `(kind KIND)`. Anything but a permit: `ui-view-denied` (a `ui-error`; readers `ui-error-run`, `ui-error-view` (the id asked for, or NIL), `ui-error-decision`), with the restart `use-value` (another root, asked again). Nothing is attached.
+- **Each event** of a view is the action of its name (`"click"`, `"change"`) on its node's path string, with `(role ROLE)` added to the context. Anything but a permit (an `:ask` too: nobody is there to ask) refuses the event: the run assumes `(:denied ID)`, and the default event rules have `(rule (:refused ?e 15 :denied) :- (:denied ?e))`. The text starts with `denied:` and names the action and the path. The policy is asked only about a node the view shows, so `:gone` comes first.
+- The display's own events and agents are not views: `:agent-access` is unchanged.
+
+**The headless view.** `make-headless-view` takes `:root` (`headless-view-root`). A headless view asks for its own frames (`ui-resync … :view`), so it follows its class's mirror and its subtree, takes the `:end` frame, and its link reads `:detached` after the end. `headless-view-fire` takes a key path of the view's own tree: for a subtree view, from its root's key.
+
+**Conditions.** `ui-view-denied` and `ui-transport-error` (above). Inside the run a refusal stays data.
+
+### UV contract decisions
+
+Decided by the UV contract where the proposal left it open; for the owner's review.
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | `ui-view` keeps its two arguments; the class is the third argument of a new generic function, `ui-view-as`, whose default method calls `ui-view` | "`ui-view` gets the view class" would break every program. Dispatch on the class is a method specializer |
+| 2 | A class has a mirror only when the program lists it (`ui-view-classes`) | A sealed UD test attaches a `:compact` view to a program that knows no classes and expects the run's own ops and handles. Listing is data a tool can read |
+| 3 | The run has a class of its own (`:view-class`, default `:full`); the display, the agent functions and unlisted classes show its mirror | A terminal backend's display is `:text`; nothing derives the class from the backend (decision 19), so the program or the caller says it |
+| 4 | Handles are one sequence per run | An event names a handle, and the fact base's relations take handles: one space makes both exact across mirrors |
+| 5 | One commit number per run, not per mirror | Events, stale rules, attribution and `ui-changes-since` all name commits. The issue asked "numbers per mirror": a view would then need a number per mirror it could ever join |
+| 6 | Every connected view is owed a frame per commit, also with no op | UD decision 11 ("a view cannot be behind on a commit that changed nothing") no longer holds once another mirror can commit. Without the empty frame a quiet view's events would become `:stale` (older than the kept commits) |
+| 7 | `ui-resync` takes `:view`; no second function | One entry point for what a view is owed; without the key it is 0.5.0's |
+| 8 | A subtree view gets a projection of its mirror's ops, under the run's handles; an absent root is an empty tree | No second mirror, so queued events keep naming their nodes. A panel that is not shown yet is normal |
+| 9 | An event for a node outside the sender's tree is `:gone`, by a rule on `(:outside ID)` | From the view's side the node does not exist. The rule is data like the others |
+| 10 | A request is cancelled when no view that shows it is left | UD's rule made the model wait for ever on a view that cannot see the question |
+| 11 | **Per-view echo is opt-in**: the default audience rules owe a reported value to nobody; `(ui-audience-rules :echo :per-view)` owes it to every other audience | The proposal ("the others do") as the default changes what three sealed UR tests expect (`connected-view-is-last-wins`, `headless-outbox-is-if-unchanged`, and the commit numbers of every test where a second view sees a first view's typing). That is the owner's call: see the question below the table |
+| 12 | A reported value that is owed is an op of the commit being made, and makes the batch a commit | UR decision 3 numbered it that way already. One ordered stream per view: the wire needs no second kind of frame |
+| 13 | The display is an audience and a source (`:display`, UL's designator) | UD's gap: a value a view typed never reached another display |
+| 14 | One op per node and prop per batch: the last report | Two views typing in one batch must both end on the mirror's value |
+| 15 | Who is owed what is a rule set of its own (`:audience-rules`), beside the event rules and UL's `:view-rules` and `:choose-rules` | Rules, not code (decision 26). `:view-rules` is UL's name for a program's rules about view facts |
+| 16 | The end of a run is a frame of kind `:end` with the ops that empty the view's tree; it has no commit number; then every view is given up | A view must tell "the run is over" from "no window for now" (zero roots is a valid state). A sealed UD header says the quit is no commit |
+| 17 | No `:detach` message and no cancel form at the end | No update runs after the quit |
+| 18 | A transport is an object per view (`:transport`), with two generic functions the run calls; inbound it uses `ui-call` | The run pushes, so no backend has to hook `backend-commit` and ask per view. A backend that serves views itself inherits `ui-transport`. Nothing new is needed inbound: `ui-call :wait t` already returns values to another thread |
+| 19 | A returning transport view names its commit (`ui-view-back :commit`); else the run counts from the last frame it handed over | A frame can be lost in flight, and only the view knows. UR decision 20's lag stays for views without a transport |
+| 20 | A transport's error is a condition with `continue` and `detach-view`; the commit stands | One broken view must not stop the run or the other views |
+| 21 | The in-process transport is a queue with a blocking take, in ui-protocol itself | The smallest real transport: another thread follows a run through the public seam. It is what local workers (decision 21) and tests use |
+| 22 | The offline rules go out as a resolved table per view, `(handle event rule)` | A view that is not Lisp cannot match Lisp classes. The serialized form is UW's |
+| 23 | Open question 17: a program may name the view; else the view that caused the message when it shows the node; else the display; else the first attached. As `:ask` rules with ranks | Both readings of the question, in one order a program can change by rule |
+| 24 | UV builds the selection (`ui-request-view`), not `query` | `query` is slice U0.x and its transport is a view service (UW); neither exists in 0.6.0 |
+| 25 | Access per view is `:view-access`, through `agent-access-policy`'s levels; attaching is `"read"`; the default is `:act` | One vocabulary with agent access. 0.5.0 views may do everything, and a default of `:read` would refuse them |
+| 26 | A denied event is a result with reason `:denied` at rank 15; `:ask` is a refusal | X3's `:denied`. Approval requests for views are X13 (slice UG) |
+| 27 | Read access is checked at the attach, on the root. No per-node filtering of frames | UA decision 10: hiding part of a tree is a facade (decision 22) |
+| 28 | The agent functions stay on the run's mirror | An agent that wants another class attaches as a view, as [Agents as participants](#agents-as-participants) says |
+| 29 | **Deferred.** A choice of `choose` and a window of a `collection` per view (UL's "waits for UV": they need per-view state inside a mirror, which a mirror per class does not give); value conflicts across mirrors (the `:changed` facts are per handle: slice UO); `ui-changes-since` and `ui-tree` for another mirror; a transport with no view hears nothing of the end (it asks `ui-run-live-p`); `query` | Each stands on what is here |
+
+**For the owner: the default of decision 11.** Making per-view echo the default needs three sealed UR expectations changed (a commit where there was none, so `(:changed … 2 "Bo")` becomes 3, and a returning view's own queued value is overwritten by the frame it gets first, which wants UR.2's `:conflict` state). The contract ships both rule sets; flipping the default is one line and that test change.
+
+**What UV needs from UL (0.6.0), and does not assume.**
+
+- UV uses UL's facts `(:view VIEW CLASS)` and `(:link VIEW LINK)` in rules, and its designator `:display`. Two contract tests name `(:view ?v CLASS)`.
+- UV does not assume the shape of the reconciler or of the mirror. It needs three things of them, all internal: reconcile a mirror other than the run's with handles from the run's one sequence; the mount ops of a subtree; the handles of a subtree. Run keys: a node that moves into or out of a view's subtree is, for that view, a mount or a removal.
+- UV adds keys to `ui-attach-view` (`:root`, `:transport`) and to `ui-view-back` (`:commit`), and options to the run (`:view-class`, `:audience-rules`, `:view-access`). It takes none of UL's names: `:view-rules`, `:choose-rules`, `:restoration`.
+- Commits: UL adds commits made outside a batch (a view fact that changes a choice). UV's rule is stated on commits, not on batches: every connected view is owed a frame for each. In 0.7.0 a `choose` is still decided once per run, for `:display`, in every mirror.
+- Restoration records are per view id and stay so; a subtree view's record uses full key paths.
+
+What the next slices and the backends get from UV:
+
+- **UW** ([cl-stack#1104](https://github.com/egao1980/cl-stack/issues/1104)): the frame kinds `:tree`, `:ops` (also empty) and `:end`; the attach keys (class, root, principal, last commit); `transport-frame` and `transport-link` as the two calls a wire carries; the offline table; `:denied` as a result; `ui-request-view` for view services. It adds the serialized form and acknowledgements.
+- **ui-backend-webview**: each page is a view: attach it (`ui-attach-view … :transport`), with the backend as the transport; SSE frames come from `transport-frame`, per class and per subtree; `Last-Event-ID` is `ui-view-back :commit`; the event POST becomes `ui-deliver` with the page's commit; a closed stream is `ui-view-away`. `webview-backend-views` becomes `ui-views`.
+- **ui-backend-tui**: a second terminal on one run is a view of class `:text` with a transport; the first stays the display. `:view-class :text` lets a program give terminals their own tree.
+- **ui-backend-iup**: one display; a second window set on another machine is a view over UW, not this backend's.
+- **UP**: presence and claims are per view; the audience rules are where "who sees whose presence" goes.
+- **UM** ([ui-spec](https://github.com/egao1980/ui-spec)): the model gains a mirror per class with its own ops, a frame per commit per connected view (also empty), the `:end` frame with every link `:detached` after it, the echo op with its audience (and the commit it makes), a subtree view's projection, and `:denied`. New invariants: a connected view is on the run's commit after every commit; no view is sent an op for a value it reported; after the end no link is other than `:detached`.
+
+### Tests (slice UV, headless)
+
+| Suite | Checks |
+|-------|--------|
+| `view-class-test` | `ui-view-classes`, `ui-view-as` and their defaults; `:view-class`; a listed and an unlisted class; one handle sequence; views of a class sharing its mirror, and the mirror going with the last; one commit number, a frame per view per commit; `ui-resync :view`; events and facts of a class's nodes |
+| `subtree-view-test` | `:root` and `ui-view-root`; the root as the view's one root; ops inside and outside; a root that comes and goes; resync with ops and with the subtree; events outside the subtree; the request rule |
+| `echo-test` | the audience rules as data; the 0.5.0 default; `:per-view`: the other view, the reporter, the display, the commit; the display as a source; the last report of a batch; a resync; a program's rule |
+| `quit-frame-test` | the `:end` frame for a whole view, a subtree view and a class view; an away view; links and `ui-views` after the end; `ui-resync` and `ui-deliver` after it; `ui-stop`; no message after the quit |
+| `transport-test` | what a transport is pushed and when: attach, commits, away, back with and without a commit, detach, a timeout, the end; a subtree and a class view; `ui-transport-error` and its restarts; the local transport, also from another thread; `ui-view-offline-rules` |
+| `view-access-test` | the default; `:none` and `ui-view-denied`; a read-only view; a policy by root, view class and principal; `use-value` |
+| `request-view-test` | the default order, a cause, a named view, an away view, the display; a program's rule |
 
 ## Webview backend rules (U1)
 
@@ -2148,7 +2324,7 @@ Added 2026-12-12 (no efforts estimated yet):
 |-------|----------|-------|
 | **U0.x** | ui-protocol minor: `query`, `notify`, the `redefined` subscription, the new `window` slots | U0 |
 | **UT** | `ui-protocol/debugger` and the gallery tool windows | U0; UA for the agent side |
-| **UV** | several views per run: view ids, join and resync, per-view echo suppression, subtree views | U1 |
+| **UV** | several views per run: a mirror per view class in use, a frame per view per commit, per-view echo suppression, subtree views, the end of a run as a last frame, a transport's seam, access per view. Contract written ([UV contract](#uv-contract), [cl-stack#1102](https://github.com/egao1980/cl-stack/issues/1102)); built as ui-protocol 0.7.0 after UL | U1 |
 | **UF** | `ui-protocol/forms` | U1; schema-protocol |
 | **UD** | ui-protocol 0.4.0 ([UD contract](#ud-contract)): the async, distributed and offline rules in the run engine: views with ids, classes and link states (`:connected`, `:away`, `:detached`), `view-event`, the outbox contract (`ui-deliver`: event ids, base commits, at most once, a result for every event, the event rules as a logic-protocol rule set), offline rules, numbered commits and `ui-resync`, `:away-timeout` and the cancel forms, the headless views that script it; ui-protocol#14. Before UV, which builds on its view list | U0; logic-protocol, logic-backend-datalog |
 | **UC** | First part (= command.md K0, [cl-stack#1095](https://github.com/egao1980/cl-stack/issues/1095)): `command-protocol` 0.1.0: declarations, groups, enabling, parse and unparse, pending-argument state. Second part (the ui half of command.md K3): `:command` on `menu-item` and `button`, the command palette, and command actions in the agent tree | First part: schema-protocol, policy-protocol; no ui-protocol. Second part: the first part and U0. Before UT, which uses it |
@@ -2222,7 +2398,7 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 14. **Agent-driven probes:** should U1 and U2 probes drive the gallery through `ui-act` (one script per program, every backend), replacing per-backend event injection? *(UA contract: yes for what an agent can do; `gallery-agent-script` gives each program's script as `ui-act` steps. Platform reports (resize, focus, drop, app events) still need the backend's own injection.)*
 15. **Coordinates in the agent tree:** include node bounds (from `backend-capture` backends) for vision models, or keep the tree free of geometry? *(UA contract: no geometry; bounds are view facts, read with `query`.)*
 16. **Composition** (decision 22): where do facade, overlay, proxy and aggregate live, for models and for UIs: helper classes in ui-protocol, or a model-composition protocol of its own (shared with tui-protocol, blackboard, session)? And for proxies across images: how runs and models are named and found, and what transport carries their messages.
-17. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
+17. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view? **Proposed by the [UV contract](#uv-contract) (decisions 23, 24):** both: a program may name the view; else the view that caused the message, when it shows the node; else the display; else the first attached. The order is a rule set a program can change (`ui-request-view`).
 18. **Outbox cap:** should a program be able to cap a view's outbox (count or age)? Uncapped by default.
 19. *(closed: local state is held by a local model; views need no rule evaluator of their own. Since decision 26 the local model's program may, when needed, be a WebAssembly module a browser view is handed: [View-side logic in WebAssembly](#view-side-logic-in-webassembly).)*
 20. **Wire contract (F15):** part of ui-protocol, or a layer of its own between the protocol and the backends?
