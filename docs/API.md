@@ -40,6 +40,7 @@ This page holds the conventions that cl-stack protocols, backends and facades fo
   **Brief:** [capabilities/xml-protocol.md](capabilities/xml-protocol.md) · cookbook [xml.md](cookbooks/xml.md)
 - `babel`: UTF-8 octets to strings and back. See [text-unicode.md](capabilities/text-unicode.md).
 - `unicode-protocol`: the UCD, normalization, IDNA and breaks. See [unicode-protocol.md](capabilities/unicode-protocol.md).
+- `locale-protocol`: locale identity, current locale, OS discovery, Accept-Language negotiation, locale parameters. See [locale.md](capabilities/locale.md).
 - `i18n-protocol`: locales, MF2 templating and catalogs. See [i18n.md](capabilities/i18n.md).
 - `l10n-protocol`: collation, and number and date formatting. See [l10n.md](capabilities/l10n.md).
 - `concurrency-protocol` (`stack-concurrency`): threads, locks, semaphores, condition variables, per Lisp; `bordeaux-threads` (bt2) only for third-party code. See [concurrency.md](capabilities/concurrency.md).
