@@ -26,7 +26,7 @@
   ("babel" "0.5.0")
   ("bordeaux-threads" "0.9.4.1")
   ("atomic-protocol" "0.2.0")
-  ("concurrency-protocol" "0.1.1")
+  ("concurrency-protocol" "0.2.0")
   ("global-vars" "1.0.0")
   ("trivial-garbage" "0.21.2")
   ;; Identity / URI / MIME
@@ -311,7 +311,7 @@
   ("toml-backend-tomlet" "0.2.3")
   ;; IO / system information
   ("io-socket" "0.12.0")
-  ("dns-protocol" "0.7.0")
+  ("dns-protocol" "0.8.0")
   ("dns-backend-stub" "0.2.0")
   ("dns-backend-doh" "0.1.0")
   ("dns-backend-dot" "0.2.0")

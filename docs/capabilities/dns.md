@@ -90,6 +90,25 @@ dns-protocol **0.7.0** keeps answers on any `dns-resolver` (stub, DoH, DoT) when
 - LRU bound `:max-entries` (4096); `dns-cache-size`, `-hits`, `-misses`; `:clock` for tests. Thread safe through `concurrency-protocol`.
 - Open: serve-stale (dns-protocol#27), DoH `cache-control` (dns-backend-doh#5), a `:cache` key on the factories (dns-backend-dot#8). Demo: `cl-stack-demos/harness/dns`, section 15.
 
+## SVCB and HTTPS records (dns-protocol#28)
+
+dns-protocol **0.8.0** types SVCB (64) and HTTPS (65, a subclass), RFC 9460. Needed for DDR (#8): the `_dns.resolver.arpa` answer is SVCB.
+
+```lisp
+(dns-protocol:make-record :https "example.com" :ttl 300 :priority 1 :target "."
+                          :params '((:port . 443) (:alpn "h2" "h3")))  ; sorted by key
+(dns-protocol:svcb-params r)          ; ((:alpn "h2" "h3") (:port . 443))
+(dns-protocol:svcb-param r "alpn")    ; → ("h2" "h3"), T  (keyword, code or text key)
+(dns-protocol:svcb-alias-mode-p r)    ; priority 0
+```
+
+- Keys: mandatory, alpn, no-default-alpn, port, ipv4hint, ech, ipv6hint (RFC 9460 §7), dohpath (RFC 9461), ohttp (RFC 9540); others as integer key + octets, text `keyNNNNN`. Hints are ip-protocol addresses.
+- Strict decoder (`dns-format-error`): keys strictly increasing, exact value lengths, mandatory rules (§8), ech length prefix. TargetName is never compressed; a pointer in it is refused.
+- AliasMode with params decodes (§2.4.2 "MUST ignore"). dnspython refuses it: the one known difference.
+- Encoder refusals signal `dns-syntax-error`. Text is dnspython's `to_text()`; no presentation parsing yet.
+- New dependency: `encoding-protocol` (base64 for ech, UTF-8 for dohpath).
+- Tests: RFC 9460 Appendix D vectors, DDR answers and 23 malformed RDATA, gold from dnspython 2.9.2. Demo: `cl-stack-demos/harness/dns`, section 16.
+
 ## Tests
 
 - `dns-protocol`:
@@ -108,5 +127,5 @@ dns-protocol **0.7.0** keeps answers on any `dns-resolver` (stub, DoH, DoT) when
 
 - OS resolver backend (getaddrinfo / res_query / DnsQuery_W).
 - DNS over QUIC (dns-protocol#6), Oblivious DoH (#7), DDR discovery (#8), serve-stale (#27).
-- DNSSEC validation, more typed records (CAA, NAPTR, SVCB/HTTPS, TLSA).
+- DNSSEC validation, more typed records (CAA, NAPTR, TLSA). SVCB presentation parsing.
 - Windows: per-adapter servers and the search list from the registry.
