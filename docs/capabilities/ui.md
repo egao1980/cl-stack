@@ -549,7 +549,14 @@ Optional, and never needed to act. `(ui-capture key-path &key run)` → what `ba
 
 ui-protocol exports functions only. It gets no MCP dependency.
 
-- **lisp-mcp** (the `lisp-image` server): tools `ui-list`, `ui-tree`, `ui-find`, `ui-act`, `ui-wait`, `ui-capture`, and a subscribable resource `lisp-ui://{run}/tree` (not `ui://`, which MCP Apps uses). They call the functions above in the connected image. Results are presentations, so a node from `ui-tree` can be passed back as the target of `ui-act`.
+- **lisp-mcp** (the `lisp-image` server): tools `ui-list`, `ui-tree`, `ui-find`, `ui-act`, `ui-wait`, `ui-capture`, and a subscribable resource `lisp-ui://{run}/tree` (not `ui://`, which MCP Apps uses). They call the functions above in the connected image. Results are presentations, so a node from `ui-tree` can be passed back as the target of `ui-act`. **Shipped in lisp-mcp 0.25.0** ([lisp-mcp#148](https://github.com/egao1980/lisp-mcp/issues/148), group `ui`; demo [`harness/ui-mcp`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-mcp)):
+  - The tools are listed once a connected Lisp image has ui-protocol 0.3.0 or later; `ui-capture` only while a live run's backend has `:capture`. lisp-mcp does not depend on ui-protocol: it sends forms that use its exports.
+  - A key path is a JSON array of strings and integers (`["main","items",2,"remove"]`). `ui-find` and `ui-wait` print paths in that form, and `ui-act` takes it. `run` may be left out while one run is live.
+  - `ui-not-actionable` is a tool error with the action, path, run and reason word (`missing`, `hidden`, `disabled`, `no-handler`, `denied`, `unsupported`); `denied` adds `policy-explain`'s text. The server never invokes `use-value` or `skip-action`.
+  - `ui-action-needs-approval`: the server invokes `deny`, then asks the person through an MCP input request (`elicitation/create`, id `approve`). On `accept` it calls again with `approve`; anything else is a tool error and nothing is done. A session that cannot be asked (protocol 2025-11-25, [mcp-protocol#39](https://github.com/egao1980/mcp-protocol/issues/39)) gets a "needs approval" tool error. There is no argument that approves.
+  - `*ui-agent*` is the MCP client's name from `initialize` (`lisp-mcp` when there is none), so the run's policy and log see who acted.
+  - A run whose UI thread has ended is a tool error at once ([ui-protocol#17](https://github.com/egao1980/ui-protocol/issues/17)): a headless run made in one REPL evaluation needs a thread that keeps stepping it.
+  - `ui-capture` returns the printed form of the capture for now; image content is [lisp-mcp#151](https://github.com/egao1980/lisp-mcp/issues/151).
 - **cl-stack-code**: the same set as agent tools, for agents that live in the image.
 - **Shipped apps** with no REPL: a small MCP server system on mcp-protocol that an app loads on purpose (open question 13).
 - **browser-protocol** still works on a webview window (CDP against the page). It is one backend's view. `ui-tree` is the one that holds for all of them.
