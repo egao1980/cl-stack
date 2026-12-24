@@ -147,6 +147,8 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `sat-protocol` | **0.7.1** | formulas, CNF, cardinality and pseudo-Boolean constraints, solve / minimize, unsat cores, sessions, DIMACS, DRAT proofs, certificates for optima and cores |
 | `sat-backend-dpll` | **0.2.0** | DPLL SAT backend, DRAT proofs |
 | `sat-backend-cdcl` | **0.5.0** | CDCL SAT backend: watched literals, clause learning, VSIDS, restarts, incremental sessions, DRAT proofs |
+| `optimize-protocol` | **0.1.0** | linear programmes as data, solve, exact rational answers, duals, irreducible infeasibility cores, certificates and `check-certificate` (`stack-optimize`) · [brief](capabilities/optimize.md) |
+| `optimize-backend-simplex` | **0.1.0** | exact rational simplex backend: duals, Farkas multipliers, rays, budget per iteration |
 | `http2-spec` | **0.1.0** | RFC 9113 stream states + flow control `defspec`. MBT driver + frozen regression traces for `http2` ≥ 2.1.2 |
 | `rpc-protocol` | **0.4.0** | Catch `rpc-timeout` and `rpc-transport-error` across transports. `*rpc-principal*` (caller bound by the transport). RPC modes (`stack-rpc`) · [cookbook](cookbooks/rpc.md) |
 | `rpc-protocol-json` | **0.2.0** | JSON-RPC 2.0 codec, shared request checks |

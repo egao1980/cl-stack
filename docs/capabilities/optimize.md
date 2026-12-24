@@ -4,7 +4,7 @@
 **Requested (user, 2026-12-24):** "we have sat / logic solver add linear / quadric programming / optimization to implement layout constraints and other similar problem solving (as protocol with backends)".
 **Builds on:** the [logic family](logic.md) (same conventions: problems as data, cores, certificates, sessions, exact rationals) · [conditions](conditions.md) · [API.md](../API.md)
 **First consumer:** layout constraints in [ui-protocol](ui.md#layout-constraints) (decision 27).
-**Status:** brief **draft**, for review. Nothing is built. Everything below the request line is this brief's proposal. Each slice is a **team-solve** run from this brief, in its own repository.
+**Status:** **OP0 published** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065)): `optimize-protocol` **0.1.0** and `optimize-backend-simplex` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). OP1–OP6 are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0 contract section, which is what was built. Each slice is a **team-solve** run from this brief, in its own repository.
 
 The logic family answers questions over facts (Datalog) and over Booleans (SAT, with pseudo-Boolean objectives). It has no numbers to solve for. This brief adds them: find values for real variables under linear constraints that minimise a linear or convex quadratic objective.
 
@@ -242,6 +242,13 @@ Package `optimize-backend-simplex`. Depends on `optimize-protocol` only.
 - Loading the system sets `*optimize-backend*` to a `simplex-backend` when it is NIL.
 - Tests: the protocol's conformance suite on a `simplex-backend`; Beale's example; status and optimum equal to the reference backend on generated problems; larger generated problems (beyond the reference's reach) whose certificates `check-certificate` accepts; statistics.
 - Warm starts, a dual simplex and sessions arrive with OP1; integer variables with OP3.
+
+### As built (2026-12-24)
+
+- Both repositories were built with team-solve from this section: the tests first (optimize-protocol: 266 protocol tests and 152 conformance tests; optimize-backend-simplex: 173 tests plus the conformance suite), then the implementations.
+- The simplex backend keeps the protocol's form: one dictionary row per protocol row (bounds are rows, variables are free), no column splitting and no artificial variables. Feasibility uses the smallest-index rule of Dutertre and de Moura, then primal simplex with Bland's rule. `iterations = pivots + 1` on every answered solve.
+- Measured by the demo (SBCL 2.6.11, Windows x86-64, generated feasible and bounded problems, variables x constraints): 10 x 10 in 0.2 ms, 20 x 20 in 12 ms, 30 x 40 in 0.09 s, 40 x 60 in 1.2 s, 60 x 80 (200 rows with bounds, 808 iterations) in 5.4 s. Checking a certificate takes at most 12 ms. This answers open question 2 for one-shot solves: exact rationals are fine up to about a hundred rows and too slow beyond, until [optimize-backend-simplex#3](https://github.com/egao1980/optimize-backend-simplex/issues/3). "Some thousands of constraints" in the Backends table is not reached.
+- Open after OP0: [optimize-protocol#2](https://github.com/egao1980/optimize-protocol/issues/2) (the `use-backend` restart is not associated with its condition), [optimize-backend-simplex#2](https://github.com/egao1980/optimize-backend-simplex/issues/2) (statistics after a failed call).
 
 ### Where 0.1.0 departs from the sketch
 
