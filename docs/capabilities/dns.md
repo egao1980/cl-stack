@@ -1,7 +1,7 @@
 # dns-protocol — DNS record queries (dnspython role)
 
 **Issue:** [#588](https://github.com/egao1980/cl-stack/issues/588) (gap check [#587](https://github.com/egao1980/cl-stack/issues/587))  
-**Repos:** [`dns-protocol`](https://github.com/egao1980/dns-protocol) · [`dns-backend-stub`](https://github.com/egao1980/dns-backend-stub) · [`dns-backend-doh`](https://github.com/egao1980/dns-backend-doh) · [`dns-backend-dot`](https://github.com/egao1980/dns-backend-dot)  
+**Repos:** [`dns-protocol`](https://github.com/egao1980/dns-protocol) · [`dns-backend-stub`](https://github.com/egao1980/dns-backend-stub) · [`dns-backend-doh`](https://github.com/egao1980/dns-backend-doh) · [`dns-backend-dot`](https://github.com/egao1980/dns-backend-dot) · [`dns-backend-system`](https://github.com/egao1980/dns-backend-system)  
 **Current (2026-12-07):** protocol **0.3.0** (`server-resolver`, padding, privacy profiles), DoH and DoT backends **0.1.0**, stub backend **0.1.2** (the resolver's EDNS settings reach `resolve`, an explicit NIL overrides them, and it runs on CCL, ECL and ABCL).  
 **Status:** shipped, alpha. The codec is checked against dnspython in CI on Linux, macOS and Windows.
 
@@ -109,6 +109,21 @@ dns-protocol **0.8.0** types SVCB (64) and HTTPS (65, a subclass), RFC 9460. Nee
 - New dependency: `encoding-protocol` (base64 for ech, UTF-8 for dohpath).
 - Tests: RFC 9460 Appendix D vectors, DDR answers and 23 malformed RDATA, gold from dnspython 2.9.2. Demo: `cl-stack-demos/harness/dns`, section 16.
 
+## OS resolver (dns-protocol#2)
+
+[`dns-backend-system`](https://github.com/egao1980/dns-backend-system) **0.1.0** asks the operating system, like `getent hosts`, Python's `socket.getaddrinfo` or Java's `InetAddress`. It follows nsswitch, `/etc/hosts`, mDNS, VPN split DNS and the OS search list. Design: its `BRIEF.md`.
+
+```lisp
+(let ((r (dns-backend-system:make-system-resolver)))      ; &key cache
+  (dns-protocol:resolve "localhost" :a :resolver r)       ; getaddrinfo, TTL 0
+  (dns-protocol:resolve "example.com" :mx :resolver r))   ; res_nquery → decode-message
+```
+
+- A/AAAA: getaddrinfo (`GetAddrInfoW`), one record per address, TTL 0, so a `dns-cache` keeps none. Other types: `res_nquery` with a per-call `res_state` (macOS `res_9_*`, glibc), `DnsQuery_W` on Windows. ABCL: `InetAddress` and JNDI DNS, no CFFI.
+- Queries have id 0 and no EDNS (the OS sets both): no secrets backend needed. Loading sets `*dns-resolver*` when it is NIL.
+- Seam: the generic functions `system-lookup-addresses` / `system-lookup-records` → `(values answer status)`; a subclass feeds fixed answers. `native-status` maps `EAI_*`, `h_errno` and `DNS_STATUS` codes to `:ok :name-error :no-data :again :failure`; `:again` signals `dns-timeout`.
+- Run on macOS only (SBCL, CCL, ABCL); Linux and Windows not yet (dns-backend-system#2). ABCL reads only seven types from JNDI text (dns-protocol#37). Demo: `cl-stack-demos/harness/dns-system`.
+
 ## Tests
 
 - `dns-protocol`:
@@ -125,7 +140,6 @@ dns-protocol **0.8.0** types SVCB (64) and HTTPS (65, a subclass), RFC 9460. Nee
 
 ## Not yet
 
-- OS resolver backend (getaddrinfo / res_query / DnsQuery_W).
 - DNS over QUIC (dns-protocol#6), Oblivious DoH (#7), DDR discovery (#8), serve-stale (#27).
 - DNSSEC validation, more typed records (CAA, NAPTR, TLSA). SVCB presentation parsing.
 - Windows: per-adapter servers and the search list from the registry.
