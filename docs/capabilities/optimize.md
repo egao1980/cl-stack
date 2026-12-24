@@ -17,7 +17,7 @@ The logic family answers questions over facts (Datalog) and over Booleans (SAT, 
 | integer variables | in `optimize-backend-simplex` | Branch and bound over the simplex; `:integer` and `:boolean` variables | **OP3** |
 | `optimize-protocol/sat` | in `egao1980/optimize-protocol` (separate system) | The bridge to [sat-protocol](logic.md): a 0–1 problem as a pseudo-Boolean `minimize`, and back | **OP3** |
 | `logic-protocol/optimize` | in `egao1980/logic-protocol` (separate system) | The bridge to Datalog: variables, constraints and objective terms derived as facts; the delta of facts becomes add and remove in a session | **OP4** |
-| `optimize-backend-highs` | new `egao1980/optimize-backend-highs` + a native overlay | Large linear, mixed-integer and quadratic problems through HiGHS (MIT **(unverified)**), doubles | **OP5**, when a consumer needs the size |
+| native backends | a binding and a backend repo per library, see [Native libraries](#native-libraries) | Existing solvers wrapped behind the same protocol (user, 2026-12-24: "wrap existing native optimization libraries too"): HiGHS first, then OSQP; Clarabel, SCIP, Ipopt and NLopt after | **OP5a–OP5f** |
 | ui-protocol layout | [ui.md](ui.md#layout-constraints) | Layout constraints as data, solved here | **UY** in ui.md |
 
 ---
@@ -116,9 +116,48 @@ optimize-budget-exceeded (restart STORE-VALUE, as in sat-protocol)
 | `optimize-backend-simplex` | revised simplex, primal and dual, Bland's rule against cycling; warm start from the last basis | exact rationals; a float mode later if measured need | `:linear :exact :duals :core :certificate`, `:integer` from OP3 | the default; one-shot problems up to some thousands of constraints (to be measured) |
 | `optimize-backend-cassowary` | Cassowary: an incremental dual simplex over a tableau with error variables per strength | exact rationals, doubles as an option | `:linear :sessions`, strengths natively | layout and anything dragged with a pointer: one `suggest-value` and `update` per frame |
 | `optimize-backend-qp` | active-set for convex problems, on the simplex backend's linear algebra | exact where the problem is; doubles as an option | `:linear :quadratic :duals :certificate` | squared-error soft constraints, least-squares fits, even spacing |
-| `optimize-backend-highs` | HiGHS through CFFI: simplex, interior point, branch and cut | doubles | `:linear :quadratic :integer :duals` | size. Its answers are checked by `check-certificate` after rounding where exactness matters |
+| native backends | see [Native libraries](#native-libraries) | doubles | per library | size, speed, and problem classes the Lisp backends do not cover |
 
 Each backend passes the protocol's conformance tests for the capabilities it declares. A float backend is tested within a stated tolerance and against the exact backend's status.
+
+---
+
+## Native libraries
+
+Decided (user, 2026-12-24): existing native optimization libraries are wrapped too, as backends of the same protocol. The pure Lisp backends stay the default: they need no native library, run on every Lisp and give exact answers. The native ones add size, speed and problem classes. The choice of libraries and the order below are this brief's proposal.
+
+Licence and activity were read from each project's GitHub repository on 2026-12-24.
+
+| Library | Licence | Written in | Gives | Backend | Slice |
+|---------|---------|-----------|-------|---------|-------|
+| [HiGHS](https://github.com/ERGO-Code/HiGHS) | MIT | C++, with a C API | linear, mixed-integer and convex quadratic problems; simplex, interior point, branch and cut; a basis and duals back | `optimize-backend-highs` | **OP5a**, right after OP0 |
+| [OSQP](https://github.com/osqp/osqp) | Apache-2.0 | C | convex quadratic problems; warm starts and in-place updates of bounds and costs, which fit sessions | `optimize-backend-osqp` | **OP5b**, with OP2 |
+| [Clarabel](https://github.com/oxfordcontrol/Clarabel.rs) | Apache-2.0 | Rust; its C interface is **(unverified)** | conic problems: second-order cones, semidefinite, exponential cones; also quadratic objectives | `optimize-backend-clarabel` | **OP5c**, with a `:conic` capability, when a consumer has a cone |
+| [SCIP](https://github.com/scipopt/scip) | Apache-2.0 | C | mixed-integer and mixed-integer non-linear problems, constraint integer programming | `optimize-backend-scip` | **OP5d**, when OP3's branch and bound or HiGHS is not enough |
+| [Ipopt](https://github.com/coin-or/Ipopt) | EPL-2.0 | C++, with a C interface | smooth non-linear problems, local optima | `optimize-backend-ipopt` | **OP5e**, with a `:nonlinear` capability |
+| [NLopt](https://github.com/stevengj/nlopt) | mixed; MIT and LGPL parts **(unverified)**, to be checked per algorithm | C | non-linear problems, derivative-free and gradient methods, global and local | `optimize-backend-nlopt` | **OP5f**, as Ipopt |
+
+Looked at and left out for now:
+- **CLP and CBC** (COIN-OR; licence not detected by GitHub, EPL **(unverified)**): linear and mixed-integer; HiGHS covers both.
+- **SCS** (MIT, C): conic; Clarabel first, SCS if its first-order method is needed for size.
+- **OR-Tools** (Apache-2.0, C++): a large C++ suite with no small C API; its solvers of interest are reachable directly.
+- **kiwi** (C++ Cassowary; licence not detected by GitHub): no C API, and `optimize-backend-cassowary` is the same algorithm in Lisp, with exact numbers.
+- **ECOS and GLPK**: GPL-3.0. Not wrapped by a stack library; a user may write a backend outside the stack.
+
+### Shape of a native backend
+
+- **Two repositories each**, as for IUP and webview in [ui.md](ui.md): a binding (`cl-stack-highs`) that holds the CFFI definitions and the native overlays per platform, and the backend (`optimize-backend-highs`) that implements the protocol on it. The binding is loaded at ASDF load; a consumer writes `(asdf:load-system "optimize-backend-highs")` and nothing else.
+- **Only fixed-prototype C functions are bound** (the no-varargs rule of ui.md). A library with only a C++ interface gets a small C shim in the overlay, or is left out.
+- **Loading a native backend registers it; it does not make it the default.** `default-backend` prefers an exact Lisp backend when the problem is within its measured size, and a native one beyond that or for a capability only it has. A caller can always name the backend.
+- **A missing native library is an error at load**, with the platform and the overlay it looked for. No silent fall-back to another backend.
+
+### Trust and exactness
+
+A native solver works in doubles and is code we did not write. The protocol's certificates are what make its answers safe to use:
+- **Checked answers.** A native backend returns a certificate like any other (duals for an optimum, Farkas multipliers for infeasibility). `check-certificate` runs in Lisp on the rational images of those doubles, within a tolerance the caller sets. `solution-exact-p` is false.
+- **Exact repair** (proposal). Where the library returns a basis (HiGHS does), the exact simplex backend starts from that basis and finishes in rationals, usually in a few pivots. The result is an exact answer with an exact certificate at close to native speed: `(solve problem :backend :highs :exact t)`.
+- **Statuses agree.** In the conformance suite a native backend's status on every generated problem equals the exact backend's; a disagreement within tolerance of a boundary is reported as such, not hidden.
+- **Non-linear backends** (Ipopt, NLopt) have no such certificate. Their answers are local optima and are marked so (`:local-optimum`); the problem model gains non-linear expressions only when OP5e starts, behind the `:nonlinear` capability, and no Lisp backend takes them.
 
 ---
 
@@ -139,7 +178,9 @@ Each backend passes the protocol's conformance tests for the capabilities it dec
 | **OP2** | protocol 0.3.0: quadratic objectives, `:violation :squared`. `optimize-backend-qp` 0.1.0 | OP0 |
 | **OP3** | `:integer` and `:boolean` variables by branch and bound; `optimize-protocol/sat` | OP0; sat-protocol |
 | **OP4** | `logic-protocol/optimize`: problems from facts, deltas into sessions, `explain` through a core | OP1; logic-protocol |
-| **OP5** | `optimize-backend-highs` with its native overlay | OP0; a consumer that needs the size |
+| **OP5a** | `cl-stack-highs` (binding, native overlays) and `optimize-backend-highs`: linear problems first, then integer and quadratic as OP3 and OP2 add them to the protocol; exact repair | OP0 |
+| **OP5b** | `cl-stack-osqp` and `optimize-backend-osqp`; sessions through OSQP's updates | OP2; OP1 for sessions |
+| **OP5c–OP5f** | Clarabel (`:conic`), SCIP, Ipopt and NLopt (`:nonlinear`), each with its binding | the protocol minor that adds the capability; a consumer |
 | **OP6** | a Quint model of sessions (add, remove, suggest, update) replayed against the Cassowary backend, as sat-protocol has for its sessions | OP1; spec-protocol |
 
 OP1 is what ui-protocol's layout slice (UY) needs. OP2 and OP3 are independent of it.
@@ -163,9 +204,10 @@ OP1 is what ui-protocol's layout slice (UY) needs. OP2 and OP3 are independent o
 
 ## Non-goals
 
-- General non-linear or non-convex optimisation, global search, automatic differentiation.
+- A non-linear or non-convex solver of our own, global search, automatic differentiation. Non-linear problems are reachable only through the native backends (OP5e, OP5f).
 - SMT. Linear arithmetic combined with full Boolean structure stays out, as [logic.md](logic.md#non-goals) says; OP3's bridge and branch and bound cover the cases in sight.
-- An interior-point or large-scale solver of our own. Size is the native backend's job.
+- An interior-point or large-scale solver of our own. Size is the native backends' job.
+- Wrapping GPL solvers in a stack library.
 - Constraint programming over finite domains (all-different, global constraints). That is SAT's side, or a later brief.
 - A layout engine. This solves constraints; what the variables mean is the consumer's.
 
@@ -179,3 +221,6 @@ OP1 is what ui-protocol's layout slice (UY) needs. OP2 and OP3 are independent o
 4. **Squared-error soft constraints in OP1 or OP2?** Even distribution of space is a layout need; if it waits for OP2, layout starts with weights only.
 5. **Integer layout values:** pixels are integers. Round in the consumer, or ask for `:integer` variables (OP3)?
 6. **The first consumers after layout:** which of the candidates in "Why" is real?
+7. **Native libraries:** is the list and order right (HiGHS, OSQP, then Clarabel, SCIP, Ipopt, NLopt)? Are EPL-2.0 (Ipopt) and LGPL parts (NLopt) acceptable for a binding that loads the library dynamically?
+8. **Native overlays:** build each library from source in the binding's CI for every platform, or take upstream release binaries where they exist?
+9. **Exact repair:** in OP5a, or a later minor?
