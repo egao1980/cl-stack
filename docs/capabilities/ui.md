@@ -1358,6 +1358,143 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 | macOS main thread | not checked by the binding in 0.1: `ui-backend-iup` owns `backend-requires-main-thread-p` |
 | No display | GUI tests fail; no skip switch |
 
+### ui-backend-iup contract
+
+`egao1980/ui-backend-iup` 0.1.0: a `ui-backend` for ui-protocol 0.3.0 that shows a program in native widgets through `cl-stack-iup` 4.0.0.1. Package `ui-backend-iup`. It depends on `ui-protocol`, `cl-stack-iup`, `cffi` and `bordeaux-threads` only. Decision 24 changes nothing here: the vocabulary is that of 0.3.0, and the slices that add nodes or props (UN and later) own their IUP mapping.
+
+**API.**
+
+| Name | Does |
+|------|------|
+| `iup-backend` | the backend class (a `ui-backend`), with the initargs `:show` and `:native-dialogs`. One started `iup-backend` per process, as IUP itself. Making one does not open IUP |
+| `(make-iup-backend &key (show t) (native-dialogs show))` | `show`: T windows are shown; `:inactive` shown without activation (`SHOWNOACTIVATE`, `SHOWNOFOCUS`); NIL mapped (`IupMap`) and never shown. `native-dialogs`: true lets a mounted `file-chooser` open the OS dialog |
+| `(iup-backend-show backend)`, `(iup-backend-native-dialogs-p backend)` | the two options |
+| `(iup-native-handle run key-path &key (part :control))` → pointer or NIL | the `Ihandle*` of the node mounted at `key-path`. UI thread only (`ui-wrong-thread`, operation `iup-native-handle`). NIL: no node there, or the node has no such part |
+| `(iup-control-class backend node)` → string or NIL | generic. The IUP class of `node`'s `:control` (the table below); NIL for a node the backend does not show. Specialise it on a subclass to map a class to another IUP class |
+| `(iup-choose-files backend handle)` → list of strings | generic. Called for a mounted `file-chooser` when `native-dialogs` is true: `handle` is its `filedlg`. The default method runs `IupPopup` and returns the chosen paths, NIL when cancelled. A subclass may answer some other way |
+| `iup-call-error` (`error`), reader `iup-call-error-function` | an IUP call failed; the reader gives the C name (`"IupCreate"`) |
+
+Parts of a node: `:outer` (the element that sits in the parent), `:control` (the element that carries its value, title and callbacks), `:container` (the element whose IUP children are the `:outer` elements of the node's in-flow children, in order) and `:label` (the caption of a labelled input; the text of an alert). Where the mapping names no other element, `:outer` is the control, and `:container` is the control for `stack`, `grid`, `form`, `menu-bar` and a tray's `menu`. A part a node does not have is NIL: `:container` of a leaf, `:label` of an unlabelled node. In-flow children are all children but `menu-bar`, `dialog`, `alert` and `file-chooser`, which become elements of their own; a tray's menu is its `MENU`, not a child.
+
+**Mapping.** Complete for the 0.3.0 vocabulary. `backend-supports-p` is true for each class named here and for the `canvas-protocol` class of the same name, and false for everything else.
+
+| Node | `:control` (IUP class) | Props → attributes |
+|------|------------------------|--------------------|
+| `window` | `dialog`; `:container` a `vbox` | title → `TITLE`; width, height → `RASTERSIZE`; min-width, min-height → `MINSIZE`; resizable → `RESIZE` |
+| `stack` | `vbox`, or `hbox` for `:horizontal` | gap → `GAP` |
+| `grid` | `gridbox` | columns → `NUMDIV` |
+| `card`, `fieldset` | `frame`; `:container` a `vbox` | title or legend → `TITLE`; a card's footer is a `label` after the container |
+| `details` | `expander`; `:container` a `vbox` | summary → `TITLE`; open → `STATE` `OPEN` / `CLOSE` |
+| `tabs` | `tabs` with one `vbox` pane per tab; `:container` is the active pane | tabs → `COUNT`, `TABTITLE<n>` (from 0); active → `VALUEPOS` |
+| `form` | `vbox` | — |
+| `text`, `badge` | `label` | string or text → `TITLE` |
+| `code-block` | `text` (`MULTILINE`, `READONLY`) | text → `VALUE` |
+| `kv-list` | `gridbox` (`NUMDIV` 2) of `label`s | pairs → the labels' `TITLE`, key then value |
+| `table` | `table` | columns → `NUMCOL`, `TITLE<col>` (from 1); rows → `NUMLIN` and the cells (`IupGetAttributeId2` with name `""`, line and column from 1); sort → `SORTSIGN<col>` |
+| `button`, `submit-button` | `button` | label → `TITLE` |
+| `text-input` | `text` | value → `VALUE` (`""` for NIL); placeholder → `CUEBANNER` |
+| `textarea` | `text` (`MULTILINE`) | value → `VALUE` |
+| `number-input` | `text` | value → `VALUE` as `princ` prints it (`""` for NIL) |
+| `date-input` | `datepick` | value `"2026-12-24"` → `VALUE` `2026/12/24` |
+| `checkbox` | `toggle` | label → `TITLE`; checked → `VALUE` `ON` / `OFF` |
+| `select-input` | `list` (`DROPDOWN`) | options → `COUNT` and the items `1`…; value → `VALUE`, the item's number (`0`: none) |
+| `menu-bar` | `menu`, the window's `MENU` | — |
+| `menu` | under a bar or a menu: `submenu`, `:container` its `menu`. Under a `tray`: `menu`, the tray's `MENU` | label → the submenu's `TITLE` |
+| `menu-item` | `menuitem` | label → `TITLE` (label, a tab, then the shortcut when there is one); checked → `VALUE` `ON` |
+| `menu-separator` | `menuseparator` | — |
+| `dialog` | `dialog` with `PARENTDIALOG` the window; `:container` a `vbox` | title → `TITLE` |
+| `alert` | `dialog` with `PARENTDIALOG`; `:label` a `label`; `:container` an `hbox` with one `button` per button | title → `TITLE`; text → the label's `TITLE`; buttons → the buttons' `TITLE` |
+| `file-chooser` | `filedlg` | mode → `DIALOGTYPE` `OPEN` / `SAVE` / `DIR`; title → `TITLE`; multiple → `MULTIPLEFILES`; directory → `DIRECTORY`; filters `(("Lisp" "*.lisp" "*.asd"))` → `EXTFILTER` `Lisp\|*.lisp;*.asd\|` |
+| `tray` | `tray` | tooltip → `TIP`; icon → `IMAGE` when it names a loaded image |
+| `chart`, `drawing-view`, raw HTML, any other class | none | `ui-unsupported-node` with `use-placeholder` and `skip-node` (the protocol's) |
+
+- Every node: enabled → `ACTIVE` `YES` / `NO` on the control; visible NIL → `VISIBLE` `NO` and `FLOATING` `IGNORE`, so a hidden node takes no room.
+- A labelled input (`label` prop) is a `vbox` (`:outer`) of a `label` (`:label`) and the control. With no label, `:outer` is the control.
+- `&` in a title is written `&&`.
+- A dialog, an alert and a tray follow `show`: with NIL they are mapped and the tray has `VISIBLE` `NO`.
+- Not natively enforced in 0.1: `min`, `max`, `step` and `required` of inputs, `error` (no native slot), modality of `dialog` and `alert` (as [agent access](#agent-access-rules-ua) decision 7), table paging (the rows the node holds are the rows shown).
+
+**Callbacks.** One `cffi:defcallback` per C signature, not per node. Each finds its node by the `Ihandle*` in the backend's handle table and calls `ui-dispatch`; an element the table does not hold is ignored. Each body runs with float traps masked.
+
+| Element | Callback (signature) | Event |
+|---------|----------------------|-------|
+| `button`, `menuitem` | `ACTION` (`ih`) | `:click` |
+| `button` of a `submit-button` | `ACTION` (`ih`) | `:click`, then `:submit` on the nearest `form` above it with the field plist read from the controls in tree order: name as an upper-case keyword → `VALUE` (`""` when empty), a list's option value, a date in ISO form, a checkbox's `value` prop and only when it is on. The plist equals the one `ui-act` `:submit` builds |
+| `text` | `VALUECHANGED_CB` (`ih`) | `:change` with `VALUE` |
+| `text`, not multiline | `K_ANY` (`ih`, `int`) with 13 | `:submit` with `VALUE` |
+| `toggle` | `VALUECHANGED_CB` (`ih`) | `:change` with T or NIL |
+| `list` | `VALUECHANGED_CB` (`ih`) | `:change` with the option's value |
+| `datepick` | `VALUECHANGED_CB` (`ih`) | `:change` with the ISO date |
+| `expander` | `ACTION` (`ih`) | `:toggle` with T or NIL, from `STATE` |
+| `tabs` | `TABCHANGEPOS_CB` (`ih`, `int` new, `int` old) | `:select` with the tab's name |
+| `table` | `SORT_CB` (`ih`, `int` col), `ENTERITEM_CB` (`ih`, `int` lin, `int` col) | `:sort` with the column's name, or `-name` when the table is sorted by it ascending; `:activate` with the index of the row on that line |
+| window or dialog `dialog` | `CLOSE_CB` (`ih`) → `IUP_IGNORE` always | `:close`: the program closes it, or the run quits |
+| window `dialog` | `RESIZE_CB` (`ih`, `int`, `int`), `FOCUS_CB` (`ih`, `int`), `DROPFILES_CB` (`ih`, `char*`, `int` num, `int` x, `int` y) | `:resize` w h, `:focus` T or NIL, `:drop` with the file names, strings in the order IUP gave them (one message, when `num` reaches 0) |
+| alert `dialog` | `CLOSE_CB` (`ih`) → `IUP_IGNORE` | `:close` |
+| alert `button` | `ACTION` (`ih`) | `:button` with the label |
+| `tray` | `TRAYCLICK_CB` (`ih`, `int` but, `int` pressed, `int` dclick) | `:click` on a press of button 1 |
+| the message element | `POSTMESSAGE_CB` (`ih`, `char*`, `int`, `double`, `void*`) | none: runs the queued calls and one `ui-run-step` |
+
+The handle of an `Ihandle*` is not kept in an IUP attribute: the table is the only link, so a destroyed node's late callback finds nothing.
+
+**Echo.** A set made by the backend (`backend-set`, `backend-perform`) never dispatches: the backend marks the element while it writes, and a callback on a marked element returns at once. A native edit dispatches once; the engine records the echo, so a view that takes the value causes no `backend-set`, and a view that keeps the old value causes one that puts the control back.
+
+**Loop and threads.**
+
+- `backend-start`: `open-iup` on the calling thread, which becomes the UI thread, and one hidden element with `POSTMESSAGE_CB`. An `iup-open-error` is signalled as it is.
+- `backend-run-loop`: `iup-main-loop` under masked float traps. `backend-quit`: any thread; the loop returns after the callback that is running. `backend-stop`: destroys what is left and `close-iup`; a second call does nothing.
+- `backend-wake` and `backend-call`: any thread, through `iup-post-message` to the message element. The posted message runs the queued calls, then `ui-run-step`.
+- `backend-wait backend run seconds`: pumps IUP events (`iup-loop-step`) until something is queued for the run or the time passed. A driver with no main loop (the tests) steps a run with `ui-run-step` and `backend-wait`.
+- `backend-schedule`: an IUP `timer`; no event-protocol loop is needed. `backend-clock`: real time.
+- `backend-ui-thread-p`: true on the thread of `backend-start`. `backend-requires-main-thread-p`: true on macOS only.
+- `backend-focus`: `IupSetFocus`. `backend-clipboard-read` / `-write`: the IUP `clipboard` element, `TEXT`.
+- `backend-subscribe` and `backend-unsubscribe` accept every subscription and deliver nothing natively in 0.1: app events and `:shortcut` chords reach the program only through `ui-dispatch` on handle 0 (`iupkey.h` is not bound).
+- `backend-capabilities` → `(:multiple-windows t :tray t :native-file-dialog <native-dialogs>)`. No `:native-alert`: an alert is an IUP dialog built from the node. No `:raw-html`. No `:capture`: `iup.h` has no call that returns a window's pixels, so `ui-capture` refuses with `:unsupported`.
+
+**Dialogs without re-entry.** `dialog` and `alert` are non-modal IUP dialogs: no nested loop, and they close when the program takes the node out. A `file-chooser` creates and fills its `filedlg` at once. With `native-dialogs` true the backend then posts itself a message; from that message, outside every op and batch, it calls `iup-choose-files` once and dispatches `:choose` with the paths or `:cancel`. The run keeps queueing meanwhile, and a node that left while the dialog was open is destroyed after the call returns. With `native-dialogs` NIL nothing pops: the chooser waits for `ui-act` `:choose` or `:cancel`. On Win32 the OS file dialog cannot be closed from code, so an agent-driven run sets `native-dialogs` NIL.
+
+**`backend-perform`.** Native state first, under the echo mark, then the next method (the protocol's dispatch).
+
+| Action | Native state set first |
+|--------|------------------------|
+| `:change` | `text` `VALUE`; `toggle` `VALUE`; `list` `VALUE`; `datepick` `VALUE` |
+| `:toggle` | `expander` `STATE` |
+| `:select` | `tabs` `VALUEPOS` |
+| `:focus` | `IupSetFocus` (the protocol's default, through `backend-focus`) |
+| `:click`, `:submit`, `:sort`, `:page`, `:activate`, `:close`, `:dismiss`, `:choose`, `:cancel` | none |
+
+**Conditions.** An error inside an op or a service is wrapped by the protocol in `ui-backend-error` (operation, cause) with `continue` and `abort-run`. The backend signals `iup-call-error` for an IUP call that failed (`IupCreate` returned NULL: cause of the `backend-create` error); after `continue` the node is not mounted and its `iup-native-handle` is NIL. The binding's `iup-library-not-found` passes through unwrapped when the system loads.
+
+**Probes** (`ui-backend-iup/tests`). Every gallery program is mounted on IUP (`show` NIL) and on the headless backend, both with `chart` and `drawing-view` refused and `use-placeholder`. Both take `gallery-agent-script`: `:act` through `ui-act`, a window's `:fire` through the callback IUP holds for it (`iup-get-callback`), an app `:fire` through `ui-dispatch` on handle 0, `:advance` in real time on IUP. After each commit the native tree is read through `cl-stack-iup.ffi` and compared with the headless snapshot: the class of each control (`iup-get-class-name`), the attributes of the mapping table for the props the snapshot holds, `ACTIVE`, `FLOATING`, the number and order of in-flow children (`iup-get-child-count`, `iup-get-child`), and `ui-tree-text` of both runs. The test prints programs and steps as N of M. `VISIBLE` `YES` / `NO` is read in one test with `show` `:inactive`: a child of a hidden dialog reads `NO` on Win32 and GTK. Other tests: each callback of the table called through its pointer, echo, each `backend-perform` action against the headless messages, `ui-act` / `ui-tree` / `ui-send` / `ui-wait-for` from a second thread into a run blocked in `iup-main-loop`, the three ways out of the loop, alert and chooser by key path, placeholders, and a failed `IupCreate`. Every test stops its run and closes IUP, and has a watchdog. They need a display, as the binding's.
+
+**Open items.**
+
+- Accessibility: the manual screen-reader check (VoiceOver, NVDA; research §3.3 and open question 6) is **not done**. `a11y` labels reach `TIP` only. Nothing here claims that IUP's controls expose roles and names.
+- The OS file dialog is not exercised by a test: it needs a person.
+- GTK3 and Cocoa behaviour is checked by CI only; the attribute readbacks above were written against Win32.
+- Shortcuts are shown in menu items and not bound natively (needs `iupkey.h` in `cl-stack-iup`).
+- Pixel sizes are passed as they are: no HiDPI conversion in 0.1.
+
+**Decisions this contract made where the brief left it open.**
+
+| Topic | Decision |
+|-------|----------|
+| Windows in tests | `show` NIL: mapped, never shown; one test uses `:inactive` |
+| Probe access | `iup-native-handle` by key path and part; the tests read IUP themselves through `cl-stack-iup.ffi` |
+| Native events in tests | the registered callback is called through its pointer; no synthetic OS input |
+| `table` | the core `IupTable`, not `IupList` |
+| `alert` | an IUP dialog built from the node, not `IupMessageDlg`: no nested loop, same on three drivers |
+| `file-chooser` | `filedlg` behind `iup-choose-files`; off by option; never modal to the reconciler |
+| `number-input` | plain `text`: `SPIN` cannot show an empty value |
+| Labelled input | `vbox` of `label` and control |
+| Hidden node | `VISIBLE` `NO` and `FLOATING` `IGNORE` |
+| Close | `CLOSE_CB` always returns `IUP_IGNORE`; the program or the run closes the window |
+| Timers | IUP `timer`, not event-protocol |
+| `:capture` | left out: IUP has no screenshot call |
+| Shortcuts, app events | not delivered natively in 0.1 |
+| One backend per process | `backend-start` while another `iup-backend` is started signals `ui-error` |
+| Mapping extension | `iup-control-class` is generic; the other parts of a node are not public |
+
 ## File discovery
 
 Decision 15. `file-chooser` stays a protocol node: showing a place, its entries, filters and the pick is UI. Finding files is not. ui-protocol never lists a directory itself.
