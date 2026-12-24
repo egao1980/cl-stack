@@ -598,3 +598,15 @@ On macOS today: **288 existing test cases pass; the 56 new ones fail on the stub
 ### Contract (tests)
 
 `tests/command-line-test.lisp`, on `memory-filesystem` (`with-memory-fs`) with explicit `:syntax` and `:pathext`, so it runs the same everywhere: paths with spaces and runs of spaces, shortest first, directories skipped, relative candidates under `:directory`, a quoted first word, a quoted later word ending the candidates, no match, wildcard characters, PATHEXT names (as in `which-pathext`), the `process-protocol` conditions passed through. One local-filesystem case on a temporary directory whose name holds a space (with the execute bit where the OS has one).
+
+---
+
+## Writing a backend (0.23.0)
+
+[cl-stack-pathlib#116](https://github.com/egao1980/cl-stack-pathlib/issues/116). A backend implements primitives; the protocol owns the rest.
+
+- **Pure-path defaults.** `fs-parse`, `fs-join`, `fs-parent`, `fs-name`, `fs-normpath` have POSIX default methods on `filesystem`. A backend with POSIX-style names defines none of them.
+- **Walk.** `(fs-list-directory fs directory)` → `(values subdirectories files)`; the default splits `fs-iterdir` by `fs-directory-p`. The default `fs-walk` uses it, with a `continue` restart per unreadable directory. A backend overrides `fs-list-directory`, not `fs-walk`.
+- **Read-only.** Inherit `read-only-filesystem`: `fs-mkdir`, `fs-rmdir`, `fs-unlink`, `fs-touch`, `fs-rename`, `fs-copy`, `fs-write-bytes`, `fs-make-temp` signal `unsupported-operation` (reader `unsupported-operation-operation` names the call). The zip backend uses it.
+- **Exported extension points:** `fs-create-exclusive` (temp files), `fs-set-executable` (snapshots), `fs-copy-file-content` (clone fallback), `fs-beneath-refuses-links-p` (beneath walk).
+- `fs-mkdir` where a file (or a link) is in the way signals `path-exists-error` with a `continue` restart, on every backend.
