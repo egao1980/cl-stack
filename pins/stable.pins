@@ -222,7 +222,7 @@
   ("mcp-protocol" "0.9.0")
   ("mcp-backend-stdio" "0.5.0")
   ("mcp-backend-streamable-http" "0.5.1")
-  ("a2a-protocol" "0.5.0")
+  ("a2a-protocol" "0.6.0")
   ("a2a-backend-jsonrpc" "0.3.0")
   ("a2a-backend-httpjson" "0.3.0")
   ("a2a-backend-grpc" "0.3.0")
