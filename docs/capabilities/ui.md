@@ -248,7 +248,7 @@ Not in the ui vocabulary:
 
 ### Accessibility fields
 
-`:a11y` is a plist: `:label`, `:description`, `:live` (`:polite` / `:assertive`), `:hidden`. Roles come from the class, not from the program.
+`:a11y` is a plist: `:label`, `:description`, `:live` (`:polite` / `:assertive`), `:hidden`, and since slice UA `:secret` and `:merge` (see [Agent access](#agent-access)). Roles come from the class, not from the program.
 
 - `a11y-violations tree` returns a list of `(:kind k :key-path p)`. Kinds: `:unnamed` (an interactive node with no label and no `:a11y :label`), `:unnamed-image` (a chart or drawing view with no title or description).
 - On the webview the fields become `aria-*` attributes on canvas's semantic HTML. On IUP each native control supplies its role, and the label goes wherever the driver exposes one. That mapping is unverified ([§3.3](../research/native-ui.md#33-accessibility)).
@@ -321,7 +321,8 @@ Per the workspace rule, enabled, visible and required states, mode-dependent men
 (defgeneric backend-clipboard-read (backend))
 (defgeneric backend-clipboard-write (backend text))
 (defgeneric backend-focus (backend handle))
-(defgeneric backend-perform (backend handle action payload))   ; agent action; default: echo + ui-dispatch (slice UA)
+(defgeneric backend-perform (backend handle action payload))   ; agent action; default: ui-dispatch (slice UA)
+(defgeneric backend-wait (backend run seconds))     ; let time pass for ui-wait-for; default: ui-run-wait (slice UA)
 (defgeneric backend-capture (backend handle))       ; → image; only with the :capture capability (slice UA)
 
 ;; engine hooks (0.2.0)
@@ -371,8 +372,8 @@ The two loop shapes:
 | `ui-wrong-thread` (`ui-error`) | operation, thread, expected | — |
 | `ui-not-main-thread` (`ui-wrong-thread`) | — | `run-on-main-thread` (hand the run to trivial-main-thread when thread 0 is serving) |
 | `ui-no-backend` (`ui-error`) | — | `use-value` |
-| `ui-not-actionable` (`ui-error`, slice UA) | key path, action, reason (`:missing` `:disabled` `:hidden` `:no-handler` `:denied`) | `skip-action`, `use-value` |
-| `ui-action-needs-approval` (slice UA) | run, key path, action, payload | `approve`, `deny` |
+| `ui-not-actionable` (`ui-error`, slice UA) | run, key path, action, reason (`:missing` `:hidden` `:disabled` `:no-handler` `:denied` `:unsupported`), payload, decision | `skip-action`, `use-value` |
+| `ui-action-needs-approval` (a `condition`, not an error; slice UA) | run, key path, action, payload, decision | `approve`, `deny` |
 | `ui-wait-timeout` (`ui-error`, slice UA) | spec, seconds | — |
 
 - `retry-message` and `retry-view` are what make the protocol fit a live image: fix the method in the REPL, pick the restart, and the window carries on.
@@ -432,21 +433,27 @@ any backend (headless, webview, IUP)
 
 ### The agent tree
 
-`(ui-tree &key run root depth)` returns the mounted tree as plain data. It is safe from any thread (it hops through `ui-call`).
+**Contract (slice UA, ui-protocol 0.3.0, 2026-12-24).** This section and the three after it are the sealed UA contract. What the contract decided beyond the draft is listed in [UA contract decisions](#ua-contract-decisions).
+
+`(ui-tree &key run root depth)` returns the mounted tree as plain data: a list of root nodes, or the node at ROOT. It is safe from any thread (it hops through `ui-call`). RUN is a run or its name; the default is `*ui*`, else the only live run.
 
 ```lisp
-(:role :window :name "Inspector" :class stack-ui:window :path ("main")
- :children ((:role :textbox :name "Name" :path ("main" "form" "name") :value "Ada" :actions (:change :focus))
-            (:role :button  :name "Save" :path ("main" "form" "save") :enabled nil :actions ())))
+(:role :window :name "Inspector" :class stack-ui:window :path ("main") :actions (:close)
+ :children ((:role :textbox :name "Name" :class stack-ui:text-input :path ("main" "form" "name")
+             :value "Ada" :actions (:change :focus))
+            (:role :button :name "Save" :class stack-ui:button :path ("main" "form" "save")
+             :enabled nil :actions ())))
 ```
 
-- **Role** comes from the class (`node-role`), the same mapping the a11y layer uses: `:button`, `:textbox`, `:checkbox`, `:combobox`, `:tab`, `:menuitem`, `:dialog`, `:alert`, `:window`, `:group`, `:text`, `:image`.
-- **Name** is the accessible name (`node-name`): the label, the title, or `:a11y :label`. A tree that passes `a11y-violations` has a name on every control an agent can use.
-- **State** is the mirror's current props, echoed values included: `:value`, `:checked`, `:open`, `:active`, `:enabled`, `:visible`, `:focused`. Defaults are left out.
-- **Actions** (`node-actions`) lists the events the node takes right now. An event with a NIL handler is absent. A disabled or hidden node has none.
+- **Keys, in this order:** `:role`, `:name` (when there is one), `:class`, `:path`, the state, `:actions` (always), `:children` (when there are any; `:child-count N` when DEPTH cut them off).
+- **Role** comes from the class (`node-role`), with ARIA names: `:window`, `:dialog` (dialog, file-chooser), `:alert`, `:button` (button, submit-button, tray), `:menubar`, `:menu`, `:menuitem`, `:separator`, `:textbox` (text-input, textarea, date-input), `:spinbutton`, `:checkbox`, `:combobox`, `:tablist`, `:table`, `:form`, `:list` (kv-list), `:status` (badge), `:code`, `:text`, `:image` (chart, drawing-view), `:group` (the layout containers and everything else).
+- **Name** is the accessible name (`node-name`): `:a11y :label`, else the label, title, summary, legend, caption, tooltip or text of the class. A tree that passes `a11y-violations` has a name on every control an agent can use.
+- **State** is the mirror's current props, echoed values included, with defaults left out: `:value`, `:checked`, `:open`, `:active`, `:options` (select options, tab list, alert button labels), `:text`, `:pairs`, the table's `:columns` `:rows` `:sort` `:page` `:page-count`, the file chooser's `:mode` and `:multiple`, `:required`, `:error`, `:enabled nil`, `:visible nil`. Focus is view-local and not in the mirror, so there is no `:focused` yet.
+- **Actions** (`node-actions`) lists what the node takes right now, in a fixed order: `:click :change :toggle :select :sort :page :activate :submit :choose :cancel :dismiss :close :focus`. An event with a NIL handler is absent. A disabled or invisible node has none, and neither has a node under a disabled or invisible ancestor.
 - **Layout containers** with no name and no handler stay in the tree (paths must match), marked `:role :group`.
-- **Secrets.** A password input's `:value` is `:redacted`. `:a11y (:hidden t)` hides a node from screen readers and from agents alike.
-- `(ui-tree-text tree)` prints the outline form models read best, one node per line:
+- **Secrets.** `:a11y (:secret t)` marks an input's value as a secret: its `:value` is `:redacted`, and its payload is `(:redacted)` in logs and conditions. (The vocabulary has no password input class; O7 and O26 refine this.)
+- **Hidden and merged.** `:a11y (:hidden t)` hides a node and its subtree from screen readers and from agents alike. `:a11y (:merge t)` makes a subtree one node (F9): a leaf whose name, when it has none, is its descendants' names.
+- `(ui-tree-text tree)` prints the outline form models read best, one node per line: role, name, path, `= value`, flags (`checked`, `open`, `required`, `invalid`, `disabled`, `hidden`, `N children not shown`):
 
 ```text
 window "Inspector" [main]
@@ -454,50 +461,80 @@ window "Inspector" [main]
   button "Save" [main form save] (disabled)
 ```
 
-`(ui-find &key run role name class within)` returns the matching key paths. NAME is a string (exact) or a `(:contains "…")` form.
+`(ui-find &key run role name class within)` returns the matching key paths in tree order. NAME is a string (exact) or a `(:contains "…")` form (case-insensitive). CLASS matches subclasses, so a canvas class name finds the ui node too.
 
 ### Acting
 
-`(ui-act key-path action &rest payload &key run)` does what a user would do to that control, then waits for the next commit.
+`(ui-act key-path action &key value run)` does what a user would do to that control, lets the run handle it, and returns what the commit touched. Every action takes at most one value.
 
-| Action | Payload | On |
-|--------|---------|----|
-| `:click` | — | button, menu-item, tray |
-| `:change` | value | text inputs, select, checkbox, slider |
-| `:toggle` | open-p | details, disclosure nodes |
-| `:select` | key or index | tabs, lists, tables |
-| `:submit` | — (fields are read from the mirror) | form, text-input |
-| `:focus` | — | any focusable node |
-| `:close` | — | window, dialog |
-| `:choose` / `:cancel` | paths | file-chooser |
-| `:dismiss` | button | alert |
+| Action | Value | On |
+|--------|-------|----|
+| `:click` | — | button, submit-button, menu-item, tray |
+| `:change` | value | text inputs, select, checkbox |
+| `:toggle` | open-p | details |
+| `:select` | tab key | tabs |
+| `:sort`, `:page`, `:activate` | sort string, page, row index | table |
+| `:submit` | — (fields are read from the mirror) | form, text-input, textarea |
+| `:focus` | — | any focusable node (`backend-focus`; no message) |
+| `:close` | — | window, dialog, alert |
+| `:choose` / `:cancel` | pathnames / — | file-chooser |
+| `:dismiss` | button label | alert |
 
 Rules:
-1. It goes through `(backend-perform backend handle action payload)`. The default method records the echo value and calls `ui-dispatch`, so the message, update and view run exactly as for a native event. A backend overrides it where native state must follow: IUP closes the open file dialog on `:choose`, the webview sets the DOM value before it posts.
-2. A node that is missing, disabled, hidden or without that handler signals `ui-not-actionable` (key path, action, reason). Restarts: `skip-action`, `use-value` (another key path).
-3. It returns `(:ops n :changed (key-path …) :closed (key-path …))`: what the commit touched. The agent re-reads only those subtrees.
+1. It goes through `(backend-perform backend handle action payload)`, on the UI thread with `*ui*` bound. The default method calls `ui-dispatch` (which records the echo value), so the message, update and view run exactly as for a native event. A backend specializes it where native state must follow, then calls the next method: the headless backend updates its native tree, IUP closes the open file dialog on `:choose`, the webview sets the DOM value before it posts.
+2. A node that is missing, hidden, disabled or without that handler signals `ui-not-actionable` (key path, action, reason; checked in that order, ancestors included). Restarts: `skip-action`, `use-value` (another key path).
+3. It returns `(:ops n :changed (key-path …) :closed (key-path …))`: what the commit touched. `:changed` is the minimal set of subtree roots that got a `set` or were inserted; `:closed` the roots of removed subtrees. The agent re-reads only those subtrees.
 4. Native modals (alert, file-chooser) are nodes, so an agent answers them by key path. No screen coordinates, no OS automation.
-5. Agent actions run in the same queue as user events. Order is arrival order.
+5. Agent actions run in the same queue as user events. Order is arrival order. On the UI thread `ui-act` runs the batch itself; from another thread it waits for the run's loop to commit it.
 
-`(ui-wait-for spec &key run timeout)` blocks until `ui-find` with SPEC matches or the timeout passes (`ui-wait-timeout`). On the headless backend the timeout runs on the virtual clock.
+`(ui-wait-for spec &key run (timeout 10))` blocks until `ui-find` with SPEC (a plist of its criteria) matches, and returns the paths; when the timeout passes first it signals `ui-wait-timeout`. On the UI thread it drives the run and lets time pass through `(backend-wait backend run seconds)`; on the headless backend that moves the virtual clock, so due timers fire. From another thread the timeout is real time.
 
-`(ui-watch function &key run)` → token. FUNCTION gets the changed key paths after each commit, off the UI thread. `(ui-unwatch token)` stops it. An MCP server turns this into resource-updated notifications.
+`(ui-watch function &key run)` → token. FUNCTION gets the same plist `ui-act` returns after each commit that has ops, off the UI thread, in commit order. `(ui-unwatch token)` stops it. A watch whose function signals an error is logged and removed. An MCP server turns this into resource-updated notifications. Nothing is computed for a run nobody watches (F10).
 
-`(ui-runs)` lists live runs: `(:name "inspector" :title "Inspector" :backend stack-ui-headless:headless :state :running :access :act)`. `run-ui` takes `:name`; the default is the program's class name plus a counter.
+`(ui-runs)` lists live runs: `(:name "inspector-1" :title "Inspector" :backend stack-ui-headless:headless-backend :state :running :access :act)`. `run-ui`, `make-ui-run` and `make-headless-ui` take `:name`; the default is the program's class name in lower case plus the smallest free counter. `(find-ui-run name)` finds one.
 
 ### Access rules
 
-Who may read and act is a policy, written with `policy-protocol` (the workspace rule for allow / deny / ask).
+Who may read and act is a policy, written with `policy-protocol` (the workspace rule for allow / deny / ask). Every check is one `evaluate-policy` call.
 
-- `run-ui … :agent-access` is `:none`, `:read` or `:act`, or a policy object for finer rules (per role, per key path, per action).
-- Proposed default: `:read`. Acting is opt-in per run. Tool windows opened by an agent get `:act`.
-- A policy can answer `:ask` for an action. `ui-act` then signals `ui-action-needs-approval` with the restarts `approve` and `deny`. The harness or MCP server shows the question to the person.
-- Every agent action is logged through log-protocol with the run, key path, action and caller. Payloads of redacted nodes are not logged.
-- `*ui-event-origin*` is `:user` or `:agent` while `ui-update` handles a message, for programs that want to treat the two differently (an audit line, a confirm step before a destructive action).
+- `run-ui … :agent-access` is `:none`, `:read` or `:act`, or a policy object for finer rules (per role, per key path, per action). The three levels are policies too: `(agent-access-policy level)`.
+- **Default: `:read`.** Acting is opt-in per run. Tool windows opened by an agent get `:act`.
+- The request: the action is `"read"` (`ui-tree`, `ui-find`, `ui-wait-for`, `ui-watch`, `ui-capture`) or the action's name (`"click"`, `"change"`, …); the resource is the key path as a string (`"main/form/save"`, from `ui-path-string`); the context has `(run "name")` and `(role :button)`.
+- `:forbid`, and no decision at all, refuse: `ui-not-actionable` with reason `:denied`, carrying the decision (`policy-explain` says why).
+- A policy can answer `:ask` for an action. `ui-act` then signals `ui-action-needs-approval` (a non-error condition) with the restarts `approve` and `deny`. The harness or MCP server shows the question to the person. With no handler the action is refused: nobody was there to say yes.
+- Every agent action is logged through log-protocol with the run, key path, action, payload and caller (`*ui-agent*`, a string the harness binds; default `"agent"`); a refusal is logged as a warning. Payloads of secret nodes are logged as `(:redacted)`.
+- `*ui-event-origin*` is `:user`, or `:agent` while `ui-update` handles the message an agent action queued (then `*ui-agent*` is that caller), for programs that want to treat the two differently (an audit line, a confirm step before a destructive action).
+
+### UA contract decisions
+
+Decided by the UA contract where the draft left it open; for the owner's review.
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | `(ui-act key-path action &key value run)` | The sketch's `&rest payload &key run` cannot be written unambiguously; every action takes at most one value |
+| 2 | Table actions are `:sort`, `:page`, `:activate`; `:select` is for tabs only | The draft's `:select` on lists and tables waits for the one selection model (O8, slice UN) |
+| 3 | `:focus` is the keyboard-focus command (`backend-focus`), offered on focusable controls. A window's `:on-focus`, `:on-resize` and `:on-drop` are platform reports, not agent actions | Two different things shared the name |
+| 4 | Roles are ARIA names: `:tablist` (not `:tab`), `:spinbutton`, `:menubar`, `:menu`, `:separator`, `:table`, `:form`, `:list`, `:status`, `:code` added | F8; O23 extends the set in UA.x |
+| 5 | Secrets are marked `:a11y (:secret t)` | There is no password input class, and a new prop would change the sealed U0 prop order; O7 / O26 may replace it |
+| 6 | `:a11y :hidden` removes the whole subtree from the agent tree (as `aria-hidden` does); `:visible nil` nodes stay, with no actions | `a11y-violations` still only skips the node itself |
+| 7 | Disabled and invisible are inherited from ancestors for actions and for `ui-act` | A user cannot click a button in a hidden panel either. Modality (a modal dialog blocking the window behind it) is **not** enforced yet |
+| 8 | State keys are an explicit list per class, data included (table rows, kv pairs, options, code text) | "Defaults left out" needs a list; an agent must be able to read the data it acts on |
+| 9 | `:actions` is always present; `:child-count` marks a depth cut | A reader can tell "no actions" from "not shown" |
+| 10 | Read access is checked once per call, on the requested root. A policy cannot hide part of a tree from a reader who may read its root | Per-node read filtering belongs with facades (decision 22) |
+| 11 | No decision from a policy is a refusal | Read-only unless opted in |
+| 12 | `ui-action-needs-approval` is a non-error condition (`signal`); unhandled means refused | The `mcp-input-required` pattern; no debugger for a question nobody is there to answer |
+| 13 | The caller is `*ui-agent*`, a string | The principal model (kind, person or agent) is slice UR |
+| 14 | `ui-watch` passes the whole commit plist (`:ops :changed :closed`) | One shape for `ui-act` and `ui-watch`; closed paths matter to a watcher |
+| 15 | `ui-wait-for` on the UI thread drives the run; `backend-wait` is the hook that lets time pass | The headless UI thread is the caller's thread, and its clock is virtual |
+| 16 | `ui-capture` without the `:capture` capability signals `ui-not-actionable` with reason `:unsupported` | No new condition class |
+| 17 | Run names: class name in lower case plus the smallest free counter; a duplicate name is a `ui-error` with `use-value` | "Plus a counter" was unspecified |
+| 18 | `ui-tree` returns no commit number yet; a second value is reserved for it | Commits are numbered in UD / UR |
+| 19 | The gallery exports `gallery-agent-script`: each program's script as `ui-act` steps | Open question 14: backend probes drive the gallery through `ui-act` |
+| 20 | No geometry in the agent tree | Open question 15: bounds are view facts (`query`, later view services), not mirror state |
 
 ### Screenshots
 
-Optional, and never needed to act. `(ui-capture key-path &key run)` → an image-protocol image, where `backend-capabilities` has `:capture`. Headless has none. The webview captures through its engine. IUP reads the native drawable. Use it for visual checks and for vision models.
+Optional, and never needed to act. `(ui-capture key-path &key run)` → what `backend-capture` returns (an image-protocol image), where `backend-capabilities` has `:capture`; elsewhere `ui-not-actionable` with reason `:unsupported`. It needs read access. Headless has none. The webview captures through its engine. IUP reads the native drawable. Use it for visual checks and for vision models.
 
 ### Where the tools live
 
@@ -515,7 +552,7 @@ ui-protocol exports functions only. It gets no MCP dependency.
 | `agent-tree-test` | roles, names and actions for every gallery node; state follows echoes; redaction; `:a11y :hidden`; `ui-tree-text` goldens; `ui-find` |
 | `agent-act-test` | each action in the table gives the same messages and ops as the matching `ui-fire`; `ui-not-actionable` for missing, disabled, hidden and handler-less nodes; the returned `:changed` paths; alert and file-chooser answered by key path |
 | `agent-policy-test` | `:none` / `:read` / `:act`; a policy with `:ask`, `approve` and `deny`; the log line; `*ui-event-origin*` |
-| `agent-watch-test` | `ui-watch` after each commit; `ui-wait-for` on the virtual clock; `ui-wait-timeout`; `ui-runs` |
+| `agent-watch-test` | `ui-watch` after each commit; `ui-wait-for` on the virtual clock; `ui-wait-timeout`; `ui-runs`; `ui-capture` |
 
 `ui-snapshot` and `ui-fire` stay in `ui-protocol/headless` as test helpers. `ui-fire` remains the raw form (no policy, no actionability check) for tests of the protocol itself.
 
@@ -1035,11 +1072,13 @@ ui-node node-key node-enabled-p node-visible-p node-a11y (node-props node) (node
 ;; reconciler
 (reconcile mirror tree) → (values ops mirror)
 ;; agent access (slice UA)
-(ui-runs) (ui-tree &key run root depth) (ui-tree-text tree) (ui-find &key run role name class within)
-(ui-act key-path action &rest payload &key run) (ui-wait-for spec &key run timeout)
+(ui-runs) (find-ui-run name) (ui-run-name run) (ui-run-agent-access run)
+(ui-tree &key run root depth) (ui-tree-text tree) (ui-find &key run role name class within)
+(ui-act key-path action &key value run) (ui-wait-for spec &key run timeout)
 (ui-watch function &key run) (ui-unwatch token) (ui-capture key-path &key run)
-(node-role node) (node-name node) (node-actions node)   *ui-event-origin*
-(run-ui program &key … name agent-access)
+(node-role node) (node-name node) (node-actions node)   *ui-event-origin*   *ui-agent*
+(agent-access-policy level) (ui-path-string key-path)
+(run-ui program &key … name agent-access) (make-ui-run program backend &key name agent-access)
 ;; backend: the GFs above, plus the run engine (make-ui-run, ui-run-start, ui-run-step, ui-run-wait,
 ;;   ui-run-enqueue-call, ui-run-live-p, ui-run-state, ui-run-ui-thread, check-ui-thread, ui-handle-key)
 ;; FFI and threads
@@ -1132,10 +1171,10 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 9. **IUP drivers:** GTK3 or GTK4 as the Linux default, and Win32 or WinUI 3 on Windows? The research lists both.
 10. **Big tables in inspectors:** answered by windowed collections (decision 23, F11).
 11. **U3 packaging choices:** whether to ship the WebView2 Evergreen bootstrapper, which Windows installer (WiX, Inno or MSIX), and whether to use AppImage or Flatpak. See [§3.5](../research/native-ui.md#35-delivery).
-12. **Default agent access:** `:read` for every run, with `:act` opted in? Or `:act` by default in a development image?
+12. **Default agent access:** `:read` for every run, with `:act` opted in? Or `:act` by default in a development image? *(UA contract: `:read`, opted in per run; a development-image default is still open, and question 23's presence rule would replace it.)*
 13. **MCP for shipped apps:** a `ui-protocol/mcp` system in this repo, or its own repo, or leave it to lisp-mcp only?
-14. **Agent-driven probes:** should U1 and U2 probes drive the gallery through `ui-act` (one script per program, every backend), replacing per-backend event injection?
-15. **Coordinates in the agent tree:** include node bounds (from `backend-capture` backends) for vision models, or keep the tree free of geometry?
+14. **Agent-driven probes:** should U1 and U2 probes drive the gallery through `ui-act` (one script per program, every backend), replacing per-backend event injection? *(UA contract: yes for what an agent can do; `gallery-agent-script` gives each program's script as `ui-act` steps. Platform reports (resize, focus, drop, app events) still need the backend's own injection.)*
+15. **Coordinates in the agent tree:** include node bounds (from `backend-capture` backends) for vision models, or keep the tree free of geometry? *(UA contract: no geometry; bounds are view facts, read with `query`.)*
 16. **Composition** (decision 22): where do facade, overlay, proxy and aggregate live, for models and for UIs: helper classes in ui-protocol, or a model-composition protocol of its own (shared with tui-protocol, blackboard, session)? And for proxies across images: how runs and models are named and found, and what transport carries their messages.
 17. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
 18. **Outbox cap:** should a program be able to cap a view's outbox (count or age)? Uncapped by default.
