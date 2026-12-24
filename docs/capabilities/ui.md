@@ -1304,6 +1304,196 @@ What the next slices get from UL:
 | `act-log-test` | ui-protocol#32: one record per `ui-act` for an unanswered `ui-stale-change`, `use-current`, `rebase` refused and accepted, `force` denied and permitted, a performed action; the text of `ui-unknown-view`; `(:handler H :close)` |
 | `ul-review-test` | added after the review: the headless first mount and a following view are linear in the siblings; child order after inserts and removes; a restoration entry of a mover inside a mover; revalidation decides only the chooses that read the fact; the a11y lint walks every alternative |
 
+### UN contract
+
+**Contract (slice UN, 2026-12-24; written before the code, sealed when the solve starts).** This subsection and the two after it are the UN contract ([cl-stack#1130](https://github.com/egao1980/cl-stack/issues/1130)): the wider vocabulary and node state, O1 to O10 and O16 of [From the open-source library check](#from-the-open-source-library-check). It has two halves: **canvas-protocol 0.9.0** (the components as canvas components: [canvas.md](canvas.md#canvas-protocol-090--the-wider-vocabulary-slice-un-cl-stack1130)) and **ui-protocol 0.8.0** (this text), which lands on 0.7.0 (UV). It is built on the [UL contract](#ul-contract) (`collection`, `ui-row`, `:range`, `:outside-window`, run keys, restoration records), the [UR contract](#ur-contract) (the fact base, stale rules) and the [UA](#agent-access) sections. What it decided is in [UN contract decisions](#un-contract-decisions), with what it assumes of UV and what the backends and UY get.
+
+Everything is an addition. A tree that uses none of the new classes and none of the new arguments gives the props, the ops, the plists and the facts of 0.7.0.
+
+**The extension tail.** A prop added by UN to a class that exists in 0.6.0, and every prop UN adds to all nodes, is an *extension prop*: it is in `node-props` only when it is not its default, after the common tail (`:enabled :visible :a11y`), in the fixed order of the table below. The reconciler reads an absent prop as its default: a prop that appears is a `:set` with its value, one that goes is a `:set` with the default. So the prop lists of 0.6.0 trees, and the sealed golden ops, do not change. Props of the new classes that are part of the class from the start are ordinary props in a fixed order.
+
+| Extension prop | On | Default | Meaning |
+|----------------|----|---------|---------|
+| `:read-only` | inputs | NIL | O7: shown, focusable, not editable |
+| `:description` | inputs | NIL | O7: a string of help text |
+| `:dismiss` | `dialog`, `popover` | `:request`, `:any` | O5, below |
+| `:kind` | `menu-item` | `:normal` | O4: `:check` or `:radio` |
+| `:selection-mode`, `:selected` | `table` | `:none`, NIL | O8, below |
+| `:initial-…` | the node of the reported prop | none | O10, below |
+| `:tooltip` | every node | NIL | O4: a string. It is also the last fallback of `node-name` |
+| `:context-menu` | every node | NIL | O4: the key of a `menu` that is a child of the node's window |
+| `:busy` | every node | NIL | O9: the node waits for the program. How it looks is the view's |
+| `:drag` | every node | NIL | O16: the payload the node offers (handler data, not NIL) |
+| `:on-drop` | every node but `window` | NIL | O16: a handler. `window` keeps its 0.1.0 `:on-drop` (pathnames from the platform) |
+
+Checks, `ui-tree-error` with these reasons: `:tooltip` (not a string), `:context-menu` (not a key), `:drag` and `:handler` (not handler data), `:dismiss`, `:kind`, `:selection-mode`, `:selected` (not a list), `:initial` (below).
+
+**New nodes (O1, O2).** Each is the ui subclass of the canvas 0.9.0 class of its name: the canvas constructor's arguments, without the htmx ones, plus the handlers below and the common tail.
+
+| Node | Props, in order | Handler (payload) | Role | Agent state | Actions |
+|------|-----------------|-------------------|------|-------------|---------|
+| `heading` | text, level | — | `:heading` | `:level` | — |
+| `separator` | orientation | — | `:separator` | — | — |
+| `progress` | value, max, label | — | `:progressbar` | `:value` (absent: indeterminate), `:max` | — |
+| `image` | source, alt, width, height | — | `:image` | — (the name is the alt text) | — |
+| `icon` | name, label | — | `:image` | — | — |
+| `link` | label, href | `:on-click` | `:link` | `:href` | `:click` |
+| `item-list` | ordered; children | — | `:list` | — | — |
+| `toolbar` | label, orientation; children | — | `:toolbar` | — | — |
+| `status-bar` | children | — | `:status` | — | — |
+| `scroll` | direction, label; children | — | `:group` | — | — |
+| `split` | direction, position; children | `:on-change` (position) | `:group` | `:position` | `:change` |
+| `slider` | the input props, min, max, step | `:on-change` (a number) | `:slider` | `:value :min :max :step` | `:change` |
+| `switch` | the input props, checked | `:on-change` (boolean) | `:switch` | `:checked` | `:change` |
+| `radio-group` | name, options, legend, value, required, error | `:on-change` (value string) | `:radiogroup` | `:value :options` | `:change` |
+
+- `(link label &key href on-click …)`: HREF is a string the view opens (the canvas rules for a target string), or NIL. With `:on-click` the message is sent as well. `image` takes an asset name or a URL string, never a `canvas-link`.
+- An `icon` with no label is hidden from agents and screen readers, as `:a11y (:hidden t)` is; `a11y-violations` reports an `image` with no alt and no `:a11y :label` as `:unnamed-image`.
+- A `split`'s position is an integer 1 to 99, the first pane's share. `scroll` has no prop for its offset: that is view state (below).
+- `checkbox` takes `:checked :mixed` (O7); its `:change` payload stays a boolean. Agent state `:checked :mixed`; the text flag is `mixed`.
+- Every input takes `:error` as a string too (O7's message without a coercion). **A node is invalid when it has an error**; there is no separate `:invalid` prop. Agent state `:error` (the text), `:read-only t`, `:description`; flags `invalid` (as before), `read-only`.
+
+**Anchored (O4, O5).**
+
+- `(popover children &key anchor (dismiss :any) on-close key …)`: a `ui-container`, not modal, shown while it is in the tree. ANCHOR is the key of a sibling, or NIL: its parent. Placement is the backend's; an anchor that names no sibling falls back to the parent and is no error. Role `:dialog`; state `:anchor`, and `:modal` is absent.
+- `:dismiss`: `:none` (no gesture of the user closes it; the action `:close` is not offered), `:request` (Escape and a close control send `:on-close`), `:any` (a click outside too). The program removes the node, as for `dialog` in 0.1.0: every dismissal is a request. Focus trapping and focus return are the backend's.
+- `:context-menu KEY`: the view shows the `menu` child of the node's window whose key is KEY, at the node. One menu serves many nodes. `menu` takes `:on-open` (payload: the key path of the node it was opened on), so the program knows the target before an item is clicked. No such menu: nothing is shown; `a11y-violations` reports kind `:context-menu`. A menu that is a direct child of a `window` is out of flow, as `menu-bar` is.
+- `menu-item … :kind :radio` (or `:check`): radio items between two separators are one group; `:checked` marks the chosen one. Role `:menuitemradio`, `:menuitemcheckbox`; an item of kind `:normal` keeps `:menuitem`, checked or not.
+
+**Collections with rows (O3).** `listbox`, `tree`, `tree-item` and `combobox` are subclasses of ui `collection`: their rows, `:total`, `:offset`, `:indices`, `:on-range`, the row-key rule, the facts `(:total H N)` and `(:row C R I)`, `ui-row`, the `:range` action and `:outside-window` are UL's, unchanged. They are not subclasses of the canvas classes of the same names, which hold every option.
+
+| Constructor | Does |
+|-------------|------|
+| `(option label &key description key enabled visible a11y)` | a row of a `listbox` or a `combobox`: a leaf. Role `:option` |
+| `(listbox rows &key label total offset indices on-range selection-mode selected initial-selected on-select on-activate …)` | rows are `option`s (else `ui-tree-error`, reason `:row`). `:on-activate` delivers the row's key. Role `:listbox`. Default mode `:single` |
+| `(tree items &key label total offset indices on-range selection-mode selected initial-selected on-select on-activate …)` | the roots: `tree-item`s. `:on-activate` delivers the item's key path from the tree. Role `:tree`. Default mode `:single` |
+| `(tree-item label children &key total offset indices on-range expanded initial-expanded on-toggle key …)` | a collection of its child items. `:total` defaults to the number of children given, so an item with none is a leaf; `:total nil` says the number is not known: lazy children. `:on-toggle` (expanded-p). Role `:treeitem`; state `:expanded` (only when it can have children), `:level` (from 1, computed) |
+| `(combobox name rows &key label value initial-value text placeholder free total offset indices on-range on-change on-search required read-only description error …)` | a text field with a list of `option` rows. VALUE is the key of the chosen option, or with `:free` any string. `:on-change` (the option's key, or the text), `:on-search` (the text typed: the program filters and re-windows; its offline default is `:drop`). Role `:combobox`; state `:value :text` |
+
+- The program decides what is mounted: an item that is not expanded may still have rows. A view hides them. A view that expands a lazy item sends `:toggle t`, then `:range 0 N` when the item has `:on-range` and no rows.
+- Props of `listbox` and `tree`: collection's, then `:label :selection-mode :selected :on-select :on-activate`, then the tail. Of `tree-item`: `:label`, collection's, `:expanded :on-toggle`. Of `combobox`: the input props, collection's, `:text :free :on-search`.
+- Agent text: collection's row notes hold. A selected row has the flag `selected`, an item `expanded` or `collapsed`.
+
+**The selection model (O8).** One model for `listbox`, `tree` and `table`; `tabs` is its `:single` case in the spelling it has had since 0.1.0 (`:active`, `:on-select` with the tab's key) and does not change.
+
+- `:selection-mode` is `:none`, `:single` or `:multiple`. `:selected` is a list of *selection keys*, a reported prop (echo-suppressed): for a `listbox` the rows' keys; for a `tree` the items' key paths from the tree (lists); for a `table` row indices, as `:on-activate` has. A selection names identities, not mounted rows: a key need not be materialised.
+- `:on-select` delivers the whole new list, as one argument: `(:picked ("b" "d"))`. The order is the view's (the order of selecting). `:on-activate` stays apart. Focus is not selection.
+- Standing facts: `(:selection-mode H MODE)` for each mounted node that has the model. Assumed while a `:select` event is judged: `(:selects ID N)` (how many keys) and `(:selects-key ID KEY)` for each key that is a logic-protocol constant.
+- **Which selection is accepted is a rule set**: `(ui-selection-rules)`, a fresh list, part of what `(ui-event-rules)` returns:
+
+```lisp
+(rule (:refused ?e 45 :selection) :- (:event ?e ?v ?h :select ?c) (:selection-mode ?h :none))
+(rule (:refused ?e 45 :selection) :- (:event ?e ?v ?h :select ?c) (:selection-mode ?h :single)
+                                     (:selects ?e ?n) (> ?n 1))
+```
+
+  A program adds its own (`(rule (:refused ?e 45 :selection) :- (:selects-key ?e "locked"))`). They judge every way a selection arrives: a view's event is refused with reason `:selection`; `ui-act … :select` signals `ui-not-actionable` with reason `:selection` (with or without `:commit`); a backend's own `ui-dispatch` is dropped, as its other undeliverable events are. `tabs` has no such fact, so its `:select` is untouched.
+- Agent: `(ui-act path :select :value (key …))` on a node with the model; state `:selection-mode` and `:selected`; a materialised row that is selected carries `:selected t`.
+
+**Node state (O7, O9, O10).** A value on a node is one of three things.
+
+1. **The model's** (a controlled prop): the tree gives it, an event reports a change, the echo keeps typing alive. UN's reported props: `:value` (slider, radio-group, combobox), `:checked` (switch), `:position` (split), `:selected`, `:expanded`, and 0.6.0's. They are target props, so UR's stale rules apply to them as to any value: `:if-unchanged` refuses a selection made against a list someone else changed.
+2. **The view's, started by the program** (O10, a *view-owned* prop). For each reported prop P of a class the constructor takes `:initial-P` (`:initial-value`, `:initial-checked`, `:initial-open`, `:initial-active`, `:initial-position`, `:initial-selected`, `:initial-expanded`). Given, P is view-owned on that node: the tree carries only the extension prop `:initial-P`, and P keeps its default in the props. Giving both P and `:initial-P` is a `ui-tree-error` with reason `:initial`.
+   - A view shows the initial value when it first shows the node and owns the value from then on. A later `:set` of `:initial-P` changes nothing a view already shows.
+   - The value lives in the view's **restoration record** (UL), under the node's key path, with the prop as the key: `(("w" "side") :open t)`. The run writes that key itself, keeping the entry's other keys, when the display's event (`ui-dispatch`, `ui-act`) or a view's event (`ui-deliver`) reports P; a view may also report it (`ui-report-restoration`).
+   - An event on a view-owned prop records no echo and has no target prop: no stale rule refuses it by value. With a handler the message is delivered as usual; without one nothing is sent (O10), and the state still changes.
+   - `(ui-node-state key-path &key run (view :display))` → a plist of the node's view-owned props with VIEW's values (the record's, else the initial). Any thread, read access; NIL for a node with none; `ui-not-actionable` reasons as a rooted `ui-tree`.
+   - `(node-owned-props node)` → the view-owned props of a node, in prop order. Standing fact `(:owned H PROP)`.
+   - Agent: the state key shows the display's value, and the node carries `:owned (PROP …)` after its state; text flag `view-owned`. The action of a view-owned prop is offered without a handler: `ui-act` then goes through `backend-perform` (the native state follows), writes the display's record and returns `(:ops 0 :changed nil :closed nil)`.
+3. **The view's alone**: a scroll offset, a caret, a focus, a column width. Never a prop; only in restoration records, as in UL. Names in use: `:scroll` (x y), `:scroll-index`, `:caret`, and the props of 2.
+
+Status (O7, O9) is the model's, as plain props: `:required`, `:read-only`, `:error`, `:description`, `:busy`. A program computes them with the logic family. Standing fact `(:busy H)`. Agent state `:busy t`; flag `busy`. A busy node keeps its actions: whether to refuse them is a rule a program writes (`(rule (:refused ?e 30 :busy) :- (:event ?e ?v ?h ?n ?c) (:busy ?h))`). UR.2's `:conflict` is not here.
+
+**Across a re-parent and a restoration.** A node moved by run key keeps its handle, so its facts (`:owned`, `:busy`, `:selection-mode`) and its native state stay; UL moves its record entries to the new path, so `ui-node-state` answers under the new path with the same values. A view that attaches with a record (a reload, `:restoration` between launches, `ui-hand-off`) is handed it by `backend-view-restoration` and shows the record's value where it has one, the initial elsewhere. A node that is removed and built again under the same path gets the record's value again: a record outlives nodes (UL, F4).
+
+**Drag and drop (O16).** A node with `:drag PAYLOAD` can be dragged; a node with `:on-drop` takes drops. The event `:drop` has the payload `payload position key`: POSITION is `:before`, `:after` or `:on`; KEY is the key of the drop node's child the position refers to, NIL for a drop on the node itself. `(ui-dispatch run handle :drop payload position key)`; a view's event may carry `:source HANDLE`.
+
+- Standing fact `(:drag H)`. Assumed for a drop whose source is known: `(:drop ID SOURCE-H POSITION)`. The default rule refuses a drop of a node on itself with reason `:drop`, rank 45; a program adds its own (what may be dropped where).
+- Agent: the action `:drop`, `(ui-act target :drop :value (source-path position &optional key))`. The run reads the payload from the source's `:drag`. A source that is not mounted or has no `:drag`: `ui-not-actionable` with reason `:not-draggable`.
+- Its offline default is `:queue`. The keyboard path is declared commands (UC).
+
+**Pickers (O6)** are no nodes: time, date range, colour, rating, tags and one-time codes are chosen from an argument's schema by `ui-protocol/forms` (UF), which is not built yet. UN adds nothing for them.
+
+**Agent access, in one place.**
+
+- Roles added: `:heading :separator :progressbar :link :toolbar :slider :switch :radiogroup :listbox :option :tree :treeitem :menuitemradio :menuitemcheckbox`. `:list` also for `item-list`, `:status` for `status-bar`, `:image` for `image` and `icon`, `:dialog` for `popover`, `:combobox` for `combobox`.
+- The fixed action order: `:click :change :toggle :select :sort :page :activate :range :search :drop :menu :submit :choose :cancel :dismiss :close :focus`. `:search` (a string) on a `combobox` with `:on-search`; `:menu` on a node whose `:context-menu` names a mounted menu: it sends the menu's `:on-open` with the node's path when there is one, and returns; the agent then clicks the menu's items by key path.
+- `ui-find` needs nothing new: it finds by role, name and class among mounted nodes. For a row that is not mounted an agent asks `ui-row`, gets `:outside-window`, and sends `:range`, as in UL; a selection does not need the row.
+- Refusal reasons added to `ui-not-actionable`: `:selection`, `:not-draggable`. Event refusal reasons added: `:selection`, `:drop`.
+- `ui-tree-text` flags added: `mixed`, `read-only`, `busy`, `selected`, `expanded`, `collapsed`, `view-owned`.
+
+**The headless backend** supports every new class (`backend-supports-p`). Its native tree holds what a view holds: `ui-fire` and `backend-perform` set the native value of the reported prop (`:value`, `:checked`, `:position`, `:selected`, `:expanded`, a combobox's `:text` for `:search`), also for a view-owned prop, and `ui-snapshot` shows it. A headless view does the same in its own tree and reports view-owned values into its own record. Nothing is drawn, so `:tooltip`, `:busy`, anchors and dismissal are props it records and no more.
+
+**Gallery.** `ui-protocol/gallery` gets `:vocabulary` (the leaves, the containers, a popover, a context menu, the field states) and `:selection` (a listbox, a lazy tree and a combobox on one model, with a drag from the list to the tree), each with its script, checks and agent script. `(gallery-names)` keeps its seven names; `(gallery-names :all t)` lists these after `:catalog`.
+
+**Conditions.** `ui-tree-error` reasons `:tooltip :context-menu :drag :dismiss :kind :selection-mode :selected :initial :row`; `ui-not-actionable` reasons `:selection` and `:not-draggable`. Inside the run a refusal stays data.
+
+### UN contract decisions
+
+Decided by the UN contract where the proposals left it open, or against them where the source showed a better fit; for the owner's review.
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | Extension props are in `node-props` only when they are not the default, after the common tail | "Added to the common slots" would change the prop list of every node, and so every sealed golden op since U0 (UA decision 5 met the same wall) |
+| 2 | The canvas `list` is `item-list` | `list` is `cl:list`; canvas-protocol uses CL |
+| 3 | ui `listbox`, `tree` and `combobox` are subclasses of `collection`, not of the canvas classes of their names | O3 asks for windowed collections; UL's data protocol, `ui-row` and `:outside-window` then hold unchanged. The canvas classes hold every option, which a page needs. "Canvas components first" holds for the fourteen others |
+| 4 | A `tree` is a collection of `tree-item`s, each a collection of its children; a `tree-item`'s `:total` defaults to the children given | "A collection per parent; lazy children are an unknown total" (UL). The default makes `(tree-item "a.txt" nil)` a leaf and keeps NIL for "not known" |
+| 5 | Selection keys: row keys in a listbox, key paths from the tree in a tree, row indices in a table | "A list of keys". Sibling keys are not unique across a tree; a table's rows have no keys, and `:on-activate` already names a row by index |
+| 6 | `tabs` keeps `:active` and its `:on-select` payload | Sealed since U0; it is the `:single` case of the model in an older spelling |
+| 7 | The accepted selections are rules in `(ui-event-rules)`, judged for views, agents and the display alike, at rank 45 | Rules as data (decision 26). After `:no-handler` (40): a structural reason is the better answer when both hold |
+| 8 | `:on-select` delivers the list as one argument | A payload spread over arguments cannot say "none selected" apart from "no payload" |
+| 9 | There is no `:invalid` prop: a node with an error is invalid; `:error` takes a string | One source of truth; O7's "`:invalid` with an `:error` string" is then one argument. UA's `invalid` flag already meant "has an error" |
+| 10 | A view-owned prop is declared by `:initial-P`; its value is a key of the node's entry in the view's restoration record, written by the run when an event reports it | O10 puts it "in its restoration record"; UL built the record, the hand-off and the re-pathing. No second store |
+| 11 | The run keeps an entry's other keys when it writes one | UL replaces an entry whole per report (UL decision 6). The run's write is a read and a report of the merged entry, so UL's rule stands for views |
+| 12 | An event on a view-owned prop has no target prop and no echo | The view is the source of truth; there is no model value to be stale against |
+| 13 | The action of a view-owned prop is offered to agents without a handler | A person can open a view-owned panel that has no handler; an agent must be able to as well. UA's "an event with a NIL handler is absent" stays for controlled props |
+| 14 | `:context-menu` is the key of a `menu` child of the window, with `:on-open` on the menu | A menu as a prop value would not be mounted, so its items would have no handlers; one menu for many rows is what lists need. A menu-item's `:on-click` keeps its sealed empty payload |
+| 15 | `:dismiss` chooses the gestures; every dismissal is still `:on-close`, and the program removes the node | "Shown while in the tree" (U0). A view that closed a node on its own would disagree with the mirror |
+| 16 | `popover`'s anchor is a sibling's key or the parent | Data, checkable where keys are computed, and it moves with its parent |
+| 17 | `:on-drop` on `window` stays the platform's file drop | Published; an in-app drop lands on a node inside the window |
+| 18 | `:busy` refuses nothing by default | O9: "it is waiting for the program. How it looks is the view's". The refusal is one rule for a program that wants it |
+| 19 | Pickers (O6) are UF's; UN adds no node and no prop for them | `ui-protocol/forms` is not built |
+| 20 | The new gallery programs are listed only by `(gallery-names :all t)` | UL decision 13: published backend probes iterate `(gallery-names)` |
+| 21 | **Deferred.** O23's full state vocabulary (position in set, set size, current) and AccessKit's actions (UA.x); a selection per view and an expansion per view inside one mirror (with UL.2, [cl-stack#1132](https://github.com/egao1980/cl-stack/issues/1132)); a typeahead rule for listbox and tree (view-side, UW's rate rules); drag between runs and from outside the app (O15, UW); a static check of selection rules through the Datalog-to-SAT bridge | None changes what is here |
+
+**What UN assumes of UV (0.7.0), and does not.**
+
+- One handle sequence per run and facts for every mirror (UV): UN's facts (`:selection-mode`, `:owned`, `:busy`, `:drag`) are given for the nodes of every mirror, as `(:mounted H)` is.
+- The agent functions stay on the run's mirror (UV decision 28): so do `ui-node-state`'s default view and every `ui-act` of UN.
+- Restoration records stay per view id with full key paths (UV): a view-owned value of a class mirror's node is in that view's record like any other.
+- A reported value goes through UV's audience rules: `:selected`, `:expanded`, `:position` and `:checked` are reported props like `:value`, so `:per-view` echo owes them to the other views with no rule of UN's. A view-owned value is owed to nobody.
+- UV's refusal ranks (10 `:gone`, 15 `:denied`) come before UN's 45; `:view-access` judges a `:select` and a `:drop` as it does a `:change`.
+- UN adds no key to `ui-attach-view` and no option to the run, and takes none of UV's names. It does not use transports, subtree views, the `:end` frame or `ui-request-view`.
+- UN's tests are written against 0.6.0 and moved onto 0.7.0 when it is published; a test that has to change for a seam of UV is changed in its own commit and disclosed.
+
+**What the backends get** (each filed on its repository). No published backend breaks: canvas-protocol 0.9.0 and ui-protocol 0.8.0 are additions, and an extension prop reaches a backend only from a program that uses it.
+
+- **ui-backend-webview** answers true for every class, so the fourteen canvas-first nodes show as canvas HTML at once. To add: their events in the page script (`range`, the switch, radios, the split divider, links), the extension props (`title`, `aria-busy`, `aria-readonly`, the description), `popover` and the context menu, HTML drag and drop, the collection-based nodes as real lists (until then they are the stacks they inherit from), and view-owned values through `backend-view-restoration`.
+- **ui-backend-iup** answers false for an unknown class, so each new node is `ui-unsupported-node` with `use-placeholder` until mapped. Natural mappings: `slider` `IupVal`, `progress` `IupProgressBar`, `switch` `IupToggle`, `radio-group` `IupRadio`, `link` `IupLink`, `image` and `icon` a `label` with `IMAGE`, `separator` a separator label, `scroll` `IupScrollBox`, `split` `IupSplit`, `listbox` `IupList`, `tree` `IupTree`, `combobox` `IupList` with `EDITBOX`, `:tooltip` `TIP`. It may keep `popover` unsupported.
+- **ui-backend-tui**: text forms for all but `image` and `icon`, which it may declare unsupported (the placeholder shows the alt text); a `split` is two cell ranges; drag and drop cannot be delivered by a terminal and stays an agent action.
+- Any backend: an unknown extension prop in `backend-set` is ignored, not an error. Support for the anchored and dragging props is stated in `backend-capabilities`: `:tooltip`, `:context-menu`, `:popover`, `:drag-and-drop`.
+
+**What UY (layout constraints, [cl-stack#1134](https://github.com/egao1980/cl-stack/issues/1134)) may assume.**
+
+- The extension tail: `constrained`'s props and any per-child layout prop are added the same way, without touching a sealed prop list.
+- `scroll` and `split` exist. A `split`'s `:position` is one number, controlled or view-owned: a constraint may name it, and a drag of the divider is a `:change` (or a record write) that a solver session takes as a suggested value.
+- Content sizes are view facts (`ui-set-view-fact`, UL); `ui-node-state` and the restoration record are where solved or dragged sizes a view keeps are read.
+- `toolbar`, `status-bar`, `heading` and `separator` are ordinary children with natural sizes; nothing in UN lays anything out.
+
+### Tests (slice UN, headless)
+
+| Suite | Checks |
+|-------|--------|
+| `vocabulary-test` | each new class: the constructor and its checks, props in order, role, name, state, actions, `ui-fire` and the message; `checkbox :mixed`; `:error` as a string, `:read-only`, `:description`; a 0.6.0 tree's props and ops unchanged |
+| `extension-prop-test` | the tail: absent at the default, the order, `:set` when a prop appears and when it goes; `:tooltip`, `:busy` and its fact, the checks |
+| `anchored-test` | `popover` and its anchor; `:dismiss` on dialog and popover and the `:close` action; `:context-menu`, `:on-open`, the `:menu` action, the lint; radio and check menu items |
+| `selection-test` | the model on listbox, tree and table; the facts; the default rules for views, agents and the display; a program's rule; echo; a key that is not materialised; `tabs` untouched; `:if-unchanged` on a selection |
+| `tree-node-test` | `tree` and `tree-item` as collections: leaf, branch, lazy; golden ops of an expansion; `:toggle` then `:range`; `:level`; `ui-row` and `:outside-window` through an item; the agent text |
+| `combobox-test` | the props; `:change` with an option's key and with free text; `:search` and re-windowing; the offline default |
+| `node-state-test` | `:initial-P` and the `:initial` check; no echo and no target; the record written by the display, an agent and a view; `ui-node-state`; `(:owned H P)`; a re-parent by run key; a reload, `:restoration` and a hand-off; a node removed and built again; the agent tree and the action without a handler |
+| `drag-drop-test` | `:drag`, `:on-drop`, the event's payload; the `:drop` action; `:not-draggable`; the default rule and a program's rule; the offline default |
+| `un-gallery-test` | `:vocabulary` and `:selection`: their scripts, checks and agent scripts; `gallery-names` |
+
 ## Composed models and UIs
 
 Decision 22 (user, 2026-12-12): **models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombining apps, local workers and distribution are all the same move: one thing stands in front of others. What follows is a proposal for review. Models first.
@@ -2094,7 +2284,7 @@ Decision 23. Each item is in [flutter.md](../research/flutter.md) with its sourc
 
 Decision 24. Each item is in [ui-oss-libraries.md](../research/ui-oss-libraries.md) with the libraries that show it; here is what it changes in this brief. The details are proposals until the slices' contracts are written. Tables and API sketches above are not yet rewritten for these items: the slice that builds an item updates them.
 
-**Vocabulary** (slice UN; added to [The tree](#the-tree)). New components are canvas-protocol components first, with ui subclasses as for the existing ones.
+**Vocabulary** (slice UN; added to [The tree](#the-tree); settled by the [UN contract](#un-contract), which O1 to O10 and O16 below are read through). New components are canvas-protocol components first, with ui subclasses as for the existing ones.
 - **O1. Leaf nodes:** `slider`, `progress` (a value, or indeterminate), `switch`, `radio-group`, `image`, `icon` (an asset name), `link`, `heading` (with a level), `list` with items, `separator`, `toolbar`, `status-bar`.
 - **O2. Containers:** `scroll` and `split` (resizable panes; the divider position is view-local state). No layout engine in ui-protocol; constraints go through optimize-protocol (decision 27).
 - **O3. Collections:** `tree` (lazy children, a windowed collection per parent), `listbox`, and a searchable `combobox` whose options are a windowed collection.
@@ -2630,7 +2820,7 @@ Added 2026-12-24 (decision 24; no efforts estimated yet):
 
 | Slice | Delivers | Needs |
 |-------|----------|-------|
-| **UN** | the wider vocabulary and node state: O1–O10 and O16. A canvas-protocol minor for the new components, then a ui-protocol minor | U0; canvas-protocol; windowed collections (UL) for `tree`, `listbox` and `combobox`: met, `collection` is in 0.6.0 |
+| **UN** | the wider vocabulary and node state: O1–O10 and O16. canvas-protocol 0.9.0 for the new components, then ui-protocol 0.8.0. Contract written ([UN contract](#un-contract), [cl-stack#1130](https://github.com/egao1980/cl-stack/issues/1130)); the ui half is built after UV's 0.7.0 | U0; canvas-protocol; windowed collections (UL) for `tree`, `listbox` and `combobox`: met, `collection` is in 0.6.0; UV (0.7.0) for the ui half |
 | **UA.x** | agent-access vocabulary, the tree-text matcher, axe-rule lints, the secrets path (O23–O26); the resource rename | UA; UN for the new roles |
 
 O11, O12 and O17 join UW, and O18 joins U0.x (they were listed with UD; [UD contract decisions](#ud-contract-decisions) 27 says why they moved). O13, O14 and the new `app-event` kinds join U0.x. O15 and the platform services join UW. O20 and O21 join UC; O19 is command-protocol's.
