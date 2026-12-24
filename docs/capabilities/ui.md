@@ -864,6 +864,166 @@ ui-spec 0.1.0 against ui-protocol 0.4.0, 2026-12-24, Windows, SBCL 2.6.11, quint
 
 That is the only divergence found. One question on the contract was filed: a view brought back by a send (D10) is connected but behind until the next commit ([ui-protocol#26](https://github.com/egao1980/ui-protocol/issues/26)). Demo: cl-stack-demos [`harness/ui-model`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-model).
 
+### UR contract
+
+**Contract (slice UR, ui-protocol 0.5.0, 2026-12-24).** This subsection and the two after it are the UR contract: the first part of [Concurrent modification](#concurrent-modification) (X1, X2, X3, X8 and the agent's versioned read), built on the [UD contract](#ud-contract). What it decided beyond the draft is in [UR contract decisions](#ur-contract-decisions); what it leaves for later is listed there too.
+
+Everything is an addition to 0.4.0. A view that sends 0.4.0 events, an agent that calls `ui-act` without the new keys, and a run made without the new options behave as in 0.4.0, with one exception: an outbox sent by the headless view is now marked as queued, so its value changes fall under `:if-unchanged`.
+
+**The fact base.** UD built the facts of the mounted tree again for every commit a view sent an event against. UR keeps them: one logic-protocol program per run, made with the run, holding the run's event rules and the facts below, and brought up to date from each commit's ops (`update`, incremental). Judging an event is one read with the event's facts assumed. Measured on SBCL 2.6.11 (Windows, one commit and one event per round): UD's rebuild costs 0.20 ms on a tree of 20 nodes, 1.15 ms on 200 and 4.97 ms on 1000; the standing base costs 0.04 ms at 20, 200, 1000 and 5000 nodes.
+
+| Function (UI thread) | Does |
+|----------|------|
+| `(ui-facts run &optional relation)` | the facts the run gives, or those of RELATION (a keyword): a fresh list in logic-protocol's order |
+| `(ui-query run pattern &key assume)` | logic-protocol's answers (`query`) for PATTERN on the base and the run's event rules, with the facts ASSUME added for this read |
+
+The standing facts, beside UD's `(:commit N)`, `(:kept N)`, `(:mounted H)`, `(:enabled H)`, `(:handler H NAME)` and `(:handler-set H NAME N)`, which keep their meaning:
+
+| Fact | Meaning |
+|------|---------|
+| `(:changed H PROP N AUTHOR)` | the **last change** of PROP of the mounted node H: in commit N, by the principal named AUTHOR. A `:set` op of commit N gives one fact per principal of that commit. A value a view or an agent reported (an echo, which makes no commit) gives one for its sender, numbered as the commit being made: the current commit plus one. A later change replaces the facts of the earlier one; a first mount and a `:create` give none; they go when the node is removed |
+| `(:principal NAME KIND)` | a principal the run has seen: KIND is `:person`, `:agent` or `:program` |
+
+The facts of one event, assumed while it is judged:
+
+| Fact | Meaning |
+|------|---------|
+| `(:event ID VIEW H NAME C)` | UD's. VIEW is `:agent` for a `ui-act` |
+| `(:author ID NAME)` | the principal that sent it |
+| `(:queued ID)` | the event waited in an outbox (the event's `:queued`) |
+| `(:target ID PROP)` | the prop whose value the event reports: the one its echo records. Events that report none (a click) have no target |
+| `(:saw ID)`, `(:saw-differs ID)` | the sender said which value it saw (the event's `:saw`); it is not `equal` to the current value of the target prop |
+| `(:stale-declared ID RULE)` | a `:stale-rules` declaration of the run matches the event |
+| `(:forced ID RULE)` | the caller asked for this stale rule (the `rebase` restart) |
+| `(:rejected ID REASON)` | the update, tried on the event's message, refused it |
+
+**Principals.** A principal is `(KIND NAME)`: `:person` or `:agent` and a string. The name alone identifies it in facts.
+
+- `(ui-attach-view run &key id class principal)`: PRINCIPAL is a string (a person), a list `(kind name)` with kind `:person` or `:agent`, or absent: `(:person "view-ID")` with the id as `~A` prints it. Anything else is a `type-error`. `(ui-view-principal run view)` → the principal, or NIL for a view the run does not have. `ui-views` keeps its 0.4.0 plists. `make-headless-view` takes `:principal` too.
+- An agent acting through `ui-act` is `(:agent *ui-agent*)`. The backend's own display is `(:person "user")`. The run's own messages (`ui-send`, timers, command results, link reports, cancel forms) are `(:program "program")`.
+- `*ui-event-principal*` is the principal whose message `ui-update` is handling, and NIL outside `ui-update`.
+- **Attribution (X8).** A commit belongs to the principals of the messages its batch handled, each once, in the order of their first message. The reconciler runs once per batch, so the ops of a commit cannot be told apart by message: each op is attributed to all of them. The first mount is the program's.
+- A view's event that is delivered while an agent's action is being performed is the view's: origin `:user`, the view's principal (ui-protocol#18, 2).
+
+**The stale rule of an event (X2)** is `:last-wins`, `:if-unchanged` or `:rebase`.
+
+- A run takes `:stale-rules`, a list of `(rule &key event class key-path)`, matched as `:offline-rules` are; anything but the three rules, or an entry that is not a list, is a `type-error`. `(ui-run-stale-rules run)` reads them (default NIL). Of the declarations that match an event the strictest wins: `:if-unchanged`, then `:rebase`, then `:last-wins`.
+- With none: `:if-unchanged` for an event that says `:queued t` and for an agent's event; `:last-wins` for the rest (a connected view).
+- An event may carry two new keys: `:queued t` (it waited in an outbox) and `:saw VALUE` (the value of the target prop as the sender saw it).
+- **`:last-wins`** adds no refusal: arrival order decides (X1).
+- **`:if-unchanged`** refuses, with reason `:stale` at rank 25, an event that has a target prop when the value was changed by someone else since:
+  - the event has `:saw`: when `(:saw-differs ID)`. Nothing else is looked at;
+  - else: when `(:changed H PROP N AUTHOR)` has N greater than the event's commit and AUTHOR is not the event's author.
+  A sender's own changes never make its events stale. An event with no target prop is never refused by this rule.
+- **`:rebase`** asks the program. The event's message is tried: `ui-update` is called with the model the message will meet (the run's model with the messages already queued applied, in order, by `ui-update`), `*ui-speculating*` is true during these calls, and whatever they return (models and commands) is dropped. If the update returns, the event is applied as usual and runs for real in the batch. If it calls `(ui-refuse &optional (reason :invalid))`, the event is refused with that reason, at rank 50, and nothing is queued. An event is tried only when no other rule refuses it.
+- `(ui-refuse &optional (reason :invalid))` in an update that runs for real (a native event, a `:last-wins` event) drops that message and leaves the model as it was; the run goes on. Outside `ui-update` it signals a `ui-error`.
+- The rules are part of `(ui-event-rules)`, which now returns UD's six and UR's. They derive `(:stale-rule ID RULE)` and refuse through `(not (:excused ID))`: a program adds rules that conclude `(:excused ID)` to let an event through (`(rule (:excused ?e) :- (:author ?e "Ed"))`), or `(:refused ID RANK REASON)` as in UD. A run made with `:event-rules` that lack UR's rules has no stale rule: UD's behaviour.
+- The default ranks are now 10 `:gone`, 20 `:stale` (the handler was set, or the commit is outside what the run can compare), 25 `:stale` (the value), 30 `:disabled`, 40 `:no-handler`, 50 the update's reason.
+
+**Explaining a result (X3).** `(ui-explain run view id)` → `(values explanation proof)`, UI thread. The explanation is made when the event is judged and kept with its result, until the view is given up on.
+
+```lisp
+(:id 7 :status :refused :reason :stale
+ :text "stale: \"Bo\" changed :value of main/name since commit 1, which the event was made against"
+ :because ((:author 7 "Ada") (:changed 4 :value 2 "Bo") (:event 7 1 4 :change 1) …)
+ :current "Bo")
+(:id 7 :status :applied :text "applied")
+```
+
+- The first six elements are the result as `ui-deliver` returned it. `:because` is the facts the refusal rests on: the base facts of logic-protocol's proof of `(:refused ID RANK REASON)` for the winning rank (`proof-base-facts`). `:current` is the current value of the target prop when the event was judged (`:redacted` for a secret), and is absent for an event with no target prop. The second value is the proof itself, NIL for an applied event.
+- NIL for an id the view did not send and for a view the run does not have.
+- `:text` comes from the generic function `(ui-refusal-text reason because run)`, which a program extends for the reasons of its own rules. The default method gives the reason's name in lower case, a colon, a space, and the facts. The texts of the default reasons, with key paths as `ui-path-string` prints them:
+
+| Refusal | Text |
+|---------|------|
+| `:gone` | `gone: node 999 is not mounted` |
+| `:stale`, the handler | `stale: the :click handler of main/save was set in commit 2; the event was made against commit 1` |
+| `:stale`, older than the kept commits | `stale: the event was made against commit 1; the run keeps commits after 2` |
+| `:stale`, a commit not reached | `stale: the event names commit 9; the run is at commit 1` |
+| `:stale`, the value, by commit | `stale: "Bo" changed :value of main/name since commit 1, which the event was made against` |
+| `:stale`, the value, by `:saw` | `stale: :value of main/name is no longer the value the sender saw` |
+| `:disabled` | `disabled: main/save is disabled` |
+| `:no-handler` | `no-handler: main/save has no :click handler` |
+| the update's reason | `invalid: the update refused the message` (the reason's name first) |
+
+No text contains a value.
+
+**What changed since.** `(ui-changes-since commit &key run)` → `(values changes current complete-p)`, from any thread (it hops as `ui-tree` does, takes the same run designators and needs read access).
+
+```lisp
+(:commit 3 :change :echo :path ("main" "take") :prop :value :by ((:person "Ada")) :views (1))
+(:commit 3 :change :set  :path ("main" "stock") :prop :string :by ((:person "Ada")) :views (1))
+(:commit 4 :change :removed :path ("main" "save") :by ((:program "program")) :views nil)
+```
+
+- CHANGES is what the kept commits after COMMIT did, in commit order: `:set` (one entry per `:set` op, with `:prop`), `:created` and `:removed` (one entry per subtree root; a removed node keeps the key path it had), and `:echo` (a reported value, with `:prop`; under the number of the commit being made, so it shows before that commit exists; of several reports of one prop under one number, the last). Within one number the echoes come first, then the ops in their order. `:by` is the principals and `:views` the view ids of that commit's batch (of the sender, for an echo). Moves are not reported.
+- CURRENT is the run's commit. COMPLETE-P is true when the run still keeps every commit after COMMIT (as for `ui-resync`); else CHANGES is NIL and the caller reads the tree again.
+
+**An agent's versioned read.** `(ui-act key-path action &key value run commit saw)`.
+
+- With neither COMMIT nor SAW it acts as in 0.4.0.
+- COMMIT is the commit the agent's read showed (the second value of `ui-tree`); SAW the value it read. With either, the action is judged by the run's event rules before it is performed, as the event its action dispatches, with author `*ui-agent*`, after `ui-act`'s own checks (missing, hidden, disabled, handler, access).
+- Refused with `:stale`: `ui-stale-change`, a `ui-not-actionable` with reason `:stale`. Readers: `ui-stale-change-text` (the explanation's text), `ui-stale-change-current` (the value now, as in `:current`), `ui-stale-change-commit` (the commit the action named, or NIL), and those of `ui-not-actionable`. Refused with another reason: `ui-not-actionable` with that reason.
+- Restarts of `ui-stale-change`, beside `ui-act`'s `skip-action` and `use-value`:
+  - `use-current`: do nothing; `ui-act` returns `(:ops 0 :changed nil :closed nil)` and the run's commit;
+  - `rebase`: judge again with the stale rule `:rebase`. The update accepts: the action is performed. It refuses: `ui-not-actionable` with the update's reason;
+  - `force`: perform it as `:last-wins`, if the run's access policy permits the action `"force"` on that key path (the `:act` level does); else `ui-not-actionable` with reason `:denied`.
+- An agent's reported value is a change by `*ui-agent*`, with or without the new keys.
+
+**The headless view.** `headless-view-return` sends the outbox with `:queued t` on each event. The outbox as `headless-view-outbox` shows it, and an event fired while connected, are as in 0.4.0. The headless view sends no `:saw`.
+
+**ui-protocol#18** (the UD review follow-ups), settled here:
+
+1. `ui-attach-view` with an explicit id the run gave up on signals `ui-unknown-view` with the restart `use-value` (another id). An id is never used again in a run, default or explicit.
+2. A view's event delivered inside an agent's action is the view's (above).
+3. With `:commit-history 0` a connected headless view gets a `:tree` frame for every commit: documented in the README and the header of `headless/headless.lisp`, not changed.
+4. A run needs a logic backend with `:stratified-negation` and `:aggregates`. `make-ui-run` checks `logic-protocol:*logic-backend*` and signals a `ui-error` that names the missing feature.
+5. A send from an `:away` view brings it back, an empty one too (as built in 0.4.0).
+
+**Conditions.** `ui-stale-change` (above). Inside the run a refusal stays data.
+
+### UR contract decisions
+
+Decided by the UR contract where the draft left it open; for the owner's review.
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | The fact base is one standing program per run, updated from each commit's ops; UD's per-commit copy goes. The entry point for judging stays one function | Risk 7, measured: flat 0.04 ms against 0.2 to 5 ms and growing with the tree. Writes happen on the UI thread at a commit, so `ui-facts` and `ui-query` are UI-thread functions |
+| 2 | `(:changed H PROP N AUTHOR)` is the last change only | "Which commit last set which prop, and by whom" is what a stale rule asks. A history as facts would make a sender stale against a value it has itself replaced since |
+| 3 | A reported value (an echo) is a change, numbered as the commit being made | In UD an echo makes no commit and no op. Without this, two views typing into one field never conflict. The number errs towards refusing: an event made against the current commit is stale against another's echo of that commit |
+| 4 | `:saw` decides alone when it is given | A commit number cannot say whether a sender saw an echo. The value can. An agent that read the echoed value at the same commit passes `:saw`; a real view (UW) sends it always |
+| 5 | The author of a change is a principal's name; a sender's own changes never make it stale | Two devices of one person share a principal, so the brief's example ("not stale if the same person changed it from another device") is the default once principals are named |
+| 6 | Default principals: `(:person "view-ID")`, `(:agent *ui-agent*)`, `(:person "user")` for the backend's own display, `(:program "program")` | Unnamed views must not count as one person. UA decision 13 stands: `*ui-agent*` is a string; UR adds the kind |
+| 7 | Attribution is per commit: every op of a commit carries all the principals of its batch | One reconcile per batch. Reconciling after each message would change commit numbers and frames |
+| 8 | Stale rules are declared on the run, as offline rules are, with the strictest match winning | The same reasons as UD decision 18. A rule per command comes with command-protocol |
+| 9 | The defaults key on `:queued`, which the sender states, and on the principal's kind | The run cannot tell a queued event from one that raced; X2's defaults name exactly these two cases |
+| 10 | `:rebase` tries every event it governs, stale or not, against the model the message will meet (queued messages folded in) | Results stay exact: an event reported as applied is not refused later by its own update. The cost is one more `ui-update` per such event |
+| 11 | The update refuses with `(ui-refuse reason)`; in a real batch that drops the message | X3's `:invalid`. A returned "unchanged" model cannot be told from an accepted no-op |
+| 12 | The explanation is fetched with `ui-explain`; the result plists of `ui-deliver` keep their 0.4.0 keys | Sealed UD tests and published callers compare them with `equal` |
+| 13 | The text is a generic function over the proof's base facts, not a proof printer; no why-not trace yet | The base facts are the stable part of a proof. "What would have made it apply" needs a positive `applied` relation: UR.2 |
+| 14 | Value staleness is rank 25, reason `:stale`; the update's refusal rank 50 | One reason for X3; the rank tells the handler rule from the value rule in the proof |
+| 15 | `ui-act` is judged by the event rules only when it names `:commit` or `:saw` | 0.4.0 callers see no change. There is no per-agent "last read" yet, so no default base. UP makes the judgement unconditional when claims arrive |
+| 16 | `ui-changes-since` reads the kept commits and their attribution; it is not a query over history facts | Follows from decision 2 |
+| 17 | The restarts are `use-current`, `rebase`, `force`. `force` asks the access policy for the action `"force"` | "Where policy permits" |
+| 18 | ui-protocol#18: a given-up id signals `ui-unknown-view`; the backend's features are checked when the run is made | At most once would break for a view that came back under its old id with an empty result table |
+| 19 | **Deferred to UR.2.** Atomic groups (X3), `merge-values` and the `merge` restart (diff-protocol), the `:conflict` node state (X4; the loser stays in the view's own tree already), the `suggest` restart (UG), a why-not trace, an agent's last read as the default base, moves in `ui-changes-since`, `:saw` from the headless view | Each stands on what is here; none changes it |
+
+What the next slices get from UR:
+- **UV**: principals per view, attribution per commit. With one mirror per view class an echo becomes an op for the other views, and decision 3's number becomes a real commit.
+- **UW**: the event keys `:queued` and `:saw`; `ui-explain`'s plist as the body of a refusal frame; `ui-changes-since` for a change resource. A real view sends `:saw` with every value change.
+- **UP**: claims and presence are more facts in the same base and more rules that conclude `:refused` or `:excused`; `ui-query` is how overlays read them.
+- **UG**: the `suggest` restart and the `:suggest` policy answer; speculation (`*ui-speculating*`, the model a message will meet) is what previews use.
+- **UO**: facts per part: the relations here take handles, which are per run; namespacing by part is UO's.
+- **UM**: the stale rules, the echo numbering and the at-most-once rule with explanations are what the model checks next.
+
+### Tests (slice UR, headless)
+
+| Suite | Checks |
+|-------|--------|
+| `fact-base-test` | the base follows commits, removals and remounts; the last change and its authors; `ui-query`; the UI-thread check; principals of views, agents, the display and the program; `*ui-event-principal*`; `ui-changes-since`; ui-protocol#18 items 1, 4 and 5 |
+| `stale-rule-test` | the defaults for connected and queued events; a program's change; `:saw`; declared rules and their strictness; `:excused`; `:rebase`, `ui-refuse` and `*ui-speculating*`; `ui-explain` and the texts; the headless view's outbox |
+| `agent-base-test` | `ui-act` with `:commit` and `:saw`; `ui-stale-change`, its readers and restarts; `force` and the policy; 0.4.0 behaviour without a base |
+
 ## Composed models and UIs
 
 Decision 22 (user, 2026-12-12): **models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombining apps, local workers and distribution are all the same move: one thing stands in front of others. What follows is a proposal for review. Models first.
