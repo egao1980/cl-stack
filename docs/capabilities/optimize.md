@@ -490,6 +490,98 @@ A native solver works in doubles and is code we did not write. The protocol's ce
 - **Statuses agree.** In the conformance suite a native backend's status on every generated problem equals the exact backend's; a disagreement within tolerance of a boundary is reported as such, not hidden.
 - **Non-linear backends** (Ipopt, NLopt) have no such certificate. Their answers are local optima and are marked so (`:local-optimum`); the problem model gains non-linear expressions only when OP5e starts, behind the `:nonlinear` capability, and no Lisp backend takes them.
 
+### OP5a contract: cl-stack-highs 1.16.1.0
+
+This section is the contract for the binding half of slice OP5a ([cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): the repository [`egao1980/cl-stack-highs`](https://github.com/egao1980/cl-stack-highs), system and package `cl-stack-highs`. Everything here is a locked decision. `optimize-backend-highs` is another system and uses only what this section exports.
+
+**Pinned library.** HiGHS release tag `v1.16.1`, built from source by `scripts/build-highs.{sh,ps1}`: CMake, Release, `BUILD_SHARED_LIBS=ON`, `BUILD_SHARED_EXTRAS_LIB=OFF` (the `highs_extras` plugin is linked in: one library file), no executable, tests or examples, `ZLIB=OFF`, `HIPO` off, 32-bit `HighsInt`. The system version is the HiGHS version plus a package revision, `1.16.1.0`. The binding is written from `highs/interfaces/highs_c_api.h` at that tag.
+
+**Platforms.** linux amd64 and arm64, darwin arm64 and amd64, windows amd64 (MSVC, static C runtime: `highs.dll` imports only `KERNEL32.dll`). Linux links the C++ runtime statically.
+
+**Finding the library.** An asdf-native component, `(:native-library "highs" :versions ("1.16") :env "CL_STACK_HIGHS_NATIVE")`, loads it at ASDF load: from `$CL_STACK_HIGHS_NATIVE`, then `native/` (the installed overlay), then `lib/<os>-<arch>/` (a checkout). It is not optional and has no fall-back to a system HiGHS (another version would not match the binding). Missing, `(asdf:load-system "cl-stack-highs")` signals `asdf-native:native-library-not-found` (an `error`), whose report lists every path tried, the platform directory among them, and offers the restarts `use-value` (a pathname) and `continue`.
+
+**Floating-point traps.** HiGHS computes with infinities and NaNs. Under a Lisp with traps enabled (SBCL) a raw call such as `Highs_run` then signals an `arithmetic-error` from inside C. Every call the safe layer makes runs with traps masked. Callers of the raw layer wrap their calls in `(without-float-traps …)`.
+
+#### Raw layer
+
+The C API one to one, for fixed-prototype functions only: no varargs, no callbacks in this version.
+
+- **Names.** `Highs_fooBar` is `highs-foo-bar`; `kHighsFooBar` is the constant `+highs-foo-bar+`.
+- **Arguments** are those of the header, in its order. `HighsInt` is the foreign type `highs-int` (32 bits); `double` is `:double`; `void* highs` and every array or out-parameter is `:pointer`; `const char*` arguments are `:string`. The functions return what C returns: a status integer, a `double`, or for `highs-version` and `highs-githash` a Lisp string. `highs-destroy` and `highs-reset-thread-scheduler` return nothing.
+- **Statuses are returned, never signalled**: `+highs-status-error+` -1, `+highs-status-ok+` 0, `+highs-status-warning+` 1.
+- `(highs-version)` is `"1.16.1"`.
+
+Functions (71): `highs-lp-call`, `highs-create`, `highs-destroy`, `highs-version`, `highs-version-major`, `highs-version-minor`, `highs-version-patch`, `highs-githash`, `highs-read-model`, `highs-write-model`, `highs-clear`, `highs-clear-model`, `highs-clear-solver`, `highs-presolve`, `highs-run`, `highs-write-solution`, `highs-write-solution-pretty`, `highs-pass-lp`, `highs-pass-mip`, `highs-pass-model`, `highs-pass-hessian`, `highs-set-bool-option-value`, `highs-set-int-option-value`, `highs-set-double-option-value`, `highs-set-string-option-value`, `highs-get-bool-option-value`, `highs-get-int-option-value`, `highs-get-double-option-value`, `highs-get-string-option-value`, `highs-get-option-type`, `highs-reset-options`, `highs-get-int-info-value`, `highs-get-double-info-value`, `highs-get-int64-info-value`, `highs-get-info-type`, `highs-get-solution`, `highs-get-basis`, `highs-get-model-status`, `highs-get-dual-ray`, `highs-get-dual-unboundedness-direction`, `highs-get-primal-ray`, `highs-get-objective-value`, `highs-set-basis`, `highs-set-logical-basis`, `highs-set-solution`, `highs-get-run-time`, `highs-add-col`, `highs-add-cols`, `highs-add-var`, `highs-add-vars`, `highs-add-row`, `highs-add-rows`, `highs-change-objective-sense`, `highs-change-objective-offset`, `highs-change-col-integrality`, `highs-change-col-cost`, `highs-change-col-bounds`, `highs-change-row-bounds`, `highs-change-coeff`, `highs-get-objective-sense`, `highs-get-objective-offset`, `highs-delete-cols-by-range`, `highs-delete-rows-by-range`, `highs-get-infinity`, `highs-get-sizeof-highs-int`, `highs-get-num-col`, `highs-get-num-row`, `highs-get-num-nz`, `highs-get-hessian-num-nz`, `highs-reset-thread-scheduler`, `highs-get-thread-scheduler-num-threads`.
+
+Constants: `+highs-maximum-string-length+` (512), and the groups `+highs-status-…+`, `+highs-var-type-…+`, `+highs-option-type-…+`, `+highs-info-type-…+`, `+highs-obj-sense-…+`, `+highs-matrix-format-…+`, `+highs-hessian-format-…+`, `+highs-solution-status-…+`, `+highs-basis-validity-…+`, `+highs-presolve-status-…+` (the eleven values up to `exception`), `+highs-model-status-…+` (all twenty) and `+highs-basis-status-…+`, with the header's values.
+
+#### Safe layer
+
+A handle that owns the solver, Lisp sequences in, fresh Lisp vectors out, conditions for failures. Reals of any kind are accepted and coerced; every double that comes back is a `double-float`, every vector of doubles a `(simple-array double-float (*))`.
+
+```lisp
+;; the handle
+(make-highs &key output) → highs            ; type HIGHS. HiGHS's log is off (output_flag false) unless OUTPUT
+(close-highs highs) → T | NIL               ; destroys the solver; NIL when already closed (harmless)
+(highs-open-p highs) → T | NIL
+(highs-pointer highs) → foreign pointer     ; for raw calls on a safe handle
+(with-highs (var &key output) &body body)   ; a fresh handle, closed on any exit; the values of BODY
+(call-with-highs function &key output)      ; what WITH-HIGHS expands into
+(without-float-traps &body body)            ; for raw calls; the values of BODY
+(call-without-float-traps function)
+
+;; the model
+(load-lp highs &key col-cost col-lower col-upper row-lower row-upper
+                    a-start a-index a-value (format :colwise) (sense :minimize) (offset 0)) → highs
+(num-col highs) (num-row highs) (num-nz highs) → integers
+(infinity) → double-float                   ; HiGHS's infinity
+
+;; options and info: NAME is HiGHS's own string, "presolve", "simplex_iteration_limit", …
+(option-type highs name) → :bool | :int | :double | :string
+(option highs name) → value, type           ; SETF-able; dispatches on the option's type
+(bool-option highs name) (int-option highs name) (double-option highs name) (string-option highs name)   ; SETF-able
+(info highs name) → value | NIL, type       ; type :int | :int64 | :double
+(simplex-iteration-count highs) → integer | NIL     ; (info highs "simplex_iteration_count")
+(objective-value highs) → double-float | NIL        ; (info highs "objective_function_value")
+
+;; solving and answers
+(run highs) → model status, :ok | :warning
+(model-status highs) → keyword
+(solution highs) → col-value, col-dual, row-value, row-dual
+(basis highs) → col-status, row-status      ; simple-vectors of :lower :basic :upper :zero :nonbasic
+(dual-ray highs) → ray | NIL, exists-p      ; one double per row; proves infeasibility
+(primal-ray highs) → ray | NIL, exists-p    ; one double per column; proves unboundedness
+(model-status-keyword code) (basis-status-keyword code) → keyword   ; for raw statuses
+```
+
+- **`load-lp`** replaces the model on the handle. The number of columns is the length of `col-cost`, of rows the length of `row-lower`, of non-zeros the length of `a-value`. Sequences are lists or vectors. A bound of NIL is no bound on that side (the infinity itself is accepted too). `format` is `:colwise` (compressed columns: `a-start` per column, `a-index` row indices) or `:rowwise`; `a-start` has one entry per column (row), or one more, the number of non-zeros. `sense` is `:minimize` or `:maximize`. A problem may have no rows.
+- **Model statuses** are values: `:notset :load-error :model-error :presolve-error :solve-error :postsolve-error :model-empty :optimal :infeasible :unbounded-or-infeasible :unbounded :objective-bound :objective-target :time-limit :iteration-limit :unknown :solution-limit :interrupt :memory-limit :highs-interrupt` (codes 0 to 19). Running a handle with no model gives `:model-empty`.
+- **A HiGHS warning is not an error.** The safe layer treats `kHighsStatusWarning` as success. `run` reports it as its second value: a run stopped by the iteration limit returns `:iteration-limit, :warning`. Nothing is signalled with `warn`.
+- **Duals** are HiGHS's: a row dual is the rate of change of the optimal objective per unit of the row's tight bound, in the problem's own sense; a column dual is the reduced cost `c_j - Σ_i y_i a_ij`.
+- **`solution` and `basis`** signal `highs-error` when HiGHS has none to give (before a run; after presolve alone proved infeasibility). The buffers of a failed call are never returned.
+- **Rays.** `dual-ray` asks HiGHS only when the model status is `:infeasible`, `primal-ray` only when it is `:unbounded`; otherwise both return `NIL, NIL` without calling the C API (asked at another time HiGHS solves again and the model status is lost). The dual ray `r` is HiGHS's, in this sign: with `z = rᵀA`, `Σ_{r_i>0} r_i L_i + Σ_{r_i<0} r_i U_i > Σ_{z_j>0} z_j u_j + Σ_{z_j<0} z_j l_j` for row bounds `L, U` and column bounds `l, u`, every bound used being finite. For optimize-protocol's `:infeasible` certificate the multipliers of rows are `-r`. With `:unbounded`, `solution`'s column values are a feasible point and the primal ray keeps every bound and improves the objective.
+- **Info** exists after a run; before one the value is NIL (HiGHS marks its info invalid). The simplex iteration count is the step count for optimize-protocol's budget; the limit is the option `simplex_iteration_limit`, and with presolve off a run stopped by it has made exactly that many iterations. A second `run` continues from where the first stopped.
+- **Options.** The typed accessors are strict: one used on an option of another type signals `highs-error` and changes nothing (HiGHS itself would parse a string into a numeric option). `bool` takes a generalized boolean and returns T or NIL; `double` takes any real. `setf` returns the value given. For the backend: `"presolve"` (`"off"`), `"solver"` (`"simplex"`), `"simplex_iteration_limit"`, `"output_flag"`.
+- **A closed handle** never reaches the C API: every operation on it signals `highs-closed-error`, except `close-highs` and `highs-open-p`.
+
+#### Conditions
+
+| Condition | Is | Readers | When |
+|---|---|---|---|
+| `highs-error` | `error` | `highs-error-status` (the C API status, -1; NIL when the C API was not called), `highs-error-operation` (a string, the C function that failed, e.g. `"Highs_passLp"`); the report names the operation | the C API answered `kHighsStatusError`: an unknown option or info name, a value HiGHS refuses, a model it refuses, no solution or basis |
+| `highs-closed-error` | `highs-error` | | an operation on a closed handle |
+| `highs-argument-error` | `highs-error` | status NIL | `load-lp` sequences whose lengths do not fit each other; the model on the handle is untouched |
+
+An argument of the wrong Lisp type (a string for an int option, a non-real cost, an unknown `sense` or `format`) is a `type-error`, raised before the C API is reached. Model statuses, a warning from a run and missing rays are values, not conditions. There are no restarts in this version: none of these failures has a recovery the binding could perform.
+
+#### Not bound in 1.16.1.0
+
+Callbacks (`Highs_setCallback`, `Highs_startCallback`, `Highs_stopCallback`, the callback solution functions, `Highs_passHessianOracle`); the functions the header marks deprecated (`Highs_call`, `Highs_runQuiet`, `Highs_setHighsLogfile`, the `Highs_…Highs…` aliases); the `…ByMask` and `…BySet` variants and the range getters (`Highs_getColsByRange`, `Highs_getRowsByRange`, `Highs_getModel`, `Highs_getLp` and the presolved, fixed and IIS LP getters); names of rows, columns and the model; the basis inverse and solve functions; ranging; IIS; crossover; feasibility relaxation; multiple linear objectives; `Highs_postsolve`; options files; `Highs_initializeExtras`; `Highs_compilationDate`. The safe layer covers linear programs only: integrality, Hessians and incremental changes are reachable through the raw layer on `(highs-pointer h)`.
+
+#### Tests
+
+`cl-stack-highs/tests` (Rove, 302 cases): the stage-A smoke test; the version; every constant and every raw function against the library; a raw-layer solve; the handle and `with-highs` on normal, thrown, returned and error exits, 300 handles in a row; option round trips per type, unknown and mistyped options, refused values; info before and after a run; three small programs solved to hand-computed values, duals, objective and basis, by columns and by rows, with and without presolve; duals checked as rates of change by re-solving; two infeasible programs whose dual ray is checked as a Farkas certificate by arithmetic; an unbounded program with its ray; the iteration limit at 0, 1, 5 and 50; generated programs of 300 rows and 200 columns with an optimum known by construction, each solved in under a second.
+
 ---
 
 ## Heuristic optimization
