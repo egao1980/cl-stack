@@ -140,7 +140,7 @@ Leave these alone:
 - HTTP/3.
 - CL21 sugar.
 
-`tkinter` is covered by `ui-protocol` **0.3.0**, the native desktop UI: node trees over canvas-protocol components, a reconciler, and backends.
+`tkinter` is covered by `ui-protocol` **0.4.0**, the native desktop UI: node trees over canvas-protocol components, a reconciler, and backends.
 
 ---
 
