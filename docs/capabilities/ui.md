@@ -5,7 +5,7 @@
 **Research (CLOG):** [clog.md](../research/clog.md): source read-through, proposals C1–C16; the user's picks are in [Decisions (user, 2026-12-12)](#decisions-user-2026-12-12)
 **Research (CLIM, McCLIM):** [clim.md](../research/clim.md): architecture, applicability, proposals M1–M14; the user's picks are decisions 16–20
 **Research (Flutter, Flet, A2UI):** [flutter.md](../research/flutter.md): design lessons, proposals F1–F16; all accepted (decision 23)
-**Research (open-source libraries):** [ui-oss-libraries.md](../research/ui-oss-libraries.md): what live frameworks, native toolkits, component and accessibility libraries, app shells and agent UI protocols offer that this brief lacks; proposals O1–O27, **none decided** (open question 22)
+**Research (open-source libraries):** [ui-oss-libraries.md](../research/ui-oss-libraries.md): what live frameworks, native toolkits, component and accessibility libraries, app shells and agent UI protocols offer that this brief lacks; proposals O1–O27; all accepted (decision 24)
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
 **Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. When the user approves it, the U0 contract is written and sealed through **team-solve**.
 
@@ -82,6 +82,12 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 | 21 | **Offline capable.** A view keeps working when its link drops, and there is a robust way to wait for the reconnect and to handle drops. Defaults: queue value changes, drop pointer noise, block destructive commands. Away is for ever. No local-first apps: a local app is one whose link is unlikely to drop | [Offline and reconnect](#offline-and-reconnect) |
 | 22 | **Models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombined apps, local workers and distribution are composition, of models, of UIs, or of both | [Composed models](#composed-models-and-uis) |
 | 23 | **The Flutter read-through's proposals F1–F16 are accepted.** For F12, which alternative a view shows is decided by **logic-protocol matching**, not by fixed width classes. Rules are revalidated spreadsheet-style: a fact-change (dirty) event revalidates only the rules that depend on that fact | [From the Flutter read-through](#from-the-flutter-read-through) |
+
+## Decisions (user, 2026-12-24)
+
+| # | Decision | Where in this brief |
+|---|----------|---------------------|
+| 24 | **The open-source library check's proposals O1–O27 are accepted**, all of them: the wider node vocabulary, node states, the event and latency rules, recovery, the command and key-binding items (in [command.md](command.md)), the agent-access vocabulary and lints, the secrets path, MCP Apps in both directions, and the platform items | [From the open-source library check](#from-the-open-source-library-check) |
 
 ## Proposed decisions (this brief, for review)
 
@@ -493,7 +499,7 @@ Optional, and never needed to act. `(ui-capture key-path &key run)` → an image
 
 ui-protocol exports functions only. It gets no MCP dependency.
 
-- **lisp-mcp** (the `lisp-image` server): tools `ui-list`, `ui-tree`, `ui-find`, `ui-act`, `ui-wait`, `ui-capture`, and a subscribable resource `ui://{run}/tree`. They call the functions above in the connected image. Results are presentations, so a node from `ui-tree` can be passed back as the target of `ui-act`.
+- **lisp-mcp** (the `lisp-image` server): tools `ui-list`, `ui-tree`, `ui-find`, `ui-act`, `ui-wait`, `ui-capture`, and a subscribable resource `lisp-ui://{run}/tree` (not `ui://`, which MCP Apps uses). They call the functions above in the connected image. Results are presentations, so a node from `ui-tree` can be passed back as the target of `ui-act`.
 - **cl-stack-code**: the same set as agent tools, for agents that live in the image.
 - **Shipped apps** with no REPL: a small MCP server system on mcp-protocol that an app loads on purpose (open question 13).
 - **browser-protocol** still works on a webview window (CDP against the page). It is one backend's view. `ui-tree` is the one that holds for all of them.
@@ -751,6 +757,62 @@ Decision 23. Each item is in [flutter.md](../research/flutter.md) with its sourc
 
 ---
 
+## From the open-source library check
+
+Decision 24. Each item is in [ui-oss-libraries.md](../research/ui-oss-libraries.md) with the libraries that show it; here is what it changes in this brief. The details are proposals until the slices' contracts are written. Tables and API sketches above are not yet rewritten for these items: the slice that builds an item updates them.
+
+**Vocabulary** (slice UN; added to [The tree](#the-tree)). New components are canvas-protocol components first, with ui subclasses as for the existing ones.
+- **O1. Leaf nodes:** `slider`, `progress` (a value, or indeterminate), `switch`, `radio-group`, `image`, `icon` (an asset name), `link`, `heading` (with a level), `list` with items, `separator`, `toolbar`, `status-bar`.
+- **O2. Containers:** `scroll` and `split` (resizable panes; the divider position is view-local state). No layout engine: the non-goal stands.
+- **O3. Collections:** `tree` (lazy children, a windowed collection per parent), `listbox`, and a searchable `combobox` whose options are a windowed collection.
+- **O4. Anchored to a node:** `:tooltip` (a string) and `:context-menu` (a `menu`) as common slots; a `popover` node, non-modal, shown while in the tree; a radio kind of `menu-item`. Placement is the backend's.
+- **O5. Dismissal:** `dialog` and `popover` take `:dismiss`: `:any`, `:request` or `:none`. Focus trapping and focus return are the backend's and are not props.
+- **O6. Pickers come from the schema.** Time, date range, colour, rating, tags and one-time codes are chosen from an argument's schema-protocol schema; a backend without a native picker falls back to text with validation. No nodes for them.
+
+**Node state** (slice UN; added to the common slots):
+- **O7. Field states:** inputs take `:required`, `:read-only`, `:invalid` with an `:error` string, and `:description`. `checkbox` has a third, mixed value. `ui-protocol/forms` shows its per-slot errors through these.
+- **O8. One selection model** for `table`, `tree`, `listbox` and `tabs`: `:selection-mode` (`:none`, `:single`, `:multiple`), `:selected` (a list of keys, echo-suppressed), `:on-select` with the new list; `:on-activate` stays separate. Focus is view-local and is not selection.
+- **O9. `:busy`** on any node: it is waiting for the program. How it looks is the view's.
+- **O10. View-owned props:** an initial-value form (`:initial-open`, `:initial-value`). The program sets it once; the view owns the state and keeps it in its restoration record; no event is sent unless a handler is given.
+
+**Events and latency:**
+- **O11. Ops wait behind unacknowledged input** (slices UD and UW; added to [Async and distributed](#async-and-distributed)). While a view has events in flight for an input, the view is the source of truth for its value. Each commit names the view's event ids it has seen. A `set` on that prop is applied to the view's mirror at once and shown when the last in-flight event for the node is acknowledged. IME composition counts as in flight.
+- **O12. Rate rules per handler** (slice UD): beside the offline rule a handler may declare `(:debounce seconds)`, `(:throttle seconds)` or `:on-blur`. The view applies it. `drawing-view`'s `pointer-rate` is one case.
+- **O13. Task ids** (slice U0.x): `task` takes `:id`; a later task with the same id supersedes the earlier one, whose result is dropped; `(cancel-task id)` is a command. A cancellable progress display is a `progress` node and a button.
+- **O14. Notifications with actions** (slice U0.x): `notify` takes action buttons (label and handler, as `alert`) and a key, so a later `notify` with the same key replaces it in place.
+- **O15. File transfer from the view's device** (slice UW): a view service, `files`, exposes what the user picked or dropped as a pathlib source; reading it is a `task` over the bulk side channel. `:on-drop` is allowed on any node.
+- **O16. Drag and drop inside the app** (slice UN): `:drag` on a node offers a payload (readable data); `:on-drop` delivers the payload with a position (`:before`, `:after` or `:on`, and the target key). The keyboard path is declared commands on the same items.
+
+**Recovery** (slice UD; added to [Offline and reconnect](#offline-and-reconnect)):
+- **O17. Input is replayed into a new run.** A view that gets a full tree from a run with a new run id sends a change event for each input whose local value differs from the tree, before its outbox. A node opts out through its offline rule.
+- **O18. Hibernate and resume.** A program may supply a pair of generic functions (model to serializable state, and back). A run with no view for a while may store the state and stop; it resumes on the next attach. This replaces "the protocol does not" in "When the run is gone" for programs that supply the pair; others are unchanged.
+
+**Commands and keys** ([command.md](command.md); slice UC here):
+- **O19. Key-binding resolution** is command-protocol's: bindings are data, resolved by scope, with a user layer.
+- **O20. Slots.** A `slot` node is a named place in a tree. A contribution is data: a command for a menu or toolbar slot, a UI part for a view slot, each with an order and an availability rule.
+- **O21. A picker for arguments.** A filterable list with asynchronous items, single or multiple choice, a step counter and a back step. The command palette is one instance; the missing-argument flow uses it when the argument's schema is a choice from a source, and a `form-dialog` otherwise.
+- **O22.** Open question 8 (`presentation`) gets Embark's requirements: a default action per type, acting on a selected set, cycling between candidate targets, exporting a candidate set to a view, confirmation for destructive commands.
+
+**Agent access** (slice UA.x; added to [Agent access](#agent-access)):
+- **O23. Roles, states and actions are ARIA's and AccessKit's.** Roles for every node above (link, heading, list, option, radio, switch, slider, progressbar, tree, the grid family, toolbar, tooltip, status, log, separator, landmarks). States: expanded, selected, pressed, checked with mixed, invalid, required, read-only, busy, current, level, position in set and set size, value now, minimum, maximum and text. Actions: AccessKit's 22, with its custom action carrying a declared command.
+- **O24. A tree-text matcher:** `(ui-tree-matches tree template)` with partial matching; `ui-find` matches names by exact string, substring or regular expression.
+- **O25. Lints:** `a11y-violations` uses axe-core's rule ids as kind names, for the rules that need no rendering (naming and structure). The two existing kinds map to `label` / `button-name` and `image-alt`.
+- **O26. Secrets path:** `ui-act … :change` on a secret field takes a reference that the image resolves, never a literal. A literal signals `ui-not-actionable` with reason `:denied`. The log line carries the reference only.
+- **O27. MCP Apps** (slice UX, with the A2UI bridge). Out: a window served by the webview backend is offered as an MCP App, so it shows inline in a compliant chat client; lisp-mcp serves it. In: an MCP App from another server is a UI part (a proxy in an aggregate) where the view has a web engine. The tree resource is renamed `lisp-ui://{run}/tree`, since MCP Apps uses `ui://`.
+
+**Platform:**
+
+| Capability | Where it goes |
+|------------|---------------|
+| A second launch of a single-instance app, with its arguments; deep links | `app-event` kinds `:second-instance` and `:open-url`; registration is `cl-repo bundle` (U3) |
+| Sleep, resume, lock; displays added, removed or rescaled | `app-event` kinds `:power` and `:displays` |
+| Reduced motion, high contrast, text scale, screen reader running | facts about the view, for `choose` rules |
+| Badge count, recent documents, dock or jump-list menu, printing, share sheet | view services |
+| Autostart, auto-update | delivery (U3) |
+| Window state between launches | the restoration record |
+
+---
+
 ## Testing
 
 ### U0: headless
@@ -848,7 +910,7 @@ Efforts are for one senior developer, from [§4.2](../research/native-ui.md#42-b
 | Slice | Delivers | Repos | Needs | Effort |
 |-------|----------|-------|-------|--------|
 | **U0** | ui-protocol 0.1.0: program GFs, commands, subscriptions, nodes, reconciler, run loop, `ui-call`, conditions, `ui-protocol/headless`, `ui-protocol/gallery`, the sealed tests above | new `egao1980/ui-protocol`; canvas-protocol 0.4.0 (export-only); cl-stack-systems imports: `trivial-main-thread` and its dependencies | canvas-protocol 0.4.0 published | 2–3 weeks |
-| **UA** | ui-protocol 0.3.0: [agent access](#agent-access): the agent tree, `ui-act` and `backend-perform`, `ui-wait-for`, `ui-watch`, `ui-runs`, access policy, the four headless suites. Then the lisp-mcp tools and the `ui://` resource | `egao1980/ui-protocol`; `egao1980/lisp-mcp` (no new repo) | U0; policy-protocol | 1–2 weeks |
+| **UA** | ui-protocol 0.3.0: [agent access](#agent-access): the agent tree, `ui-act` and `backend-perform`, `ui-wait-for`, `ui-watch`, `ui-runs`, access policy, the four headless suites. Then the lisp-mcp tools and the `lisp-ui://` resource | `egao1980/ui-protocol`; `egao1980/lisp-mcp` (no new repo) | U0; policy-protocol | 1–2 weeks |
 | **U1** | ui-backend-webview 0.1.0: tree → canvas HTML; DOM events → htmx POST → `ui-dispatch`; ops → out-of-band swaps over SSE; rpc-backend-htmx on `127.0.0.1:0` with the token gate and strict CSP; `:in-process`, `:helper` and `:browser` modes | new `egao1980/cl-stack-webview` (webview/webview natives for 4 targets, a thin CFFI layer, the helper executable); new `egao1980/ui-backend-webview` | U0; rpc-backend-htmx; WebView2 SDK headers on the Windows builder | 3–4 weeks + overlay CI |
 | **U2** | ui-backend-iup 0.1.0: ops → `IupCreate` / `IupSetStrAttribute` / `IupAppend` + `IupMap` / `IupDetach` / `IupDestroy`; one callback per signature dispatching by handle; the probes | new `egao1980/cl-stack-iup` (a CFFI binding generated from the IUP 4.0.0 headers, generated output committed; IUP built from iup-go's C sources with CMake per target: Cocoa, Win32, GTK3; WinUI and GTK4 variants later); new `egao1980/ui-backend-iup` | U0; the manual a11y check | 5–8 weeks |
 | **U3** | `cl-repo bundle`: `save-lisp-and-die` plus the overlay natives into a `.app` (`Contents/Frameworks`, `@rpath`, codesign, notarization), a Windows installer and a Linux package; a toplevel that runs `run-ui` on thread 0 | `egao1980/cl-repository` (no new repo) | U1 or U2; an entitlements spike for SBCL under the hardened runtime | 3–5 weeks |
@@ -867,7 +929,16 @@ Added 2026-12-12 (no efforts estimated yet):
 | **UD** | the async, distributed and offline rules in the run engine: view ids on requests, link states (`:away`, `:back`), the outbox contract with event ids, resync by commit, cancel after the away period, `view-event`, the headless scripts for them. Lands with UV | U0 |
 | **UW** | the wire contract (F15) as a written, versioned spec with a conformance suite any view implementation runs; view services (F14) | UD |
 | **UL** | windowed collections (F11), `choose` with logic-protocol matching (F12), restoration records and hand-off (F5), `:run-key` re-parenting (F1) | U0; logic-protocol; UV for the per-view parts |
-| **UX** | A2UI bridge (F16) | UW; ag-ui-protocol, schema-protocol-json |
+| **UX** | A2UI bridge (F16); MCP Apps out and in (O27) | UW; ag-ui-protocol, schema-protocol-json; lisp-mcp |
+
+Added 2026-12-24 (decision 24; no efforts estimated yet):
+
+| Slice | Delivers | Needs |
+|-------|----------|-------|
+| **UN** | the wider vocabulary and node state: O1–O10 and O16. A canvas-protocol minor for the new components, then a ui-protocol minor | U0; canvas-protocol; windowed collections (UL) for `tree`, `listbox` and `combobox` |
+| **UA.x** | agent-access vocabulary, the tree-text matcher, axe-rule lints, the secrets path (O23–O26); the resource rename | UA; UN for the new roles |
+
+O11, O12, O17 and O18 join UD. O13, O14 and the new `app-event` kinds join U0.x. O15 and the platform services join UW. O20 and O21 join UC; O19 is command-protocol's.
 
 The webview backend rules are part of U1. Raw input on `drawing-view` is part of U4.
 
@@ -911,12 +982,11 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 19. *(closed: local state is held by a local model; views need no rule evaluator.)*
 20. **Wire contract (F15):** part of ui-protocol, or a layer of its own between the protocol and the backends?
 21. **A2UI bridge (F16):** which direction first: our tree out to A2UI renderers, or agent-made A2UI surfaces in as UI parts?
-22. **The open-source library check** ([ui-oss-libraries.md](../research/ui-oss-libraries.md), 2026-12-24): which of O1–O27 to take. In short:
-    - **Vocabulary (O1–O6):** more leaf nodes (slider, progress, switch, radio group, image, link, heading, list, toolbar, status bar), `scroll` and `split` containers, `tree`, `listbox` and a searchable `combobox`, tooltip and context menu as common slots, `popover`, a dismiss rule on overlays; pickers chosen from the schema.
-    - **Node state (O7–O10):** required, read-only, invalid with an error text; one selection model; `:busy`; props the view owns after an initial value.
-    - **Events (O11–O16):** hold ops behind unacknowledged input; debounce and throttle per handler; task ids with latest-wins and cancel; notifications with actions; file transfer from the view's device as a view service; drag and drop.
-    - **Recovery (O17, O18):** a view replays its input into a new run; hibernate and resume.
-    - **Commands (O19–O22, for command.md):** key-binding resolution by scope; named slots other systems contribute to; a picker for arguments; Embark's lessons for question 8.
-    - **Agent access (O23–O27):** roles, states and actions fixed to ARIA and AccessKit; a tree-text matcher; axe rule ids as lints; a secrets path; MCP Apps in both directions. The `ui://{run}/tree` resource name collides with MCP Apps' `ui://` scheme.
-    - **Platform:** second instance, deep links, power, displays and system accessibility settings as `app-event` kinds, view services and view facts.
-    - The note's own open questions (theming with design tokens, several locales in one run, docking, record and replay) are listed there.
+22. **Left open by the open-source library check** (O1–O27 themselves are decision 24):
+    - **Order:** which UN nodes come before U1: all, or the ones the gallery tool windows need (`tree`, `scroll`, `split`, `progress`, `image`)?
+    - **Docking:** a `dock` node later, or left to `split`, `tabs` and re-parenting?
+    - **Theming:** may a run hand a view a design-token set (DTCG 2025.10), with semantic tone and size on nodes, or is the look entirely the backend's?
+    - **Several locales in one run:** is the locale part of the view class, or do strings travel as message references resolved on the view's side through i18n-protocol?
+    - **MCP Apps out:** before or after the A2UI bridge?
+    - **Record and replay:** a message recorder and a time-travel tool window in the gallery (slice UT)?
+23. **Concurrent modification.** Several views and agents feed one queue in arrival order; a stale event is refused and reported; O11 protects in-flight typing. Not covered: merging simultaneous edits to one value, edit locks or "someone else is editing" indicators, and a version check when an overlay is accepted. Not surveyed yet (the library check touched only Vaadin's shared signals and ipywidgets' echo updates).

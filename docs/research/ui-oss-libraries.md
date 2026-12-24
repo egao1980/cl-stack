@@ -12,7 +12,9 @@
 
 I checked three facts against the sources myself: AccessKit's action list (22 variants), LiveView's in-flight event rule, and that the MCP Apps repository carries a dated specification. The rest is as the passes reported it. Items they could not confirm on a primary source are marked **(unverified)**. Nothing was built or run.
 
-Follows [native-ui.md](native-ui.md) (binding candidates, licences, payloads), [clog.md](clog.md), [clim.md](clim.md) and [flutter.md](flutter.md). Those asked "what can we build on" and "how is it designed". This note asks "what do users of these libraries get that ours would not". Proposals are numbered **O1–O27**. None is in the briefs yet.
+Follows [native-ui.md](native-ui.md) (binding candidates, licences, payloads), [clog.md](clog.md), [clim.md](clim.md) and [flutter.md](flutter.md). Those asked "what can we build on" and "how is it designed". This note asks "what do users of these libraries get that ours would not". Proposals are numbered **O1–O27**.
+
+**Accepted (user, 2026-12-24):** all of O1–O27. They are ui.md decision 24 and the "Accepted from the open-source library check" section of command.md. The text below is the note as written before that answer.
 
 ---
 
@@ -187,11 +189,12 @@ Electron, Tauri and Wails agree on what a desktop app expects from its shell. No
 ## 5. Open questions
 
 1. **O1–O3:** which of the new nodes go in before U1: all, or the ones the gallery tool windows need (`tree`, `scroll`, `split`, `progress`, `image`)?
-2. **O7–O9:** field states, the selection model and `:busy` as common props: accept?
+2. *(closed: O7–O9 accepted.)*
 3. **Docking:** a `dock` node later, or left to `split`, `tabs` and re-parenting?
 4. **Theming.** The Design Tokens format reached a stable report (2025.10: colour, dimension, typography, shadow and other types; sets and modifiers for light, dark and density). canvas-protocol already has a theme through css-protocol. Should a run be able to hand a view a token set, with semantic tone and size on nodes (`badge` has `status` today), or is the look entirely the backend's?
 5. **One tree, several locales.** Views of one run may differ in language and direction. Is the locale part of the view class (one mirror per locale), or do strings travel as message references that the view's side resolves through i18n-protocol?
-6. **O18:** should a run be able to hibernate and resume through program-supplied save and restore functions?
+6. *(closed: O18 accepted.)*
 7. **O19 and O20:** key-binding resolution and slots: in command-protocol's first contract (K0), or a later slice?
 8. **O27:** MCP Apps out (our windows inline in chat clients): wanted, and before or after the A2UI bridge?
 9. **Record and replay.** Messages are data, so a run can be recorded and replayed. Iced 0.14 ships a time-travel debugger and shareable end-to-end test files on the same property. Add a recorder and a replay tool window to the gallery (slice UT)?
+10. **Concurrent modification** (user, 2026-12-24) was not surveyed: merging simultaneous edits to one value (Yjs, Automerge), edit locks and "someone else is editing" indicators, version checks when an overlay is accepted. The passes touched only Vaadin's shared signals and ipywidgets' echo updates.
