@@ -758,7 +758,7 @@ What the next slices get from UD, and what they add:
 - **UV** ([cl-stack#1102](https://github.com/egao1980/cl-stack/issues/1102)): the view list and classes. It adds one mirror per view class, `ui-view` with the class, echo suppression per view (in UD a value a view reported is echoed for the whole run, so another display gets no `set` for it), attach to a subtree, access per view.
 - **UR** ([cl-stack#1103](https://github.com/egao1980/cl-stack/issues/1103)): commit numbers, events with their base commit, results, the event rules as a logic program. It adds the fact base, `:if-unchanged` and `:rebase`, `explain` on a refusal, attribution, `ui-changes-since`, `ui-stale-change`.
 - **UW** ([cl-stack#1104](https://github.com/egao1980/cl-stack/issues/1104)): the event and result plists, the frame `(kind ops commit)`, link states, `ui-resync`. It adds the serialized form, acknowledgements (the cap on remembered results), O11, O12, O15, O17, view services.
-- **UM** ([cl-stack#1105](https://github.com/egao1980/cl-stack/issues/1105)): the transitions, the at-most-once rule and the stale rule as stated here are what the `defspec` models; the headless view is the replay driver.
+- **UM** ([cl-stack#1105](https://github.com/egao1980/cl-stack/issues/1105)): the transitions, the at-most-once rule and the stale rule as stated here are what the `defspec` models; the headless view is the replay driver. See [UM contract](#um-contract).
 
 ### Tests (slice UD, headless)
 
@@ -769,6 +769,83 @@ What the next slices get from UD, and what they add:
 | `resync-test` | commit numbers; the second value of `ui-tree` and `ui-act`; `ui-watch :commit`; `ui-resync` with ops and with the whole tree; a headless view following commits and resyncing on return |
 | `away-cancel-test` | away for ever by default; `:away-timeout` on the virtual clock; back in time; the cancel forms when the last view goes; none while a view is left; the outbox of a view given up on |
 | `wait-deadline-test` | ui-protocol#14: two timers due at the deadline of `ui-wait-for` |
+
+### UM contract
+
+**Contract (slice UM, ui-spec 0.1.0, 2026-12-24).** X14: a checked model of the [UD contract](#ud-contract) above. One `defspec`, `ui-run-model`, is a CLOS protocol and a Quint module (`UiRun`, instance `UiRunTest`). Quint checks its invariants; traces of the model are frozen and replayed against a headless ui-protocol run and its scripted views. The model is of the contract, not of the code: where ui-protocol leaves the contract, the replay diverges and the divergence is filed on ui-protocol. What the contract decided is in [UM contract decisions](#um-contract-decisions).
+
+**Where it lives.** [egao1980/ui-spec](https://github.com/egao1980/ui-spec), on the pattern of http2-spec: system `ui-spec` (the model; depends on spec-protocol only), `ui-spec/headless` (the driver; depends on ui-protocol and `ui-protocol/headless`), `ui-spec/tests`. It uses only what ui-protocol, spec-protocol and spec-backend-quint export.
+
+**What is modelled.** The tree is one node with one handler, and at most one request. Constants of the instance: `views` (the ids 1 and 2), `max-commit` 4, `max-events` 2 per view, `history` 1 (the run's `:commit-history`).
+
+| Part of UD | In the model |
+|-----------|--------------|
+| Commits | `commit` (1 after the first mount). The program commits in four ways: `commit-plain` (another prop), `commit-handler` (sets the prop that holds the handler), `commit-remount` (the node again, under a new handle), `commit-ask` (mounts the request). An applied event is no commit (D11) |
+| Views and links | `link` per id: `:connected`, `:away`, `:detached` (also for an id never attached). `attach-view`, `drop-view`, `return-view`, `close-view`; `used` and `given-up` are the ids ever attached and given up |
+| Frames | `view-commit` per view. A connected view takes each commit. `last-frame` is what an attach (`:tree-frame`) or a return answered: `:ops-frame` while the run keeps every commit after the view's (`view-commit >= commit - history`), else `:tree-frame` |
+| A view's events | `fire-event`: the next id, made against the view's commit. Connected: delivered at once. Away: queued in `outbox` (offline rule `:queue`). `made-at` keeps the commit of each event |
+| Results | `last-results`: what the last action was answered, in order (`:queued`, `:applied`, `:refused-gone`, `:refused-stale`, `:refused-detached`). `results` is the first result the view got per id, `remembered` what the run remembers, `applied` the ids that went through dispatch, in order |
+| The default event rules | `judge`: made before the last remount → `:gone`; else made before the last change of the handler, or older than the kept commits (`made < commit - history`) → `:stale`; else applied. `:disabled` and `:no-handler` are not modelled |
+| At most once | `deliver-one`: an id the run remembers gets that result again and is not applied again. `resend-event` sends an event again, as it was sent |
+| An away view that sends is back (D10) | `resend-event` from `:away`: `:connected`, with the commit it had. Such a view is in `lagging` until the next commit, which brings it up to date |
+| Giving up | `close-view`, and `expire-away`: the clock passes the away timeout, so every view that is away is given up (time moves only there). When no view is left and the request is pending: its cancel form, and the program takes the request down (`cancels`, one commit) |
+| A given-up id | `reattach-view`: the contract (D2: never used again), nothing changes. `reattach-fresh`: not the contract, ui-protocol 0.4.0 as built ([ui-protocol#18](https://github.com/egao1980/ui-protocol/issues/18), 1): a new view with nothing remembered |
+
+**Invariants** (`ui-spec:*invariants*`).
+
+| Invariant | Says | From |
+|-----------|------|------|
+| `at-most-once` | no event id goes through dispatch twice, whatever the order of drops, returns and resends | UD events 2, D9 |
+| `every-event-has-one-result` | an event is in the outbox or has a result, never both and never neither | Offline and reconnect, 3 |
+| `results-agree` | a result the run remembers is the result the view got | D9 |
+| `returned-view-is-current` | a connected view is on the run's commit, unless a send brought it back and no commit followed | Offline and reconnect, 1; D10 |
+| `detached-is-final` | a view never moves out of `:detached` | UD views, D2 |
+| `no-apply-after-detach` | no event of a given-up view goes through dispatch | UD events 6 |
+| `no-request-outlives-views` | a request that a view was asked is not pending once no view is left | D21, D22 |
+
+**Steps and scenarios.** `ui-spec:*steps*`: the default `step` (every action of the contract but `reattach-view`), `reattachStep` (with it) and `asBuiltStep` (with `reattach-fresh`). The invariants hold on the first two. On `asBuiltStep`, `detached-is-final`, `at-most-once` and `no-apply-after-detach` fail: that is the deliberately broken variant, and its counterexamples are fixtures. `ui-spec:*scenarios*` names Quint expressions whose violation is a trace that reaches a case worth replaying: `:stale`, `:gone`, `:tree-frame`, `:cancel`, `:lagging`, `:detached-refusal`, `:queued-applied`. Nine `run`s state the UD examples as Quint tests.
+
+**The driver** (`ui-spec/headless`, package `ui-spec.headless`).
+
+| Name | Does |
+|------|------|
+| `headless-driver` | a `spec-protocol.mbt:mbt-driver` |
+| `(make-headless-driver &key commit-history away-timeout)` → driver | `commit-history` defaults to the instance's `history`; `away-timeout` to a positive number of seconds of the virtual clock |
+| `(driver-run driver)` | the headless run of the current replay, or NIL |
+| `(driver-view driver id)` | the scripted view (`stack-ui-headless:headless-view`) first attached under ID, or NIL |
+| `(driver-stop driver)` → NIL | stops the run and forgets it; does nothing without one |
+
+- `mbt-init` stops the run of an earlier replay and starts a headless run of the driver's own program: one node with a handler, mounted under a container, and an alert with `:on-close` while the request is pending. The program logs the view and the payload of each message of the handler, counts cancel forms, and takes the alert down on one.
+- `mbt-apply` maps an action to the script, then runs the batch (`ui-step`): `attachView` `make-headless-view :id v`; `dropView`, `returnView`, `closeView` `headless-view-drop`, `-return`, `-close`; `fireEvent` `headless-view-fire` with the event's id as payload; `resendEvent` `headless-view-resend`; `expireAway` `ui-advance` by the away timeout; the four commits a message to the program. `reattachView` and `reattachFresh` attach the id again with `make-headless-view`; a `ui-error` there is the refusal. The first scripted view of an id stays the one `driver-view` returns and the one that fires and resends.
+- `mbt-observe` returns `commit`, `pending`, `cancels`, `link` (from `ui-view-link`), `viewCommit`, `outbox`, `results` (from the scripted views), `applied` (from the program's log, so not from the results), `lastResults` and `lastFrame`. `remountAt`, `handlerAt`, `madeAt`, `remembered`, `nextId` and the ghost variables (`used`, `givenUp`, `reattached`, `lagging`, `awaited`, `late`) are the model's own.
+- After each action the driver also compares, for every scripted view that is on the run's commit, `headless-view-snapshot` with `ui-snapshot`. A difference is a `spec-conformance-divergence` on the variable `tree` (restart `continue`).
+- An action the trace names and the driver does not know is a `spec-error`.
+
+**Tests** (`ui-spec/tests`; frozen traces and the golden file need neither Node nor Java).
+
+| Suite | Checks |
+|-------|--------|
+| `model-test` | the UD examples on the CLOS projection; the guards; the invariants on the as-built variant; the frozen traces on the CLOS driver; each scenario fixture reaches what it names |
+| `quint-test` | the golden `tests/fixtures/ui-run.qnt`; with quint: typecheck, the nine runs, simulation with all invariants on `step` and `reattachStep`, a violation of each as-built invariant on `asBuiltStep`, each scenario reached; with a JDK: a bounded check with Apalache |
+| `headless-test` | the driver's API and what it observes; the `link-step` and `scenario` fixtures conform; `:commit-history 0` is detected; a given-up id attached again: either the `link-reattach` traces conform and the `asbuilt` ones diverge at `reattachFresh` (the contract), or the `link-reattach` traces diverge at `reattachView` on `link` and the `asbuilt` ones conform (0.4.0), and nothing else; with quint: fresh simulations conform |
+
+Fixtures (`tests/fixtures`, written by `freeze-fixtures`, never by hand): `link-step-0..5`, `link-reattach-0..2`, `scenario-<name>-0`, `asbuilt-<invariant>-0`.
+
+### UM contract decisions
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | The model lives in its own repository, `egao1980/ui-spec` | The issue put the traces in ui-protocol's tests. A model inside ui-protocol is written by whoever writes the code, and its traces could only pin the version being built. Outside, it replays against published versions and uses the public interface only. Precedent: http2-spec |
+| 2 | The tree is one node, one handler and one request | The link, outbox and resync rules do not depend on the shape of the tree. `:disabled`, `:no-handler`, the offline rules `:drop` and `:block`, view classes, the `view-event` messages and the event rules as data stay with ui-protocol's own suites |
+| 3 | Results are in the state (`last-results`, `last-frame`) and every action is atomic | The replay compares state after each action; an answer that is not state would not be compared |
+| 4 | Dynamic maps are total over small domains (`:no-result`, commit 0) | spec-protocol's `put` is Quint's `set`, which needs the key; total maps also keep the state finite for TLC |
+| 5 | Time is one action, `expire-away` | The away timeout is the only timed rule of UD. With time moving only there, every away view has been away for the whole period |
+| 6 | `reattach-view` changes nothing; the contract does not say how the refusal is reported | D2 says the id is never used again; ui-protocol#18 leaves "signal or refuse" open. The driver takes a `ui-error` as the refusal |
+| 7 | The deliberately broken variant is ui-protocol 0.4.0 as built (`reattach-fresh`), kept as an action and a step of the same module | One module, so the variant cannot drift from the contract; its counterexamples show what the weakness of ui-protocol#18 costs: an event applied twice, and applied after the detach |
+| 8 | `returned-view-is-current` excepts a view that a send brought back (D10) until the next commit | D10 makes the view `:connected` without a frame. Stated as built; whether such a view should get a frame at once is filed on ui-protocol |
+| 9 | Which of the two outcomes for a given-up id holds is not fixed by the tests | The suite must stay green when ui-protocol starts to refuse the id. It accepts exactly the two outcomes and requires that one holds |
+| 10 | The scripted view is the driver's hands; `link` and `applied` are read from the run and the program's log | The observation must not come through the path under test: the results are what the view was told, the log is what the program saw |
+| 11 | Quint and the model checkers run on a developer's machine; CI replays frozen traces | CI has no Node and no Java |
 
 ## Composed models and UIs
 
