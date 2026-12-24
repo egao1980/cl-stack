@@ -4,7 +4,7 @@
 **Requested (user, 2026-12-24):** "we have sat / logic solver add linear / quadric programming / optimization to implement layout constraints and other similar problem solving (as protocol with backends)".
 **Builds on:** the [logic family](logic.md) (same conventions: problems as data, cores, certificates, sessions, exact rationals) · [conditions](conditions.md) · [API.md](../API.md)
 **First consumer:** layout constraints in [ui-protocol](ui.md#layout-constraints) (decision 27).
-**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). **OP5a built** (2026-12-24, [cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): `cl-stack-highs` **1.16.1.0** and `optimize-backend-highs` **0.1.0**, linear problems, with the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs). OP2–OP8, OP5a apart, are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0, OP1 and OP5a contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
+**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). **OP5a built** (2026-12-24, [cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): `cl-stack-highs` **1.16.1.0** and `optimize-backend-highs` **0.1.0**, linear problems, with the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs). **OP2 built** (2026-12-24, [cl-stack#1111](https://github.com/egao1980/cl-stack/issues/1111)): `optimize-protocol` **0.3.0** (quadratic objectives, squared levels, KKT certificates) and `optimize-backend-qp` **0.1.0**, in the same demo (sections 11 to 15). OP3–OP8, OP5a apart, are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0, OP1, OP2 and OP5a contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
 
 The logic family answers questions over facts (Datalog) and over Booleans (SAT, with pseudo-Boolean objectives). It has no numbers to solve for. This brief adds them: find values for real variables under linear constraints that minimise a linear or convex quadratic objective.
 
@@ -13,7 +13,7 @@ The logic family answers questions over facts (Datalog) and over Booleans (SAT, 
 | `optimize-protocol` (nick `stack-optimize`) | new `egao1980/optimize-protocol` | Variables, linear expressions, constraints with strengths, linear and quadratic objectives, `solve`, sessions, infeasibility cores, certificates and their checker. A brute-force reference backend for tests. No real backend inside | **OP0** |
 | `optimize-backend-simplex` | new `egao1980/optimize-backend-simplex` | The default: pure Lisp, exact rational arithmetic, primal and dual simplex, warm starts. Linear problems | **OP0** |
 | `optimize-backend-cassowary` | new `egao1980/optimize-backend-cassowary` | Incremental solving for interactive use: add and remove constraints, suggest values for edit variables, strengths; returns only what changed. The layout backend | **OP1** |
-| `optimize-backend-qp` | new `egao1980/optimize-backend-qp` | Convex quadratic objectives: active-set method, pure Lisp | **OP2** |
+| `optimize-backend-qp` | `egao1980/optimize-backend-qp` | Convex quadratic objectives and squared levels: a primal active-set method, pure Lisp, exact | **OP2** |
 | integer variables | in `optimize-backend-simplex` | Branch and bound over the simplex; `:integer` and `:boolean` variables | **OP3** |
 | `optimize-protocol/sat` | in `egao1980/optimize-protocol` (separate system) | The bridge to [sat-protocol](logic.md): a 0–1 problem as a pseudo-Boolean `minimize`, and back | **OP3** |
 | `logic-protocol/optimize` | in `egao1980/logic-protocol` (separate system) | The bridge to Datalog: variables, constraints and objective terms derived as facts; the delta of facts becomes add and remove in a session | **OP4** |
@@ -439,6 +439,145 @@ Package `optimize-backend-cassowary`. Depends on `optimize-protocol` 0.2.0 only.
 
 ---
 
+## OP2 contract: optimize-protocol 0.3.0, optimize-backend-qp 0.1.0
+
+This section is the contract for slice OP2 ([cl-stack#1111](https://github.com/egao1980/cl-stack/issues/1111)). It adds to the OP0 and OP1 contracts; what they fixed stays as it is unless a line here says otherwise, and every 0.2.0 caller keeps working. Where it differs from the sketch, this section decides for 0.3.0. Everything here is a locked decision.
+
+### Problem grammar (0.3.0)
+
+```
+single      ::= (:minimize q) | (:maximize q)
+q           ::= real | name | (+ q…) | (- q q…) | (* q…) | (/ q d…) | (square q)   ; degree at most 2
+relation    ::= (<= e e) | (>= e e) | (= e e)           ; e: a q whose normal form has no quadratic term
+violation   ::= NIL | :absolute | :squared | ((level kind)…)   ; kind: :absolute | :squared
+```
+
+- **Degree.** A number has degree 0, a name degree 1. `+` and `-` have the largest degree of their arguments, `(* q…)` the sum, `(/ q d…)` that of `q` (every `d` is constant and non-zero, as before), `(square q)` twice that of `q`; it takes exactly one argument, and `square` is recognised by its name in any package. The degree is read off the form, before anything cancels. A degree above 2 (`(* x y z)`, `(square (square x))`, `(square (* x y))`, and `(* x y (- z z))` although its value is 0) and `(square)` or `(square a b)` are an `optimize-syntax-error`. So `(square (- x 3))`, `(* x y)`, `(* (+ x 1) (- y 2))` and `(* 1/2 (square x))` are quadratic expressions; `(square 3)` is the constant 9.
+- **Normal form.** A quadratic expression is `Σ q_xy · x · y + Σ c_x · x + k`: the coefficient of `x · y` is the whole coefficient of that product (`(* x y)` and `(* y x)` are one term; `(square (+ x y))` has the coefficient 2 on `x · y`), and the coefficient of `x · x` is that of `x²`. There is no factor 1/2 in the convention. Terms that cancel are dropped: `(- (square x) (* x x))` is 0 and linear.
+- **Quadratic terms are for objectives.** In `linear-form` and in each side of a relation, an expression whose normal form keeps a quadratic term is an `optimize-syntax-error`, as before; one whose quadratic terms cancel is now linear there (`(<= (- (square x) (* x x) y) 1)` is a row; `(<= (* x y) (* y x))` is refused, each side being read on its own). Quadratic constraints are not in 0.3.0.
+- **Violation.** `make-problem` and `read-problem` take `:violation`. NIL and `:absolute` mean what 0.2.0 does. `:squared` makes every level squared. A list gives the kind per level, `((:weak :squared))`; a level it does not name is `:absolute`. A kind other than the two, a level the problem does not have, a level named twice and a malformed entry are an `optimize-syntax-error`.
+- **The total of a squared level** is the sum of weight times the *square* of the violation over its rows; the violation of a row is what 0.2.0 defines. The total of an absolute level is as before. Nothing else in "Optimal" changes: the levels strongest first, then the objectives in order, compared lexicographically. So a squared level spreads its error over its rows (weights `w` leave errors in proportion `1/w` where the rows compete for one quantity), an absolute level puts it on as few rows as it can, and a problem may have both.
+- **Convex.** A `:minimize` objective is convex when its quadratic part is positive semidefinite (`Σ q_xy d_x d_y >= 0` for every direction `d`); a `:maximize` objective when it is negative semidefinite. Linear objectives and the totals of levels are always convex. A problem with an objective that is not convex is still a problem: it can be built, printed and read. What it requires (`:nonconvex`) no backend of this slice has.
+- **Not in 0.3.0** (each an `optimize-syntax-error` until its slice): quadratic terms in constraints, `(expt e n)`, `:kind :boolean`.
+
+### Surface added in 0.3.0
+
+```lisp
+;; the problem
+(make-problem &key variables constraints objective levels violation) → problem
+(problem-violation p) → ((level . kind) …)   ; every level in force, strongest first; kind :absolute | :squared
+(problem-form p)            ; as 0.2.0; ends with :violation V, as given, only when a non-NIL one was given (after :levels)
+(read-problem form)         ; takes :violation
+
+;; normal forms
+(quadratic-form q) → quadratic, terms, constant
+   ;; quadratic: (((x . y) . coefficient) …), no zero coefficients. Names are ranked by first occurrence in Q,
+   ;; read left to right; a pair has its earlier name first; the pairs are sorted by the rank of their first
+   ;; name, then of their second. terms: the linear part, ((name . coefficient) …) in rank order, no zero
+   ;; coefficients. constant: the constant part.
+   ;; Of an expression with no quadratic term left: NIL and the values of linear-form.
+(linear-form e)             ; unchanged; a quadratic term left in the normal form is an optimize-syntax-error
+(problem-objective-stages p) → ((sense terms constant) …) | ((sense terms constant quadratic) …)
+   ;; a stage with quadratic terms has them as its fourth element; a linear stage has three, as in 0.2.0.
+   ;; terms, constant and quadratic are the values of quadratic-form on the objective's expression.
+(problem-objective-terms p) → sense, terms, constant [, quadratic]  ; of the first objective: three values as in 0.2.0
+                                                                    ; when it is linear, a fourth when it has quadratic terms
+(problem-requirements p)    ; as 0.2.0, then :quadratic, then :nonconvex, as they apply
+(problem-convex-p p) → T | NIL, index, direction
+   ;; NIL: the 0-based index of the first objective that is not convex, and a direction ((name . d) …)
+   ;; (no zeros, declaration order) along which its quadratic part has the wrong sign:
+   ;; Σ q_xy d_x d_y < 0 under :minimize, > 0 under :maximize.
+(restrict-problem p ids)    ; keeps the violation
+(problem-violations p values)        ; unchanged: the amounts, not squared, not weighted
+(problem-violation-totals p values)  ; a squared level: Σ weight · amount²
+
+;; conditions
+optimize-non-convex         ; an optimize-unsupported
+   optimize-non-convex-objective (the index), optimize-non-convex-direction (the direction)
+;; capabilities gain :quadratic :nonconvex
+```
+
+**Requirements.** `:quadratic`: an objective has a quadratic term, or a level that has a soft row is squared. `:nonconvex`: an objective is not convex. The order is `(:linear)`, then `:integer`, `:strengths`, `:lex`, `:quadratic`, `:nonconvex` as they apply. A problem that 0.2.0 accepts has the requirements it had.
+
+**Convexity is checked in the protocol**, exactly, when the problem is made: a symmetric elimination over rationals, no backend and no tolerance. `problem-convex-p` returns what was found; the direction is a certificate anyone can check by one sum.
+
+**`solve`.** The checks of 0.2.0 run with the two new requirements. A backend without `:quadratic` is refused a problem that requires it with `optimize-unsupported` (missing `(:quadratic)`), never approximated. A problem that requires `:nonconvex`, on a backend that does not declare it, is refused with `optimize-non-convex`: an `optimize-unsupported` whose missing list has `:nonconvex` (and whatever else is missing), with the objective's index and the direction. Both come before the backend runs and offer `use-backend` as before; `optimize-non-convex` also offers `use-value` (one argument, a problem): `solve` goes on with that problem in place of the one given, and its checks run again. `make-session` signals the same conditions with `use-backend` only. `:strengths` and `:lex` are still never missing.
+
+**Stages.** The protocol solves by stages as in 0.2.0, through any backend that lacks `:strengths` or `:lex`. A stage of a squared level, and a stage of an objective with quadratic terms, is a problem that requires `:quadratic` (and `:linear`, and `:integer` if the problem does); the other stages require what they did. So a backend with `:linear` and `:quadratic` answers problems with squared levels, with mixed levels and with quadratic objectives inside `:lex`, exactly, and a backend with `:strengths` and `:lex` of its own must declare `:quadratic` to be given such a problem (it then honours the kind of every level itself). Holding a quadratic stage at its optimum needs only linear rows, so the later stages are no harder than before. An objective that is not convex cannot be held that way: on a backend that declares `:nonconvex` and lacks `:lex`, a problem whose non-convex objective is not its last is refused with `optimize-unsupported`, missing `(:lex)`, the one case in which `:lex` is missing (no backend of this slice declares `:nonconvex`). What the stages are is still the protocol's business.
+
+**The optimum of a squared level is one vector.** The violations of the rows of a squared level are the same at every optimal point, so `solution-violations` of such rows is determined by the problem; the values need not be.
+
+**Solutions and certificates.** `make-solution` computes `solution-objective` with the quadratic part. For a problem that requires `:quadratic` and neither `:strengths` nor `:lex`, answers carry duals and certificates of the 0.1.0 shapes:
+
+- **Duals** are still the rate of change of the optimal objective per unit of a row's right-hand side, with the 0.1.0 signs. With the gradient `g = c + H x` at the optimal point (`H`: `H_xx = 2 q_xx`, `H_xy = q_xy`): `Σ y_i a_i = g` exactly.
+- **`check-certificate`** on a convex problem that requires `:quadratic`: an `:optimal` claim is accepted when the values satisfy every row (`:infeasible-point`), the dual signs are right (`:dual-sign`), `Σ y_i a_i = c + H x` for every variable (`:stationarity`) and `g · x = Σ y_i b_i` (`:duality-gap`; with stationarity this is complementary slackness). These are the KKT conditions, and for a convex problem they prove the optimum. For a linear problem they are the 0.1.0 checks. An `:unbounded` claim: as 0.1.0, and the ray must also have no curvature: `Σ q_xy d_x d_y = 0`, else `:not-improving`. An `:infeasible` claim: unchanged. A problem that requires `:nonconvex`: `:optimal` and `:unbounded` claims are refused with `:unsupported`.
+- With `:strengths` or `:lex`: as 0.2.0 (no duals and no certificate for `:optimal` and `:unbounded`; Farkas for `:infeasible`).
+
+**Sessions.** A session's problem keeps its `:violation`; `session-problem` has it. A wish follows the kind of its level. A backend with `:sessions` reads the kinds from the problem given to `backend-session`; the change stream is unchanged. A backend without `:quadratic`, with `:sessions` or re-solving, is refused at `make-session` when the problem requires `:quadratic`, and at the change that would make it required (`optimize-unsupported`, the session as it was), as for any capability; an edit variable at a squared level is such a change at `add-edit-variable`, as `:strengths` is in 0.2.0. On a backend with `:quadratic` and without `:sessions` the re-solving session works as it is. The objective of a session still does not change.
+
+**Numbers.** Unchanged: everything is read as rationals, and a convex quadratic problem with rational data has a rational optimum, so exact backends stay exact. Tolerances for float backends are not in 0.3.0 ([optimize-protocol#5](https://github.com/egao1980/optimize-protocol/issues/5), [optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6)); what OP2 settles for them is that a quadratic stage is held by linear rows, so one slack rule will cover linear and quadratic stages alike.
+
+### Conformance (0.3.0)
+
+The reference backend gains `:quadratic`: `(:linear :quadratic :exact :duals :certificate)`. It answers a convex quadratic problem by enumeration (every set of rows taken as equalities, the KKT system solved exactly), with duals, a Farkas certificate or a point and a ray. It is still exponential and for problems of a few variables. Through the protocol's stages it is the oracle for squared levels as well.
+
+`run-conformance` gains, for a backend that declares `:quadratic` (the tests are skipped for one that does not, which is refused instead: one test checks the refusal): fixed convex problems worked out by hand (a projection onto a line and onto a corner; an optimum inside the region; a singular quadratic part; a maximised concave objective; an unbounded direction with no curvature; an exact `1/3`); duals and certificates of those, accepted as given and refused when tampered with; generated convex problems compared with the reference by status and objective, their certificates checked; squared levels (space shared evenly; weights; a squared level under an absolute one and the reverse; violations equal to the reference's, row by row); a quadratic objective in `:lex`; a re-solving session with a squared level; budget. For every backend: a non-convex problem is refused with `optimize-non-convex`, and the direction it reports has the wrong sign. Generators that backend tests need (`random-quadratic-problem` among them) are exported from `optimize-protocol/conformance`.
+
+### optimize-backend-qp 0.1.0
+
+Package `optimize-backend-qp`. Depends on `optimize-protocol` 0.3.0, and may use `optimize-backend-simplex` through its public interface (a feasible starting point, the Farkas certificate of an infeasible problem). No other dependency.
+
+```lisp
+(make-instance 'qp-backend)
+(backend-capabilities b) → (:linear :quadratic :exact :duals :certificate)
+(qp-backend-statistics b) → (:iterations n …)     ; of the last solve on B; a plist, :iterations is contract
+```
+
+- A method for convex quadratic problems in exact rational arithmetic: no floats and no tolerance. The method is the backend's choice (a primal active-set method is the brief's proposal) under these requirements: it terminates on degenerate problems; it takes a quadratic part that is singular or zero (a linear problem is a quadratic one), free variables, bounds, equalities, redundant and constant rows; it returns duals and a certificate with every `:optimal` answer, a Farkas certificate with every `:infeasible` one, a point and a ray with every `:unbounded` one, each accepted by `check-certificate`.
+- Strengths, squared levels, `:lex` and sessions come through the protocol (stages, the re-solving session). It declares none of them in 0.1.0.
+- Budget: one step per iteration of its main loop, at least one per solve, with `signal-budget-exceeded` as every backend.
+- Loading the system sets `*optimize-backend*` to a `qp-backend` when it is NIL at the time its own files load. If it depends on `optimize-backend-simplex`, that system loads first and the default is then a `simplex-backend`; choosing by requirement is [optimize-protocol#7](https://github.com/egao1980/optimize-protocol/issues/7).
+- Statistics are those of the last `backend-solve` call on B (through the stages that is the last stage); `:iterations` is a non-negative integer.
+- Tests: the protocol's conformance suite on a `qp-backend`; least-squares problems worked out by hand (a fit of a line through points; even spacing; a share of a width by squared weak wishes, with weights); status and objective equal to the reference backend on generated convex problems; larger generated problems (beyond the reference's reach) whose certificates `check-certificate` accepts; linear problems equal to `optimize-backend-simplex` in status and objective; statistics.
+- Not in 0.1.0: doubles, warm starts, sessions of its own, `:strengths` and `:lex` of its own.
+
+### Where 0.3.0 departs from the sketch and the OP2 row
+
+| Sketch or slice table | 0.3.0 | Why |
+|---|---|---|
+| `(:minimize (+ (* 1/2 (square e)) …))` | `(square q)` and products up to degree 2, no implied 1/2 | the objective means what it says; `(* x y)` falls out of the degree rule |
+| `(violation :absolute)` per problem | per problem or per level | a layout wants alignment absolute and "share the space" squared in the same problem |
+| a non-convex objective | data that requires `:nonconvex`; refused at `solve` with `optimize-non-convex`, a direction as the witness, restarts `use-backend` and `use-value` | the heuristic and native non-linear slices (OP8, OP5e) need to be given such problems; refusing at `make-problem` would close that |
+| convexity | on the whole space, not on the feasible region | one exact check in the protocol, the same for every backend; an objective convex only on the region is refused |
+| `optimize-backend-qp` "on the simplex backend's linear algebra" | on the simplex backend's public interface only, or on none | the simplex backend exports no linear algebra, and internals are not shared between systems |
+| "exact where the problem is; doubles as an option" | exact only | as for Cassowary: measure first |
+| duals and certificates | the 0.1.0 shapes, checked by the KKT conditions | one checker for linear and quadratic answers |
+| squared levels on the Cassowary backend | refused (`:quadratic` missing) | its tableau is linear; a quadratic session is OP5b's (OSQP) or a later slice of the QP backend |
+
+### As built (OP2, 2026-12-24)
+
+- Both were built with team-solve from this section, tests first, each with a throwaway prototype or the reference backend as the check that the sealed tests can pass. optimize-protocol: 868 own tests (527 before) and 457 conformance tests (303 before). optimize-backend-qp: 392 own tests and the conformance suite. Four 0.2.0 refusal tests were changed in the contract commit because 0.3.0 accepts those forms (`(square x)` and `(* x y)` in objectives, the key `:violation`). `optimize-backend-simplex` 0.1.1 and `optimize-backend-cassowary` 0.1.0 pass their suites unchanged on 0.3.0 (the quadratic conformance tests skip for them); neither needed a release.
+- **No CI test leg ran**: the test workflows were disabled by the owner for the day. Everything above was run on SBCL 2.6.11, Windows x86-64. Linux, macOS, and CCL, ECL and ABCL were never run for 0.3.0 or for the QP backend.
+- **The protocol.** One walk reads an expression into quadratic terms, linear terms, a constant and its degree; `linear-form` and relations refuse what keeps a quadratic term. One symmetric elimination (`src/convex.lisp`) gives, per objective, either its squares `Σ d · (L · x)²` or the witness direction, once, when the problem is made.
+- **Stages.** A soft `=` row of a squared level costs `w · (a · x − b)²` in the caller's variables, with no error variable; a soft inequality has one error variable. A squared level is held by one linear row per soft row (`=`: `a · x = a · x*`; `<=`: `a · x <= max(b, a · x*)`; `>=` with `min`). A quadratic objective is given to the backend as written and held by `L · x = L · x*` per square plus `c · x = c · x*`.
+- **`use-value`** checks that its argument is a problem; the answer's `solution-problem` is the replacement. `required-part` drops the violation. `add-edit-variable` on a backend that lacks them reports `:strengths`, then `:quadratic`.
+- **The QP backend.** A primal active-set method in null-space form: stationary when the reduced gradient is zero; otherwise a Newton step or a direction of no curvature, a ratio test, and least-index (Bland) rules for the row that enters and the row that leaves, which is the termination argument for degenerate problems and for a singular or zero quadratic part. Phase 1 is elastic (minimise the largest violation from the origin) in the same loop, so one counter serves the budget. It depends on `optimize-protocol` only: delegating phase 1 to the simplex backend cannot be done under the caller's budget ([optimize-protocol#9](https://github.com/egao1980/optimize-protocol/issues/9)). Statistics: `(:iterations n :phase-1 k :phase-2 k)`.
+- **Measured** by the demo (SBCL 2.6.11, Windows x86-64): N panels sharing a width, each with a weak wish; squared wishes on the QP backend through the stages, next to the same layout with absolute wishes on the linear backends (different problems: the comparison is of cost).
+
+  | panels | squared, QP | iterations (phase 1) | absolute, simplex | absolute, Cassowary |
+  |---|---|---|---|---|
+  | 3 | 0.036 ms | 7 (5) | 0.039 ms | 0.028 ms |
+  | 10 | 0.28 ms | 17 (12) | 0.14 ms | 0.21 ms |
+  | 30 | 7.3 ms | 42 (32) | 0.64 ms | 0.83 ms |
+  | 100 | 522 ms | 131 (102) | 4.4 ms | 5.7 ms |
+  | 200 | 8.1 s | 257 (202) | 17 ms | 25 ms |
+
+  A re-solving session with a squared level costs one such solve per move: 8 ms at 30 panels, 0.5 s at 100, against 0.06 ms and 0.25 ms per move of a Cassowary session with absolute wishes. A plain convex problem of 60 variables and 80 constraints (200 rows) solves in 0.1 s and its certificate checks in under 3 ms. So squared layouts are interactive to about 30 panels in 0.1.0; phase 1 and the repeated eliminations are the cost ([optimize-backend-qp#2](https://github.com/egao1980/optimize-backend-qp/issues/2)).
+- Open after OP2: the one above; [optimize-protocol#11](https://github.com/egao1980/optimize-protocol/issues/11) (no certificate for answers by stages, squared levels included); [optimize-protocol#9](https://github.com/egao1980/optimize-protocol/issues/9); [cl-stack#1127](https://github.com/egao1980/cl-stack/issues/1127) (four private exact eliminations in the family); [optimize-protocol#5](https://github.com/egao1980/optimize-protocol/issues/5) and [#6](https://github.com/egao1980/optimize-protocol/issues/6) (float backends), unchanged apart from the hold rule above.
+- **For the next slices.** OP5b (OSQP): declare `:quadratic` (and `:sessions`, then `:strengths` and `:lex` of its own, reading the kinds from `problem-violation`); it needs the tolerance of #5 and #6 before the conformance suite can pass in doubles, and its KKT duals fit the certificate as it is. OP3: `:integer` composes with `:quadratic` in the requirements and the stages already; branch and bound over the QP backend needs a warm start (qp#2). UY: `:violation ((:weak :squared))` gives "share the space" beside absolute alignment; on the Cassowary backend such a layout is refused, so UY either keeps absolute wishes for interactive layouts or solves squared ones on the QP backend up to about 30 panels until qp#2.
+
+---
+
 ## Backends
 
 | Backend | Method | Numbers | Has | For |
@@ -446,7 +585,7 @@ Package `optimize-backend-cassowary`. Depends on `optimize-protocol` 0.2.0 only.
 | reference (in the protocol's tests) | enumerate the vertices of small problems | exact | everything, slowly | the test oracle, as `reference-backend` is for sat-protocol |
 | `optimize-backend-simplex` | simplex over a condensed dictionary, Bland's rule against cycling; a dual simplex and warm starts with [#3](https://github.com/egao1980/optimize-backend-simplex/issues/3) | exact rationals; a float mode later if measured need | `:linear :exact :duals :certificate`, `:integer` from OP3; strengths, `:lex` and sessions through the protocol | the default; one-shot problems up to about a hundred rows as measured |
 | `optimize-backend-cassowary` | Cassowary: an incremental dual simplex over a tableau with error variables per strength | exact rationals (doubles only if measured need) | `:linear :exact :strengths :lex :sessions` | layout and anything dragged with a pointer: one `suggest-value` and `update` per frame |
-| `optimize-backend-qp` | active-set for convex problems, on the simplex backend's linear algebra | exact where the problem is; doubles as an option | `:linear :quadratic :duals :certificate` | squared-error soft constraints, least-squares fits, even spacing |
+| `optimize-backend-qp` | primal active-set for convex problems (null-space form, least-index rules, its own phase 1) | exact rationals | `:linear :quadratic :exact :duals :certificate`; strengths, squared levels, `:lex` and sessions through the protocol | squared-error soft constraints, least-squares fits, even spacing; up to about 100 variables as measured |
 | native backends | see [Native libraries](#native-libraries) | doubles | per library | size, speed, and problem classes the Lisp backends do not cover |
 
 Each backend passes the protocol's conformance tests for the capabilities it declares. A float backend is tested within a stated tolerance and against the exact backend's status.
