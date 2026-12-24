@@ -1271,6 +1271,8 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 
 ## IUP binding and backend rules (U2)
 
+**Status (2026-12-24):** `cl-stack-iup` 4.0.0.1 is published. `ui-backend-iup` 0.1.0 is not: it passes on Windows, and macOS fails ([ui-backend-iup#3](https://github.com/egao1980/ui-backend-iup/issues/3): shown windows, the main loop and posted calls); it is published when Cocoa passes. On GTK the tray has no `MENU` (IUP's XEmbed tray): the backend keeps the menu and pops it up on button 3. The two subsections are the sealed contracts; their decision tables are for review. Demo: cl-stack-demos [`harness/ui-iup`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-iup). The natives are built from the pinned source with one patch (`patches/0001-gtk-set-log-writer-once.patch`: the GTK driver set GLib's log writer on every `IupOpen`, and GLib aborts the second time). Open: the manual accessibility check (open question 1) is not done; follow-ups in [ui-backend-iup#1](https://github.com/egao1980/ui-backend-iup/issues/1).
+
 ### cl-stack-iup contract
 
 `egao1980/cl-stack-iup` 4.0.0.1 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
