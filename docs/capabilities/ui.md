@@ -1594,9 +1594,194 @@ Decision 27. The solver is [optimize-protocol](optimize.md) (brief, not built). 
 
 **Who solves.** A constraint is meaning; where it is solved is the backend's business:
 - A backend whose toolkit has a constraint layout hands the constraints to it.
-- A backend with no layout of its own (the GPU drawing surface, the terminal, the headless backend) solves through optimize-protocol in the run or next to the view, and sets rectangles.
+- A backend with no layout of its own (the GPU drawing surface, the terminal, the headless backend) solves through optimize-protocol in the run or next to the view, and sets rectangles. The terminal backend already does this for the cells of a horizontal row ([U6 decision 6](#u6-contract-decisions)).
 - The webview backend translates what CSS can say and solves the rest. Solving next to a browser view at resize speed is a case where a WebAssembly module may be needed; that is decided when measured.
 - The headless backend always solves, so tests assert rectangles and cores on every platform.
+
+## Terminal backend rules (U6)
+
+`ui-backend-tui` ([cl-stack#1112](https://github.com/egao1980/cl-stack/issues/1112), repo `egao1980/ui-backend-tui`) is a `ui-backend` that draws the mounted tree in terminal cells. It uses tui-protocol's public interface only: the canvas, the messages, `run-tui`, the widgets of `tui-protocol/widgets`. It needs no native library, so its tests run on every OS with no console. [Relation to tui-protocol](#relation-to-tui-protocol) said a program is portable between the two "with a different view"; with this backend the ui view itself runs in a terminal.
+
+### ui-backend-tui contract
+
+The contract is this section and the Rove tests in the backend repo (`ui-backend-tui/tests`, seven files). Where this text and a test disagree on a string or a number, the test is right.
+
+**Exported API** (package `ui-backend-tui`; every function that takes a run is UI-thread only and signals `ui-wrong-thread`, with its own name as the operation, anywhere else):
+
+| Name | What |
+|------|------|
+| `ui-tui-backend`, `(make-ui-tui-backend &key terminal (cols 80) (rows 24) (mouse t) (alt-screen t) (clock :real) (rules (ui-tui-rules)))` | The backend. `terminal`: a `tui-protocol:tui-backend` for `backend-run-loop`, or NIL (then `tui-protocol:*tui-backend*`). `cols`, `rows`: the size until a canvas or a resize says otherwise; not positive integers → `type-error`. `clock`: `:real` or `:virtual`, else `type-error`. `rules`: compiled here, once |
+| `ui-tui-backend-terminal`, `-cols`, `-rows`, `-rules`, `-clipboard` (setf-able) | Readers. `-rules` returns the very list given |
+| `ui-tui-program`, `(make-ui-tui-program program &rest options &key backend &allow-other-keys)`, `ui-tui-program-run`, `ui-tui-program-backend` | A tui-protocol program that hosts one ui run. The other options go to `make-ui-run` (`:name`, `:agent-access`, …). The run is NIL until `tui-init` |
+| `(ui-tui-input run message)` | A tui-protocol key, paste, mouse, focus or resize message as user input → the list of `(key-path event . payload)` the run took, in order (key path NIL: the app). It does not step the run |
+| `(ui-tui-draw run canvas)` | Draw the screen on a tui canvas → the canvas. A canvas of another size relays out first, with no event |
+| `(ui-tui-screen run)` | The screen as a list of strings, one per row, trailing blanks trimmed |
+| `(ui-tui-rect run key-path)` | `(x y width height)` in cells from the top left of the screen, or NIL when the node has no place now. Not clipped: a node scrolled out of view has a rectangle outside the screen |
+| `(ui-tui-snapshot run)` | The backend's own tree in the shape of the headless `ui-snapshot`: `(class key props children)`. The probes compare the two |
+| `(ui-tui-focus run)`, `(ui-tui-focus-order run)`, `(ui-tui-surface run)`, `(ui-tui-window run)` | Key paths: the focused node, the nodes that take the focus now in Tab order, the surface on top, the window on screen |
+| `(ui-tui-rules)` | A fresh list of the default rules, as logic-protocol rule forms |
+| `(ui-tui-chord message)` | The chord of a key message as `canvas-protocol:key-chord` writes it (`"Ctrl+s"`, `"Shift+Tab"`, `"ArrowUp"`, `"F10"`), or NIL. Pure |
+| `(ui-tui-row-problem width gap naturals minimums)` | The optimize-protocol problem of a horizontal row, as a plist for `make-problem`. Pure |
+| `+cell-width+` 8, `+cell-height+` 16 | Logical pixels per cell, for `:resize` reports |
+
+**The screen.** Row 0 is the title row: the window's title in bold, and `n/m` at the right when the run has several windows. A menu bar takes row 1. The last row is the status row; trays are drawn there as `[tooltip]`, right-aligned. The rows between are the content area: the window's children flow down it and it scrolls. One window is on screen at a time. A window's `:width` and `:height` are ignored: the terminal decides the size.
+
+**Mapping.** Class names are those of ui-protocol; the same canvas-protocol classes (`canvas:form`, `canvas:table`, …) are drawn the same way.
+
+| Node | In cells | Drawn with |
+|------|----------|-----------|
+| `window` | the title row and the content area | `draw-text`, a `sub-canvas` per child |
+| `text` | wrapped to the width | `tw:wrap-runs` |
+| `button`, `submit-button` | `[ label ]`, one row | `draw-text` |
+| `checkbox` | `[x] label` or `[ ] label` | `draw-text` |
+| `text-input`, `number-input`, `date-input` | `Label: value`, one row; the placeholder, faint, while empty | the `tw:text-input` widget for the value |
+| `textarea` | the label row, then `:rows` rows of its text | `draw-text` |
+| `select-input` | `Label: ‹ option label ›` | `draw-text` |
+| `details` | `▸ summary` closed, `▾ summary` open with the children indented by two | `draw-text` |
+| `card`, `fieldset` | a box with the title or legend in its top edge, the children inside | `draw-box` |
+| `form` | its children, as a vertical stack | — |
+| `stack` | vertical: children down; horizontal: one row shared by the row problem | optimize-protocol |
+| `grid` | `:columns` equal columns, children row by row | — |
+| `tabs` | a strip of ` Label ` cells (the active one inverse), then the active pane | `draw-text` |
+| `table` | caption, header (`▲` / `▼` on the sorted column), rows, `Page p/n`; `:empty` text when there are no rows | `tw:make-table` with no box, `tw:table-lines` |
+| `kv-list` | `key: value` rows | `draw-text` |
+| `badge` | `(text)` | `draw-text` |
+| `code-block` | its lines, unwrapped, clipped | `draw-text` |
+| `menu-bar` | row 1: the menus' labels, two cells apart | `draw-text` |
+| `menu` (open) | a box under its label, over the content; a tray's menu opens above the status row | `draw-box` |
+| `menu-item`, `menu-separator` | `✓ ` or two spaces, the label, the shortcut at the right; a `─` line | `draw-text` |
+| `dialog` | a titled box in the middle, `cols − 8` wide (at least 24), over the window | `draw-box`, `fill-rect` |
+| `alert` | a titled box at least 30 wide: the wrapped text, a blank row, the buttons `[ Yes ]  [ No ]`; no buttons: `[ OK ]`; no title: the kind, capitalised | `draw-box` |
+| `file-chooser` | a titled box `min(cols, 60)` wide with one row `Path: ` and the typed path; no title: the mode, capitalised | `draw-box`, `tw:text-input` |
+| `tray` | `[tooltip]` on the status row | `draw-text` |
+
+The focused node is drawn inverse, a disabled one faint (`terminal-protocol:make-style`). A node that is not `:visible`, or under a closed `details`, takes no cells.
+
+**No terminal form.** `chart`, `drawing-view`, raw HTML and any class the backend does not know: `backend-supports-p` is false for them and true for every class in the table. ui-protocol then signals `ui-unsupported-node` with `use-placeholder` (a `text` with the class name, drawn as a text) and `skip-node`. Nothing is dropped without that condition. `:on-drop` cannot be delivered: a terminal has no drop.
+
+**Layout in cells.** Sizes are integers. A vertical flow is sums: each child takes the width of its container and its own height; `:gap :l` leaves one blank row, the other gaps none. A horizontal `stack` shares one row: gap cells are 0 (`:none`), 1 (`:s`, `:m`), 2 (`:l`); a child's natural width is its text for the kinds that hug (button, checkbox, badge, the fields) and the row for the others; the widths are the solution of `ui-tui-row-problem` on optimize-protocol with the Cassowary backend, so later children give way first; when the problem is infeasible every child gets one cell. A `grid` column is `floor((width − gap × (k − 1)) / k)`. Resize: a resize message relays out and reports `:resize (cols × 8) (rows × 16)` on the window; the first size is not an event. Scrolling: PageDown and PageUp move by the content rows less one, the wheel by three, and the focused node is always brought into view by the smallest move.
+
+**Keys and mouse → events: rules as data.** One logic-protocol rule set (`src/rules.lisp`, Datalog backend) decides which surface is on top, what an ancestor hides or disables, the focus order and what a message does. The backend gives facts (`(:node h kind)`, `(:child p h)`, `(:position h n)`, `(:enabled h)`, `(:visible h)`, `(:current h)`, `(:expanded h)`, `(:open h)`, `(:shortcut h chord)`, `(:subscribed chord)`, `(:focus h)`, and for the message `(:key chord)` with `(:plain 1)` for typing, `(:paste 1)` or `(:mouse button h)`), reads `(:top h)`, `(:focus-order n h)`, `(:hidden h)`, `(:off h)` and performs the `(:intent rank action h)` of the lowest rank. The default ranks: 20 a binding of the focused node's kind or a mouse press on a node, 25 a binding of the top surface's kind, 30 a menu item's shortcut, 40 a subscribed shortcut, 50 the global keys, 60 editing in a text field. A program replaces or extends the rules with `make-ui-tui-backend :rules (append (ui-tui-rules) '(…))`: bindings are facts (`(:binding :button "Enter" :click)`), so a new key is one more fact, and a rule of a rank below 20 overrides a default.
+
+| Action | What the backend does | Event |
+|--------|-----------------------|-------|
+| `:click` | (a menu item: the menu closes) | `:click`; a `submit-button` then submits its form |
+| `:check` | flips the box | `:change bool` |
+| `:toggle` | opens or closes the details | `:toggle bool` |
+| `:edit` | the key or paste goes to the field's widget | `:change text` when the text changed; none on a file chooser |
+| `:submit` | — | `:submit text` on the input; when the run does not take it, `:submit fields` on its form |
+| `:newline` | a new line in the textarea | `:change text` |
+| `:option-next`, `:option-previous` | the next or previous option, clamped | `:change option-key` |
+| `:tab-next`, `:tab-previous` | — | `:select key`; nothing at the first or last tab |
+| `:row-next`, `:row-previous`, `:column-next`, `:column-previous` | move the table's row and column cursor | none |
+| `:activate` | — | `:activate index` of the row under the cursor |
+| `:sort` | — | `:sort "name"`, or `"-name"` when it is sorted by that column ascending; only on a sortable column |
+| `:page-next`, `:page-previous` | — | `:page n`, within the pages |
+| `:button-next`, `:button-previous` | move the alert's button cursor | none |
+| `:dismiss` | — | `:button label` of the button under the cursor; an alert with no buttons: `:close` |
+| `:close`, `:cancel` | — | `:close` on the dialog or alert; `:cancel` on the chooser |
+| `:choose` | — | `:choose (path)` when the path is not empty |
+| `:open-menu`, `:close-menu`, `:menu-next`, `:menu-previous`, `:menu-bar`, `:tray` | open and close menus; `:tray` on a tray with no menu clicks it | none, or `:click` on the tray |
+| `:focus`, `:focus-next`, `:focus-previous` | move the focus (wrapping) | none |
+| `:point` | a press at a place inside the node: a tab's label selects it, a table row is activated (the header row is not a row), an alert's button dismisses with it; anywhere else in the node: nothing | `:select key`, `:activate index`, `:button label` |
+| `:window-next`, `:window-previous` | show another window | `:focus nil` on the old one, `:focus t` on the new |
+| `:close-window` | — | `:close` on the window (with no `:on-close` the run ends, as everywhere) |
+| `:scroll-down`, `:scroll-up` | scroll the content | none |
+| `:shortcut` | — | `(ui-dispatch run 0 :shortcut chord)` |
+
+The default keys: Tab and Shift+Tab move the focus; Enter and Space press; the arrows work inside a select, tabs, a table, an alert and a menu; Escape closes the surface on top; F10 the menu bar, F9 the tray, F6 and Shift+F6 the next and previous window (a modal surface stops these four); Ctrl+c closes the window; PageDown and PageUp scroll, or page a focused table. Only presses and repeats count; a release does nothing. The mouse: presses only; the node is the deepest one of the top surface under the cell, so a press behind a modal surface does nothing. A terminal focus report is the window's `:focus`.
+
+**Native state and echo.** As on every backend, the native state changes first and the event follows, so a node with no handler still changes on screen. A `set` of the value the widget already shows changes nothing (the cursor stays). An event the run refuses (no handler, disabled) is not in `ui-tui-input`'s result.
+
+**Focus.** One node has the focus. It stays while it is in the focus order; when it leaves (a surface opened, the node went away) the first of the order takes it, and when the surface closes the node that had it before gets it back. An alert or a file chooser on top is the only entry of the order. `backend-focus` sets it.
+
+**Surfaces in one terminal.** Ranks: the window 10, a dialog 20, a file chooser 30, an alert 40, an open menu 50; the highest is on top, the last in tree order among equals. A dialog, a chooser and an alert are modal: keys, shortcuts and presses stay inside. The file chooser is a path field, not a directory browser: Enter gives `:choose (list path)`, Escape `:cancel`, the text starts as `:directory`. An agent may still `:choose` several paths. Several windows: one on screen, F6 to switch; a window that is not on screen has no rectangles and is not in the focus order.
+
+**Capabilities.** `(:multiple-windows t :tray t :capture :text)`; no `:native-alert`, `:native-file-dialog` or `:raw-html`.
+
+**Agent access.** `ui-tree` is the protocol's and needs nothing here. `backend-perform` does what the user's key would do, on the native state, then dispatches; `:focus` moves the focus. `backend-capture` returns the rows of the node's rectangle that are on screen, as a list of strings with trailing blanks trimmed, and NIL when none is; a window captures the screen. The capability says `:text`; the brief's "image-protocol image" wording is [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33).
+
+| `ui-act` action | Native effect before the dispatch |
+|-----------------|-----------------------------------|
+| `:click` | an item of an open menu: the menu closes |
+| `:change` | the field's text, the box or the option is set; the screen shows it |
+| `:submit` | sends the native text |
+| `:toggle`, `:select`, `:sort`, `:page`, `:activate` | none beyond the event |
+| `:dismiss label`, `:close`, `:choose paths`, `:cancel` | none beyond the event |
+| `:focus` | the focus moves; no event |
+
+For each of these the report, the messages the program gets and the tree afterwards equal the headless backend's (`an-agent-action`, 16 rows).
+
+**Clock, timers, clipboard.** `:real`: `backend-clock` is real seconds; `backend-schedule` timers fire through the loop (one tui `tick` armed at a time) or through `backend-wait`. `:virtual`: the clock starts at 0 and only `backend-wait` moves it, exactly as the headless backend: the next due timer runs with the clock at its due time, queued work returns at once, otherwise the time passes. So `ui-wait-for` on a virtual clock needs no real time. The clipboard is a string in the backend, one per backend; the system clipboard is not touched.
+
+**Loop and threads.** Three ways to drive, all public API:
+1. `run-ui … :backend (make-ui-tui-backend :terminal terminal)`: `backend-run-loop` runs `tui-protocol:run-tui` on the terminal with a host program, on the calling thread, which is the UI thread. The terminal is started once and stopped once on every way out: the program's `:quit`, `ui-stop` from any thread, Ctrl+c on a window with no `:on-close`, and the end of the input (a hang-up), which ends the run as `:quit` does. `run-ui` returns the model. No terminal at all → `ui-backend-error` (operation `backend-run-loop`).
+2. `make-ui-tui-program` for a loop someone else runs (`run-tui`, `tui-backend-terminal:make-headless-tui`): `tui-init` starts the run on the loop's thread, `tui-update` feeds input and steps, `tui-view` draws, and the loop gets `:quit` when the run has ended.
+3. No loop: `make-ui-run`, `ui-run-start`, then `ui-tui-input`, `ui-run-step`, `ui-tui-draw` or `ui-tui-screen` on the caller's thread. Tests and embedders use this.
+
+`backend-wake` and `backend-call` reach the loop with `tui-send`; from another thread `ui-send`, `ui-act`, `ui-wait-for`, `ui-tree`, `ui-capture` and `ui-stop` work on a running loop.
+
+**Views and offline (UD).** The terminal is the backend's own surface, not a view: the run has no view list entry for it, and 0.1.0 defines no `backend-view-link` method. A second terminal on the same run is a later slice (open items).
+
+**Conditions.** No new condition class. `ui-unsupported-node` (`use-placeholder`, `skip-node`) for a node with no terminal form; `ui-wrong-thread`; `ui-not-actionable` from `ui-act` as everywhere; `ui-backend-error` for a terminal that is missing or fails; `type-error` for a bad argument. A rule logic-protocol rejects signals its `logic-syntax-error` from `make-ui-tui-backend`, with its `drop-rule` restart: the backend is made without that rule and works (tested).
+
+**Dependencies.** Core: ui-protocol 0.4.0, canvas-protocol, tui-protocol 0.4.0 with `tui-protocol/widgets`, terminal-protocol (styles), logic-protocol with logic-backend-datalog, optimize-protocol with optimize-backend-cassowary, bordeaux-threads. Tests only: `ui-protocol/headless`, `ui-protocol/gallery`, tui-backend-terminal with terminal-backend-lisp (the in-memory terminal), Rove. Not a dependency: tui-backend-tty (CFFI). A program that wants a real terminal loads it and passes `(tui-backend-tty:make-tty-backend)` as `:terminal`.
+
+**Probes and tests** (`ui-backend-tui/tests`; 75 `deftest` forms, 262 cases):
+
+| File | Covers |
+|------|--------|
+| `rules-test` | the rules as data; surface, focus order and 26 judged messages straight on logic-protocol; `ui-tui-chord` (31 rows); a backend with other rules |
+| `layout-test` | the form of each node (24 rows of exact strings); rectangles; the row problem (8 rows) and its solutions; grid; scrolling; resize; several windows; the terminal focus report |
+| `input-test` | focus order; each key on the focused node (32 rows); payloads reaching the program; table pages; a node with no handler; paste; form submit; the mouse; echo; the snapshot; shortcuts and their subscriptions |
+| `surface-test` | menus by keys and by mouse, the dialog, the alert, the chooser by key path, the tray, modality, the focus coming back; `backend-supports-p` (40 rows); placeholders with `use-placeholder` and `skip-node` |
+| `agent-test` | capabilities; the agent tree equal to the headless one; each `ui-act` action against headless messages (16 rows); text capture; the virtual and the real clock, timers; the clipboard; argument errors; a rejected rule and `drop-rule`; `ui-wrong-thread` from each of the nine run functions |
+| `loop-test` | a run hosted on the in-memory terminal: key, mouse press, typed text, paste, resize, real-time ticks, a second thread driving it, three ways out; `run-ui` on a scripted terminal: bytes as keys, four ways out, the terminal started and stopped once, the default terminal, no terminal. Every wait is bounded (20 s) |
+| `probe-test` | every program of `ui-protocol/gallery` driven by `gallery-agent-script` on this backend and on the headless one: after the first batch and after each step the native tree, the commit number and the agent tree are equal; the gallery's own checks hold; the test prints `gallery probes: N of M programs, K of L commits equal the headless snapshot`. The same on a 20 × 6 screen |
+
+`check-feature.sh` runs `cl-repo test --system ui-backend-tui` from the backend checkout.
+
+**Checked with a prototype** (2026-12-24, SBCL 2.6.11 on Windows, tui-protocol 0.4.0, ui-protocol 0.5.0 from the local store; thrown away): a full implementation against the public interfaces passed all 262 cases (807 assertions, 3 s), among them the gallery (7 of 7 programs, 46 of 46 commits), the hosted loop on `make-headless-tui` with a second thread, and `run-ui` on a scripted terminal with every way out. Before implementation 233 of the 262 fail with "not implemented"; the 29 that pass check the given rule data and the two constants.
+
+**Declared, not tested.** A real console: tui-backend-tty on Linux, macOS and the Windows console (`tty-available-p`, `tty-not-a-terminal` are that backend's). A dumb terminal (no cursor addressing) is not supported: `run-tui` needs one. Wide (CJK, emoji) cells in labels: no test covers a wide label. Colour themes: 0.1.0 uses bold, faint and inverse only.
+
+**Open items.**
+- A message sent from another thread is seen at the loop's next poll (up to about 50 ms): [tui-protocol#12](https://github.com/egao1980/tui-protocol/issues/12).
+- `run-tui` does not tell a program that the input ended; the backend notices the hang-up itself: [tui-protocol#13](https://github.com/egao1980/tui-protocol/issues/13).
+- The emulator terminal cannot be fed in a caller-driven loop, so the `run-ui` tests use their own scripted terminal and check events, not the screen: [tui-backend-terminal#2](https://github.com/egao1980/tui-backend-terminal/issues/2).
+- The capture wording: [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33).
+- Later: a directory browser in the file chooser; the terminal as a UD view (`backend-view-link`, a second terminal on one run); `chart` through a text chart; the `constrained` container of UY; the OSC 52 system clipboard; a demo in `cl-stack-demos` (written by the solver of the slice, with the implementation).
+
+None of these blocks 0.1.0.
+
+### U6 contract decisions
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | The backend is built on tui-protocol's public interface (canvas, messages, `run-tui`, widgets) and has no native code | Not on terminal-protocol's cells directly and not on a tty binding: tui-protocol already owns input decoding, diffed frames and the loop, and its in-memory terminal makes every test portable |
+| 2 | One window on screen at a time; F6 switches; dialogs, the chooser, alerts and menus are overlays in the same terminal, ranked 20, 30, 40, 50 over the window's 10 | Not tiled windows: a 80 × 24 screen has no room, and a rank per kind makes "what takes the keys" one rule |
+| 3 | Every node class is in the mapping table or is declared unsupported; `chart`, `drawing-view` and raw HTML are unsupported | Not a silent drop and not a fake chart: `ui-unsupported-node` with its two restarts is the protocol's answer, and the program chooses |
+| 4 | Fixed screen grammar: title row, optional menu row, scrolling content, status row | Not a layout the program composes: every program gets the same places for the title, the menus and the tray, and tests can name rows |
+| 5 | Layout is in whole cells; a vertical flow is sums, with no solver | Nothing competes for height in a flow that scrolls, so there is nothing to solve |
+| 6 | A horizontal row is solved with optimize-protocol on the Cassowary backend, and the problem is exported as data (`ui-tui-row-problem`) | Not hand-written "shrink the last child" code: [Layout constraints](#layout-constraints) says the terminal solves through optimize-protocol, strengths say who gives way, and UY can add the `constrained` container on the same road. Only rows are solved in 0.1.0 because only there do children compete |
+| 7 | Keys and mouse become events through one logic-protocol rule set that is data; the backend takes `:rules` | Not a `case` on the key: the workspace rule (rules go through the logic family), and a program rebinds a key by adding a fact |
+| 8 | The rules are compiled once, in `make-ui-tui-backend`; a rejected rule signals there, with logic-protocol's `drop-rule` | Not at the first key press, where the error would surface inside a commit as a `ui-backend-error` far from its cause |
+| 9 | Intents have ranks; the lowest wins; defaults use 20 to 60 | Not rule order: ranks are data, and a program's rule below 20 overrides a default without editing it |
+| 10 | A modal surface stops the menu bar, the tray, window switching, menu shortcuts and presses behind it; Ctrl+c still closes the window | A dialog that F10 can leave is not modal; the user must still be able to leave the program |
+| 11 | The file chooser is a path field | Not a directory browser in 0.1.0: it needs pathlib listing, filters and scrolling of its own; the events are the same, so it can grow later without a contract change |
+| 12 | An alert with no buttons shows `[ OK ]`, and Enter gives `:close` | An alert nobody can dismiss by key would trap the user |
+| 13 | Native state changes before the event, and a node with no handler still changes | As the headless backend and every toolkit; the probes compare trees after every commit |
+| 14 | `backend-capture` returns rows of text; the capability is `:capture :text` | Not pixels: no image-protocol and no font in a terminal backend, and an agent reads text better. The protocol's wording follows in ui-protocol#33 |
+| 15 | `:resize` reports cells × 8 × 16 logical pixels; a window's `:width` and `:height` are ignored | Programs written for pixel backends get numbers of the usual size; the terminal owns the real size |
+| 16 | Two clocks: `:real` and `:virtual`; the virtual one behaves as the headless backend's | So `ui-wait-for` and timers are tested with no sleep, and the probes advance both backends alike |
+| 17 | The clipboard is in memory, per backend | Not OSC 52: support varies by terminal and it cannot be read back in a test |
+| 18 | Three ways to drive: `run-ui` on a terminal, a hosted tui program, no loop | `run-ui` is what programs call; hosting lets a tui application embed a ui program and gives the tests tui-protocol's own headless terminal; the loop-free driver makes 200 of the tests plain function calls |
+| 19 | The end of the input ends the run as `:quit` does, and `run-ui` returns the model | Not an error: a closed terminal is the user leaving |
+| 20 | The run-taking functions are UI-thread only and signal `ui-wrong-thread` | The same rule as every backend op; another thread uses `ui-call`, or the agent functions |
+| 21 | No view link in 0.1.0: the terminal is the backend's own surface | Honest and small: UD's views are for remote surfaces; a second terminal on one run is its own slice |
+| 22 | tui-backend-tty is not a dependency; the program passes the terminal | It needs CFFI and a console; the backend and its tests must load anywhere |
+| 23 | No new condition class; one restart path is tested end to end (`drop-rule`), next to `use-placeholder` and `skip-node` | The protocol's conditions cover every failure here |
+| 24 | The rule data (`src/rules.lisp`) is part of the contract and already implemented | The rules are the specification of keys and focus; the solver builds the facts and performs the intents |
 
 ---
 
@@ -1642,6 +1827,7 @@ The canned `test-system.yml` runs it on the overlay matrix (linux amd64 and arm6
 Each backend repo gets its own sealed tests when its slice starts. They run the same gallery programs.
 - **webview (U1):** the gallery through the HTTP transport, checked by browser-protocol against headless Chrome: DOM after each commit, events posted as a browser would, CSP clean, token gate. This needs no webview in CI. A real-window smoke test (`:in-process` and `:helper`) runs on the macOS and Windows runners and under Xvfb on Linux, and is opt-in.
 - **IUP (U2):** after each commit the probe reads native state back with `IupGetAttribute` (`VALUE`, `TITLE`, `ACTIVE`, `VISIBLE`, child counts) and compares it with the headless snapshot. Linux runs under Xvfb; macOS and Windows runner GUI sessions are unverified ([§3.6](../research/native-ui.md#36-testability-three-oses-headless)).
+- **Terminal (U6):** after each commit the probe reads the backend's own tree back (`ui-tui-snapshot`) and compares it with the headless snapshot, on an in-memory terminal; no console and no display on any OS ([Terminal backend rules](#terminal-backend-rules-u6)).
 - **Binding tests** in `cl-stack-iup` and `cl-stack-webview`: the library loads from the overlay at ASDF load, the version matches, no variadic prototype is bound.
 - **Manual:** VoiceOver and Accessibility Inspector on macOS, NVDA on Windows, against the gallery, recorded in each backend's README. A person has to do this (open question 1).
 
@@ -1752,6 +1938,12 @@ Added 2026-12-24 (decisions 25 and 26; no efforts estimated yet):
 | **UE** | view-side logic in WebAssembly, **only when a browser view needs it**: the compiler from rule data to wasm forms, the module in the attach message, replacement on redefinition, the headless backend running modules on wasm-backend-lisp. Not started until a stated need (latency or offline use of a browser view) names the rules to compile | UL (`choose`), UW; wasm-protocol |
 | **UY** | layout constraints (decision 27): the `constrained` container, shorthands, content sizes as view facts, strengths, the core as a report, solving in the headless backend | UN; optimize-protocol OP1. Rules producing constraints need OP4 |
 | **UM** | the checked model (X14): a `defspec` of run, views, outbox, stale rules and claims; Quint invariants; traces replayed against the headless backend | UD; spec-protocol. Written with UD and UR, extended by each later slice. **First part done** (ui-spec 0.1.0: run, views, outbox of UD; [UM contract](#um-contract)); stale rules with `:rebase` and claims follow UR and UP |
+
+Added 2026-12-24 ([cl-stack#1112](https://github.com/egao1980/cl-stack/issues/1112); no effort estimated yet):
+
+| Slice | Delivers | Needs |
+|-------|----------|-------|
+| **U6** | ui-backend-tui 0.1.0 ([Terminal backend rules](#terminal-backend-rules-u6)): the node tree drawn in terminal cells through tui-protocol's public interface; keys and mouse → node events through a logic-protocol rule set that is data; dialogs, alerts, a file chooser, menus and a tray in one terminal; agent access with text capture; `run-ui` on any tui-protocol backend, a hosted program for a tui loop, and a driver with no loop; the gallery probes on an in-memory terminal | new `egao1980/ui-backend-tui`. U0, UA, UD (ui-protocol 0.4.0); tui-protocol 0.4.0; logic-protocol; optimize-protocol with the Cassowary backend. No native library |
 
 The webview backend rules are part of U1. Raw input on `drawing-view` is part of U4.
 
