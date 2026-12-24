@@ -197,4 +197,4 @@ Electron, Tauri and Wails agree on what a desktop app expects from its shell. No
 7. **O19 and O20:** key-binding resolution and slots: in command-protocol's first contract (K0), or a later slice?
 8. **O27:** MCP Apps out (our windows inline in chat clients): wanted, and before or after the A2UI bridge?
 9. **Record and replay.** Messages are data, so a run can be recorded and replayed. Iced 0.14 ships a time-travel debugger and shareable end-to-end test files on the same property. Add a recorder and a replay tool window to the gallery (slice UT)?
-10. **Concurrent modification** (user, 2026-12-24) was not surveyed: merging simultaneous edits to one value (Yjs, Automerge), edit locks and "someone else is editing" indicators, version checks when an overlay is accepted. The passes touched only Vaadin's shared signals and ipywidgets' echo updates.
+10. **Concurrent modification** (user, 2026-12-24) has its own note: [ui-concurrent-modification.md](ui-concurrent-modification.md).

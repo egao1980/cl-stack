@@ -6,6 +6,7 @@
 **Research (CLIM, McCLIM):** [clim.md](../research/clim.md): architecture, applicability, proposals M1–M14; the user's picks are decisions 16–20
 **Research (Flutter, Flet, A2UI):** [flutter.md](../research/flutter.md): design lessons, proposals F1–F16; all accepted (decision 23)
 **Research (open-source libraries):** [ui-oss-libraries.md](../research/ui-oss-libraries.md): what live frameworks, native toolkits, component and accessibility libraries, app shells and agent UI protocols offer that this brief lacks; proposals O1–O27; all accepted (decision 24)
+**Research (concurrent modification):** [ui-concurrent-modification.md](../research/ui-concurrent-modification.md): sync engines, presence, locks, conflicts, suggestions; proposals X1–X14, **none decided** (open question 23)
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
 **Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. When the user approves it, the U0 contract is written and sealed through **team-solve**.
 
@@ -989,4 +990,10 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
     - **Several locales in one run:** is the locale part of the view class, or do strings travel as message references resolved on the view's side through i18n-protocol?
     - **MCP Apps out:** before or after the A2UI bridge?
     - **Record and replay:** a message recorder and a time-travel tool window in the gallery (slice UT)?
-23. **Concurrent modification.** Several views and agents feed one queue in arrival order; a stale event is refused and reported; O11 protects in-flight typing. Not covered: merging simultaneous edits to one value, edit locks or "someone else is editing" indicators, and a version check when an overlay is accepted. Not surveyed yet (the library check touched only Vaadin's shared signals and ipywidgets' echo updates).
+23. **Concurrent modification.** Several views and agents feed one queue in arrival order; a stale event is refused and reported; O11 protects in-flight typing. Not covered: merging simultaneous edits to one value, edit locks or "someone else is editing" indicators, and a version check when an overlay is accepted. Surveyed 2026-12-24 in [ui-concurrent-modification.md](../research/ui-concurrent-modification.md): proposals X1–X14, **none decided**. In short:
+    - **Stale changes (X1–X5):** state that the last writer wins; a stale rule per handler (`:last-wins` or `:if-unchanged`, the latter by default for outbox value changes and for agents); a result for every event; refused or overtaken values kept in the view's overlay and shown as a `:conflict` state, with a three-way merge for text through diff-protocol; positions named by key.
+    - **Seeing the others (X6–X9):** presence as opt-in view facts; presence shown by UI overlays; attribution on commits; follow mode.
+    - **Claims (X10):** advisory locks as facts for rules, with inactivity expiry and take-over.
+    - **Suggestions and agents (X11–X13):** a `:suggest` access level whose actions go to an overlay for keep or reject; checkpoints before an agent's turn; approval requests with expiry and a schema.
+    - **Testing (X14):** a checked `defspec` model of run, views and outbox, replayed against the headless backend.
+    - Character-level merging of text is given up by the single queue; the note's question 3 lists the ways to get it back.
