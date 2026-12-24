@@ -1,7 +1,7 @@
 # serdes-protocol (P2)
 
 **Issues:** [#132](https://github.com/egao1980/cl-stack/issues/132) · impl [#133](https://github.com/egao1980/cl-stack/issues/133)  
-**Current (2026-12-24):** `serdes-protocol` **0.6.0** (reference events, partial documents), `sexp-protocol` **0.7.0** (safe read by default, bounded), `json-protocol` **0.3.0**, `yaml-protocol` **0.11.0** (serdes events).  
+**Current (2026-12-24):** `serdes-protocol` **0.6.0** (reference events, partial documents), `sexp-protocol` **0.7.0** (safe read by default, bounded), `json-protocol` **0.16.0** (partial documents), `yaml-protocol` **0.11.0** (serdes events).  
 **Status:** wave-1 has **shipped**. It was `serdes-protocol` OCI **0.2.2** (media-type registry) and `sexp-protocol` **0.2.2**. The implementors at that point:
 
 - `json-protocol` OCI **0.2.1** implements `:json` (JSONL + event pull).
@@ -254,6 +254,20 @@ The binary Gray classes ship in the protocol even though json and sexp only use 
 - `decode :partial t` is a `handler-bind` over that restart, no backend key; a backend without it fails as strict. One knob: closes at end of input and at the first syntax error.
 - `:partial t` event parsers emit the end events of the open collections, then EOF; the events are those of the partial `decode` value.
 - Format sides: json-protocol#93, yaml-protocol#63, #64. Brief with prior art: serdes-protocol `docs/refs-partial.md`. Demo: cl-stack-demos `harness/serdes-partial/`.
+
+### JSON partial documents (`json-protocol` 0.16.0, `json-backend-jzon` 0.13.0, json-protocol#93)
+
+```lisp
+(json:decode "{\"a\": [1, 2" :partial t)   ; → {"a": [1, 2]}, #<json-syntax-error … end of input>
+(json:decode-octets octets :partial t)       ; same; UTF-8 cut at the end = truncation
+(json:close-json-text source)                ; → (values closed-text incomplete)
+```
+
+- `json-syntax-error` = `json-parse-error` + `serdes-syntax-error`; cause = the backend's condition. Every backend (jzon, yason) signals it for malformed text.
+- Closing is one first-party grammar pass in `decode`, before the backend (jzon cannot resume; yason accepted `-`, `[1,]`, `2.`). No recursion; it also enforces the source limits.
+- Rules: strings kept as read; trailing comma, key without value, cut escape, half literal, number not complete in the grammar dropped; cut at the first rejected character.
+- jzon event parser: `:aliases` (no effect) and `:partial t` (reads the whole source).
+- Brief: json-protocol `docs/refs-partial.md`. Demo: cl-stack-demos `harness/json-partial/`.
 
 ### SEXP implementor (sketch)
 
