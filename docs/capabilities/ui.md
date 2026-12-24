@@ -8,7 +8,7 @@
 **Research (open-source libraries):** [ui-oss-libraries.md](../research/ui-oss-libraries.md): what live frameworks, native toolkits, component and accessibility libraries, app shells and agent UI protocols offer that this brief lacks; proposals O1–O27; all accepted (decision 24)
 **Research (concurrent modification):** [ui-concurrent-modification.md](../research/ui-concurrent-modification.md): sync engines, presence, locks, conflicts, suggestions; proposals X1–X14; all accepted (decision 25), built as decision 26 directs
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
-**Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. U0 is published (0.2.2). Slice **UA** (agent access) is published as **0.3.0**: its sections below are the sealed contract, with the choices it made listed in [UA contract decisions](#ua-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-agent`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-agent). Slice **UD** (async, distributed and offline rules in the run engine) is published as **0.4.0**: [UD contract](#ud-contract) is the sealed contract, with its choices in [UD contract decisions](#ud-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-offline`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-offline).
+**Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. U0 is published (0.2.2). Slice **UA** (agent access) is published as **0.3.0**: its sections below are the sealed contract, with the choices it made listed in [UA contract decisions](#ua-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-agent`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-agent). Slice **UD** (async, distributed and offline rules in the run engine) is published as **0.4.0**: [UD contract](#ud-contract) is the sealed contract, with its choices in [UD contract decisions](#ud-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-offline`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-offline). Slice **U1** is published as **ui-backend-webview 0.1.0** on **cl-stack-webview 0.12.0.1** ([binding brief](cl-stack-webview.md)), complete on Windows (WebView2): [U1 contract](#u1-contract-ui-backend-webview-010) is the sealed contract, with its choices in [U1 contract decisions](#u1-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-webview`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-webview).
 
 A CLOS protocol for desktop windows driven from a Lisp image. A program is a model with `ui-update` and `ui-view`, the Elm shape tui-protocol already uses. `ui-view` returns a declarative tree of canvas-protocol components plus window-level nodes. A reconciler in the protocol diffs successive trees into five operations (create, set, insert, remove, destroy). Backends implement only those operations and report native events, which the protocol turns into messages.
 
@@ -928,6 +928,185 @@ From the CLOG read-through (decision 12):
 4. **Fixed event payloads.** One static script (CSP `script-src 'self'`) holds a table from event kind to the fields sent. There is no generated script per node and no `eval`.
 5. **Helper executable.** It gets title, size and the loopback URL. The token comes on stdin or in the environment, never in `argv`. It binds no functions into the page. It exits when its stdin closes or its last window closes.
 
+## U1 contract (ui-backend-webview 0.1.0)
+
+The contract of slice U1: `egao1980/ui-backend-webview`, the first backend of ui-protocol (0.3.0) that shows something. The Rove tests in that repository's `tests/` are the specification; this section says what they mean. What the contract chose where this brief was open is in [U1 contract decisions](#u1-contract-decisions).
+
+### Systems
+
+| System | Depends on | Holds |
+|--------|------------|-------|
+| `ui-backend-webview` | ui-protocol 0.3.0, canvas-protocol 0.8.1, html-protocol 0.7.1, rpc-backend-htmx 0.7.1 (+ `/canvas`), sse-protocol 0.2.0, http-server-protocol 0.9.0 with http-server-backend-hunchentoot, secrets-protocol 0.4.0 with crypto-backend-ironclad, json-protocol 0.15.0 with json-backend-jzon, process-protocol 0.14.0 with process-backend-uiop, bordeaux-threads | the backend class, every backend generic function, the loopback server, the static script, the `:browser` mode. No native library |
+| `ui-backend-webview/window` | the core, [cl-stack-webview](cl-stack-webview.md) 0.12.0.1, image-protocol 0.4.0 with image-backend-lisp 0.1.0, cl-stack-pathlib | the `:helper` and `:in-process` modes and `backend-capture`. Loading it is what makes the two modes available |
+| `ui-backend-webview/tests` | the core (not `/window`), ui-protocol/headless and /gallery, the stack HTTP client (http-protocol, http-backend-async, event-backend-libuv), sse-protocol, html-protocol with html-backend-plump, browser-protocol/launch, Rove 0.15.1, rove-fixtures 0.1.2 | the sealed tests; `cl-repo test --system ui-backend-webview` |
+
+### API
+
+Package `ui-backend-webview`, nickname `stack-ui-webview`.
+
+| Symbol | Thread | Contract |
+|--------|--------|----------|
+| `webview-backend` | | the class, a `stack-ui:ui-backend` |
+| `(make-webview-backend &key (mode :helper) (port 0) (open t) debug runtime-directory)` | any | a backend for one run. MODE is `:browser`, `:helper` or `:in-process`; another value is a `type-error`, as is a PORT outside 0–65535. The address is always `127.0.0.1`. OPEN: `t` shows the run (the system browser in `:browser`; the window modes always open their window), `nil` opens nothing, a function is called once with the open URL in place of the system browser. DEBUG turns on the engine's developer tools in the window modes. RUNTIME-DIRECTORY is passed to the binding (a fixed WebView2 runtime) |
+| `(webview-backend-mode backend)` | any | the mode; after a `use-browser` or `use-value` restart, the mode the run got |
+| `(webview-backend-port backend)` | any | the bound port while the run is started, else NIL |
+| `(webview-backend-url backend)` | any | `http://127.0.0.1:<port>/ui/` while started, else NIL |
+| `(webview-open-url backend)` | any | the document URL plus the one-time token. A secret: it is not logged and not put in `argv` |
+| `(webview-backend-commit backend)` | any | the number of the last commit; 0 before the first paint |
+| `(webview-backend-views backend)` | any | how many commit streams are open (pages showing the run) |
+| `(webview-modes)` | any | the modes this image can show: `(:browser)`, plus `:helper` and `:in-process` once `ui-backend-webview/window` is loaded |
+| `(webview-event-payloads)` | any | the payload table as a fresh list of `(kind field…)` strings; the static script holds the same table |
+| `(webview-inject run key-path event &rest payload)` → T | any | reports a platform event the page cannot report (a drop) or that a test wants to fake: hops to the UI thread and calls `ui-dispatch`. KEY-PATH NIL is the application (`:appearance`, `:scale`, `:shortcut`). A key path with no mounted node signals `ui-not-actionable` with reason `:missing`, in the caller |
+| `webview-error`, `webview-mode-unavailable`, `webview-error-mode`, `webview-error-reason`, `webview-error-cause`, restart `use-browser` | | see Conditions |
+
+```lisp
+(asdf:load-system "ui-backend-webview/window")
+(stack-ui:run-ui (make-instance 'counter)
+                 :backend (stack-ui-webview:make-webview-backend :mode :helper)
+                 :agent-access :act)
+```
+
+### Modes
+
+| Mode | Loop | Shown in | `:capture` |
+|------|------|----------|------------|
+| `:browser` | Lisp-thread loop (`ui-run-step`, `backend-wait`) | the system browser, opened on the open URL through process-protocol | no |
+| `:helper` (default) | Lisp-thread loop | cl-stack-webview's helper executable in its own process: title and size from the first window node, the URL in `argv`, the token on stdin; the backend closes its stdin at `backend-stop` | yes: `capture <file>` on the helper's stdin |
+| `:in-process` | the webview's loop (`webview-run`) on the thread that called `run-ui`; `backend-wake` and `backend-call` are `webview-dispatch`; `backend-requires-main-thread-p` is true on macOS | a webview window in the image | yes: `webview-capture` |
+
+The server lives from `backend-start` to `backend-stop` (idempotent). `run-ui` calls both; the owner of a hand-driven run (`make-ui-run`) calls `backend-stop` itself. In every mode all input reaches the run through `ui-dispatch` on the UI thread, queued from the server's threads with `ui-run-enqueue-call`.
+
+### Conditions and restarts
+
+| Condition | Readers | Signalled by | Restarts |
+|-----------|---------|--------------|----------|
+| `webview-error` (a `stack-ui:ui-error`) | | base class | |
+| `webview-mode-unavailable` | `webview-error-mode`, `webview-error-reason` (`:not-loaded`: the window system is not loaded; `:library-missing`; `:runtime-missing`: the platform's web engine, WebView2 on Windows; `:helper-failed`), `webview-error-cause` (the binding's condition, or NIL) | `backend-start`, before the server starts and before any window opens | `use-browser` (the run goes on in `:browser`), `use-value` mode (asks again when that mode is unavailable too) |
+
+Unhandled, the condition leaves `run-ui` with no server and no window left behind. A missing runtime is found before a window opens: the helper's exit status 3 and the binding's `webview-runtime-missing` both become reason `:runtime-missing`. Other failures keep ui-protocol's conditions: `ui-not-actionable` (`:unsupported` from `ui-capture` in `:browser`), `ui-backend-error` with `continue` around ops.
+
+### The server
+
+rpc-backend-htmx's canvas transport on `127.0.0.1`, port 0 unless one is given, with its token gate (a policy-protocol policy) and its default CSP. Checked by `transport-*` tests:
+
+- **Gate.** Nothing is served without the cookie: document, script, event route and stream answer 403. The open URL answers 303 once, sets the cookie and redirects to the document URL; a second use is 403. The token is not in the document. A reload, and a second page, use the cookie.
+- **CSP.** `default-src 'self'; script-src 'self'; …; frame-ancestors 'none'`, no `unsafe-inline`, no `unsafe-eval`. The document has no inline script, no `style` attribute and no event-handler attribute (`canvas:csp-violations` is empty for every gallery program).
+- **Scripts.** Three same-origin files: htmx, its SSE extension, and `ui-webview.js`, the one static script, served by the canvas asset route. It holds the payload table on one line, `const UI_EVENT_PAYLOADS = {…};` (JSON), equal to `(webview-event-payloads)`. It contains no `eval(`, no `new Function` and no `innerHTML`: htmx does the swaps.
+
+### The document
+
+`GET <webview-backend-url>` is one canvas page: the first commit, never ops (rule 1).
+
+| Element | Contract |
+|---------|----------|
+| `#ui-0` | the application. `data-ui-commit` is the commit the document shows (the script keeps it current as frames arrive); `data-ui-event` is the path of the event route |
+| an element with `sse-connect` | the commit stream's path, carrying `commit=<n>`; htmx's SSE extension connects it; no swap of its own |
+| `#ui-<handle>` | one per mounted node, hidden nodes included. `data-ui-role` is the agent tree's role in lower case. `data-ui-events` lists the event kinds the node reports now: one per handler it has, none while it is disabled. Controls are canvas's semantic HTML (`<button>`, `<label><input>`, `<select>`, `<form>`, `<details>`, `<table>`) |
+
+Accessibility: `:a11y :label` → `aria-label`, `:description` → `aria-description`, `:live` → `aria-live`, each on the node's control (its `input`, `select` or `textarea` when it has one, else its element); `:hidden` → `aria-hidden="true"` (the node stays in the page); `:merge` → the merged name of the agent tree as `aria-label`, and `aria-hidden="true"` on each child; `:secret` → `type="password"`. Every named node of the agent tree carries its name as that `aria-label` or in its text. A `drawing-view` is an empty `role="img"` placeholder until U4.
+
+### Frames
+
+One SSE event per commit (rule 3), on every open stream:
+
+| Field | Value |
+|-------|-------|
+| event | `commit` |
+| id | the commit number: consecutive, the document being 1 |
+| data | one element per top-most changed node, in tree order, each `id="ui-<handle>"` with `hx-swap-oob="outerHTML"` and its whole subtree. No element in a frame is inside another swap |
+
+- A new subtree comes as one swap of the node it was inserted into (rule 2); a removal is one swap of the node it was removed from.
+- A commit that changes nothing in the page has no number and no frame.
+- **Reconnect.** A stream opened with a `Last-Event-ID` (or, without one, a `commit` parameter) that is not the current commit gets one full frame first: the single element `#ui-0`. An up-to-date stream gets nothing. No frame history is kept.
+- `backend-focus` is an event `focus` whose data is the element id; it is not a commit. The script focuses the node's control.
+- Applying the frames one by one gives the document a reload would give (the tests compare the two after every step).
+
+### Events
+
+The script posts to the event route, urlencoded, with the header `HX-Request: true`: `handle`, `event`, `commit` (the page's commit) and exactly the fields of the kind:
+
+| Kind | Fields | `ui-dispatch` gets |
+|------|--------|--------------------|
+| `click`, `cancel`, `close` | | `:click`, `:cancel`, `:close` |
+| `change` | `value` | `:change` with the string; a checkbox: `true` / `false` → T / NIL |
+| `submit` | `value` | an input: the string. A form: `value` is a JSON object of field name and value (an unchecked checkbox is left out), dispatched as the plist of the form's own fields in tree order |
+| `toggle`, `focus` | `value` (`true` / `false`) | `:toggle` / `:focus` with T / NIL |
+| `select`, `button` | `index` | the tab's key / the button's label at that position of the node's `:tabs` / `:buttons` |
+| `sort` | `value` | `:sort` with the string |
+| `page` | `value` | `:page` with the integer |
+| `activate` | `index` | `:activate` with the integer row key |
+| `choose` | `value` (a JSON array of strings) | `:choose` with the list |
+| `resize` | `width`, `height` | `:resize` with two integers; the script reports it for nodes that list it |
+| `app-appearance`, `app-scale`, `shortcut` | `value` | handle 0: `:appearance` (`:dark` / `:light`), `:scale` (a number), `:shortcut` (`Ctrl+s`) |
+
+- The answer is 204. A request the script never sends is a 400: an unknown kind, a missing or extra field, a handle or commit that is not a number, a node kind on handle 0 or an application kind on a node. A `GET` is a 405.
+- An event for a handle that is not mounted, or of a kind its node does not list now, is dropped: 204, no message, no commit.
+- **Echo.** A user's change is not swapped back into the control the user is in; the backend keeps the value for later renders of an enclosing swap. `backend-perform` (an agent's `:change`, `:toggle`, `:select`) puts the value into the page first, as a commit of its own, then calls the next method.
+- **Secrets.** A secret's value goes from the page to the program and never back: it is in no document, no frame and no log, also when an agent set it.
+- `:drop` has no page form (a page gets no file paths): `webview-inject`.
+
+### Backend generic functions
+
+| GF | Contract |
+|----|----------|
+| `backend-supports-p` | true for every class the gallery uses; tray, alert, file chooser, dialog and menus are rendered in the page |
+| `backend-capabilities` | `:raw-html t`; `:capture t` in the window modes only |
+| `backend-schedule`, `backend-cancel-scheduled` | the backend's own real-time timers: no event-protocol loop has to be bound |
+| `backend-wait` | lets real time pass and fires due timers, so `ui-wait-for` on the UI thread of a hand-driven run sees a timer's commit |
+| `backend-wake`, `backend-call` | queued work runs at once from any thread (20 `ui-call :wait t` in under 2 s) |
+| `backend-perform` | see Echo |
+| `backend-capture` | window modes: a PNG of the whole window (whatever the handle) decoded into an image-protocol image |
+
+### Tests
+
+| File | Checks |
+|------|--------|
+| `transport.lisp` | arguments and readers before start; loopback address and bound port; token gate; CSP header and CSP-clean documents; the payload table and the static script; the event route's 400 / 405 / dropped cases; stop; an `:open` function |
+| `document.lisp` | bulk first paint for every gallery program; one element per node; roles and names; `data-ui-events`; every `:a11y` field; the unlabelled gallery; secrets |
+| `frames.lisp` | one frame per commit with consecutive numbers; a subtree in one swap; a keyed list; reconnect with a full frame; two pages and `webview-backend-views` |
+| `gallery.lisp` | every gallery script played through HTTP as a page would (39 steps), compared with the headless tree and with a reload after each step; a form's JSON submit |
+| `agent.lisp` | every `gallery-agent-script` against headless, refused steps skipped with `skip-action` (39 steps, 1 refused); `backend-perform`; focus; `backend-wait`; any-thread calls; `webview-inject`; no capture in `:browser` |
+| `conditions.lisp` | the condition classes (given); `webview-mode-unavailable` unhandled, with `use-browser`, with `use-value` |
+| `browser.lisp` | opt-in, `UI_BACKEND_WEBVIEW_BROWSER_TESTS`: the page in headless Chrome or Edge through browser-protocol. The only suite that runs htmx and the static script: a click, typing without a swap, an agent's change and focus, a form submit, a shortcut, timer frames, every gallery program, no CSP violation |
+| `window.lisp` | opt-in, `CL_STACK_WEBVIEW_WINDOW_TESTS`: `:helper` and `:in-process` (not on macOS) windows driven by the agent script, `ui-capture`, the missing-runtime path on Windows. Every window is closed by the run fixture, also on failure |
+
+The default suites use a page-like client written on the stack's HTTP client and HTML parser: it passes the gate, keeps the cookie, reads the stream, applies each frame's swaps to its copy of the document and posts what the script posts. They need no browser and no native library.
+
+## U1 contract decisions
+
+Decided by the U1 contract where the brief left it open, and where it departs from the brief; for the owner's review.
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | Two systems: the core with no native library, `ui-backend-webview/window` for the two window modes; the test system depends on the core only | The HTTP part must load where no web engine is installed; cl-stack-webview signals at load when its library is missing |
+| 2 | The `/window` defsystem is added by the implementation once cl-stack-webview 0.12.0.1 is published, not by the contract commit | `cl-repo sync` resolves every system of the `.asd`; an unpublished dependency fails the whole sync (checked) |
+| 3 | The default tests use a page-like client; headless Chrome or Edge is an opt-in suite | The brief's probe list said browser-protocol against headless Chrome. The verdict must run on machines with no browser; the opt-in suite is still the only check of htmx and the script |
+| 4 | The address is always `127.0.0.1`; there is no `:host` | Rule: loopback only |
+| 5 | `:open` is `t`, `nil` or a function of the open URL | Tests and demos need to take the URL without a browser opening |
+| 6 | The token is good once; the cookie carries a reload and a second page | rpc-backend-htmx's gate as it is |
+| 7 | The server binds with `serve :port 0` and reads `server-port`; no free-port probe | Needs the http-server-backend-hunchentoot fix (its `server-port` stays 0 today); a probe is a race and a workaround |
+| 8 | One element per node, `id="ui-<handle>"`; handle 0 (`#ui-0`) is the application | Frames, events and agents address a node the same way |
+| 9 | A frame swaps each top-most changed node whole; insert and remove swap the parent; no `delete` swaps and no nested swaps | Rule 2's "one fragment and one swap"; one code path (render a subtree) for first paint, frames and reconnect |
+| 10 | Commits are numbered by the backend from 1 (the document); a commit with no page change has no number | ui-protocol does not number commits yet (UA decision 18) |
+| 11 | Reconnect is one full frame; no history | Replay belongs to UD (offline and outbox) |
+| 12 | The event POST carries `commit`; U1 checks that it is a number and does not act on it | UD and UW need it on the wire from the start |
+| 13 | An event for an unmounted handle or an unlisted kind is dropped with a 204 | A stale page is not an error and must not stop the run |
+| 14 | `select` and `button` carry a position, `submit` of a form and `choose` carry JSON | Tab keys and labels are Lisp values; a form's submit is one event with all its fields |
+| 15 | `:drop` is injection only | A page gets no file paths; real drops arrive with the window modes' native side later |
+| 16 | A user's change is not swapped back; an agent's change is a commit of its own | A swap would replace the input being typed into; ui-protocol's echo emits no op, so `backend-perform` must show the value |
+| 17 | A secret is never sent to the page, also when an agent set it | O26 may add a masked echo later |
+| 18 | `:hidden` nodes stay in the page with `aria-hidden`; `:merge` hides the children from assistive technology only | UA decision 6 is about the agent tree; a sighted user still sees the node |
+| 19 | `drawing-view` mounts as an empty `role="img"` placeholder | Drawing is U4; the unlabelled gallery must run |
+| 20 | Tray, alert, file chooser, dialog and menus are rendered in the page; no `:tray`, `:native-alert` or `:multiple-windows` capability | Native ones need the binding to grow; several windows are UV |
+| 21 | The backend has its own real-time timers | The default `backend-schedule` needs an event-protocol loop bound, which a plain `run-ui` does not have |
+| 22 | `backend-wait` is tested on a hand-driven run | `ui-wait-for` refuses to wait inside the run's own batch, so under `run-ui` nothing on the UI thread can call it |
+| 23 | `webview-inject` is the injection entry; a missing key path is `ui-not-actionable` `:missing` in the caller | The gallery agent scripts fake resize, focus, drop and application events with `:fire` steps |
+| 24 | `webview-backend-views` | A test has no other way to know that a window loaded the page; UV builds on it |
+| 25 | `webview-mode-unavailable` is signalled before the server starts; `use-value` asks again | Nothing to clean up when it is not handled |
+| 26 | `:browser` advertises no `:capture`; the window modes capture the whole window whatever the handle | There is no engine to ask in a foreign browser; per-node capture needs geometry (UA decision 20) |
+| 27 | `backend-focus` is an SSE event `focus` with the element id | Focus is not page state and must not be a swap |
+| 28 | The `:in-process` window test is skipped on macOS | It needs the initial thread, which the test runner does not give (the binding's follow-up) |
+
 ## File discovery
 
 Decision 15. `file-chooser` stays a protocol node: showing a place, its entries, filters and the pick is UI. Finding files is not. ui-protocol never lists a directory itself.
@@ -1371,7 +1550,7 @@ Efforts are for one senior developer, from [§4.2](../research/native-ui.md#42-b
 |-------|----------|-------|-------|--------|
 | **U0** | ui-protocol 0.1.0: program GFs, commands, subscriptions, nodes, reconciler, run loop, `ui-call`, conditions, `ui-protocol/headless`, `ui-protocol/gallery`, the sealed tests above | new `egao1980/ui-protocol`; canvas-protocol 0.4.0 (export-only); cl-stack-systems imports: `trivial-main-thread` and its dependencies | canvas-protocol 0.4.0 published | 2–3 weeks |
 | **UA** | ui-protocol 0.3.0: [agent access](#agent-access): the agent tree, `ui-act` and `backend-perform`, `ui-wait-for`, `ui-watch`, `ui-runs`, access policy, the four headless suites. Then the lisp-mcp tools and the `lisp-ui://` resource | `egao1980/ui-protocol`; `egao1980/lisp-mcp` (no new repo) | U0; policy-protocol | 1–2 weeks |
-| **U1** | ui-backend-webview 0.1.0: tree → canvas HTML; DOM events → htmx POST → `ui-dispatch`; ops → out-of-band swaps over SSE; rpc-backend-htmx on `127.0.0.1:0` with the token gate and strict CSP; `:in-process`, `:helper` and `:browser` modes | new `egao1980/cl-stack-webview` (webview/webview natives for 4 targets, a thin CFFI layer, the helper executable); new `egao1980/ui-backend-webview` | U0; rpc-backend-htmx; WebView2 SDK headers on the Windows builder | 3–4 weeks + overlay CI |
+| **U1** | ui-backend-webview 0.1.0 ([contract](#u1-contract-ui-backend-webview-010)): tree → canvas HTML; DOM events → htmx POST → `ui-dispatch`; ops → out-of-band swaps over SSE; rpc-backend-htmx on `127.0.0.1:0` with the token gate and strict CSP; `:in-process`, `:helper` and `:browser` modes | new `egao1980/cl-stack-webview` (webview/webview natives for 4 targets, a thin CFFI layer, the helper executable); new `egao1980/ui-backend-webview` | U0; rpc-backend-htmx; WebView2 SDK headers on the Windows builder | 3–4 weeks + overlay CI |
 | **U2** | ui-backend-iup 0.1.0: ops → `IupCreate` / `IupSetStrAttribute` / `IupAppend` + `IupMap` / `IupDetach` / `IupDestroy`; one callback per signature dispatching by handle; the probes | new `egao1980/cl-stack-iup` (a CFFI binding generated from the IUP 4.0.0 headers, generated output committed; IUP built from iup-go's C sources with CMake per target: Cocoa, Win32, GTK3; WinUI and GTK4 variants later); new `egao1980/ui-backend-iup` | U0; the manual a11y check | 5–8 weeks |
 | **U3** | `cl-repo bundle`: `save-lisp-and-die` plus the overlay natives into a `.app` (`Contents/Frameworks`, `@rpath`, codesign, notarization), a Windows installer and a Linux package; a toplevel that runs `run-ui` on thread 0 | `egao1980/cl-repository` (no new repo) | U1 or U2; an entitlements spike for SBCL under the hardened runtime | 3–5 weeks |
 | **U4** | GPU drawing: a canvas-protocol draw-list model (rect, path, text run, image, clip, transform), `canvas-backend-impeller` (charts and draw lists), the `drawing-view` node in a native window or embedded in an IUP or webview window | new `egao1980/cl-stack-sdl3` (zlib), `egao1980/cl-stack-impeller` (BSD-3, pinned per engine SHA), `egao1980/canvas-backend-impeller`; canvas-protocol and ui-protocol minors | U0; a GPU or lavapipe in CI (opt-in) | 4–6 weeks |
