@@ -269,6 +269,156 @@ Package `optimize-backend-simplex`. Depends on `optimize-protocol` only.
 
 ---
 
+## OP1 contract: optimize-protocol 0.2.0, optimize-backend-cassowary 0.1.0
+
+This section is the contract for slice OP1 ([cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)). It adds to the OP0 contract; what OP0 fixed stays as it is unless a line here says otherwise. Where it differs from the sketch, this section decides for 0.2.0. Everything here is a locked decision.
+
+### Problem grammar (0.2.0)
+
+```
+constraint  ::= relation | (:constraint id relation) | (:constraint id relation :strength strength)
+strength    ::= :required | level | (level weight)      ; weight: a positive real, default 1
+level       ::= one of the problem's levels
+id          ::= a non-NIL symbol | a non-negative integer | (:edit name)   ; name: a declared variable
+objective   ::= NIL | single | (:lex single single…)    ; at least one; no nesting
+single      ::= (:minimize e) | (:maximize e)
+levels      ::= NIL | a non-empty list of distinct non-NIL symbols, none of them :required, strongest first
+```
+
+- **Levels.** `make-problem` and `read-problem` take `:levels`. NIL means the default, `(:strong :medium :weak)`. A level a constraint names that the problem does not have, a weight that is not a positive real, `(level weight extra)`, a malformed `:levels` and any key after the relation other than `:strength` are an `optimize-syntax-error`. A float weight is read as `(rational x)`.
+- **Required and soft.** A constraint with no strength, or `:strength :required`, is required, as in 0.1.0. Any other constraint is soft. Bounds are required.
+- **Violation.** At a point `x` a soft row `a · x REL b` is violated by `|a · x - b|` for `=`, `max(0, a · x - b)` for `<=` and `max(0, b - a · x)` for `>=`. The total of a level is the sum of weight times violation over its rows.
+- **Optimal.** Among the points that satisfy the required rows, an optimal point minimises, lexicographically: the total of the first level, then of each next level, then each objective in order in its own sense. So no amount of a weaker level outweighs a stronger one, soft constraints come before the objective, and inside a level weights compare. `:infeasible`: the required rows cannot hold together (soft rows never make a problem infeasible). `:unbounded`: an objective is unbounded on the points where everything before it is at its optimum.
+- **`(:edit name)`** is an id like any other in a problem. Sessions use it for edit variables.
+- **Not in 0.2.0** (each an `optimize-syntax-error` until its slice): quadratic terms, the key `:violation`, `:kind :boolean`.
+
+### Surface added in 0.2.0
+
+```lisp
+;; the problem
+(make-problem &key variables constraints objective levels) → problem
+(problem-levels p)          ; the levels in force, strongest first: (:strong :medium :weak) when none were given
+(problem-form p)            ; as 0.1.0; ends with :levels L only when levels were given
+(read-problem form)         ; takes :levels
+
+;; normal forms
+(problem-rows p)            ; the required rows, then the bounds: no soft rows. Unchanged for a 0.1.0 problem
+(problem-soft-rows p) → ((id relation terms rhs level weight) …)   ; the soft rows, in constraint order
+(problem-objective-stages p) → ((sense terms constant) …)   ; one per objective in order; NIL without one
+(problem-objective-terms p) ; as 0.1.0; of a :lex objective, its first
+(problem-requirements p)    ; (:linear), then :integer, :strengths (a soft row), :lex (a :lex objective) as they apply
+(restrict-problem p ids)    ; keeps a soft constraint whose id is in IDS, with its strength; keeps the levels
+(problem-satisfied-p p values) → T | NIL, the id of the first row of (problem-rows p) that does not hold
+(problem-violations p values) → ((id . amount) …)   ; soft rows with a positive violation, constraint order, unweighted
+(problem-violation-totals p values) → (total …)     ; one per level, strongest first
+   ;; VALUES: ((name . number) …) with every variable; a missing one is an optimize-error
+
+;; solutions
+(solution-violations s)     ; (problem-violations p values); NIL unless :optimal
+(solution-objective s)      ; of a :lex objective: a list, one number per objective
+
+;; sessions
+(make-session problem &key backend) → session
+(session-backend s)
+(session-problem s) → problem           ; the problem as it stands, data
+(add-constraint s constraint) → id      (remove-constraint s id) → T
+(add-variable s variable) → name        (remove-variable s name) → T
+(add-edit-variable s name &optional (strength :strong)) → name
+(remove-edit-variable s name) → T
+(session-edit-variables s) → ((name strength value) …)   ; in order of adding; value NIL until suggested
+(suggest-value s name number) → the value as a rational
+(update s &key budget) → delta, status  ; delta: ((name old new) …)
+(session-status s)          ; the status of the last update; NIL before the first
+(session-values s)          ; ((name . value) …), declaration order
+(session-value s name)      ; → value, T | NIL, NIL
+(session-infeasible-core s &key (minimal t)) → ids, infeasible-p
+
+;; for backends
+session                                  ; class; a backend with :sessions subclasses it
+(backend-session backend problem) → session   ; GF with a default method
+(session-change session change)          ; GF
+(session-solve session &key budget) → status, values   ; GF
+;; capabilities gain :strengths :lex :sessions
+
+;; conditions
+optimize-session-error                   ; an optimize-error
+   optimize-session-error-session, -reason (a keyword), -datum
+```
+
+**Solutions.** `make-solution` computes `solution-violations` and the `:lex` objective list from the values, as it computes the objective. For a problem that requires `:strengths` or `:lex`, an `:optimal` answer has no duals and no certificate in 0.2.0 (`make-solution` ignores `:duals` and `:ray` for it) and an `:unbounded` answer has no certificate; an `:infeasible` answer keeps its Farkas certificate, over the required rows and bounds. `check-certificate` on such a problem checks an `:infeasible` claim against `(problem-rows p)` and refuses the other claims with `:unsupported`. The capabilities `:duals` and `:certificate` promise what they did for problems that require only `:linear`, and the Farkas certificate for every `:infeasible` answer.
+
+**`solve` and the stages.** The checks of 0.1.0 run with one change: `:strengths` and `:lex` are never missing. When the backend declares them it gets the problem as it is. When it lacks either one that the problem requires, the protocol solves the problem by stages through the same backend: it calls `backend-solve` on problems that require neither `:strengths` nor `:lex` (only `:linear` for a problem of real variables) (the required rows; then one stage per level that has soft rows, with error variables; then one per objective), each stage holding the earlier ones at their optimum. So every `:linear` backend, the reference and the 0.1.0 simplex included, answers problems with strengths and `:lex` objectives exactly. How many problems the backend sees, and their names, is the protocol's business. `budget` is passed to each stage; a stage that answers `:budget` ends the solve with `:budget`. The answer is a solution of the original problem: its status, values for its variables, `solution-exact-p` of the backend's answers, and the backend's Farkas certificate when the required rows are infeasible. `optimize-unsupported-missing` lists what is missing after that rule (`:integer` on a backend without it; never `:strengths` or `:lex`).
+
+**`infeasible-core`** looks at the required rows and bounds only. `backend-infeasible-core` is called with the required part of the problem: the same variables, the required constraints, no soft constraints, no objective. The checks run on that part.
+
+**Sessions.** A session is a problem that changes, and the last answer to it.
+
+- **`make-session`** takes the backend as `solve` does (`optimize-no-backend`, `use-backend`). A backend that declares `:sessions` must itself declare everything the problem requires, `:strengths` and `:lex` included (the stages are not used inside a native session), else `optimize-unsupported` (restart `use-backend`). A backend without `:sessions` gets the protocol's re-solving session after the checks of `solve`: each `update` is a `solve` of `session-problem`. So sessions work on every backend; `:sessions` says they are incremental. `make-session` does not solve.
+- **Changes are checked like the problem.** Whatever `make-problem` would refuse in the changed problem is an `optimize-syntax-error` (an unknown variable in a constraint, a duplicate id or name, an unknown level). Other misuse is an `optimize-session-error` with a reason: `:unknown-constraint`, `:unknown-variable`, `:variable-in-use`, `:not-an-edit-variable`, `:already-an-edit-variable`; the datum is the id or name given. A change that would need a capability a `:sessions` backend lacks is an `optimize-unsupported`. An operation that signals leaves the session as it was. A change never signals because the problem became infeasible: that is the status of the next `update`.
+- **`add-constraint`** takes a constraint form and returns its id. A bare relation gets the smallest non-negative integer greater than every integer id the session has had (the initial problem's positional ids included). **`remove-constraint`** takes the id of a constraint (`equal`). The id of a bound, of an edit variable or of nothing is `:unknown-constraint`.
+- **`add-variable`** takes a variable form, bounds included. **`remove-variable`**: `:unknown-variable`; `:variable-in-use` while a constraint or an objective mentions it or it is an edit variable.
+- **Edit variables.** `(add-edit-variable s name strength)` says the consumer will suggest values for `name`. The strength is a level or `(level weight)`; `:required`, and a level the problem does not have (the default `:strong` under other levels included), is an `optimize-syntax-error`. A name that is not a variable of the session is `:unknown-variable`. `:already-an-edit-variable` when the id `(:edit name)` is in use, by an edit variable or a constraint. `(suggest-value s name number)` sets the wish: from then on the session's problem has the soft constraint `(:constraint (:edit name) (= name value) :strength S)`, and a later suggestion replaces the value. The number is read as constants are. Before the first suggestion an edit variable adds nothing. `remove-edit-variable` drops the wish.
+- **`session-problem`** is a fresh problem, equal as `problem-form` data to the one a caller would write: the variable forms as given, in order of declaration and then of adding; every constraint written `(:constraint id relation)` with `:strength S` as given when it is soft, the initial ones in order, then the added ones in order of adding; then one constraint per edit variable with a wish, in order of `add-edit-variable`; the objective and the levels of the initial problem. The objective of a session does not change in 0.2.0.
+- **`update`** solves the problem as it stands. When the status is `:optimal`, `session-values` becomes an optimal point of `session-problem`, and the delta lists `(name old new)` for exactly the variables whose value is not `=` to the one before, in declaration order; `old` is NIL for a variable that had no value (the first update, a variable added since). A removed variable leaves `session-values` at the change and is not in a delta. When the status is `:infeasible`, `:unbounded` or `:budget` the delta is NIL and the values stay: the last layout that worked is still there. `session-status` is the status of the last update. `session-values` is NIL before the first `:optimal` update, and is in the order of the session's variables whatever order the backend answered in. Which optimal point a session holds, when there are several, is the backend's choice and may depend on the history; what is promised is that an update right after an `:optimal` update, with no change between them, has an empty delta.
+- **`session-infeasible-core`** is `(infeasible-core (session-problem s) :backend (session-backend s) :minimal minimal)`.
+
+**For a backend with `:sessions`.** `(backend-session backend problem)` returns a fresh instance of its subclass of `session`; the default method returns the re-solving session. The protocol keeps the problem, the wishes and the values in its own part of the session and does all the checking. The backend sees changes as data, after they were accepted, through `(session-change session change)`:
+
+```lisp
+(:add-variable name)                             ; its bounds follow as rows
+(:remove-variable name)                          ; its bound rows were removed before
+(:add-row id relation terms rhs level weight)    ; level NIL: required. Bounds: (:lower x) / (:upper x). A wish: ((:edit x) = ((x . 1)) value level weight)
+(:remove-row id)
+(:set-rhs id rhs)                                ; a new value for a wish that has a row
+```
+
+`make-session` sends the initial problem the same way: every variable in order, each followed by its bound rows (lower, then upper), then every constraint row in constraint order. Each later operation sends its changes when it is called, not at `update`. The weight of a required row is NIL. The objective stages and the levels are read from the problem given to `backend-session`. `session-change` does not signal for an infeasible problem. `(session-solve session &key budget)` is called by `update` and returns the status and, when `:optimal`, an alist with a value for every variable of the session; the protocol computes the delta. Budget: as in `solve`, with `signal-budget-exceeded`; after a `:budget` answer the session is still usable and the next `update` goes on.
+
+### Conformance (0.2.0)
+
+`run-conformance` gains, for every backend (through the stages and the re-solving session where the backend does not declare the capability): fixed problems with strengths worked out by hand (a level beats any weight below it; weights inside a level; custom levels; soft inequalities; a soft row that cannot be met; required rows infeasible under soft ones); `:lex` objectives; generated problems with strengths compared with the reference by status, violation totals and objectives; sessions (scripted and generated sequences of add, remove, suggest and update, each update compared with a fresh solve of `session-problem` by the reference in status, violation totals and objectives, with values that satisfy the required rows; deltas that agree with `session-values` before and after; an empty delta when nothing changed; values kept across an infeasible update; a session's core; budget in `update`). The reference backend stays `(:linear :exact :duals :certificate)`: the protocol's own tests thereby cover the stages and the re-solving session. Generators that backend tests need are exported from `optimize-protocol/conformance`.
+
+### optimize-backend-cassowary 0.1.0
+
+Package `optimize-backend-cassowary`. Depends on `optimize-protocol` 0.2.0 only.
+
+```lisp
+(make-instance 'cassowary-backend)
+(backend-capabilities b) → (:linear :exact :strengths :lex :sessions)
+(cassowary-session-statistics session) → (:pivots n :rows n :columns n)   ; pivots: all since the session was made
+```
+
+- The Cassowary method: one tableau kept across changes, error variables per soft row, an objective row whose coefficients are ordered per level (compared lexicographically, never folded into one large weight), a dual simplex step after a wish or a right-hand side changed, primal steps after a row was added. Exact rationals throughout. A level is never traded for a weaker one whatever the weights (a weight of `10^30` is in the tests).
+- Adding and removing rows and variables and changing a wish do not rebuild the tableau. An `update` with nothing changed since an `:optimal` update makes no pivot.
+- Required rows that cannot hold: the session answers `:infeasible` at `update`, keeps working, and answers `:optimal` again once a change removes the conflict.
+- Objectives, single and `:lex`, come after the levels; an unbounded one is `:unbounded`.
+- `backend-solve` is a session used once. No duals and no certificates in 0.1.0 (it does not declare them); the default core method serves `infeasible-core`.
+- It terminates on degenerate problems (Beale's example is in the conformance suite's reach through `backend-solve`).
+- Budget: one step per pivot, and at least one per `update` and per `backend-solve`.
+- Loading the system sets `*optimize-backend*` to a `cassowary-backend` when it is NIL.
+- Tests: the protocol's conformance suite on a `cassowary-backend`; layout sessions (a row of panels with required, `:strong`, `:medium` and `:weak` constraints, a divider dragged by `suggest-value`, a window width that changes, an impossible width and its core by constraint id); generated session scripts beyond the reference's reach compared with re-solving sessions on `optimize-backend-simplex` (a test dependency) in status, violation totals and objectives; statistics.
+
+### Where 0.2.0 departs from the sketch and the OP1 row
+
+| Sketch or slice table | 0.2.0 | Why |
+|---|---|---|
+| `make-problem … (violation :absolute)` | no `:violation` key | only absolute violation exists until OP2; the key arrives with its second value |
+| the objective and soft constraints | soft levels first, then the objective(s) | a soft constraint is a constraint first; Cassowary has no other objective, and a layout has none |
+| `solution-duals`, certificates | none for `:optimal` answers of problems with strengths or `:lex` | a lexicographic optimum has one dual solution per stage; a checkable form for it is not designed yet. Infeasibility keeps its Farkas certificate |
+| `solve … timeout hint` | still `budget` only | a session is the warm start; a timeout waits for a consumer |
+| "Sessions on the simplex backend by warm start" | sessions on every backend by re-solving, in the protocol; no change to the simplex backend's solver | a warm start needs the dual simplex and the speed work of [optimize-backend-simplex#3](https://github.com/egao1980/optimize-backend-simplex/issues/3); the re-solving session gives the same answers and is the oracle the Cassowary backend is tested against |
+| strengths need a backend that has them | any `:linear` backend, by stages in the protocol | exact, and it makes the reference backend the oracle for strengths with no second implementation |
+| `(add-edit-variable session name strength)` | strength optional, default `:strong`; `remove-edit-variable`, `session-edit-variables` added | Cassowary's default; a session must be able to end an edit and show its wishes |
+| edit variables | data in the problem: `(:constraint (:edit x) (= x v) :strength S)` | `session-problem` must say everything `update` solves |
+| `update` → delta, status | the same, with `old` NIL for a first value, and the values kept when the status is not `:optimal` | ui.md: "the last feasible layout stays" |
+| `(default-backend)` picks by need | still `*optimize-backend*` | choosing between simplex and Cassowary by problem is the caller's knowledge (one-shot or interactive); a registry waits for the native backends |
+| Cassowary "doubles as an option" | exact only | to be measured first |
+| `backend-session` only | `session` class, `session-change`, `session-solve`; checking and deltas in the protocol | one validation and one delta rule for all backends |
+| `problem-soft-rows`, `problem-objective-stages`, `problem-levels`, `problem-satisfied-p`, `problem-violations`, `problem-violation-totals`, `session-*` readers, `session-infeasible-core`, `optimize-session-error` | added | what backends, tests and the layout consumer need |
+| Demo "as the terminal is resized" | a scripted sequence of sizes and a dragged divider | runs unattended and on every platform |
+
+---
+
 ## Backends
 
 | Backend | Method | Numbers | Has | For |
