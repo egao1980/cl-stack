@@ -82,7 +82,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `cl-stack-icu` | **79.1.3** | ICU4C 79.1 overlays + CFFI (linux/darwin/windows). Loads through `asdf-native`, keg-only Homebrew `icu4c` fallback. ECL calls go through cached pointers (79.1.3) |
 | `cl-stack-icu4j` | **79.1.1** | ICU4J 79.1 jar + ABCL bridge |
 | `java-backend-openldk` | **0.2.0** | Java jars on SBCL without a JVM (OpenLDK 1.0.2; jars from asdf-java `:maven-dependencies` + `:ldk-classpath`, or one Maven jar + SHA-256; JDK 25 class library; not Windows) · [foreign-runtimes](capabilities/foreign-runtimes.md) |
-| `locale-protocol` | **0.1.0** | locale identity: BCP 47 canonical form, parents, `*locale*` / `with-locale`, OS discovery, Accept-Language negotiation, locale parameters (`stack-locale`) · [locale](capabilities/locale.md) |
+| `locale-protocol` | **0.2.0** | locale identity: BCP 47 canonical form, parents, `*locale*` / `with-locale`, OS discovery, Accept-Language negotiation, locale parameters incl. text encoding and line end (`stack-locale`) · [locale](capabilities/locale.md) |
 | `i18n-protocol` | **0.2.0** | locale / MF2 / plural / catalogs (`stack-i18n`). 0.2.0: `catalog-message` with `:context` (gettext msgctxt) and `:count` (plural form); in-memory catalogs (`make-memory-catalog`, `gettext-plural-form`); `translate` signals `i18n-missing-message` with `use-value` |
 | `i18n-backend-icu` | **0.1.1** | ICU4C i18n |
 | `i18n-backend-icu4j` | **0.1.1** | ICU4J i18n (auto-bind `#+abcl`) |
