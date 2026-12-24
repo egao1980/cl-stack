@@ -1,6 +1,6 @@
 # locale-protocol
 
-**Status:** **0.1.0** shipped (OCI) · pure Lisp, `uiop` only  
+**Status:** **0.2.0** shipped (OCI) · pure Lisp, `uiop` only  
 **Repo:** [`egao1980/locale-protocol`](https://github.com/egao1980/locale-protocol) (`stack-locale`) · full API: [docs/BRIEF.md](https://github.com/egao1980/locale-protocol/blob/main/docs/BRIEF.md)  
 **Issue:** [#1083](https://github.com/egao1980/cl-stack/issues/1083)  
 **Peers:** [i18n.md](i18n.md) · [l10n.md](l10n.md) · [datetime.md](datetime.md)
@@ -30,7 +30,7 @@ Locale identity shared by i18n (messages), l10n (formatting) and datetime (calen
 | OS discovery | `LC_ALL` > `LC_<cat>` > `LANG` > `platform-locale-name` GF > root. macOS / Windows user settings: locale-protocol#1. |
 | Negotiation | RFC 4647 Lookup, then basic filtering (Java `lookupTag` / `filterTags`). |
 | Parameters | The locale supplies defaults to explicit l10n arguments: override > `-u-` keyword > `locale-default` up the parents > registered default > `missing-locale-parameter`. Names and data belong to l10n (l10n-protocol#8). |
-| Encoding, line ending | Will be locale parameters (locale-protocol#2). |
+| Encoding, line ending | Standard parameters `:encoding` (IANA / Java name as a keyword, default `:utf-8`) and `:line-end` (`:lf` / `:crlf`, root answers `platform-line-end`). From the OS: codeset of `LC_ALL` > `LC_CTYPE` > `LANG`; none, `C`, `POSIX` → UTF-8. No tag form (0.2.0, locale-protocol#2). |
 
 ---
 
@@ -40,7 +40,7 @@ Locale identity shared by i18n (messages), l10n (formatting) and datetime (calen
 (stack-locale:locale-tag "zh-hant-tw")                          ; => "zh-Hant-TW"
 (stack-locale:locale-parents "de-AT")                           ; => (de-AT de und)
 (stack-locale:negotiate-locale "de-AT,de;q=0.9,en;q=0.8" '("en" "de")) ; => #<LOCALE de>
-(stack-locale:parse-posix-locale "de_DE.UTF-8@euro")            ; => #<LOCALE de-DE-u-cu-eur>
+(stack-locale:parse-posix-locale "de_DE.UTF-8@euro")            ; => #<LOCALE de-DE-u-cu-eur :ENCODING :UTF-8>
 
 (stack-locale:define-locale-parameter :calendar :unicode-key "ca"
   :parse (lambda (s) (intern (string-upcase s) :keyword)) :default :gregory)
@@ -49,7 +49,19 @@ Locale identity shared by i18n (messages), l10n (formatting) and datetime (calen
   (stack-locale:locale-parameter :calendar))                    ; => :ISO8601, :OVERRIDE
 ```
 
-Conditions: `malformed-locale-tag` (string, position), `unknown-locale-parameter`, `missing-locale-parameter`; all offer `use-value`.
+### Text encoding and line end (0.2.0)
+
+```lisp
+(stack-locale:codeset-encoding "eucJP")                         ; => :EUC-JP
+(stack-locale:os-locale :environment '(("LANG" . "ja_JP.eucJP"))) ; => #<LOCALE ja-JP :ENCODING :EUC-JP :LINE-END :LF>
+(stack-locale:platform-line-end :win)                           ; => :CRLF
+(stack-locale:with-locale-parameters (:encoding :shift_jis :line-end :crlf)
+  (stack-locale:locale-parameter :encoding))                    ; => :SHIFT_JIS, :OVERRIDE
+```
+
+Names match `make-text-stream`'s keyword arguments; encoding-protocol's `find-encoding` resolves every table value (no dependency). An OS locale carries these overrides, so compare it by `locale-tag`, not `locale=` against a bare tag. Consumers: encoding-protocol#84, cl-stack-pathlib#148, process-protocol#48.
+
+Conditions: `malformed-locale-tag` (string, position), `unknown-locale-parameter`, `missing-locale-parameter`, `unknown-codeset` (name; also `continue`); all offer `use-value`.
 
 ---
 
