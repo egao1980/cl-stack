@@ -582,6 +582,102 @@ Callbacks (`Highs_setCallback`, `Highs_startCallback`, `Highs_stopCallback`, the
 
 `cl-stack-highs/tests` (Rove, 302 cases): the stage-A smoke test; the version; every constant and every raw function against the library; a raw-layer solve; the handle and `with-highs` on normal, thrown, returned and error exits, 300 handles in a row; option round trips per type, unknown and mistyped options, refused values; info before and after a run; three small programs solved to hand-computed values, duals, objective and basis, by columns and by rows, with and without presolve; duals checked as rates of change by re-solving; two infeasible programs whose dual ray is checked as a Farkas certificate by arithmetic; an unbounded program with its ray; the iteration limit at 0, 1, 5 and 50; generated programs of 300 rows and 200 columns with an optimum known by construction, each solved in under a second.
 
+### OP5a contract: optimize-backend-highs 0.1.0
+
+This section is the contract for the backend half of slice OP5a ([cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): the repository [`egao1980/optimize-backend-highs`](https://github.com/egao1980/optimize-backend-highs), system and package `optimize-backend-highs`, version 0.1.0. It is a backend of the published `optimize-protocol` 0.1.0 for linear problems, on the safe layer of `cl-stack-highs` 1.16.1.0. Everything here is a locked decision. Where it differs from "Shape of a native backend" and "Trust and exactness" above, this section decides for 0.1.0 (see the table at its end).
+
+#### Surface
+
+Depends on `optimize-protocol` 0.1.0 and `cl-stack-highs` 1.16.1.0, and uses only what they export.
+
+```lisp
+(make-instance 'highs-backend &key (tolerance 1d-9)) → backend
+(highs-backend-tolerance b) → the tolerance as given
+(highs-backend-statistics b) → (:iterations n :status keyword) | NIL   ; of the last solve on B
+(backend-capabilities b) → (:linear :duals :certificate)
+(simplest-rational number tolerance) → rational                  ; the reconstruction rule, below
+```
+
+- **Capabilities.** No `:exact` (HiGHS computes in doubles), no `:integer` (0.1.0 is linear; `solve` itself refuses an `:integer` variable with `optimize-unsupported` and its `use-backend` restart, before the backend runs), no `:core` (the protocol's default core method). `solution-exact-p` is false on every answer, `:budget` included: the backend passes `:exact-p nil` to `make-solution`.
+- **`tolerance`** is a non-negative real; anything else is a `type-error` from `make-instance`. It is the caller's statement of how far a double from HiGHS may be from the number it stands for.
+- **Loading never changes `*optimize-backend*`**, set or NIL. The caller names the backend with `:backend` or binds the variable.
+- **The native library** is the binding's business: missing, `(asdf:load-system "optimize-backend-highs")` fails with the binding's `asdf-native:native-library-not-found`. The backend adds no fall-back.
+- **One HiGHS handle per run**, closed on every exit from `backend-solve`, a non-local exit from a budget handler included. The backend object holds its tolerance and the last statistics, nothing native. HiGHS prints nothing.
+
+#### Rational reconstruction
+
+HiGHS answers in doubles; `make-solution` and `check-certificate` work in rationals. Every number the backend takes from HiGHS goes through one function:
+
+`(simplest-rational number tolerance)`: NUMBER is a real (a float is read as `(rational x)`, as everywhere in the protocol), TOLERANCE a non-negative real, taken the same way; another type is a `type-error`. The value is the fraction with the **smallest denominator** in the closed interval `[number - tolerance, number + tolerance]`. Among several fractions with that denominator: the nearest to NUMBER, then the one of smaller absolute value. With tolerance 0 the value is the number itself. So `0.3333333333333333d0` at `1d-9` is `1/3`, `1d-17` is `0`, `3.14159d0` at `1/100` is `22/7`, `5/2` at `1/2` is `2`.
+
+With τ the backend's tolerance:
+
+| Number from HiGHS | Reconstructed as |
+|---|---|
+| a value `x_j` (an optimum, or the point of an unbounded answer) | `(simplest-rational x_j (* τ (max 1 (abs x_j))))` |
+| the dual of a HiGHS row `y_i` | `(simplest-rational y_i (* τ (max 1 (abs y_i))))` |
+| the dual ray `r` (one entry per HiGHS row) | scale-free, so first divided, in rationals, by its largest absolute entry; then each `(simplest-rational (- r_i/m) τ)` |
+| the primal ray `d` (one entry per column) | likewise: `(simplest-rational d_j/m τ)` |
+
+Duals and multipliers of **bounds** are not taken from HiGHS at all: they are computed exactly from the reconstructed row numbers (next section). The objective is computed by `make-solution` from the values.
+
+What this gives, and no more: where the true answer has small denominators (below about `1/sqrt(2 τ |x|)`, some ten thousand at the default) the reconstruction is the exact answer, and the protocol's exact `check-certificate` accepts its certificate. Where it does not, the answer is still returned with its certificate, and `check-certificate` returns NIL and the reason. The backend never checks its own answer and never claims more than `solution-exact-p` false.
+
+#### From the problem to HiGHS and back
+
+The model, from `problem-rows` and `problem-objective-terms`:
+
+- **Columns**: the variables in declaration order, with their bounds as HiGHS column bounds (NIL: none), and the objective coefficients as costs. No objective: zero costs, minimised.
+- **Rows**: the constraint rows that have terms, in order: `<=` is `(-inf, rhs]`, `>=` is `[rhs, +inf)`, `=` is `[rhs, rhs]`. The protocol's bound rows `(:lower x)` / `(:upper x)` are not HiGHS rows.
+- **Sense** as given. Numbers go to HiGHS as the nearest doubles.
+
+Answered **without HiGHS** (0 iterations, statistics status `:notset`), checked in this order:
+
+1. A constraint row with no terms that is false. The first in row order answers `:infeasible` with the one multiplier `1` on a `<=` row, `-1` on a `>=` row, and on an `=` row `-1` when its right-hand side is positive, `1` when it is negative. A constant row that holds is dropped: it is not passed to HiGHS and its dual is 0.
+2. A variable with `lower > upper`. The first in declaration order answers `:infeasible` with `((:lower x) . -1)` and `((:upper x) . 1)`.
+3. No variables: `:optimal`, no values, no duals.
+
+Back, per status:
+
+- **`:optimal`.** Values: the column values, reconstructed. Duals of constraint rows: HiGHS's row duals, reconstructed; they already have the protocol's meaning and sign (rate of change of the optimum, in the problem's own sense, per unit of right-hand side). Duals of bounds: for each variable the residual `r_j = c_j - Σ_i y_i a_ij`, in exact arithmetic over the reconstructed row duals, so that `Σ y a = c` holds by construction. A non-zero residual goes to `(:lower x_j)` when it is positive under `:minimize` (or no objective) or negative under `:maximize`, to `(:upper x_j)` otherwise: the side whose sign rule it meets. If the variable has no such bound the residual is left out, and the certificate then fails `check-certificate`, as it should. HiGHS's column duals are not used.
+- **`:infeasible`.** Multipliers of constraint rows: HiGHS's dual ray, normalised and negated as in the table. Multipliers of bounds: the residual `w_j = -Σ_i y_i a_ij` over those, to `(:upper x_j)` when positive and `(:lower x_j)` when negative; left out when the variable has no such bound. Multipliers of bounds can exceed 1: the scale is that of the rows.
+- **`:unbounded`.** `:values` the column values, reconstructed (HiGHS's point is feasible); `:ray` the primal ray, normalised.
+- Every answer goes through `(make-solution problem status … :exact-p nil)`: `:values` and `:duals` for an optimum, `:multipliers`, or `:values` and `:ray`.
+
+#### HiGHS options and statuses
+
+- `presolve` `"off"` and `solver` `"simplex"`: the answer is a vertex with a basic dual solution (an interior point would not reconstruct), rays come with infeasible and unbounded answers, and the iteration count and limit are the simplex's own. `simplex_iteration_limit` carries the budget. Output stays off. Any other option is the backend's choice, provided the iteration count of a problem stays the same from run to run.
+- `:optimal`, `:infeasible` and `:unbounded` are answered as above. **A status HiGHS did not decide is resolved, never passed on as an answer:** on `:unbounded-or-infeasible` the backend runs the same rows with zero costs (feasible: the problem is unbounded, and a primal simplex run, `simplex_strategy` 4, gives the point and the ray; infeasible: that run's dual ray is the certificate). An `:infeasible` answer without a dual ray is run again with zero costs and the dual simplex (`simplex_strategy` 1): the rows and so the infeasibility are the same, the dual is trivially feasible, and the dual simplex ends with a ray. An `:unbounded` answer without a primal ray is run again with the primal simplex. The iterations of every run count.
+- If HiGHS still gives no ray, or ends in any other status (`:solve-error`, `:unknown`, …), the backend signals `optimize-error` with the status in its report. It never returns an `:optimal`, `:infeasible` or `:unbounded` answer without its certificate.
+- A `cl-stack-highs:highs-error` passes through as it is: not caught, not turned into a status.
+
+#### Budget
+
+A step is one HiGHS simplex iteration, plus one closing step. A solve whose HiGHS runs make N iterations in all takes **N + 1 steps**; an answer without HiGHS takes 1. N depends on the problem alone: not on the budget, and not on how the steps were allowed.
+
+- The allowance A is the `budget`, plus every number given to `store-value`. With no budget there is no limit.
+- The solve answers when `A >= N + 1`. Otherwise, when the allowance is used up (A iterations made and more needed, or the answer reached in exactly A iterations, so that the closing step would pass it; in particular at once when A is 0, without running HiGHS), the backend calls `(signal-budget-exceeded budget)` with the `budget` it was given. `(store-value n)` adds n to A and the solve goes on; unhandled, the answer is a `:budget` solution (no values, no certificate, not exact).
+- Mapping onto HiGHS: a run is given `simplex_iteration_limit` = A less the iterations of earlier runs of this solve. With presolve off a run stopped by the limit has made exactly that many. After `store-value` the backend may start HiGHS again from the model (the plain way to keep N the same) or let it continue, as long as the law above holds: allowed one step at a time from 0 the condition is signalled exactly N + 1 times; a budget of N + 1 is never exceeded; a budget of N is exceeded exactly once.
+
+#### Statistics
+
+`(highs-backend-statistics b)` is NIL before the first solve on B, then a plist of exactly `:iterations` and `:status` for the last one: the simplex iterations HiGHS made for the answer (all runs; with a budget, those of the last attempt), and the HiGHS model status of the last run: `:optimal`, `:infeasible` or `:unbounded` when HiGHS gave the answer, `:notset` with 0 iterations when HiGHS was not run. The same problem gives the same statistics on every solve.
+
+#### Where 0.1.0 departs from the sketch
+
+| Sketch | 0.1.0 | Why, and the follow-up |
+|---|---|---|
+| `check-certificate` "within a tolerance the caller sets" | the tolerance is the backend's, used once, in the reconstruction; `check-certificate` stays exact | `check-certificate` 0.1.0 has no tolerance argument and the conformance suite is exact for every backend. A tolerance in the checker and a tolerance-aware suite are a protocol change (design issue on optimize-protocol) |
+| exact repair from HiGHS's basis, `(solve … :exact t)` | absent | optimize-backend-simplex 0.1.0 exports no way to start from a basis (design issue there). Until then: problems with small denominators are exact through the reconstruction, others are answered with a certificate the checker may refuse |
+| "loading a native backend registers it"; `default-backend` picks by size and capability | loading does nothing to `*optimize-backend*` | the protocol has no registry: `(default-backend)` is `*optimize-backend*`. A registry is a protocol change |
+| "a float backend is tested within a stated tolerance" | the published conformance suite passes unmodified, exactly; larger generated problems are compared with the exact simplex within `1/1000000` of the objective | the suite's problems have small denominators |
+
+#### Tests
+
+`optimize-backend-highs/tests` (Rove, 206 cases, then the protocol's conformance suite, unmodified, on `(make-instance 'highs-backend)`): `simplest-rational` on numbers whose answer was computed by trying every denominator; capabilities, tolerance, statistics, `:integer` refused with the restart; loading leaves `*optimize-backend*` alone; fixed problems with their values, duals of rows and of bounds, Farkas multipliers and rays, each certificate accepted by the exact checker and refused when tampered with; `1/3` reconstructed exactly, and not reached at tolerance 0, where the checker says why; status and objective equal to `optimize-backend-simplex` on generated 4 x 5 problems, status and objective within `1/1000000` on 8 x 10 and 12 x 14; transportation and assignment problems with the optimum, the only optimal point and a dual proof known by construction, from 12 to 15000 variables, each certificate accepted by the exact checker, in under 20 seconds up to 625 variables and under 60 above; the budget law on twelve problems.
+
+Measured while writing them (SBCL 2.6.11, Windows x86-64): optimize-backend-simplex 0.1.0 solves these integral problems far beyond the hundred rows found for generated problems in "As built" above: 600 variables in 0.06 s, 2400 in 1.2 s, 6000 in 7.5 s. A 100 x 150 transportation problem (15000 variables) was not finished after 8 minutes; that one is the problem beyond its reach in the tests.
+
 ---
 
 ## Heuristic optimization
