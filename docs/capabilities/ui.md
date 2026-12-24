@@ -847,6 +847,23 @@ Fixtures (`tests/fixtures`, written by `freeze-fixtures`, never by hand): `link-
 | 10 | The scripted view is the driver's hands; `link` and `applied` are read from the run and the program's log | The observation must not come through the path under test: the results are what the view was told, the log is what the program saw |
 | 11 | Quint and the model checkers run on a developer's machine; CI replays frozen traces | CI has no Node and no Java |
 
+### UM: what was checked
+
+ui-spec 0.1.0 against ui-protocol 0.4.0, 2026-12-24, Windows, SBCL 2.6.11, quint 0.32.0, instance `UiRunTest` (two views, four commits, two events per view, history 1).
+
+| Check | Result |
+|-------|--------|
+| TLC (through quint), `step`, all seven invariants | no violation; the whole state graph: 10,533,210 distinct states, depth 24 |
+| TLC, `reattachStep`, all seven invariants | no violation; the whole state graph: 10,540,858 distinct states, depth 24 |
+| TLC, `asBuiltStep`, `atMostOnce` | violated at depth 8 |
+| Apalache 0.56.1, `step` and `reattachStep`, all seven invariants | no violation to 6 steps (started by hand: quint cannot start Apalache on Windows, and the Rove test skips there, [spec-backend-quint#8](https://github.com/egao1980/spec-backend-quint/issues/8)) |
+| quint simulation, `asBuiltStep` | violates `at-most-once`, `no-apply-after-detach` and `detached-is-final` |
+| Replay on ui-protocol 0.4.0: 13 frozen contract traces, 10 fresh ones per test run | conform, with the tree of each view equal to the run's |
+| Replay: the three `link-reattach` traces | diverge at `reattachView` on `link`: 0.4.0 attaches a given-up id again ([ui-protocol#25](https://github.com/egao1980/ui-protocol/issues/25), item 1 of ui-protocol#18) |
+| Replay: the three `asbuilt` traces | conform: 0.4.0 applies an event twice, and after the detach, once a given-up id is attached again |
+
+That is the only divergence found. One question on the contract was filed: a view brought back by a send (D10) is connected but behind until the next commit ([ui-protocol#26](https://github.com/egao1980/ui-protocol/issues/26)). Demo: cl-stack-demos [`harness/ui-model`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-model).
+
 ## Composed models and UIs
 
 Decision 22 (user, 2026-12-12): **models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombining apps, local workers and distribution are all the same move: one thing stands in front of others. What follows is a proposal for review. Models first.
@@ -1393,7 +1410,7 @@ Added 2026-12-24 (decisions 25 and 26; no efforts estimated yet):
 | **UO** | composition rules: facts and bases per part, rule layers, presence across parts, changing a composition as a commit, the composition check | UR; the answer to open question 16 |
 | **UE** | view-side logic in WebAssembly, **only when a browser view needs it**: the compiler from rule data to wasm forms, the module in the attach message, replacement on redefinition, the headless backend running modules on wasm-backend-lisp. Not started until a stated need (latency or offline use of a browser view) names the rules to compile | UL (`choose`), UW; wasm-protocol |
 | **UY** | layout constraints (decision 27): the `constrained` container, shorthands, content sizes as view facts, strengths, the core as a report, solving in the headless backend | UN; optimize-protocol OP1. Rules producing constraints need OP4 |
-| **UM** | the checked model (X14): a `defspec` of run, views, outbox, stale rules and claims; Quint invariants; traces replayed against the headless backend | UD; spec-protocol. Written with UD and UR, extended by each later slice |
+| **UM** | the checked model (X14): a `defspec` of run, views, outbox, stale rules and claims; Quint invariants; traces replayed against the headless backend | UD; spec-protocol. Written with UD and UR, extended by each later slice. **First part done** (ui-spec 0.1.0: run, views, outbox of UD; [UM contract](#um-contract)); stale rules with `:rebase` and claims follow UR and UP |
 
 The webview backend rules are part of U1. Raw input on `drawing-view` is part of U4.
 
