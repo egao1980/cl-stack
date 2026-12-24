@@ -578,6 +578,180 @@ Package `optimize-backend-qp`. Depends on `optimize-protocol` 0.3.0, and may use
 
 ---
 
+## Acceptance contract: optimize-protocol 0.4.0
+
+This section is the contract for [optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6): how the answer of an inexact backend is judged. It adds to the OP0, OP1 and OP2 contracts; what they fixed stays, and every 0.3.0 caller keeps working. Everything here is a locked decision of this slice.
+
+**What the owner said (2026-12-24), in order:**
+
+1. "On inexact optimization - have logical checker for "good enough"".
+2. "That could be simple interval of values as facts etc".
+3. "The goal of optimization could be a datalog query etc, Boolean program", then: "Acceptance criteria".
+4. "Usually numerical optimization engines optimise for a specific set of values to be maximum or minimum, they can give suboptimal solution but that solution can be still acceptable for original purpose of optimization".
+
+**The reading this contract builds on** (the lane's and the coordinator's, for the owner's review; only the four sentences above are the owner's):
+
+- Acceptance is about the **purpose** of the optimization, not about optimality. The question is "does this answer meet the criteria", which a suboptimal answer can do and an answer claimed optimal can fail. It replaces the `:tolerance` keyword #6 proposed.
+- The **facts** of an answer are plain intervals: a value, a row or an objective lies in `[lo, hi]`, with rational ends. An exact answer is a point. So exact and inexact answers share one model.
+- The **criteria** are data in the logic family: Datalog rules over those facts and a goal. The goal is a Datalog query, or a Boolean program (`and`, `or`, `not`) over such queries. The Boolean program is compiled to Datalog rules, so there is one evaluator ([logic-protocol](logic.md) with `logic-backend-datalog`) and one explanation.
+- **Status and acceptance are two things**, both visible in the result. `check-certificate` stays what it is, exact, a proof of optimality or infeasibility, offered beside acceptance and not folded into it.
+- Stating the *objective itself* in logic is not this slice: [cl-stack#1131](https://github.com/egao1980/cl-stack/issues/1131).
+
+### Systems
+
+- `optimize-protocol` 0.4.0: one addition, the accuracy of a solution. Still no dependencies.
+- `optimize-protocol/acceptance` (new, package `optimize-protocol/acceptance`, `src/acceptance/`): the facts, the criteria, the judgement. Depends on `optimize-protocol`, `logic-protocol` 0.8.1 and `logic-backend-datalog` 0.8.1, and uses only what they export. A caller that never judges loads none of it.
+- `optimize-protocol/conformance` depends on `optimize-protocol/acceptance`.
+
+### Accuracy (optimize-protocol 0.4.0)
+
+```lisp
+(make-solution problem status &key values duals multipliers ray (exact-p t) accuracy) → solution
+(solution-accuracy solution) → 0 | a non-negative rational | NIL
+```
+
+- `accuracy` is the backend's statement of how far a number of its answer may be from the number it stands for, **relative to `max(1, |number|)`**. NIL (the default) states nothing. A non-negative real; a float is read as `(rational x)`; anything else is a `type-error`.
+- `solution-accuracy`: 0 when the solution is exact (`exact-p` true, whatever `accuracy` was given); otherwise the accuracy stated, as a rational; NIL when none was stated. Every status carries it.
+- Nothing else of a solution changes: values, objective, duals and certificate are what 0.3.0 gives, and `check-certificate` does not read the accuracy.
+
+### The facts of an answer
+
+```lisp
+(answer-facts solution &key accuracy) → facts
++default-accuracy+ → 1/1000000
+```
+
+Facts are ground atoms of logic-protocol: lists headed by a **keyword** relation, over constants (rationals, keywords, symbols). Keywords, so that facts and rules written in any package are the same data.
+
+The accuracy `a` used is `:accuracy` when given (a non-negative real, read as a rational; else a `type-error`), else `(solution-accuracy solution)`, else `+default-accuracy+`. The interval of a number `v` of the answer is `[v - a·max(1,|v|), v + a·max(1,|v|)]`.
+
+| Fact | When | Meaning |
+|---|---|---|
+| `(:status S)` | always | the solution's status |
+| `(:accuracy A)` | always | the accuracy used |
+| `(:exact)` | `solution-exact-p` | the backend answered in exact rationals |
+| `(:measured :value X LO HI)` | `:optimal`, per variable | the interval of the value of `X` |
+| `(:measured :row ID LO HI)` | `:optimal`, per constraint, required and soft | the interval of `Σ terms` of the row as `problem-rows` and `problem-soft-rows` give it (the constant on the right): the sum of coefficient times the variable's interval, end by end (a negative coefficient turns the interval). A row without terms measures `[0, 0]` |
+| `(:measured :objective I LO HI)` | `:optimal`, per objective, `I` from 0 | the interval of the objective as `solution-objective` reports it, over the normal form of `problem-objective-stages`: the constant, plus coefficient times interval per linear term, plus per quadratic term the coefficient times the interval of the product. `x·x` is the square of the interval (from 0 when the interval holds 0); `x·y` is the least and the greatest of the four products of the ends |
+| `(:at-least :value X L)`, `(:at-most :value X U)` | `:optimal`, per bound | the bounds of `X` |
+| `(:at-least :row ID B)`, `(:at-most :row ID B)` | `:optimal`, per required constraint | `>=` gives the first, `<=` the second, `=` both |
+| `(:soft :row ID)` | `:optimal`, per soft constraint | the row has a strength: it is measured and has no limit |
+
+- An answer that is not `:optimal` has no values: its facts are the status, the accuracy and `(:exact)`.
+- A constraint id is a symbol or an integer, so it is a constant. The protocol's bound rows `(:lower x)` and `(:upper x)` are not facts (a list is not a constant, [logic-protocol#30](https://github.com/egao1980/logic-protocol/issues/30)): a bound is a limit on `:value X`.
+- The order of the facts is not specified.
+- **The caller's purpose is more facts of the same kinds**: `(:at-least :objective 0 10)` ("worth at least 10"), `(:at-most :value sidebar 300)`. The kinds `:value`, `:row` and `:objective` and the relations `:measured`, `:at-least`, `:at-most`, `:soft`, `:status`, `:accuracy`, `:exact` are the vocabulary; it is stable from 0.4.0. Later slices add kinds, not shapes.
+- A name that logic-protocol reads as a logic variable (a symbol starting with `?`) cannot be a constant; logic-protocol's error passes through.
+
+### Criteria
+
+```lisp
+(make-criteria &key rules facts (goal '(and))) → criteria     ; type CRITERIA, immutable
+(criteria-rules c) (criteria-facts c) (criteria-goal c)        ; as given
+(extend-criteria criteria &key rules facts goal) → criteria    ; rules and facts appended after its own;
+                                                               ; the goal replaced when given, else kept
+*default-criteria*
+```
+
+- **Rules** are logic-protocol rules, `(rule HEAD :- BODY…)`, as data. **Facts** are ground atoms added to those of the answer: thresholds and switches.
+- **The goal** is a Boolean program: `goal ::= atom | (and goal…) | (or goal…) | (not goal)`. An atom is a logic-protocol atom; it may have variables and holds when something matches it; each atom stands alone (a join is a rule's business). `and`, `or`, `not` are recognised by name in any package. `(and)` holds, `(or)` does not. A goal that is one atom is the plain Datalog query form. Anything else is an `optimize-syntax-error` (the goal as its form) from `make-criteria` and `extend-criteria`.
+- The goal is compiled to Datalog rules, one relation per node, and evaluated with the rules and the facts by logic-protocol on `logic-backend-datalog`. Relations named `:criterion-N` are the checker's own.
+- A rule or a fact that logic-protocol refuses (an unsafe rule, a fact that is not a ground atom over constants) is logic-protocol's own `logic-error`, from `make-criteria` or from `judge`.
+
+**The default criteria** are the modest ones: there is an answer, and nothing the problem requires is contradicted by the interval facts.
+
+```lisp
+;; rules
+(rule (:outside ?k ?s)  :- (:measured ?k ?s ?lo ?hi) (:at-least ?k ?s ?l) (< ?hi ?l))
+(rule (:outside ?k ?s)  :- (:measured ?k ?s ?lo ?hi) (:at-most ?k ?s ?u) (> ?lo ?u))
+(rule (:crossing ?k ?s) :- (:measured ?k ?s ?lo ?hi) (:at-least ?k ?s ?l) (< ?lo ?l) (>= ?hi ?l))
+(rule (:crossing ?k ?s) :- (:measured ?k ?s ?lo ?hi) (:at-most ?k ?s ?u) (> ?hi ?u) (<= ?lo ?u))
+(rule (:answered)     :- (:status :optimal))
+(rule (:contradicted) :- (:outside ?k ?s))
+(rule (:unsure)       :- (:strict ?k) (:crossing ?k ?s))
+(rule (:coarse)       :- (:accuracy ?a) (:accuracy-limit ?l) (> ?a ?l))
+;; facts: none
+;; goal
+(and (:answered) (not (:contradicted)) (not (:unsure)) (not (:coarse)))
+```
+
+- A quantity is **outside** when its whole interval misses a limit, and **crossing** when the limit lies inside its interval (a point on its limit is neither). Outside refuses; crossing is "good enough": within the stated accuracy the limit may hold.
+- Two switches a caller turns on with a fact: `(:strict KIND)` makes crossing not good enough for that kind, and `(:accuracy-limit L)` refuses an answer whose accuracy is coarser than `L`. Without those facts the two criteria hold.
+- Optimality is not among the default criteria. A caller that wants it states it: a limit on the objective (`(:at-least :objective 0 B)` for a bound it cares about, both limits for a known optimum), or the exact `check-certificate` beside the judgement.
+
+### Judging
+
+```lisp
+(judge solution &key (criteria *default-criteria*) accuracy facts) → judgement   ; type JUDGEMENT, immutable
+(judgement-accepted-p j) → T | NIL       ; the goal holds
+(judgement-solution j) (judgement-status j) (judgement-criteria j)
+(judgement-facts j)                      ; the base facts: the answer's, the criteria's, then FACTS
+(judgement-results j) → ((goal . T|NIL) …)
+   ;; of a goal (and g1 … gn): one entry per gi, in order. Of any other goal: one entry, the goal.
+(judgement-query j pattern) → answers    ; logic-protocol's QUERY over the facts and everything derived
+(judgement-explanation j) → string
+(explain-judgement j &optional (stream *standard-output*)) → j   ; writes the explanation
+```
+
+- `judge` never signals for an answer that is not accepted: a judgement is a value, as a status is.
+- `judgement-status` is the solution's status. It and `judgement-accepted-p` are independent.
+
+**The explanation** is text, one line per result under a head line. Symbols are printed by name in lower case, without a package, keywords with their colon, numbers as rationals.
+
+```
+not accepted: status :optimal, accuracy 1/100
+  held (:answered)
+  failed (not (:contradicted))
+    (:at-least :objective 0 12)
+    (:measured :objective 0 109197/10000 111403/10000)
+  held (not (:unsure))
+  held (not (:coarse))
+```
+
+- The head line is `accepted` or `not accepted`, then `: status S, accuracy A`.
+- A result line is two spaces, `held` or `failed`, and the goal.
+- Under a failed `(not ATOM)`: the base facts of one proof of the atom (logic-protocol's `explain`), one per line, four spaces in: the facts that make the forbidden thing true. Which proof, when several quantities are outside, is not specified; `judgement-query` gives them all.
+- Under a failed atom: `no LITERAL` per reason of logic-protocol's why-not, four spaces in: `no (:status :optimal)`.
+- Under any other failed goal: nothing more.
+
+### Accepting
+
+```lisp
+(accept solution &key criteria accuracy facts) → solution, judgement
+optimize-not-accepted          ; an optimize-error; reader optimize-not-accepted-judgement
+```
+
+`accept` judges with the keys of `judge` and returns the solution and its judgement when it is accepted. Otherwise it signals `optimize-not-accepted`, whose report carries the explanation, with three restarts:
+
+| Restart | Does |
+|---|---|
+| `continue` | accepts the answer as it is: returns the solution and its judgement, which says not accepted |
+| `use-value` (a solution) | judges that solution in its place, with the same keys; if it fails too, the condition is signalled again |
+| `use-backend` (a backend; the protocol's restart and function) | solves the solution's problem on that backend with `solve` and judges that answer, with the same keys |
+
+### Conformance (0.4.0)
+
+```lisp
+(run-conformance backend &key suite) → boolean     ; suite :exact | :accepted | :both
+```
+
+- **The exact suite** is the 0.3.0 suite, unchanged: no test of it is weakened.
+- **The accepted suite** (new, package `optimize-protocol/conformance/accepted`) holds a backend to this: on fixed and generated problems, linear and (when declared) quadratic, its status is the reference backend's, and each `:optimal` answer is accepted by the default criteria with two additions, an accuracy no coarser than `1/1000` and an objective interval that holds the reference backend's optimum. An answer without values is not accepted; an exact backend crosses no limit.
+- **The default** is `:both` for a backend that declares `:exact` and `:accepted` for one that does not. A backend without `:exact` that passes the exact suite (HiGHS on problems with small denominators) asks for `:both`.
+- Not in the accepted suite, and so still exact-only in 0.4.0: problems with strengths and `:lex`, sessions, duals, certificates, cores, budgets.
+- The protocol's own tests run the accepted suite on stand-ins for a float backend: one whose noise is inside its stated accuracy must pass; one whose noise is beyond it, and one coarser than the suite's limit, must fail.
+
+### What this settles for the neighbours, and what it leaves
+
+- **[#5](https://github.com/egao1980/optimize-protocol/issues/5), stage holds on a float backend:** not built here. What 0.4.0 gives it is the stated accuracy of a solution: the slack of a hold is the interval of the held value. The rule itself stays in #5.
+- **[#11](https://github.com/egao1980/optimize-protocol/issues/11), certificates for staged answers:** unchanged. Acceptance needs no certificate, so a staged answer is judged as any other: its required rows and bounds as limits, its soft rows measured, one objective fact per objective. Totals of levels are not facts in 0.4.0.
+- **Heuristic answers (OP8):** an answer with no certificate is judged by the same criteria; "within a gap of a bound from a relaxation" is a limit on the objective. `(:answered)` is one rule, to which OP8 adds `(:status :feasible)`. The same criteria can serve as the stopping condition of an anytime run: judge the incumbent, stop when it is accepted. Not built here.
+- **Integer answers (OP3):** an integrality gap is one more kind of measured quantity.
+- **Widths and slacks in rules** need arithmetic in rule bodies, which logic-protocol does not have; until it does, vagueness is limited through the accuracy (`:accuracy-limit`).
+- **Not judged:** duals, Farkas multipliers and rays have no facts. A caller who needs the proof uses `check-certificate`.
+
+---
+
 ## Backends
 
 | Backend | Method | Numbers | Has | For |
