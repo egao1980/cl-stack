@@ -8,7 +8,7 @@
 **Research (open-source libraries):** [ui-oss-libraries.md](../research/ui-oss-libraries.md): what live frameworks, native toolkits, component and accessibility libraries, app shells and agent UI protocols offer that this brief lacks; proposals O1–O27; all accepted (decision 24)
 **Research (concurrent modification):** [ui-concurrent-modification.md](../research/ui-concurrent-modification.md): sync engines, presence, locks, conflicts, suggestions; proposals X1–X14; all accepted (decision 25), built as decision 26 directs
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
-**Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. U0 is published (0.2.2). Slice **UA** (agent access) is published as **0.3.0**: its sections below are the sealed contract, with the choices it made listed in [UA contract decisions](#ua-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-agent`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-agent).
+**Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. U0 is published (0.2.2). Slice **UA** (agent access) is published as **0.3.0**: its sections below are the sealed contract, with the choices it made listed in [UA contract decisions](#ua-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-agent`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-agent). Slice **UD** (async, distributed and offline rules in the run engine): contract written, **0.4.0**; see [UD contract](#ud-contract) and [UD contract decisions](#ud-contract-decisions).
 
 A CLOS protocol for desktop windows driven from a Lisp image. A program is a model with `ui-update` and `ui-view`, the Elm shape tui-protocol already uses. `ui-view` returns a declarative tree of canvas-protocol components plus window-level nodes. A reconciler in the protocol diffs successive trees into five operations (create, set, insert, remove, destroy). Backends implement only those operations and report native events, which the protocol turns into messages.
 
@@ -167,6 +167,8 @@ A subscription is a value. After each batch the run diffs the new list against t
 | `(shortcut chord message)` | MESSAGE when CHORD is pressed in any window of the app. Chords use canvas-protocol's `key-chord` names |
 | `(redefined message)` | MESSAGE with the list of redefined names appended, when tooling reports a redefinition that touches the program (`ui-notify-redefined names`, called by lisp-mcp's `repl-compile` and editor hooks). Any delivered message causes a new `ui-view`, so the window updates without a `ui-refresh` call. A program that does not subscribe still re-renders: the run then delivers nothing to `ui-update` and only re-runs the view |
 
+| `(view-event message)` | MESSAGE with the kind (`:attach`, `:away`, `:back`, `:detach`), the view id and the view class appended, when a view's link changes (0.4.0, [UD contract](#ud-contract)) |
+
 Timers go through `backend-schedule`, so the headless backend runs them on a virtual clock (`ui-advance`).
 
 ### Relation to tui-protocol
@@ -324,6 +326,7 @@ Per the workspace rule, enabled, visible and required states, mode-dependent men
 (defgeneric backend-perform (backend handle action payload))   ; agent action; default: ui-dispatch (slice UA)
 (defgeneric backend-wait (backend run seconds))     ; let time pass for ui-wait-for; default: ui-run-wait (slice UA)
 (defgeneric backend-capture (backend handle))       ; → image; only with the :capture capability (slice UA)
+(defgeneric backend-view-link (backend run view link))   ; a view's link changed; default: nothing (slice UD)
 
 ;; engine hooks (0.2.0)
 (defgeneric backend-clock (backend))                ; seconds a :tick / every message carries; default: real time
@@ -351,6 +354,11 @@ The protocol owns the run: the queue, update and view, the reconciler, the ops, 
 | `(ui-run-live-p run)`, `(ui-run-state run)`, `(ui-run-ui-thread run)` | any | `:new`, `:running`, `:done` or `:aborted`; the UI thread |
 | `(check-ui-thread run operation)` | any | `ui-wrong-thread` off the UI thread |
 | `(ui-handle-key run handle)` → key | UI | the effective key mounted at `handle`; the inverse step of `ui-handle` |
+| `(ui-run-commit run)` → integer | any | the current commit's number (0.4.0, [UD contract](#ud-contract)) |
+| `(ui-resync run commit)` → kind, ops, commit | UI | the ops since `commit`, or the whole tree (0.4.0) |
+| `(ui-attach-view run &key id class)`, `(ui-view-away run view)`, `(ui-view-back run view)`, `(ui-detach-view run view)`, `(ui-view-link run view)`, `(ui-views run)` | UI | a backend that serves views tells the run who is attached and how each link is (0.4.0) |
+| `(ui-deliver run view events)` → results | UI | a view's events, with ids and base commits; a result for each (0.4.0) |
+| `(ui-offline-rule run class key-path event)` → rule | any | `:queue`, `:drop` or `:block`, for a view to apply while away (0.4.0) |
 
 The two loop shapes:
 - **A Lisp-thread loop** (headless, webview `:helper` and `:browser`): `(loop while (ui-run-live-p run) do (ui-run-step run) (ui-run-wait run))`.
@@ -375,6 +383,7 @@ The two loop shapes:
 | `ui-not-actionable` (`ui-error`, slice UA) | run, key path, action, reason (`:missing` `:hidden` `:disabled` `:no-handler` `:denied` `:unsupported`), payload, decision | `skip-action`, `use-value` |
 | `ui-action-needs-approval` (a `condition`, not an error; slice UA) | run, key path, action, payload, decision | `approve`, `deny` |
 | `ui-wait-timeout` (`ui-error`, slice UA) | spec, seconds | — |
+| `ui-unknown-view` (`ui-error`, slice UD) | run, view | — (a view's events never signal: they get a result) |
 
 - `retry-message` and `retry-view` are what make the protocol fit a live image: fix the method in the REPL, pick the restart, and the window carries on.
 - `run-ui` always calls `backend-stop` in its `unwind-protect`.
@@ -528,7 +537,7 @@ Decided by the UA contract where the draft left it open; for the owner's review.
 | 15 | `ui-wait-for` on the UI thread drives the run; `backend-wait` is the hook that lets time pass | The headless UI thread is the caller's thread, and its clock is virtual |
 | 16 | `ui-capture` without the `:capture` capability signals `ui-not-actionable` with reason `:unsupported` | No new condition class |
 | 17 | Run names: class name in lower case plus the smallest free counter; a duplicate name is a `ui-error` with `use-value` | "Plus a counter" was unspecified |
-| 18 | `ui-tree` returns no commit number yet; a second value is reserved for it | Commits are numbered in UD / UR |
+| 18 | `ui-tree` returns no commit number yet; a second value is reserved for it. *(0.4.0: it is the commit number, [UD contract decisions](#ud-contract-decisions) 14)* | Commits are numbered in UD / UR |
 | 19 | The gallery exports `gallery-agent-script`: each program's script as `ui-act` steps | Open question 14: backend probes drive the gallery through `ui-act` |
 | 20 | No geometry in the agent tree | Open question 15: bounds are view facts (`query`, later view services), not mirror state |
 
@@ -563,18 +572,18 @@ ui-protocol exports functions only. It gets no MCP dependency.
 Decision 16. The protocol assumes from the start that the program, its views and the people or agents using them may be in different processes and on different machines, and that any link can drop.
 
 1. **Nothing blocks on a view.** No call waits for a person, a device or the network inside the run loop. Whatever needs an answer (`query`, an alert, a picked argument) is a message that arrives later, or never.
-2. **Every request can go unanswered.** A view may leave before it answers. Requests carry the view id; when that view is given up on (after its away period, see [Offline and reconnect](#offline-and-reconnect)) the run delivers a cancel form of the message (`(… :cancelled :detached)`), so the model never waits for ever.
-3. **Attach, detach and resync are ordinary events.** Commits are numbered; a view that falls behind gets the whole tree. A subscription `(view-event message)` delivers attach and detach with the view id and class.
+2. **Every request can go unanswered.** A view may leave before it answers. Requests carry the view id; when that view is given up on (after its away period, see [Offline and reconnect](#offline-and-reconnect)) the run delivers a cancel form of the message (`(… :cancelled :detached)`), so the model never waits for ever. *(UD contract: the requests of 0.4.0 are `alert` and `file-chooser` nodes, pending on every view; they are cancelled when the last view is given up on.)*
+3. **Attach, detach and resync are ordinary events.** Commits are numbered; a view that falls behind gets the ops it missed while the run keeps them, else the whole tree. A subscription `(view-event message)` delivers attach, away, back and detach with the view id and class.
 4. **A run outlives its views.** Zero views is a valid state. Whether closing the last window quits is the program's choice (`:on-close`), not a rule of the run.
-5. **Events can be late or duplicated.** Each event names the commit it was made against. An event for a node that no longer exists is dropped (already the rule); one made against an old commit is delivered only if its node and handler are unchanged.
+5. **Events can be late or duplicated.** Each event of a view has an id and names the commit it was made against. An event for a node that no longer exists is refused (`:gone`); one made against an old commit is delivered only if its node and handler are unchanged, else refused (`:stale`). An id seen before is not applied again. Every event gets a result ([UD contract](#ud-contract)).
 6. **Pending input is model state.** "This command still wants an argument of type T" lives in the run and shows in every view; it survives the view that started it. This is CLIM's input context without the nested loop (M8).
 7. **Blocking helpers are edge conveniences.** `ui-ask` and the `*query-io*` stream block the *calling worker thread* only, with a timeout, and return a cancel value on detach.
 
-The headless backend tests all of this without a network: views attach, detach, answer late and answer twice under script.
+The headless backend tests all of this without a network: views attach, detach, answer late and answer twice under script. Rules 2, 3 and 5 are in ui-protocol 0.4.0 ([UD contract](#ud-contract)); rules 6 and 7 wait for `query`, command-protocol and `ui-ask`.
 
 ## Offline and reconnect
 
-Decision 21. A dropped link is expected, on both sides, and neither side loses work because of it. The offline defaults and "away is for ever" are confirmed (user, 2026-12-12); the rest is a proposal for review. It states guarantees; timings, backoff and transport details are the backend's.
+Decision 21. A dropped link is expected, on both sides, and neither side loses work because of it. The offline defaults and "away is for ever" are confirmed (user, 2026-12-12); the rest is a proposal for review. It states guarantees; timings, backoff and transport details are the backend's. The run engine's part is fixed by the [UD contract](#ud-contract) below (0.4.0): link states, the outbox contract, resync, the away timeout and the headless script. What a real view does while away (keeping its tree, its outbox across a reload, showing the state) is the view's, and comes with UW.
 
 **Link states.** A view's link is `:connected`, `:away` (dropped, expected back) or `:detached` (given up on, or closed on purpose). Both ends know the state:
 - the run: `(view-event message)` delivers `:attach`, `:away`, `:back` and `:detach` with the view id and class;
@@ -602,6 +611,157 @@ Decision 21. A dropped link is expected, on both sides, and neither side loses w
 **Client-side logic is a local worker.** Logic that must run next to a widget (instant validation, a computed preview, anything that should not wait for a far-away program) is allowed. Conceptually it is not code inside the view: it is a worker on the view's side with its own UI connection, that is, a small program with a model, `ui-update` and `ui-view`, whose link to the view happens to be local. The view stays thin. Its model is usually an overlay or a proxy of the main one ([Composed models](#composed-models-and-uis)). The same local model is what holds a UI's state while the link is away: the outbox, the restoration record and local rule revalidation are its state, seen from the model side, and need no machinery of their own.
 
 **Tests.** The headless backend scripts it: drop a view, fire events into its outbox, change the tree meanwhile, bring it back, and check the ops sent, the events applied, the events refused and that none is applied twice.
+
+### UD contract
+
+**Contract (slice UD, ui-protocol 0.4.0, 2026-12-24).** This subsection and the two after it are the UD contract: the run engine's side of [Async and distributed](#async-and-distributed) and of this section. What the contract decided beyond the draft is in [UD contract decisions](#ud-contract-decisions).
+
+UD keeps one mirror and one op stream per run. It adds what the run must know about its views: who is attached, the state of each link, which commit a view has, and what became of every event a view sent. Everything is an addition to 0.3.0. A run nobody attaches a view to behaves as in 0.3.0, and a backend that knows nothing of views needs no change.
+
+**Commits.**
+
+| Function | Thread | Does |
+|----------|--------|------|
+| `(ui-run-commit run)` → integer | any | the number of the run's current commit: 0 before the first mount, 1 for the first mount, one more for each later reconcile that has ops. A batch without ops is not a commit. The number is already the new one when `backend-commit` is called |
+| `(ui-resync run commit)` → `(values kind ops current)` | UI | what a view that has COMMIT needs to reach the current commit. `:ops` and the ops of every commit after COMMIT, in order (none when COMMIT is current), while the run keeps those commits. Else `:tree` and the whole tree: the ops of a first mount of the current tree (creates and inserts, in the reconciler's order), with the run's handles and the current props, echoed values included. COMMIT NIL, or a number this run never reached, gets the tree |
+| `(ui-tree …)` → `(values tree commit)` | any | the second value UA reserved: the commit the tree shows |
+| `(ui-act …)` → `(values plist commit)` | any | the plist is 0.3.0's; the second value is the run's commit after the action |
+| `(ui-watch function &key run commit)` | any | COMMIT true: each plist ends with `:commit N`. Without it the plist is 0.3.0's |
+
+`run-ui`, `make-ui-run` and `make-headless-ui` take `:commit-history N` (a non-negative integer, default 32; else `type-error`): how many commits' ops the run keeps. 0 keeps none.
+
+**Views.** A view is `(id class link)` in the run. The id is an integer, a string or a symbol; the class is the view class of decision 19 (default `:full`); the link is `:connected` or `:away`. A view the run gave up on is forgotten: its link reads `:detached`, as does the link of an id the run never had. The backend's own display (the headless native tree, an IUP window) is not a view in this sense.
+
+| Function (UI thread) | Does |
+|----------|------|
+| `(ui-attach-view run &key id class)` → id | a new `:connected` view. The default id is the smallest positive integer this run has not used as a view id; an id is never used again. An id the run has and has not given up on: the same view comes back (as `ui-view-back`), with the class it had |
+| `(ui-view-away run view)` → `:away`, or NIL | the link dropped. NIL when it was away already |
+| `(ui-view-back run view)` → `:connected`, or NIL | the link is back. NIL when it was connected |
+| `(ui-detach-view run view)` → `:detached` | the view is given up on: closed on purpose, or timed out |
+| `(ui-view-link run view)` → `:connected`, `:away` or `:detached` | never signals |
+| `(ui-views run)` → a list of `(:id … :class … :link …)` | the views not given up on, in attach order |
+
+- Away, back and detach on a view the run does not have signal `ui-unknown-view`.
+- After each transition the run calls `(backend-view-link backend run view link)` on the UI thread, with the new link (`:connected` for attach and back). The default method does nothing. A backend hears of a timeout this way.
+- The subscription `(view-event message)` → `(:view-event message)` delivers `(append (ensure-list message) (list kind view class))` for each transition from then on, as an ordinary message. KIND is `:attach`, `:away`, `:back` or `:detach`. A transition that changes nothing is silent.
+- `*ui-event-view*` is the id of the view whose event `ui-update` is handling, and NIL for every other message (a backend's own event, `ui-send`, timers, link reports, cancel forms). `*ui-event-origin*` keeps its 0.3.0 values.
+
+**Events of a view.** `(ui-deliver run view events)` → one result per event, in order. UI thread.
+
+```lisp
+(:id 7 :commit 3 :handle 12 :event :change :payload ("Ada"))   ; an event: id, the commit it was made against, node, name, payload
+(:id 7 :status :applied)                                       ; a result
+(:id 7 :status :refused :reason :stale)
+```
+
+1. Ids are the view's own. `:commit` NIL or absent means the current commit; `:payload` absent means none.
+2. **At most once.** The run remembers the result of each `(view, id)` until it gives the view up. An id it has seen gets that result again and is not applied again, in a later send or in the same one.
+3. **Applied** means the event went through `ui-dispatch`: the echo is recorded and the message queued, exactly as for a native event. Nothing runs until the next batch.
+4. **Refused** carries a reason. The default rules give `:gone` (the handle is not mounted), `:stale`, `:disabled` (the node is disabled now) and `:no-handler` (it has no handler for the event now), in that order of precedence.
+5. **`:stale`** is rule 5 of [Async and distributed](#async-and-distributed). An event made against an older commit is applied only while its node is still mounted under the same handle and no commit since set the prop that holds that event's handler. A change of the node's other props does not count. An event older than the commits the run keeps is `:stale`, since the run cannot tell; so is one that names a commit the run has not reached.
+6. A view the run does not have gets `(:id … :status :refused :reason :detached)` for every event: a result, not a condition. An `:away` view that sends is back first (`:back` is reported before its events' messages).
+7. `ui-dispatch` is unchanged: a backend's own event that cannot be delivered is still dropped with NIL.
+
+**The event rules are data.** What is refused, and why, is a logic-protocol rule set evaluated per event. `(ui-event-rules)` returns the default rules (a fresh list of `(rule HEAD :- BODY…)` forms); a run takes `:event-rules` (default: those), and `(ui-run-event-rules run)` reads them. Relation names are keywords, so no symbol needs exporting.
+
+| Fact the run gives | Meaning |
+|------|---------|
+| `(:event ID VIEW HANDLE NAME COMMIT)` | the event being judged |
+| `(:commit N)` | the run's current commit |
+| `(:kept N)` | events made against commit N or later can still be compared (the run keeps every commit after N) |
+| `(:mounted HANDLE)`, `(:enabled HANDLE)` | the node is mounted; it is enabled now |
+| `(:handler HANDLE NAME)` | the node has a handler for that event now |
+| `(:handler-set HANDLE NAME N)` | kept commit N set the prop that holds that handler |
+
+The rules derive `(:refused ID RANK REASON)`. No such fact: the event is applied. Else the reason with the lowest rank is the result's. The default ranks are 10 `:gone`, 20 `:stale`, 30 `:disabled`, 40 `:no-handler`. A program adds its own rules and reasons this way, and UR adds `:if-unchanged` here.
+
+**Offline rules.** What a view does with an event while its link is away: `:queue`, `:drop` or `:block`.
+
+- A run takes `:offline-rules`, a list of `(rule &key event class key-path)`: RULE applies to events named EVENT on nodes of CLASS (subclasses match, as for `ui-find`) at KEY-PATH; a criterion left out matches all. Anything but the three rules is a `type-error`. `(ui-run-offline-rules run)` reads them.
+- `(ui-offline-rule run class key-path event)` → the rule, from any thread. Of the declarations that match, the strictest wins: `:block`, then `:drop`, then `:queue`. With none, the default: `:drop` for `:resize` and `:focus` (and for `:pointer` and `:key`), `:queue` for everything else.
+- It takes a class and a key path, not a handle, so a view can ask about a node of its own last tree. The view applies the rule; the run does not check it.
+
+**Giving a view up.**
+
+- `:away-timeout SECONDS` on the run (a positive real; default NIL: away is for ever; `(ui-run-away-timeout run)`). A view that stays `:away` for SECONDS on the backend's clock (`backend-schedule`) is detached as `ui-detach-view` does. Each away starts the period again.
+- A detach reports `:detach`. When it leaves the run with no view (none `:connected`, none `:away`), each pending request then gets the cancel form of its message, in tree order: `(append (ensure-list handler) '(:cancelled :detached))`.
+- The pending requests of UD are the nodes that ask a view a question: a mounted `alert` with `:on-close` (its handler) and a mounted `file-chooser` with `:on-cancel`. They are pending on every view not given up on, so a second view, or an away one, keeps them waiting. A request still mounted is cancelled again the next time the last view goes.
+- A run that never had a view cancels nothing.
+
+**The headless script** (`ui-protocol/headless`). A `headless-view` is a scripted view of a headless run: it keeps its own tree from the frames it is sent, an outbox, and the results it got. It uses only what ui-protocol exports. All of it runs on the UI thread and the virtual clock.
+
+| Function | Does |
+|----------|------|
+| `(make-headless-view run &key id class)` → view | attaches (`ui-attach-view`) and takes the whole tree as its first frame |
+| `headless-view-id`, `-class`, `-link`, `-commit` | the id, the class, the link as the view knows it (`:detached` after a timeout too), the commit it has |
+| `(headless-view-snapshot view)` | the view's own tree, in `ui-snapshot`'s shape |
+| `(headless-view-frames view &key clear)` | the frames received, `(kind ops commit)` each: `:tree` on attach; while connected one `:ops` frame per commit of the run; one frame on each return, also when it has no ops. An away view is sent nothing |
+| `(headless-view-fire view key-path event &rest payload)` | an event on a node of the view's own tree (no such node, or a closed view: `ui-error`). Its tree takes the reported value, as `ui-fire`'s native state does. Connected: delivered at once with the next id and the view's commit; returns the run's result. Away: the offline rule decides. `:queue` puts it in the outbox and returns `(:id N :status :queued)`; `:drop` returns `(:status :dropped)`; `:block` returns `(:status :blocked)`; the last two take no id. It never runs the batch |
+| `(headless-view-outbox view)` | the queued events, in order |
+| `(headless-view-drop view)` | the link drops (`ui-view-away`) |
+| `(headless-view-return view)` → results | the link is back: the view says which commit it has and takes the frame (`ui-resync`), then sends its outbox in order and empties it. A view the run gave up on meanwhile stays `:detached`, and its outbox comes back refused |
+| `(headless-view-resend view id)` → result | sends the event with that id again, as it was sent |
+| `(headless-view-results view &key clear)` | the results of the events sent, in order, once each |
+| `(headless-view-close view)` | closed on purpose (`ui-detach-view`) |
+
+`make-headless-ui` takes `:commit-history`, `:away-timeout`, `:offline-rules` and `:event-rules` as `make-ui-run` does. `ui-advance` moves the clock past an away timeout.
+
+**Conditions.** `ui-unknown-view` (a `ui-error`; readers `ui-error-run`, `ui-error-view`) for away, back and detach on a view the run does not have. Inside the run a refusal is data: an event result, never a condition.
+
+**Where the rules live.** ui-protocol depends on logic-protocol and on logic-backend-datalog, and evaluates on `logic-protocol:*logic-backend*`. The event rules above are the exposed rule set. Which offline rule applies, whether a returning view gets ops or the tree, and which requests a detach cancels are rules of the same family inside ui-protocol; none is a hand-written decision chain.
+
+**Also in 0.4.0** ([ui-protocol#14](https://github.com/egao1980/ui-protocol/issues/14)): `ui-wait-for` on the UI thread handles everything that is due at the deadline, and checks again, before it signals `ui-wait-timeout`. An off-thread `ui-wait-for` no longer makes the run build a commit report nobody reads.
+
+### UD contract decisions
+
+Decided by the UD contract where the draft left it open; for the owner's review.
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | A view in UD is bookkeeping (`id class link`), not a mirror. The backend's own display is not a view; a run with no view is the 0.3.0 run | UV adds a mirror per view class on top of the same list. Nothing changes for a backend written for 0.3.0 |
+| 2 | View ids are integers, strings or symbols; the default is the smallest unused positive integer; never reused in a run. Attaching a live id is `back` | A reloaded view keeps its id. Ids go into Datalog facts, so they are constants |
+| 3 | Transitions that change nothing return NIL and report nothing. Away, back and detach on an unknown view signal `ui-unknown-view`; `ui-view-link` and `ui-deliver` answer `:detached` as data | Late and duplicate link notices are normal; a view's events must always get a result |
+| 4 | Every view function is a UI-thread operation (`ui-wrong-thread` elsewhere), as `ui-dispatch` is. `ui-run-commit` and `ui-offline-rule` are for any thread | A backend hops through `backend-call`; a headless run has no loop to hop to |
+| 5 | A view's event names its node by **handle** | Handles are never reused in a run, so "the node is gone" is exact. A key path would match a different node mounted later under the same keys |
+| 6 | An event and its result are plists; the statuses are `:applied` and `:refused`; the reasons `:gone`, `:stale`, `:disabled`, `:no-handler`, `:detached`. `:denied` and `:invalid` (X3) come with UV and UR | "Dropped" (rule 5 of the draft, reconciler events) becomes a result for a view's events. `ui-dispatch` itself still drops, so 0.3.0 backends see no change |
+| 7 | "Node and handler unchanged" means: the same handle is mounted, and no commit since set the prop holding that event's handler. A change of the node's other props (a label, a value) does not refuse | Comparing the value the sender saw is the stale rule `:if-unchanged` (X2), slice UR |
+| 8 | An event older than the kept commits is `:stale`; so is one from a commit the run has not reached | The run cannot prove the handler unchanged. With the default of 32 commits this is rare |
+| 9 | At most once: the result of each `(view, id)` is kept until the view is given up on; a retry gets the first result | A cap needs acknowledgements, which are the wire's (UW) |
+| 10 | An `:away` view that sends is back | A transport reconnects by sending; refusing would record a refusal the retry then gets again |
+| 11 | Commits are numbered from 1; only a reconcile with ops is a commit | A view cannot be behind on a commit that changed nothing |
+| 12 | The whole tree is sent as the ops of a first mount, with the run's handles and current props | One applier in every view; handles stay valid across a resync, so queued events still name their nodes |
+| 13 | `:commit-history` defaults to 32 commits | Bounded memory; a view away for longer gets the tree |
+| 14 | `ui-tree` returns the commit as its second value (UA decision 18). The one UA assertion that said "one value" now says two | The only edit to a sealed UA test; a second value does not break a caller that uses the first |
+| 15 | `ui-act` returns the commit as a second value, and `ui-watch` adds `:commit` only on `:commit t`. The plists keep their 0.3.0 keys | The sealed UA tests, and so published callers, compare these plists with `equal`; a new key would break them |
+| 16 | `*ui-event-view*` is a new variable | The draft put the view id in `*ui-event-origin*`, whose values `:user` and `:agent` are published |
+| 17 | `view-event` appends kind, view id, class; a link report and a cancel form are the run's messages (`*ui-event-view*` NIL) | Fixed order for pattern matching in `ui-update` |
+| 18 | Offline rules are declared on the run, by event, class and key path, with the strictest match winning | A slot on nodes would change the sealed U0 prop order. A rule per command comes with command-protocol (UC) |
+| 19 | Defaults: `:drop` for `:resize`, `:focus`, `:pointer`, `:key`; `:queue` for the rest; nothing is `:block` by default | "Block destructive commands" needs effect classes, which are command-protocol's. A program declares `:block` until then |
+| 20 | `ui-offline-rule` takes a class and a key path | An away view asks about nodes of its own tree, which the run may have removed |
+| 21 | The pending requests are `alert` with `:on-close` and `file-chooser` with `:on-cancel`, pending on every view not given up on; cancelled when a detach leaves no view | They are the only things in 0.3.0 that wait for a view. `dialog` is content, not a question. `clipboard-read` is answered at once by the backend. `query` (U0.x) and view services (UW) are per view and join by the same rule |
+| 22 | `:detach` is reported first, then the cancel forms in tree order; a request still mounted is cancelled again each time the last view goes | A fixed order; the model may keep the alert for the next view |
+| 23 | `:away-timeout` runs on the backend's clock through `backend-schedule`; each away starts it again | Testable on the virtual clock; no real time in the run |
+| 24 | One new backend GF, `backend-view-link`, with a default method | A backend must hear of a detach the run decided |
+| 25 | The event rules are public data: `ui-event-rules`, `:event-rules`, keyword relations, `(:refused ID RANK REASON)` with the lowest rank winning | Precedence is data, not code; UR and programs extend the set without a protocol change |
+| 26 | ui-protocol depends on logic-protocol 0.8.1 and logic-backend-datalog 0.8.1 and evaluates on `*logic-backend*` | logic-protocol has no backend inside, and the Datalog backend is pure Lisp with no dependency but the protocol, so a run works with nothing else loaded. Precedents: lisp-mcp depends on logic-protocol; ai-agent-protocol's `.asd` depends on logic-backend-datalog |
+| 27 | **Deferred, with where they go.** O11 (ops wait behind unacknowledged input) and O12 (rate rules per handler) are applied by the view: slice UW, which gets event ids and results from UD. O17 (input replayed into a new run) needs the run id in the attach message: UW. O18 (hibernate and resume) is a pair of program GFs and a stored model: slice U0.x | None changes what the run engine does with a view's events; UD would only grow |
+| 28 | A run's quit is not specified as a commit for views | Left to UV, which decides what a view is told when its run ends |
+
+What the next slices get from UD, and what they add:
+- **UV:** the view list and classes. It adds one mirror per view class, `ui-view` with the class, echo suppression per view (in UD a value a view reported is echoed for the whole run, so another display gets no `set` for it), attach to a subtree, access per view.
+- **UR:** commit numbers, events with their base commit, results, the event rules as a logic program. It adds the fact base, `:if-unchanged` and `:rebase`, `explain` on a refusal, attribution, `ui-changes-since`, `ui-stale-change`.
+- **UW:** the event and result plists, the frame `(kind ops commit)`, link states, `ui-resync`. It adds the serialized form, acknowledgements (the cap on remembered results), O11, O12, O15, O17, view services.
+- **UM:** the transitions, the at-most-once rule and the stale rule as stated here are what the `defspec` models; the headless view is the replay driver.
+
+### Tests (slice UD, headless)
+
+| Suite | Checks |
+|-------|--------|
+| `view-link-test` | a run without views; ids, classes and `ui-views`; the transitions and `ui-unknown-view`; `view-event`; `backend-view-link`, also on a backend with no method; the UI-thread check |
+| `outbox-test` | `ui-deliver`: applied like a native event, `*ui-event-view*`, each refusal reason, at most once, away and detached senders; an old event against the changed tree; the event rules as data; offline rule defaults and declarations; the headless view's outbox, its results and resends |
+| `resync-test` | commit numbers; the second value of `ui-tree` and `ui-act`; `ui-watch :commit`; `ui-resync` with ops and with the whole tree; a headless view following commits and resyncing on return |
+| `away-cancel-test` | away for ever by default; `:away-timeout` on the virtual clock; back in time; the cancel forms when the last view goes; none while a view is left; the outbox of a view given up on |
+| `wait-deadline-test` | ui-protocol#14: two timers due at the deadline of `ui-wait-for` |
 
 ## Composed models and UIs
 
@@ -817,14 +977,14 @@ Decision 24. Each item is in [ui-oss-libraries.md](../research/ui-oss-libraries.
 - **O10. View-owned props:** an initial-value form (`:initial-open`, `:initial-value`). The program sets it once; the view owns the state and keeps it in its restoration record; no event is sent unless a handler is given.
 
 **Events and latency:**
-- **O11. Ops wait behind unacknowledged input** (slices UD and UW; added to [Async and distributed](#async-and-distributed)). While a view has events in flight for an input, the view is the source of truth for its value. Each commit names the view's event ids it has seen. A `set` on that prop is applied to the view's mirror at once and shown when the last in-flight event for the node is acknowledged. IME composition counts as in flight.
-- **O12. Rate rules per handler** (slice UD): beside the offline rule a handler may declare `(:debounce seconds)`, `(:throttle seconds)` or `:on-blur`. The view applies it. `drawing-view`'s `pointer-rate` is one case.
+- **O11. Ops wait behind unacknowledged input** (slice UW, on UD's event ids and results; added to [Async and distributed](#async-and-distributed)). While a view has events in flight for an input, the view is the source of truth for its value. Each commit names the view's event ids it has seen. A `set` on that prop is applied to the view's mirror at once and shown when the last in-flight event for the node is acknowledged. IME composition counts as in flight.
+- **O12. Rate rules per handler** (slice UW): beside the offline rule a handler may declare `(:debounce seconds)`, `(:throttle seconds)` or `:on-blur`. The view applies it. `drawing-view`'s `pointer-rate` is one case.
 - **O13. Task ids** (slice U0.x): `task` takes `:id`; a later task with the same id supersedes the earlier one, whose result is dropped; `(cancel-task id)` is a command. A cancellable progress display is a `progress` node and a button.
 - **O14. Notifications with actions** (slice U0.x): `notify` takes action buttons (label and handler, as `alert`) and a key, so a later `notify` with the same key replaces it in place.
 - **O15. File transfer from the view's device** (slice UW): a view service, `files`, exposes what the user picked or dropped as a pathlib source; reading it is a `task` over the bulk side channel. `:on-drop` is allowed on any node.
 - **O16. Drag and drop inside the app** (slice UN): `:drag` on a node offers a payload (readable data); `:on-drop` delivers the payload with a position (`:before`, `:after` or `:on`, and the target key). The keyboard path is declared commands on the same items.
 
-**Recovery** (slice UD; added to [Offline and reconnect](#offline-and-reconnect)):
+**Recovery** (O17: slice UW; O18: slice U0.x; added to [Offline and reconnect](#offline-and-reconnect)):
 - **O17. Input is replayed into a new run.** A view that gets a full tree from a run with a new run id sends a change event for each input whose local value differs from the tree, before its outbox. A node opts out through its offline rule.
 - **O18. Hibernate and resume.** A program may supply a pair of generic functions (model to serializable state, and back). A run with no view for a while may store the state and stop; it resumes on the next attach. This replaces "the protocol does not" in "When the run is gone" for programs that supply the pair; others are unchanged.
 
@@ -1079,6 +1239,18 @@ ui-node node-key node-enabled-p node-visible-p node-a11y (node-props node) (node
 (node-role node) (node-name node) (node-actions node)   *ui-event-origin*   *ui-agent*
 (agent-access-policy level) (ui-path-string key-path)
 (run-ui program &key … name agent-access) (make-ui-run program backend &key name agent-access)
+;; views, commits and the outbox (slice UD, 0.4.0)
+(ui-run-commit run) (ui-resync run commit) → (values kind ops commit)
+(ui-tree …) → (values tree commit) (ui-act …) → (values plist commit) (ui-watch function &key run commit)
+(ui-attach-view run &key id class) (ui-view-away run view) (ui-view-back run view) (ui-detach-view run view)
+(ui-view-link run view) (ui-views run) (backend-view-link backend run view link)
+(view-event message)   *ui-event-view*
+(ui-deliver run view events) → results     ; event (:id :commit :handle :event :payload), result (:id :status [:reason])
+(ui-event-rules) (ui-run-event-rules run) (ui-offline-rule run class key-path event) (ui-run-offline-rules run)
+(ui-run-away-timeout run)
+(run-ui program &key … commit-history away-timeout offline-rules event-rules)   ; make-ui-run and make-headless-ui too
+;; headless views: make-headless-view, headless-view-fire / -drop / -return / -resend / -close,
+;;   headless-view-id / -class / -link / -commit / -snapshot / -frames / -outbox / -results
 ;; backend: the GFs above, plus the run engine (make-ui-run, ui-run-start, ui-run-step, ui-run-wait,
 ;;   ui-run-enqueue-call, ui-run-live-p, ui-run-state, ui-run-ui-thread, check-ui-thread, ui-handle-key)
 ;; FFI and threads
@@ -1111,7 +1283,7 @@ Added 2026-12-12 (no efforts estimated yet):
 | **UV** | several views per run: view ids, join and resync, per-view echo suppression, subtree views | U1 |
 | **UF** | `ui-protocol/forms` | U1; schema-protocol |
 | **UC** | `command-protocol` 0.1.0: declarations, groups, enabling, parse and unparse, pending-argument state. Then `:command` on `menu-item` and `button`, the command palette, and command actions in the agent tree | schema-protocol, policy-protocol; U0. Before UT, which uses it |
-| **UD** | the async, distributed and offline rules in the run engine: view ids on requests, link states (`:away`, `:back`), the outbox contract with event ids, resync by commit, cancel after the away period, `view-event`, the headless scripts for them. Lands with UV | U0 |
+| **UD** | ui-protocol 0.4.0 ([UD contract](#ud-contract)): the async, distributed and offline rules in the run engine: views with ids, classes and link states (`:connected`, `:away`, `:detached`), `view-event`, the outbox contract (`ui-deliver`: event ids, base commits, at most once, a result for every event, the event rules as a logic-protocol rule set), offline rules, numbered commits and `ui-resync`, `:away-timeout` and the cancel forms, the headless views that script it; ui-protocol#14. Before UV, which builds on its view list | U0; logic-protocol, logic-backend-datalog |
 | **UW** | the wire contract (F15) as a written, versioned spec with a conformance suite any view implementation runs; view services (F14) | UD |
 | **UL** | windowed collections (F11), `choose` with logic-protocol matching (F12), restoration records and hand-off (F5), `:run-key` re-parenting (F1) | U0; logic-protocol; UV for the per-view parts |
 | **UX** | A2UI bridge (F16); MCP Apps out and in (O27) | UW; ag-ui-protocol, schema-protocol-json; lisp-mcp |
@@ -1123,7 +1295,7 @@ Added 2026-12-24 (decision 24; no efforts estimated yet):
 | **UN** | the wider vocabulary and node state: O1–O10 and O16. A canvas-protocol minor for the new components, then a ui-protocol minor | U0; canvas-protocol; windowed collections (UL) for `tree`, `listbox` and `combobox` |
 | **UA.x** | agent-access vocabulary, the tree-text matcher, axe-rule lints, the secrets path (O23–O26); the resource rename | UA; UN for the new roles |
 
-O11, O12, O17 and O18 join UD. O13, O14 and the new `app-event` kinds join U0.x. O15 and the platform services join UW. O20 and O21 join UC; O19 is command-protocol's.
+O11, O12 and O17 join UW, and O18 joins U0.x (they were listed with UD; [UD contract decisions](#ud-contract-decisions) 27 says why they moved). O13, O14 and the new `app-event` kinds join U0.x. O15 and the platform services join UW. O20 and O21 join UC; O19 is command-protocol's.
 
 Added 2026-12-24 (decisions 25 and 26; no efforts estimated yet):
 
