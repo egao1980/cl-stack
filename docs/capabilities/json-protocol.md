@@ -103,11 +103,19 @@ The package nickname is `stack-json` (system `json-protocol`). It is not `json`,
 | pathname | native namestring |
 | array of rank 0 or ≥ 2 | nested arrays |
 | structure, standard object | object of its bound slots, `closer-mop:class-slots` order; name downcased unless it has a lower-case letter; NIL by slot type: `boolean` → `false`, `list` → `[]`, else `null` |
-| anything else (complex, dotted list, function) | `json-unsupported-value-error`, restart `use-value` |
+| complex number | `json-complex-value` (0.15.0, egao1980/json-protocol#89): no default method; until a caller defines one, `json-unsupported-value-error`, restart `use-value` |
+| anything else (dotted list, function) | `json-unsupported-value-error`, restart `use-value` |
 
 ```lisp
 (defmethod stack-json:json-value ((m money))
   `(("amount" . ,(money-text m)) ("currency" . ,(money-currency m))))
+```
+
+JSON has no form for a complex number, so the protocol picks none: a caller defines it, and every writer then writes the same bytes.
+
+```lisp
+(defmethod stack-json:json-complex-value ((n complex))
+  (vector (realpart n) (imagpart n)))   ; #c(3 -4) -> [3,-4]
 ```
 
 A method's result may again be outside the mapping. An object that contains itself signals `json-circular-value-error`. Backends write through `with-json-value` / `call-with-json-value`. Demo: [harness/json](https://github.com/egao1980/cl-stack-demos/tree/main/harness/json).
