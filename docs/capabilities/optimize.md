@@ -322,7 +322,43 @@ A native solver works in doubles and is code we did not write. The protocol's ce
 
 ---
 
+## Heuristic optimization
+
+Decided (user, 2026-12-24): optimization based on heuristics is part of the design, here and in [constraint-logic](constraint-logic.md). What follows is this brief's proposal for how.
+
+Exact methods prove their answer and take only what they can prove: linear, convex quadratic, integer by search. Heuristics take the rest and give a good answer without proof:
+- an objective that is a Lisp function, not a formula (a black box);
+- non-linear and non-convex problems;
+- combinatorial problems too large to search exactly;
+- any problem with a deadline, where the best answer so far is wanted (an interactive layout, an agent's turn).
+
+**In the protocol** (a minor, OP8):
+- **An honest status.** `:feasible` joins `:optimal`: a solution that satisfies the constraints and is the best found, not proven best. `(solution-proven-p s)`; `(solution-bound s)` is the best proven bound when a backend has one, and `(solution-gap s)` the distance to it.
+- **Anytime.** Every heuristic backend keeps an incumbent. `:budget` or `:timeout` running out returns it as `:feasible`, not as a failure. `:on-improve` is called with each better incumbent.
+- **Reproducible.** `:seed` fixes every random choice; the same seed and budget give the same answer. Tests depend on it.
+- **Starts.** `:hint` takes a solution (from an earlier run, an exact backend's relaxation, the last frame's layout).
+- **More problems as data.** Behind capabilities, refused by backends that lack them: `:black-box` (an objective or constraint given as `(:function f variables)`), `:nonlinear` (non-linear expressions as forms), `:permutation` and `:subset` variable kinds for ordering and selection problems.
+- **Moves.** A local-search backend needs neighbours of a solution. Defaults exist per variable kind (step a real, flip a Boolean, swap two positions); a problem may name its own moves through a generic function.
+- **Checked all the same.** A heuristic answer has no optimality certificate, but its feasibility is checked exactly by `check-certificate` against the problem. Infeasible answers are never returned as solutions; a run that found none says so and returns the least-violating point with its violations.
+
+**Backends**, pure Lisp first:
+
+| Backend | Methods | For |
+|---------|---------|-----|
+| `optimize-backend-local-search` | hill climbing with restarts, simulated annealing, tabu search, late acceptance | combinatorial and mixed problems, black boxes |
+| `optimize-backend-evolutionary` | genetic algorithm, differential evolution; CMA-ES later | continuous black boxes, non-convex problems |
+| `optimize-backend-direct` | Nelder–Mead and pattern search | small continuous problems with no derivatives |
+| NLopt, Ipopt (native, OP5e and OP5f) | many derivative-free and gradient methods | the same classes at size |
+
+**Heuristics inside the exact backends.** Branch and bound (OP3) uses rounding and diving to find incumbents early; the simplex backend's pivoting rule is a heuristic choice that does not change the answer. These are options of those backends, not statuses.
+
+**Portfolios.** `(solve p :backend (portfolio :first heuristic :then exact))` runs a heuristic for an incumbent and hands it to an exact backend as a hint and a cut-off; the answer is `:optimal` if the exact backend finishes within the budget and `:feasible` with a gap if not. A relaxation solved exactly gives the bound for a heuristic's gap. This is how the two families are meant to be used together.
+
+---
+
 ## With the rest of the logic family
+
+- **Rules with constraints inside** are their own protocol on top of this one and logic-protocol: [constraint-logic](constraint-logic.md) (decided 2026-12-24). It needs projection and entailment from here (OP7).
 
 - **Datalog builds the problem** (`logic-protocol/optimize`, OP4). Rules derive `(variable …)`, `(constraint …)` and `(objective-term …)` facts from the application's facts: which panels are visible, which mode is on, which parts are composed. When facts change, the delta of derived constraints is applied to a session as add and remove. So "when the sidebar is hidden the editor takes its space" is a rule, not code that rebuilds a constraint list.
 - **SAT chooses, this solves.** A problem with alternatives (the toolbar goes on one row if it fits, else two) is a choice over Booleans with a numeric problem inside. OP3's bridge covers the 0–1 case in both directions. The general combination is branch and bound (OP3), or SAT proposing a choice and a session checking it, with the infeasible core returned to SAT as a learned clause. The second is a later slice, built when a consumer needs it.
@@ -342,6 +378,8 @@ A native solver works in doubles and is code we did not write. The protocol's ce
 | **OP5a** | `cl-stack-highs` (binding, native overlays) and `optimize-backend-highs`: linear problems first, then integer and quadratic as OP3 and OP2 add them to the protocol; exact repair | OP0 |
 | **OP5b** | `cl-stack-osqp` and `optimize-backend-osqp`; sessions through OSQP's updates | OP2; OP1 for sessions |
 | **OP5c–OP5f** | Clarabel (`:conic`), SCIP, Ipopt and NLopt (`:nonlinear`), each with its binding | the protocol minor that adds the capability; a consumer |
+| **OP7** | protocol minor: `project` (eliminate variables), `entails-p`, `implied-bounds`, on the simplex backend. What [constraint-logic](constraint-logic.md) needs | OP0 |
+| **OP8** | protocol minor for [heuristic optimization](#heuristic-optimization): the `:feasible` status, bound and gap, anytime runs, `:seed`, `:on-improve`, black-box objectives, moves. `optimize-backend-local-search` 0.1.0. Then `optimize-backend-evolutionary`, `optimize-backend-direct`, portfolios, non-linear forms | OP0; OP3 for combinatorial variable kinds |
 | **OP6** | a Quint model of sessions (add, remove, suggest, update) replayed against the Cassowary backend, as sat-protocol has for its sessions | OP1; spec-protocol |
 
 OP1 is what ui-protocol's layout slice (UY) needs. OP2 and OP3 are independent of it.
@@ -365,7 +403,7 @@ OP1 is what ui-protocol's layout slice (UY) needs. OP2 and OP3 are independent o
 
 ## Non-goals
 
-- A non-linear or non-convex solver of our own, global search, automatic differentiation. Non-linear problems are reachable only through the native backends (OP5e, OP5f).
+- An exact non-linear or non-convex solver of our own, automatic differentiation. Heuristic backends (OP8) and the native ones (OP5e, OP5f) take such problems without proof.
 - SMT. Linear arithmetic combined with full Boolean structure stays out, as [logic.md](logic.md#non-goals) says; OP3's bridge and branch and bound cover the cases in sight.
 - An interior-point or large-scale solver of our own. Size is the native backends' job.
 - Wrapping GPL solvers in a stack library.
