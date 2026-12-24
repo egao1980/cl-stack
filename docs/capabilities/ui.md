@@ -1271,11 +1271,11 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 
 ## IUP binding and backend rules (U2)
 
-**Status (2026-12-24):** `cl-stack-iup` 4.0.0.1 is published. `ui-backend-iup` 0.1.0 is not: it passes on Windows, and macOS fails ([ui-backend-iup#3](https://github.com/egao1980/ui-backend-iup/issues/3): shown windows, the main loop and posted calls); it is published when Cocoa passes. On GTK the tray has no `MENU` (IUP's XEmbed tray): the backend keeps the menu and pops it up on button 3. The two subsections are the sealed contracts; their decision tables are for review. Demo: cl-stack-demos [`harness/ui-iup`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-iup). The natives are built from the pinned source with one patch (`patches/0001-gtk-set-log-writer-once.patch`: the GTK driver set GLib's log writer on every `IupOpen`, and GLib aborts the second time). Open: the manual accessibility check (open question 1) is not done; follow-ups in [ui-backend-iup#1](https://github.com/egao1980/ui-backend-iup/issues/1).
+**Status (2026-12-24):** published as `cl-stack-iup` 4.0.0.2 and `ui-backend-iup` 0.1.0. The backend's 54 tests pass on Windows (Win32), Linux (GTK 3, under Xvfb) and macOS (Cocoa); the gallery probes agree with headless for 7 of 7 programs. The two subsections are the sealed contracts; their decision tables are for review. Demo: cl-stack-demos [`harness/ui-iup`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-iup). The natives are built from the pinned source (gen2brain/iup-go `iup/v0.40.0`) with three patches in `cl-stack-iup/patches/`: `0001-gtk-set-log-writer-once` (the GTK driver set GLib's log writer on every `IupOpen`, and GLib aborts the second time), `0002-cocoa-table-autosize-ticket` (a table's queued auto-size block wrote through a destroyed table: a memory fault, after which the main dispatch queue and so `IupPostMessage` went silent) and `0003-cocoa-setfocus-keeps-hidden-window-hidden` (`IupSetFocus` showed a dialog that was mapped and never shown; 4.0.0.1 was the release without the Cocoa patches). On GTK the tray has no `MENU` (IUP's XEmbed tray): the backend keeps the menu and pops it up on button 3. Open: the manual accessibility check (open question 1) is not done; follow-ups in [ui-backend-iup#1](https://github.com/egao1980/ui-backend-iup/issues/1).
 
 ### cl-stack-iup contract
 
-`egao1980/cl-stack-iup` 4.0.0.1 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
+`egao1980/cl-stack-iup` 4.0.0.2 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
 
 **Source and licence.** IUP is MIT (`iup/external/COPYRIGHT`: "Copyright (C) 1994-2025 Tecgraf/PUC-Rio. Copyright (C) 2022-2026 gen2brain."). The C sources are `iup/external/` of [gen2brain/iup-go](https://github.com/gen2brain/iup-go) at tag `iup/v0.40.0`, commit `a03fb31e19da965695760da8c3fdab20c9bab319` (`VERSION` 4.0.0). The build scripts fetch that commit with git and build it with CMake. The prebuilt binaries in `iup/libs/` are never fetched, used or run.
 
@@ -1350,7 +1350,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 | Platforms | four overlays: `linux-amd64`, `linux-arm64`, `darwin-arm64`, `windows-amd64`. No `darwin-amd64` |
 | Windows CRT | static (`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`): the overlay needs no VC++ runtime |
 | Linux GTK | not bundled: the system's GTK 3 is a documented requirement |
-| Version | `4.0.0.1`: IUP version plus package revision |
+| Version | `4.0.0.2`: IUP version plus package revision (`.1` was the first release, `.2` adds the Cocoa patches) |
 | Packages | generated `cl-stack-iup.ffi`, hand-written `cl-stack-iup`; no re-export |
 | Generator input | `iup.h` only. `iupkey.h` (key codes), `iupdraw.h`, `iup_config.h`, `iupcbs.h` and string or character macros are not bound in 0.1 |
 | Headers | vendored in the repo, so the generator runs with no network and no build |
@@ -1362,7 +1362,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 
 ### ui-backend-iup contract
 
-`egao1980/ui-backend-iup` 0.1.0: a `ui-backend` for ui-protocol 0.3.0 that shows a program in native widgets through `cl-stack-iup` 4.0.0.1. Package `ui-backend-iup`. It depends on `ui-protocol`, `cl-stack-iup`, `cffi` and `bordeaux-threads` only. Decision 24 changes nothing here: the vocabulary is that of 0.3.0, and the slices that add nodes or props (UN and later) own their IUP mapping.
+`egao1980/ui-backend-iup` 0.1.0: a `ui-backend` for ui-protocol 0.3.0 that shows a program in native widgets through `cl-stack-iup` 4.0.0.2. Package `ui-backend-iup`. It depends on `ui-protocol`, `cl-stack-iup`, `cffi` and `bordeaux-threads` only. Decision 24 changes nothing here: the vocabulary is that of 0.3.0, and the slices that add nodes or props (UN and later) own their IUP mapping.
 
 **API.**
 
