@@ -1,6 +1,6 @@
 # ui-protocol (U0–U5) — native cross-platform desktop UI
 
-**Issues:** [ui-protocol#11](https://github.com/egao1980/ui-protocol/issues/11) (agent access, slice UA)
+**Issues:** [ui-protocol#11](https://github.com/egao1980/ui-protocol/issues/11) (agent access, slice UA) · [cl-stack#1096](https://github.com/egao1980/cl-stack/issues/1096) (async, distributed and offline rules, slice UD)
 **Research:** [native-ui.md](../research/native-ui.md): survey, five spikes, the user's decisions in [§9](../research/native-ui.md#9-decisions-2026-11-28)
 **Research (CLOG):** [clog.md](../research/clog.md): source read-through, proposals C1–C16; the user's picks are in [Decisions (user, 2026-12-12)](#decisions-user-2026-12-12)
 **Research (CLIM, McCLIM):** [clim.md](../research/clim.md): architecture, applicability, proposals M1–M14; the user's picks are decisions 16–20
@@ -8,7 +8,7 @@
 **Research (open-source libraries):** [ui-oss-libraries.md](../research/ui-oss-libraries.md): what live frameworks, native toolkits, component and accessibility libraries, app shells and agent UI protocols offer that this brief lacks; proposals O1–O27; all accepted (decision 24)
 **Research (concurrent modification):** [ui-concurrent-modification.md](../research/ui-concurrent-modification.md): sync engines, presence, locks, conflicts, suggestions; proposals X1–X14; all accepted (decision 25), built as decision 26 directs
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
-**Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. U0 is published (0.2.2). Slice **UA** (agent access) is published as **0.3.0**: its sections below are the sealed contract, with the choices it made listed in [UA contract decisions](#ua-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-agent`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-agent). Slice **UD** (async, distributed and offline rules in the run engine): contract written, **0.4.0**; see [UD contract](#ud-contract) and [UD contract decisions](#ud-contract-decisions).
+**Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. U0 is published (0.2.2). Slice **UA** (agent access) is published as **0.3.0**: its sections below are the sealed contract, with the choices it made listed in [UA contract decisions](#ua-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-agent`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-agent). Slice **UD** (async, distributed and offline rules in the run engine) is published as **0.4.0**: [UD contract](#ud-contract) is the sealed contract, with its choices in [UD contract decisions](#ud-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-offline`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-offline).
 
 A CLOS protocol for desktop windows driven from a Lisp image. A program is a model with `ui-update` and `ui-view`, the Elm shape tui-protocol already uses. `ui-view` returns a declarative tree of canvas-protocol components plus window-level nodes. A reconciler in the protocol diffs successive trees into five operations (create, set, insert, remove, destroy). Backends implement only those operations and report native events, which the protocol turns into messages.
 
@@ -748,10 +748,10 @@ Decided by the UD contract where the draft left it open; for the owner's review.
 | 28 | A run's quit is not specified as a commit for views | Left to UV, which decides what a view is told when its run ends |
 
 What the next slices get from UD, and what they add:
-- **UV:** the view list and classes. It adds one mirror per view class, `ui-view` with the class, echo suppression per view (in UD a value a view reported is echoed for the whole run, so another display gets no `set` for it), attach to a subtree, access per view.
-- **UR:** commit numbers, events with their base commit, results, the event rules as a logic program. It adds the fact base, `:if-unchanged` and `:rebase`, `explain` on a refusal, attribution, `ui-changes-since`, `ui-stale-change`.
-- **UW:** the event and result plists, the frame `(kind ops commit)`, link states, `ui-resync`. It adds the serialized form, acknowledgements (the cap on remembered results), O11, O12, O15, O17, view services.
-- **UM:** the transitions, the at-most-once rule and the stale rule as stated here are what the `defspec` models; the headless view is the replay driver.
+- **UV** ([cl-stack#1102](https://github.com/egao1980/cl-stack/issues/1102)): the view list and classes. It adds one mirror per view class, `ui-view` with the class, echo suppression per view (in UD a value a view reported is echoed for the whole run, so another display gets no `set` for it), attach to a subtree, access per view.
+- **UR** ([cl-stack#1103](https://github.com/egao1980/cl-stack/issues/1103)): commit numbers, events with their base commit, results, the event rules as a logic program. It adds the fact base, `:if-unchanged` and `:rebase`, `explain` on a refusal, attribution, `ui-changes-since`, `ui-stale-change`.
+- **UW** ([cl-stack#1104](https://github.com/egao1980/cl-stack/issues/1104)): the event and result plists, the frame `(kind ops commit)`, link states, `ui-resync`. It adds the serialized form, acknowledgements (the cap on remembered results), O11, O12, O15, O17, view services.
+- **UM** ([cl-stack#1105](https://github.com/egao1980/cl-stack/issues/1105)): the transitions, the at-most-once rule and the stale rule as stated here are what the `defspec` models; the headless view is the replay driver.
 
 ### Tests (slice UD, headless)
 
