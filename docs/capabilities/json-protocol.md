@@ -193,6 +193,25 @@ Restarts: `use-value` where it is cheap. Otherwise signal and let callers handle
 
 ---
 
+## Queries: json-path
+
+[`json-path`](https://github.com/egao1980/json-path) **0.1.0** is RFC 9535 JSONPath over this mapping (json-protocol#33). Its own repo: json-patch maps null and false both to NIL, JSONPath must tell them apart. An algorithm, not a protocol: no backends.
+
+```lisp
+(json-path:query "$.store.book[?@.price < 10].title" doc)  ; values, document's own objects
+(json-path:query-paths "$..book[?@.isbn]" doc)             ; ("$['store']['book'][2]" ...)
+(json-path:query-nodes "$.store.bicycle.*" doc)            ; ((path . value) ...)
+(json-path:compile-path "$..price")                        ; a json-path, reusable
+```
+
+- Full RFC 9535: segments, selectors, filters, the five functions (`length`, `count`, `match`, `search`, `value`). Well-typedness checked by `compile-path`.
+- `match` / `search`: I-Regexp (RFC 9485) → cl-ppcre parse tree; `\p{…}` via unicode-protocol. Not an I-Regexp → LogicalFalse, no error.
+- Objects in `json-members` order (hash tables by code point). Numbers by `=` / `<`.
+- Errors: `json-path-syntax-error` (`json-path-error`) with the query and a 0-based position. No restarts.
+- Tests: the JSONPath Compliance Test Suite (753 cases) plus API tests. Demo: [cl-stack-demos `harness/json-path`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/json-path).
+
+---
+
 ## Implementation tasks
 
 - [x] #96 Brief and bakeoff (this doc)
