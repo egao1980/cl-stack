@@ -5,6 +5,7 @@
 **Research (CLOG):** [clog.md](../research/clog.md): source read-through, proposals C1–C16; the user's picks are in [Decisions (user, 2026-12-12)](#decisions-user-2026-12-12)
 **Research (CLIM, McCLIM):** [clim.md](../research/clim.md): architecture, applicability, proposals M1–M14; the user's picks are decisions 16–20
 **Research (Flutter, Flet, A2UI):** [flutter.md](../research/flutter.md): design lessons, proposals F1–F16; all accepted (decision 23)
+**Research (open-source libraries):** [ui-oss-libraries.md](../research/ui-oss-libraries.md): what live frameworks, native toolkits, component and accessibility libraries, app shells and agent UI protocols offer that this brief lacks; proposals O1–O27, **none decided** (open question 22)
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
 **Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. When the user approves it, the U0 contract is written and sealed through **team-solve**.
 
@@ -910,3 +911,12 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 19. *(closed: local state is held by a local model; views need no rule evaluator.)*
 20. **Wire contract (F15):** part of ui-protocol, or a layer of its own between the protocol and the backends?
 21. **A2UI bridge (F16):** which direction first: our tree out to A2UI renderers, or agent-made A2UI surfaces in as UI parts?
+22. **The open-source library check** ([ui-oss-libraries.md](../research/ui-oss-libraries.md), 2026-12-24): which of O1–O27 to take. In short:
+    - **Vocabulary (O1–O6):** more leaf nodes (slider, progress, switch, radio group, image, link, heading, list, toolbar, status bar), `scroll` and `split` containers, `tree`, `listbox` and a searchable `combobox`, tooltip and context menu as common slots, `popover`, a dismiss rule on overlays; pickers chosen from the schema.
+    - **Node state (O7–O10):** required, read-only, invalid with an error text; one selection model; `:busy`; props the view owns after an initial value.
+    - **Events (O11–O16):** hold ops behind unacknowledged input; debounce and throttle per handler; task ids with latest-wins and cancel; notifications with actions; file transfer from the view's device as a view service; drag and drop.
+    - **Recovery (O17, O18):** a view replays its input into a new run; hibernate and resume.
+    - **Commands (O19–O22, for command.md):** key-binding resolution by scope; named slots other systems contribute to; a picker for arguments; Embark's lessons for question 8.
+    - **Agent access (O23–O27):** roles, states and actions fixed to ARIA and AccessKit; a tree-text matcher; axe rule ids as lints; a secrets path; MCP Apps in both directions. The `ui://{run}/tree` resource name collides with MCP Apps' `ui://` scheme.
+    - **Platform:** second instance, deep links, power, displays and system accessibility settings as `app-event` kinds, view services and view facts.
+    - The note's own open questions (theming with design tokens, several locales in one run, docking, record and replay) are listed there.
