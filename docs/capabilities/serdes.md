@@ -1,7 +1,7 @@
 # serdes-protocol (P2)
 
 **Issues:** [#132](https://github.com/egao1980/cl-stack/issues/132) · impl [#133](https://github.com/egao1980/cl-stack/issues/133)  
-**Current (2026-12-17):** `serdes-protocol` **0.5.0**, `sexp-protocol` **0.7.0** (safe read by default, bounded), `json-protocol` **0.3.0**, `yaml-protocol` **0.3.0**.  
+**Current (2026-12-17):** `serdes-protocol` **0.5.0**, `sexp-protocol` **0.7.0** (safe read by default, bounded), `json-protocol` **0.3.0**, `yaml-protocol` **0.11.0** (serdes events).  
 **Status:** wave-1 has **shipped**. It was `serdes-protocol` OCI **0.2.2** (media-type registry) and `sexp-protocol` **0.2.2**. The implementors at that point:
 
 - `json-protocol` OCI **0.2.1** implements `:json` (JSONL + event pull).
@@ -217,6 +217,24 @@ The binary Gray classes ship in the protocol even though json and sexp only use 
 ;; Gray methods + stream-encode-value / stream-decode-value for JSONL
 (serdes:register-format :json (make-instance 'json-serdes-backend))
 ```
+
+### YAML events (`yaml-protocol` 0.11.0, yaml-protocol#47)
+
+`:yaml` has an event parser (`yaml-protocol:yaml-event-parser`), so `map-events` / `with-event-parser` / `parse-next-event` work as for `:json`. A JSON document and the same document as YAML give the same events.
+
+```lisp
+(serdes:map-events (lambda (event value) (print (list event value)))
+                   (format nil "a: &x [1, ~~]~%b: *x~%") :format :yaml :max-depth 10)
+;; (:begin-object nil) (:object-key "a") (:begin-array nil) (:value 1) (:value :null)
+;; (:end-array nil) (:object-key "b") (:begin-array nil) … (:end-object nil)
+```
+
+- Events: the json set only. Keys are strings as `decode` gives them; a collection key is `yaml-parse-error`.
+- Aliases replay the anchored node; a recursive alias is `yaml-parse-error`. `<<` gives the merged mapping.
+- Several documents: their events back to back, no document events. Non-core tags are dropped, as in RAW.
+- `:max-depth` binds `*yaml-max-depth*` → `yaml-parse-limit-error` (also `json-parse-limit-error`). `:max-string-length` → the same condition, limit `:max-string-length`.
+- The text is composed when the parser is made; events are walked from that tree.
+- Demo: cl-stack-demos `harness/serdes-events/`.
 
 ### SEXP implementor (sketch)
 
