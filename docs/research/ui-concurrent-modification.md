@@ -10,7 +10,14 @@
 
 I checked two facts against the sources myself: Automerge's conflicts object (`getConflicts` returns the winner and the losers) and Payload's document lock (taken on edit, 300 s inactivity default, take-over notifies the first editor). The rest is as the passes reported it; items they could not confirm on a primary source are marked **(unverified)**. Nothing was built or run.
 
-Follows [ui-oss-libraries.md](ui-oss-libraries.md). Constraints that stand (user, 2026-12-12): no local-first apps, no model replication in ui-protocol; state a view keeps while away is a local model, an overlay or proxy of the main one. Proposals are numbered **X1–X14**. None is in the briefs yet.
+Follows [ui-oss-libraries.md](ui-oss-libraries.md). Constraints that stand (user, 2026-12-12): no local-first apps, no model replication in ui-protocol; state a view keeps while away is a local model, an overlay or proxy of the main one. Proposals are numbered **X1–X14**.
+
+**Accepted (user, 2026-12-24):** all of X1–X14 (ui.md decision 25). With them the user gave a direction (decision 26): "use full power of Lisp, datalog, sat etc", "steer towards recomposable dynamic applications and AI agent interaction", "take into account that we have WASM compiler / DSL". How the proposals are built under that direction is in ui.md, [Concurrent modification](../capabilities/ui.md#concurrent-modification). It goes beyond this note in three places:
+- a third stale rule, `:rebase`, and merging through a generic function, so §4's "client-side mutators replayed" is still not taken but its effect is had in the run, by speculation;
+- selection problems (which suggestions to keep, which queued events still apply, which parts compose) go to sat-protocol;
+- view-side logic can be a WebAssembly module compiled from the rules.
+
+The text below is the note as written before that answer.
 
 ---
 
@@ -132,8 +139,8 @@ Focus, selection and caret are view-local today, and nobody can see who else is 
 
 ## 5. Open questions
 
-1. **X2 defaults:** `:if-unchanged` for outbox value changes and for agents, `:last-wins` for connected views: right?
-2. **X4:** is the conflict state on a field, with keep mine, take theirs and a three-way merge for text, wanted in `ui-protocol/forms`?
+1. *(closed: X2 accepted with these defaults.)*
+2. *(closed: X4 accepted.)*
 3. **Text edited by two people at once.** Three ways, not exclusive:
    - leave it at last writer wins, plus claims (X10) for long text;
    - a text input reports edits (insert and delete at a position, against a base commit) instead of whole values, and the run transforms them in arrival order. With one central queue this is the simple, server-side form of OT that ShareDB uses, and carets can then be anchored;
