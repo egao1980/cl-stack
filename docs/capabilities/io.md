@@ -42,7 +42,12 @@ Listeners live in the same repo, in the system `io-socket` (nickname `stack-io-s
 - `socket-listen host port &key backlog reuse-address` returns a `socket-listener`. It takes IPv4, IPv6 and names. Port 0 picks an ephemeral port, which `socket-listener-port` reports.
 - `socket-accept listener &key timeout read-timeout write-timeout nodelay` returns a `deadline-stream` or NIL. A timeout and `*io-deadline*` signal `io-accept-timeout` (operation `:accept`) with the `extend-deadline` restart.
 - `close-listener` wakes every waiting accept on every OS (on Linux `close()` alone does not).
-- `tls-accept` (`io-socket/tls`, SBCL, cl-stack-ssl) accepts and then runs a server handshake bounded by `:handshake-timeout`. It returns a `tls-stream`.
+- `tls-accept` (`io-socket/tls`, cl-stack-ssl) accepts and then runs a server handshake bounded by `:handshake-timeout`. It returns a `tls-stream`.
+- 0.13.0 (io-protocol#72): `tls-stream`, `wrap-tls` and `tls-accept` load on every Lisp (before: SBCL only). Tested on SBCL, CCL and Miser; ABCL loads no OpenSSL.
+  - A raw stream with a descriptor (an SBCL socket) keeps the descriptor transport. One without (other Lisps, a Windows named pipe) gets two memory BIOs after the handshake, and io-socket moves the ciphertext through the raw stream's bounded reads and writes.
+  - Client handshake: pass cl+ssl `(deadline-stream-fd raw)` where it is non-NIL, else RAW itself with `:unwrap-stream-p nil` inside `with-tls-io`. `wrap-tls` takes either result.
+  - `tls-close-notify stream` sends close_notify and keeps reading: a TLS half close. A write after it signals `tls-error`.
+  - Demo: [`harness/io-socket-tls-lisps`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/io-socket-tls-lisps).
 - TLS failures (0.7.0) are `io-socket-error`s with the SSL condition as the cause: `tls-io-error`, `tls-handshake-error`, `tls-ragged-eof-error`. A peer that closes without `close_notify` reads as end of file by default (as in Python's `ssl`). With `:strict-eof t` it signals, with a `continue` restart (`tls-stream-ragged-eof-p`).
 
 ### io-socket UDP (0.6.0; CCL, ECL, ABCL since 0.9.0)
