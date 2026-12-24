@@ -90,7 +90,7 @@ From the [CLOG read-through](../research/clog.md). C-numbers are that note's pro
 |---|----------|---------------------|
 | 24 | **The open-source library check's proposals O1–O27 are accepted**, all of them: the wider node vocabulary, node states, the event and latency rules, recovery, the command and key-binding items (in [command.md](command.md)), the agent-access vocabulary and lints, the secrets path, MCP Apps in both directions, and the platform items | [From the open-source library check](#from-the-open-source-library-check) |
 | 25 | **The concurrent-modification proposals X1–X14 are accepted**, all of them: stale rules and event results, conflicts kept in the overlay, presence, attribution, follow mode, claims, the `:suggest` access level, checkpoints, expiring approvals, a checked model of the protocol | [Concurrent modification](#concurrent-modification) |
-| 26 | **Direction: use the full power of Lisp, Datalog and SAT; steer towards recomposable dynamic applications and AI agent interaction; take into account that the stack has a WASM toolchain.** Mechanisms are built from the logic family and from Lisp, not copied from JavaScript libraries; each is defined per part so it survives recombination, also at run time; agents are participants from the start; view-side logic may be a WebAssembly module | [How it is built](#how-it-is-built), [Recomposition](#recomposition), [Agents as participants](#agents-as-participants), [View-side logic in WebAssembly](#view-side-logic-in-webassembly) |
+| 26 | **Direction: use the full power of Lisp, Datalog and SAT; steer towards recomposable dynamic applications and AI agent interaction; take into account that the stack has a WASM toolchain.** Mechanisms are built from the logic family and from Lisp, not copied from JavaScript libraries; each is defined per part so it survives recombination, also at run time; agents are participants from the start. **WebAssembly is used only when needed**, for example when the UI is in a browser (user, same day) | [How it is built](#how-it-is-built), [Recomposition](#recomposition), [Agents as participants](#agents-as-participants), [View-side logic in WebAssembly](#view-side-logic-in-webassembly) |
 
 ## Proposed decisions (this brief, for review)
 
@@ -818,7 +818,7 @@ Decision 24. Each item is in [ui-oss-libraries.md](../research/ui-oss-libraries.
 
 ## Concurrent modification
 
-Decision 25: X1–X14 of [ui-concurrent-modification.md](../research/ui-concurrent-modification.md) are accepted. Decision 26 says how they are to be built. The first subsection states what was accepted. The four after it are **this brief's reading of decision 26, for review**; details are proposals until the slices' contracts are written.
+Decision 25: X1–X14 of [ui-concurrent-modification.md](../research/ui-concurrent-modification.md) are accepted. Decision 26 says how they are to be built. The first subsection states what was accepted. The four after it are this brief's reading of decision 26; the user confirmed the reading (2026-12-24) and then narrowed the WebAssembly part: only when needed. Details are proposals until the slices' contracts are written.
 
 One run owns one model, and every view and agent feeds one queue in arrival order. That order decides which change wins. It does not say whether the sender had seen the state it replaces. Most of what follows is about that.
 
@@ -904,14 +904,20 @@ Decision 26, third part. An agent is a view whose principal is of kind agent. Ev
 
 Decision 26, fourth part. The stack has [wasm-protocol](wasm.md): WebAssembly written as Lisp forms and built with backquote, a validator, a writer of standard `.wasm` files that browsers load, and an interpreter in Lisp (`wasm-backend-lisp`) with fuel, a debugger and snapshots. The canvas-wasm demo already replaces a module in an open page from the REPL.
 
-Decision 21 says logic next to a widget is a local worker: a small program with its own model. A WebAssembly module is a concrete, portable form of that worker's program.
+**WebAssembly is used only when needed** (user, 2026-12-24), "for example when UI is in browser". The default is none:
+- A local worker is a Lisp program wherever Lisp can run next to the view: in the run's own process (native widgets, the headless backend), or in a Lisp process on the view's machine.
+- A view whose link is fast needs no local logic at all: the run answers.
+- WebAssembly comes in where neither holds. The standing case is a view in a browser, or in a system webview far from the run: no Lisp runs there, and a round trip per keystroke or per resize is too slow, or impossible while away.
+- A slice adds a module only for a stated need of that kind. Nothing in the protocol requires an engine.
 
-- **Rules compile to it.** The rules a view must apply without a round trip are data in an analysable subset: `choose` alternatives (F12), enabled, visible and required states, command availability, rate rules (O12), offline rules, schema validation and input masks (O6, O7), outbox coalescing, the stale check against the last known state. A compiler from that rule data to WebAssembly forms gives the view its evaluator. The view stays thin: it runs a module it was handed.
-- **The run stays the authority.** A module only anticipates. Every event is judged again by the run under the rules of this section. A view without an engine does without, and behaves the same, with a round trip more.
+Decision 21 says logic next to a widget is a local worker: a small program with its own model. For a browser view, a WebAssembly module is the form that worker's program takes.
+
+- **Rules can compile to it.** The rules a browser view must apply without a round trip are data in an analysable subset: `choose` alternatives (F12), enabled, visible and required states, command availability, rate rules (O12), offline rules, schema validation and input masks (O6, O7), outbox coalescing, the stale check against the last known state. A compiler from that rule data to WebAssembly forms gives the view its evaluator. The view stays thin: it runs a module it was handed.
+- **The run stays the authority.** A module only anticipates. Every event is judged again by the run under the rules of this section. A view without a module behaves the same, with a round trip more.
 - **The same module is tested headless.** The headless backend runs it on `wasm-backend-lisp`, deterministically and with fuel, so the offline and conflict scripts cover what a browser would do.
 - **It is a sandbox, which recomposition needs.** A module with no imports can do nothing but compute. A part may bring its own view-side logic, and so may an agent, without being trusted with the page: what it can reach is exactly its imports, granted by policy.
 - **It updates live.** A redefinition (the `redefined` message) recompiles the rules and replaces the module in attached views, as the demo does.
-- **Where it runs.** In a webview or browser view, by the engine. In a view in the same process as the run it is not needed. For other remote views it is part of the wire contract's attach message: whether the view has an engine.
+- **Where it runs.** In a browser or webview view, by the browser's engine. Never in a view that shares a process with the run. The wire contract's attach message says whether a view can run a module; the run sends one only to a view that can and that needs it.
 - **Cost to check:** a strict content security policy needs `wasm-unsafe-eval` to compile a module; nothing else is loosened.
 
 ---
@@ -1051,7 +1057,7 @@ Added 2026-12-24 (decisions 25 and 26; no efforts estimated yet):
 | **UP** | presence, the gallery's presence overlays, follow mode, claims with expiry and take-over (X6, X7, X9, X10) | UR; UV |
 | **UG** | suggestions: the `:suggest` policy answer, the suggestion overlay with keep and reject, selection of a consistent set through sat-protocol, previews by speculation, checkpoints, expiring approvals (X11–X13); the agent side: versioned reads, intent claims, the MCP tools | UR, UP; UA; sat-protocol |
 | **UO** | composition rules: facts and bases per part, rule layers, presence across parts, changing a composition as a commit, the composition check | UR; the answer to open question 16 |
-| **UE** | view-side logic in WebAssembly: the compiler from rule data to wasm forms, the module in the attach message, replacement on redefinition, the headless backend running modules on wasm-backend-lisp | UL (`choose`), UW; wasm-protocol |
+| **UE** | view-side logic in WebAssembly, **only when a browser view needs it**: the compiler from rule data to wasm forms, the module in the attach message, replacement on redefinition, the headless backend running modules on wasm-backend-lisp. Not started until a stated need (latency or offline use of a browser view) names the rules to compile | UL (`choose`), UW; wasm-protocol |
 | **UM** | the checked model (X14): a `defspec` of run, views, outbox, stale rules and claims; Quint invariants; traces replayed against the headless backend | UD; spec-protocol. Written with UD and UR, extended by each later slice |
 
 The webview backend rules are part of U1. Raw input on `drawing-view` is part of U4.
@@ -1095,7 +1101,7 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 16. **Composition** (decision 22): where do facade, overlay, proxy and aggregate live, for models and for UIs: helper classes in ui-protocol, or a model-composition protocol of its own (shared with tui-protocol, blackboard, session)? And for proxies across images: how runs and models are named and found, and what transport carries their messages.
 17. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view?
 18. **Outbox cap:** should a program be able to cap a view's outbox (count or age)? Uncapped by default.
-19. *(closed: local state is held by a local model; views need no rule evaluator of their own. Since decision 26 the local model's program may be a WebAssembly module the view is handed: [View-side logic in WebAssembly](#view-side-logic-in-webassembly).)*
+19. *(closed: local state is held by a local model; views need no rule evaluator of their own. Since decision 26 the local model's program may, when needed, be a WebAssembly module a browser view is handed: [View-side logic in WebAssembly](#view-side-logic-in-webassembly).)*
 20. **Wire contract (F15):** part of ui-protocol, or a layer of its own between the protocol and the backends?
 21. **A2UI bridge (F16):** which direction first: our tree out to A2UI renderers, or agent-made A2UI surfaces in as UI parts?
 22. **Left open by the open-source library check** (O1–O27 themselves are decision 24):
@@ -1106,11 +1112,10 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
     - **MCP Apps out:** before or after the A2UI bridge?
     - **Record and replay:** a message recorder and a time-travel tool window in the gallery (slice UT)?
 23. **Left open in [Concurrent modification](#concurrent-modification)** (X1–X14 are decision 25; the direction is decision 26):
-    - **The reading of decision 26:** the four subsections after "What was accepted" are this brief's interpretation. Right, or to be corrected?
     - **Text edited by two people at once.** `merge-values` on strings merges edits to different parts of a text. For edits to the same part: leave it a conflict; or have a text input report edits (insert and delete at a position) that the run transforms in arrival order; or wrap a co-editing editor as a canvas component (decision 13)?
     - **Suggest or act for agents:** is "act where no person is present in the part, suggest where one is" the right default rule set? It would replace the fixed default of question 12.
     - **Groups across parts:** a group of events that touches parts with different owners: applied atomically (each owner speculates, then all commit), or not supported at first?
     - **Presence:** off by default and enabled per run; may a person hide theirs?
     - **Claims:** claimed on focus for some nodes (a form, a long text), or only by a command?
     - **The same person on several devices:** told "active elsewhere"? May one view detach the others?
-    - **The rule compiler to WebAssembly:** its own system (rule data to wasm forms, usable by canvas pages too), and how large a subset first: `choose` and enabling rules only?
+    - **The rule compiler to WebAssembly** (only when needed, so only once a browser view shows the need): its own system (rule data to wasm forms, usable by canvas pages too), and how large a subset first: `choose` and enabling rules only?
