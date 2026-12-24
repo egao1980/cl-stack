@@ -149,8 +149,9 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `sat-protocol` | **0.7.1** | formulas, CNF, cardinality and pseudo-Boolean constraints, solve / minimize, unsat cores, sessions, DIMACS, DRAT proofs, certificates for optima and cores |
 | `sat-backend-dpll` | **0.2.0** | DPLL SAT backend, DRAT proofs |
 | `sat-backend-cdcl` | **0.5.0** | CDCL SAT backend: watched literals, clause learning, VSIDS, restarts, incremental sessions, DRAT proofs |
-| `optimize-protocol` | **0.1.0** | linear programmes as data, solve, exact rational answers, duals, irreducible infeasibility cores, certificates and `check-certificate` (`stack-optimize`) · [brief](capabilities/optimize.md) |
-| `optimize-backend-simplex` | **0.1.0** | exact rational simplex backend: duals, Farkas multipliers, rays, budget per iteration |
+| `optimize-protocol` | **0.2.0** | 0.2.0: soft constraints with strengths and levels, `:lex` objectives, `solution-violations`, sessions (`make-session`, add and remove constraints and variables, edit variables, `suggest-value`, `update` returning the delta, `session-problem`, `session-infeasible-core`) on every backend; linear programmes as data, solve, exact rational answers, duals, irreducible infeasibility cores, certificates and `check-certificate` (`stack-optimize`) · [brief](capabilities/optimize.md) |
+| `optimize-backend-simplex` | **0.1.1** | exact rational simplex backend: duals, Farkas multipliers, rays, budget per iteration; with optimize-protocol 0.2.0 also strengths, `:lex` and re-solving sessions |
+| `optimize-backend-cassowary` | **0.1.0** | incremental exact solving for interactive use (the layout backend): the Cassowary method, native sessions and strengths; a 400-constraint layout re-solves in 1.5 ms per pointer move |
 | `http2-spec` | **0.1.0** | RFC 9113 stream states + flow control `defspec`. MBT driver + frozen regression traces for `http2` ≥ 2.1.2 |
 | `rpc-protocol` | **0.4.0** | Catch `rpc-timeout` and `rpc-transport-error` across transports. `*rpc-principal*` (caller bound by the transport). RPC modes (`stack-rpc`) · [cookbook](cookbooks/rpc.md) |
 | `rpc-protocol-json` | **0.2.0** | JSON-RPC 2.0 codec, shared request checks |

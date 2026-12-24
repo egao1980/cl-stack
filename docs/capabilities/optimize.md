@@ -4,7 +4,7 @@
 **Requested (user, 2026-12-24):** "we have sat / logic solver add linear / quadric programming / optimization to implement layout constraints and other similar problem solving (as protocol with backends)".
 **Builds on:** the [logic family](logic.md) (same conventions: problems as data, cores, certificates, sessions, exact rationals) · [conditions](conditions.md) · [API.md](../API.md)
 **First consumer:** layout constraints in [ui-protocol](ui.md#layout-constraints) (decision 27).
-**Status:** **OP0 published** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065)): `optimize-protocol` **0.1.0** and `optimize-backend-simplex` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). OP1–OP6 are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0 contract section, which is what was built. Each slice is a **team-solve** run from this brief, in its own repository.
+**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). OP2–OP8 are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0 and OP1 contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
 
 The logic family answers questions over facts (Datalog) and over Booleans (SAT, with pseudo-Boolean objectives). It has no numbers to solve for. This brief adds them: find values for real variables under linear constraints that minimise a linear or convex quadratic objective.
 
@@ -394,6 +394,7 @@ Package `optimize-backend-cassowary`. Depends on `optimize-protocol` 0.2.0 only.
 - Objectives, single and `:lex`, come after the levels; an unbounded one is `:unbounded`.
 - `backend-solve` is a session used once. No duals and no certificates in 0.1.0 (it does not declare them); the default core method serves `infeasible-core`.
 - It terminates on degenerate problems (Beale's example is in the conformance suite's reach through `backend-solve`).
+- `:rows` and `:columns` of the statistics are the size of the tableau as it stands; only their shape is contract. "No certificates" includes `:infeasible` answers in 0.1.0.
 - Budget: one step per pivot, and at least one per `update` and per `backend-solve`.
 - Loading the system sets `*optimize-backend*` to a `cassowary-backend` when it is NIL.
 - Tests: the protocol's conformance suite on a `cassowary-backend`; layout sessions (a row of panels with required, `:strong`, `:medium` and `:weak` constraints, a divider dragged by `suggest-value`, a window width that changes, an impossible width and its core by constraint id); generated session scripts beyond the reference's reach compared with re-solving sessions on `optimize-backend-simplex` (a test dependency) in status, violation totals and objectives; statistics.
@@ -416,6 +417,25 @@ Package `optimize-backend-cassowary`. Depends on `optimize-protocol` 0.2.0 only.
 | `backend-session` only | `session` class, `session-change`, `session-solve`; checking and deltas in the protocol | one validation and one delta rule for all backends |
 | `problem-soft-rows`, `problem-objective-stages`, `problem-levels`, `problem-satisfied-p`, `problem-violations`, `problem-violation-totals`, `session-*` readers, `session-infeasible-core`, `optimize-session-error` | added | what backends, tests and the layout consumer need |
 | Demo "as the terminal is resized" | a scripted sequence of sizes and a dragged divider | runs unattended and on every platform |
+| the window width in a layout | a required constraint replaced at each size, not an edit variable | a wish is soft, so a window too narrow could never be `:infeasible` |
+
+### As built (OP1, 2026-12-24)
+
+- Both were built with team-solve from this section, tests first. optimize-protocol: 527 own tests (262 before) and 303 conformance tests (152 before). optimize-backend-cassowary: 143 own tests and the conformance suite. Four rows of 0.1.0 refusal tests were changed because 0.2.0 accepts those forms.
+- **Stages.** Stage 0 is the required part under the caller's ids, so a Farkas certificate names the caller's rows. Then one stage per level that has soft rows (a pair of error variables per soft `=` row, one per inequality), then one per objective; each finished stage is held with an equality. A level whose total is 0 becomes required rows for the later stages.
+- **Sessions in the protocol.** `add-constraint` and `add-variable` validate by building the changed problem ([optimize-protocol#4](https://github.com/egao1980/optimize-protocol/issues/4): O(size) per add); `suggest-value`, the removals and the bookkeeping of `update` do not. A change that needs a capability the backend lacks is an `optimize-unsupported` without the `use-backend` restart (a session keeps its backend). `remove-variable` also refuses a variable named by an `(:edit name)` id.
+- **The Cassowary backend.** Every row carries a marker column and its twin; a required row's error costs 1 at an internal position ahead of the levels, and `:infeasible` is "that position is optimal and positive", so recovery needs no special case. Changes never pivot; all pivots happen in `update` (dual steps after a wish moved, primal steps by Bland's rule position by position after rows changed).
+- **Measured** by the demo (SBCL 2.6.11, Windows x86-64) on a row of N panels (2N variables; 2N+1 required, N-1 `:medium`, N `:weak` constraints and one `:strong` wish), one `suggest-value` and `update` per pointer move:
+
+  | panels | constraints | Cassowary, per move | pivots per move | simplex re-solving, per move |
+  |---|---|---|---|---|
+  | 3 | 13 | 0.007 ms | 0.13 | 0.15 ms |
+  | 10 | 41 | 0.024 ms | 0.24 | 1.4 ms |
+  | 30 | 121 | 0.097 ms | 0.31 | 21 ms |
+  | 100 | 401 | 1.5 ms | 1.0 | 505 ms |
+
+  This answers open question 2 for layout: exact rationals keep a 400-constraint layout far inside a 16 ms frame on the Cassowary backend. What is slow is opening and explaining: the first `update` of a 100-panel session takes 3.3 s ([optimize-backend-cassowary#1](https://github.com/egao1980/optimize-backend-cassowary/issues/1)) and `session-infeasible-core` 2.3 s at 201 required rows ([optimize-backend-cassowary#2](https://github.com/egao1980/optimize-backend-cassowary/issues/2)).
+- Open after OP1: the two above; [optimize-protocol#4](https://github.com/egao1980/optimize-protocol/issues/4); [optimize-protocol#5](https://github.com/egao1980/optimize-protocol/issues/5) (the kind of a variable in the change stream; stage holds on a float backend, for OP3 and OP5a).
 
 ---
 
@@ -424,8 +444,8 @@ Package `optimize-backend-cassowary`. Depends on `optimize-protocol` 0.2.0 only.
 | Backend | Method | Numbers | Has | For |
 |---------|--------|---------|-----|-----|
 | reference (in the protocol's tests) | enumerate the vertices of small problems | exact | everything, slowly | the test oracle, as `reference-backend` is for sat-protocol |
-| `optimize-backend-simplex` | revised simplex, primal and dual, Bland's rule against cycling; warm start from the last basis | exact rationals; a float mode later if measured need | `:linear :exact :duals :core :certificate`, `:integer` from OP3 | the default; one-shot problems up to some thousands of constraints (to be measured) |
-| `optimize-backend-cassowary` | Cassowary: an incremental dual simplex over a tableau with error variables per strength | exact rationals, doubles as an option | `:linear :sessions`, strengths natively | layout and anything dragged with a pointer: one `suggest-value` and `update` per frame |
+| `optimize-backend-simplex` | simplex over a condensed dictionary, Bland's rule against cycling; a dual simplex and warm starts with [#3](https://github.com/egao1980/optimize-backend-simplex/issues/3) | exact rationals; a float mode later if measured need | `:linear :exact :duals :certificate`, `:integer` from OP3; strengths, `:lex` and sessions through the protocol | the default; one-shot problems up to about a hundred rows as measured |
+| `optimize-backend-cassowary` | Cassowary: an incremental dual simplex over a tableau with error variables per strength | exact rationals (doubles only if measured need) | `:linear :exact :strengths :lex :sessions` | layout and anything dragged with a pointer: one `suggest-value` and `update` per frame |
 | `optimize-backend-qp` | active-set for convex problems, on the simplex backend's linear algebra | exact where the problem is; doubles as an option | `:linear :quadratic :duals :certificate` | squared-error soft constraints, least-squares fits, even spacing |
 | native backends | see [Native libraries](#native-libraries) | doubles | per library | size, speed, and problem classes the Lisp backends do not cover |
 
@@ -521,7 +541,7 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 | Slice | Delivers | Needs |
 |-------|----------|-------|
 | **OP0** | `optimize-protocol` 0.1.0: the problem model, `solve`, statuses, duals, `infeasible-core`, certificates and `check-certificate`, conditions, the reference backend in tests. `optimize-backend-simplex` 0.1.0: exact LP. Demo | — |
-| **OP1** | protocol 0.2.0: strengths and levels, `:lex` objectives, sessions with `update` deltas and edit variables. `optimize-backend-cassowary` 0.1.0. Sessions on the simplex backend by warm start. Demo: a resizable layout in the terminal | OP0 |
+| **OP1** | protocol 0.2.0: strengths and levels, `:lex` objectives, sessions with `update` deltas and edit variables; strengths, `:lex` and sessions on every `:linear` backend through the protocol. `optimize-backend-cassowary` 0.1.0. Demo: a layout session with a scripted sequence of window sizes and a dragged divider | OP0 |
 | **OP2** | protocol 0.3.0: quadratic objectives, `:violation :squared`. `optimize-backend-qp` 0.1.0 | OP0 |
 | **OP3** | `:integer` and `:boolean` variables by branch and bound; `optimize-protocol/sat` | OP0; sat-protocol |
 | **OP4** | `logic-protocol/optimize`: problems from facts, deltas into sessions, `explain` through a core | OP1; logic-protocol |
@@ -547,7 +567,7 @@ OP1 is what ui-protocol's layout slice (UY) needs. OP2 and OP3 are independent o
 
 ### Demos
 
-`cl-stack-demos/harness/optimize/`: OP0 a small planning problem with its certificate and an infeasible variant with its core; OP1 a layout that re-solves as the terminal is resized, printing the delta.
+`cl-stack-demos/harness/optimize/`: OP0 a small planning problem with its certificate and an infeasible variant with its core; OP1 a layout session: window sizes in sequence and a dragged divider, each update printing the delta, an impossible width with its core, and measured times.
 
 ---
 
