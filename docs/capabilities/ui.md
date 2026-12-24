@@ -838,15 +838,17 @@ Decision 15. `file-chooser` stays a protocol node: showing a place, its entries,
 
 ## Declared commands
 
-Decisions 17 and 18, from CLIM's `define-command` and command tables. A message stays what it is, a list `(name arg…)`. A declaration says what the list means:
+Decisions 17 and 18, from CLIM's `define-command` and command tables. A message stays what it is, a list headed by a name. A command's message is an **invocation**, `(name . plist)`: `(rename-item :item 42 :name "Draft")`. A declaration says what the list means:
 
 ```lisp
-(define-command rename-item (item name)
-  (:arguments (item (:schema item-ref)) (name (:schema (string :min-length 1))))
+(define-command rename-item
+    ((item item-ref) (name string :min-length 1))   ; schema-protocol slot syntax, in order
   (:documentation "Rename an item")
-  (:group edit) (:shortcut "F2")
-  (:enabled-when (policy can-edit)))        ; a policy-protocol or logic-protocol rule over the model
+  (:groups edit) (:shortcut "F2")
+  (:enabled-when (policy can-edit)))        ; a policy-protocol policy over the model's facts
 ```
+
+The syntax, the plist shape and the slice split were settled by the command-protocol 0.1.0 contract (2026-12-24, [cl-stack#1027](https://github.com/egao1980/cl-stack/issues/1027)): the decisions and their reasons are in [command.md, K0 contract decisions](command.md#k0-contract-decisions). They are that lane's reading, for the owner's review. In short: arguments sit in the lambda-list position as schema slots (this brief named them twice); `:groups`, not `:group`; the message is a plist after the name, so a pending invocation needs no marker for a missing argument; the text form is in 0.1.0, as Lisp data read by the safe reader, and shell syntax stays with cli-protocol.
 
 One declaration feeds every place a command shows up:
 
@@ -855,11 +857,11 @@ One declaration feeds every place a command shows up:
 | `menu-item`, `button`, shortcuts | label, chord and enabled state by naming the command: `(menu-item :command 'rename-item)` |
 | Command palette | every enabled command with its documentation |
 | Agent access (slice UA) | an action list with argument schemas, in place of per-node guesses |
-| Text form | parse and unparse of `(name arg…)` through the argument schemas: logs, replay, a command line, agents |
+| Text form | `parse-invocation` and `unparse-invocation` through the argument schemas (`rename-item 42 "Draft"` ↔ `(rename-item :item 42 :name "Draft")`): logs, replay, a palette's input line, agents |
 | Missing arguments | a `form-dialog` built from the schemas of the arguments not yet supplied; or picking, rule 6 of [Async and distributed](#async-and-distributed) |
 
 - **Types** are schema-protocol schemas. Subtype questions ("does this object fit that argument?") are schema validation, not a type lattice.
-- **Enabling** is evaluated once per commit, per command, and every node that names the command follows it. No `cond` chains per widget.
+- **Enabling** is one answer per command (`command-availability`: permit, ask or forbid, with the policy's explanation), and every node that names the command follows it. It is asked again only when a fact the command's rule reads changes (`command-dependencies`; the fact-change rule of decision 23), not once per commit. No `cond` chains per widget.
 - **Groups** replace CLIM's command tables: a named set, with inheritance, that a program, a window or a view class includes.
 - **Not taken from CLIM:** blocking argument reads, closures as testers, nested command loops.
 
@@ -1282,8 +1284,8 @@ Added 2026-12-12 (no efforts estimated yet):
 | **UT** | `ui-protocol/debugger` and the gallery tool windows | U0; UA for the agent side |
 | **UV** | several views per run: view ids, join and resync, per-view echo suppression, subtree views | U1 |
 | **UF** | `ui-protocol/forms` | U1; schema-protocol |
-| **UC** | `command-protocol` 0.1.0: declarations, groups, enabling, parse and unparse, pending-argument state. Then `:command` on `menu-item` and `button`, the command palette, and command actions in the agent tree | schema-protocol, policy-protocol; U0. Before UT, which uses it |
 | **UD** | ui-protocol 0.4.0 ([UD contract](#ud-contract)): the async, distributed and offline rules in the run engine: views with ids, classes and link states (`:connected`, `:away`, `:detached`), `view-event`, the outbox contract (`ui-deliver`: event ids, base commits, at most once, a result for every event, the event rules as a logic-protocol rule set), offline rules, numbered commits and `ui-resync`, `:away-timeout` and the cancel forms, the headless views that script it; ui-protocol#14. Before UV, which builds on its view list | U0; logic-protocol, logic-backend-datalog |
+| **UC** | First part (= command.md K0, [cl-stack#1095](https://github.com/egao1980/cl-stack/issues/1095)): `command-protocol` 0.1.0: declarations, groups, enabling, parse and unparse, pending-argument state. Second part (the ui half of command.md K3): `:command` on `menu-item` and `button`, the command palette, and command actions in the agent tree | First part: schema-protocol, policy-protocol; no ui-protocol. Second part: the first part and U0. Before UT, which uses it |
 | **UW** | the wire contract (F15) as a written, versioned spec with a conformance suite any view implementation runs; view services (F14) | UD |
 | **UL** | windowed collections (F11), `choose` with logic-protocol matching (F12), restoration records and hand-off (F5), `:run-key` re-parenting (F1) | U0; logic-protocol; UV for the per-view parts |
 | **UX** | A2UI bridge (F16); MCP Apps out and in (O27) | UW; ag-ui-protocol, schema-protocol-json; lisp-mcp |

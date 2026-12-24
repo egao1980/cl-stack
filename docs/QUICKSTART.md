@@ -145,6 +145,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `logic-protocol` | **0.8.1** | Facts, rules, queries, incremental update and proofs. 0.8.1 uses portable memory barriers for concurrent delta reads and speeds up stratification. 0.7.0: stratified aggregates; 0.8.0: `copy-program`, deltas sorted on first read · [logic](capabilities/logic.md) |
 | `logic-backend-datalog` | **0.8.1** | pure-Lisp Datalog: semi-naive, incremental (DRed, Quint-checked), stratified negation, aggregates; 0.8.0: fast small models from one rule set |
 | `policy-protocol` | **0.6.1** | permit / forbid / ask, layers, obligations, explained decisions on logic-protocol. 0.5.0: real-number thresholds. 0.6.0: sexp policies read with `safe-read-sexp` (nothing interned) |
+| `command-protocol` | **0.1.0** | declared commands: `define-command` with schema-protocol arguments, groups, availability through a policy with its explanation, invocations as data with pending arguments, `run-command`, a text form (`stack-command`) · [brief](capabilities/command.md) |
 | `sat-protocol` | **0.7.1** | formulas, CNF, cardinality and pseudo-Boolean constraints, solve / minimize, unsat cores, sessions, DIMACS, DRAT proofs, certificates for optima and cores |
 | `sat-backend-dpll` | **0.2.0** | DPLL SAT backend, DRAT proofs |
 | `sat-backend-cdcl` | **0.5.0** | CDCL SAT backend: watched literals, clause learning, VSIDS, restarts, incremental sessions, DRAT proofs |
