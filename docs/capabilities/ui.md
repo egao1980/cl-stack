@@ -1395,7 +1395,7 @@ Parts of a node: `:outer` (the element that sits in the parent), `:control` (the
 | `text-input` | `text` | value → `VALUE` (`""` for NIL); placeholder → `CUEBANNER` |
 | `textarea` | `text` (`MULTILINE`) | value → `VALUE` |
 | `number-input` | `text` | value → `VALUE` as `princ` prints it (`""` for NIL) |
-| `date-input` | `datepick` | value `"2026-12-24"` → `VALUE` `2026/12/24` |
+| `date-input` | `datepick` | value `"2026-12-24"` → `VALUE` `2026/12/24` (Win32 reads `2027/1/2` back for January 2: no zero padding; `:change` sends the padded ISO date) |
 | `checkbox` | `toggle` | label → `TITLE`; checked → `VALUE` `ON` / `OFF` |
 | `select-input` | `list` (`DROPDOWN`) | options → `COUNT` and the items `1`…; value → `VALUE`, the item's number (`0`: none) |
 | `menu-bar` | `menu`, the window's `MENU` | — |
@@ -1405,7 +1405,7 @@ Parts of a node: `:outer` (the element that sits in the parent), `:control` (the
 | `dialog` | `dialog` with `PARENTDIALOG` the window; `:container` a `vbox` | title → `TITLE` |
 | `alert` | `dialog` with `PARENTDIALOG`; `:label` a `label`; `:container` an `hbox` with one `button` per button | title → `TITLE`; text → the label's `TITLE`; buttons → the buttons' `TITLE` |
 | `file-chooser` | `filedlg` | mode → `DIALOGTYPE` `OPEN` / `SAVE` / `DIR`; title → `TITLE`; multiple → `MULTIPLEFILES`; directory → `DIRECTORY`; filters `(("Lisp" "*.lisp" "*.asd"))` → `EXTFILTER` `Lisp\|*.lisp;*.asd\|` |
-| `tray` | `tray` | tooltip → `TIP`; icon → `IMAGE` when it names a loaded image |
+| `tray` | `tray` | tooltip → `TIP` and `TITLE` (`TIP` cannot be read back: the tests read `TITLE`); icon → `IMAGE` when it names a loaded image |
 | `chart`, `drawing-view`, raw HTML, any other class | none | `ui-unsupported-node` with `use-placeholder` and `skip-node` (the protocol's) |
 
 - Every node: enabled → `ACTIVE` `YES` / `NO` on the control; visible NIL → `VISIBLE` `NO` and `FLOATING` `IGNORE`, so a hidden node takes no room.
@@ -1467,6 +1467,8 @@ The handle of an `Ihandle*` is not kept in an IUP attribute: the table is the on
 
 **Probes** (`ui-backend-iup/tests`). Every gallery program is mounted on IUP (`show` NIL) and on the headless backend, both with `chart` and `drawing-view` refused and `use-placeholder`. Both take `gallery-agent-script`: `:act` through `ui-act`, a window's `:fire` through the callback IUP holds for it (`iup-get-callback`), an app `:fire` through `ui-dispatch` on handle 0, `:advance` in real time on IUP. After each commit the native tree is read through `cl-stack-iup.ffi` and compared with the headless snapshot: the class of each control (`iup-get-class-name`), the attributes of the mapping table for the props the snapshot holds, `ACTIVE`, `FLOATING`, the number and order of in-flow children (`iup-get-child-count`, `iup-get-child`), and `ui-tree-text` of both runs. The test prints programs and steps as N of M. `VISIBLE` `YES` / `NO` is read in one test with `show` `:inactive`: a child of a hidden dialog reads `NO` on Win32 and GTK. Other tests: each callback of the table called through its pointer, echo, each `backend-perform` action against the headless messages, `ui-act` / `ui-tree` / `ui-send` / `ui-wait-for` from a second thread into a run blocked in `iup-main-loop`, the three ways out of the loop, alert and chooser by key path, placeholders, and a failed `IupCreate`. Every test stops its run and closes IUP, and has a watchdog. They need a display, as the binding's.
 
+**Checked with a prototype (2026-12-24, Win32, SBCL 2.6.11, the binding's own `iup.dll`).** A throwaway backend written to this contract passes all 53 cases, twice in one process (more than a hundred `open-iup` / `close-iup` cycles), with the gallery probes at 7 of 7 programs and 46 of 46 commits, and the foreground window unchanged. Programmatic sets of `VALUE`, `STATE` and `VALUEPOS` fire no callback; a posted message is delivered inside `iup-loop-step` as well as inside `iup-main-loop`. The default `show` T path and the OS file dialog were not run.
+
 **Open items.**
 
 - Accessibility: the manual screen-reader check (VoiceOver, NVDA; research §3.3 and open question 6) is **not done**. `a11y` labels reach `TIP` only. Nothing here claims that IUP's controls expose roles and names.
@@ -1482,7 +1484,9 @@ The handle of an `Ihandle*` is not kept in an IUP attribute: the table is the on
 | Windows in tests | `show` NIL: mapped, never shown; one test uses `:inactive` |
 | Probe access | `iup-native-handle` by key path and part; the tests read IUP themselves through `cl-stack-iup.ffi` |
 | Native events in tests | the registered callback is called through its pointer; no synthetic OS input |
-| `table` | the core `IupTable`, not `IupList` |
+| `table` | the core `IupTable`, not `IupList` (accepted by the coordinator; proved on Win32: `NUMCOL`, `NUMLIN`, `TITLE<col>` and the cells read back, `SORT_CB` and `ENTERITEM_CB` register) |
+| `details` | `:container` is the `vbox` inside the `expander`: the expander's own first child is an internal box |
+| `tray` tooltip | set as `TIP` and as `TITLE`; `TIP` is write-only in IUP |
 | `alert` | an IUP dialog built from the node, not `IupMessageDlg`: no nested loop, same on three drivers |
 | `file-chooser` | `filedlg` behind `iup-choose-files`; off by option; never modal to the reconciler |
 | `number-input` | plain `text`: `SPIN` cannot show an empty value |
