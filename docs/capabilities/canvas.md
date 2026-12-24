@@ -156,6 +156,66 @@ Tests (`canvas-protocol/tests`, Rove; crypto-backend-ironclad only for checksums
 - `*canvas-csp*`: the server's CSP header text (NIL = `+canvas-csp+`). `el`, component `:attrs`, `csp-violations` (default `:policy`) and `page` (default `:csp`) decide both style kinds by it, through `*style-src-policy*`. Bind it to build a nonced or hashed `<style>`: `(let ((*canvas-csp* "style-src 'self' 'nonce-n1'")) (el :style '(:nonce "n1") css))`. Script kinds stay fixed.
 - `(with-app-assets () body)` runs BODY with an empty app asset table; `(app-asset-names)` lists registered app assets in order.
 
+### canvas-protocol 0.9.0 — the wider vocabulary (slice UN, cl-stack#1130)
+
+**Contract (2026-12-24; written before the code).** The canvas half of ui.md's [UN contract](ui.md#un-contract): the components of O1 to O3 and the field states of O7, as canvas components first. Also canvas-protocol#19 (radio group), #16 (a field error with an application message), #21 (`cell-text`) and #36 (`key-chord`, `parse-sort`). Everything is an addition: the HTML of every 0.8.1 call is byte for byte what it was, and no exported name changes meaning. The rules of [Decisions](#decisions-locked-all-slices) hold: classless semantic HTML, no `class` and no `style`, `id` first, then the component's attributes, then `:attrs`; validation in the constructor (`canvas-error`).
+
+The closed `data-*` vocabulary gains `data-scroll` (`vertical` `horizontal` `both`), `data-split` (`horizontal` `vertical`), `data-pane`, `data-position` (1 to 99) and `data-icon` (an asset name). The placeholder stylesheet styles them; `canvas.css` and its sum change.
+
+**Leaves.**
+
+| Constructor | HTML | Checks |
+|-------------|------|--------|
+| `(heading text &key (level 2) id attrs)` | `<hN [id]>text</hN>` | LEVEL an integer 1 to 6 |
+| `(separator &key (orientation :horizontal) id attrs)` | `<hr [id] [aria-orientation="vertical"]>` | `:horizontal` or `:vertical` |
+| `(progress &key value (max 1) label id attrs)` | `<progress [id] [value="V"] [max="M"] [aria-label="L"]></progress>` | VALUE NIL (indeterminate: no `value`) or a real in 0..MAX; MAX a positive real, printed unless it is 1; numbers as `number-input` prints them |
+| `(image source &key alt width height id attrs)` | `<img [id] [src="URL"] alt="ALT" [width] [height]>` | SOURCE an asset name (a string, through `resolve-asset-url`) or a `canvas-link` (`link-url`); a NIL URL leaves `src` out. ALT is required: a string, `""` for decoration. WIDTH, HEIGHT positive integers |
+| `(icon name &key label id attrs)` | `<img [id] data-icon="NAME" [src="URL"] alt="LABEL">`, and with no LABEL `alt="" aria-hidden="true"` | NAME satisfies `asset-name-p` |
+| `(link label target &key id attrs)` | `<a [id] [href="URL"]>label</a>` | TARGET a `canvas-link`, or a string that starts with `http://`, `https://`, `mailto:`, `/` or `#`; anything else (`javascript:` too) is a `canvas-error`. A link that resolves to NIL leaves `href` out |
+| `(item-list items &key ordered id attrs)` | `<ul [id]><li>item</li>…</ul>`, `<ol>` when ORDERED | ITEMS a list; each item is anything `render` accepts and gets its own `<li>` |
+
+**Containers.**
+
+| Constructor | HTML | Checks |
+|-------------|------|--------|
+| `(toolbar children &key label (orientation :horizontal) id attrs)` | `<div [id] role="toolbar" [aria-label="L"] [aria-orientation="vertical"]>children</div>` | orientation as `separator` |
+| `(status-bar children &key id attrs)` | `<footer [id] role="status">children</footer>` | — |
+| `(scroll children &key (direction :vertical) label id attrs)` | `<div [id] data-scroll="vertical" tabindex="0" [role="region" aria-label="L"]>children</div>` | DIRECTION `:vertical`, `:horizontal` or `:both` |
+| `(split children &key (direction :horizontal) position id attrs)` | `<div [id] data-split="horizontal" [data-position="P"]><div data-pane="">child</div>…</div>` | CHILDREN a list of at least two; each element is one pane. POSITION NIL or an integer 1 to 99: the first pane's share in percent. A page without a script shows the panes at the stylesheet's sizes; a view that can resize (a ui backend) applies and changes the position |
+
+All four are `container-component`s (`component-children`).
+
+**Inputs** (`input-component`s; wrapped in `<label>` as the others, attribute order `type name value <kind> required <read-only> aria-invalid aria-describedby`).
+
+| Constructor | HTML |
+|-------------|------|
+| `(slider name &key label value min max step required read-only description error id attrs)` | `<input type="range" name [value] [min] [max] [step] …>`; MIN not above MAX, STEP positive, else `canvas-error` |
+| `(switch name &key label checked (value "on") read-only description error id attrs)` | `<label><input type="checkbox" role="switch" name value [checked=""]>L</label>` (input first, as `checkbox`) |
+| `(radio-group name options &key legend value required read-only description error id attrs)` | `<fieldset [id]>[<legend>LEGEND</legend>]<label><input type="radio" name="N" value="V" [checked=""] [required=""] …>LABEL</label>…</fieldset>`; OPTIONS as `select-input`'s, a label may be anything `render` accepts; VALUE (a string) checks its option; an error's fragment follows the options (canvas-protocol#19) |
+| `(listbox name options &key label value multiple (size 5) required read-only description error id attrs)` | `<select name="N" size="S" [multiple=""] …><option value="v" [selected=""]>label</option>…</select>`; VALUE a string, or with MULTIPLE a list of strings (a list without MULTIPLE is a `canvas-error`); SIZE a positive integer |
+| `(combobox name options &key label value placeholder required read-only description error id attrs)` | `<input type="text" name="N" list="N-options" [value] [placeholder] …><datalist id="N-options"><option value="v">label</option>…</datalist>`: the browser's own filter is the search |
+
+`switch` is not a `checkbox` subclass, and `listbox` is not a `select-input` subclass: a method on the older class never sees the new one. Readers: `input-options` serves all three option holders; new ones are `input-size`, `input-read-only-p`, `input-description`, `radio-group-legend`.
+
+**Tree.** `(tree items &key label multiple id attrs)` → `<ul [id] role="tree" [aria-label="L"] [aria-multiselectable="true"]>items</ul>`; every item is a `tree-item`, else `canvas-error`. `(tree-item label &key children open selected id attrs)`: a leaf is `<li [id] role="treeitem" [aria-selected="true"]>label</li>`; with CHILDREN (tree-items) it is `<li [id] role="treeitem" aria-expanded="true|false" [aria-selected="true"]><details [open=""]><summary>label</summary><ul role="group">children</ul></details></li>`. No script is needed to open and close. Readers `tree-label`, `tree-multiple-p`, `tree-item-label`, `tree-item-open-p`, `tree-item-selected-p`; both are `container-component`s.
+
+**Field states (O7)** on every `input-component`, old and new:
+
+- `:read-only`: `readonly=""` on `text-input`, `number-input`, `date-input`, `textarea` and `combobox`; `aria-readonly="true"` on the others (HTML has no read-only checkbox, select, range or radio). `file-input` takes none.
+- `:description` (a string): `<small id="<name>-description">text</small>` after the control, before an error fragment, and `aria-describedby="<name>-description"`; with an error `aria-describedby="<name>-description <name>-error"`.
+- `(field-error field message &key value)` → a `canvas-coercion-error` that is not signalled: `expected` is `:application`, `detail` and `coercion-error-text` are MESSAGE (canvas-protocol#16). Every `:error` takes it; `error-fragment`, `find-field-error` and `render` work on it unchanged.
+- `checkbox … :checked :mixed`: `aria-checked="mixed"` and no `checked` attribute. Any other true value is checked, as before.
+
+**Smaller items.**
+
+- canvas-protocol#36: `(key-chord "+")` is `"Plus"` and `(key-chord " ")` is `"Space"`, alone or as the key after modifiers (`"Ctrl++"` → `"Ctrl+Plus"`, `"ctrl+ "` → `"Ctrl+Space"`); one character above ASCII that is graphic is a key as itself, in lower case where it has one (`"Ctrl+É"` → `"Ctrl+é"`). `(key-chord-p string)` → the canonical chord, or NIL where `key-chord` would signal; it never signals. `(parse-sort-string sort)` → `(values name descending-p)` for `"name"` and `"-name"`, NIL for NIL, `""`, `"-"` and a non-string; `parse-sort` keeps its two arguments and its answers.
+- canvas-protocol#21: `(cell-text row column)` → the text `table` shows in that cell when the cell is text (the accessor's value through the column's format): a string. ui-protocol drops its copy of the rule.
+- `csp-violations` is empty for a gallery of every new component, and `freeze` leaves no URL in it (an `image` and an `icon` lose their `src`).
+
+Not in canvas: `popover`, `:tooltip`, `:context-menu`, `:busy`, drag and drop, the selection model and the view-owned props. They need a running view and are ui-protocol's ([UN contract](ui.md#un-contract)). The ui `listbox`, `tree` and `combobox` are windowed collections with rows, not these classes: the canvas ones hold every option, which is right for a page.
+
+Tests: `vocabulary-test` (exact HTML and checks of the leaves and containers), `field-state-test` (the inputs, O7, `field-error`, the mixed checkbox), `tree-component-test`, `un-issues-test` (#36, #21), and the gallery rows of `csp-test` and `freeze-test`. Consumers checked before the publish: the test suites of ui-protocol 0.6.0, ui-backend-webview, ui-backend-iup and ui-backend-tui on 0.9.0.
+
 ## H4h-0b — theme (locked; contract when the run starts)
 
 | Decision | Choice |
