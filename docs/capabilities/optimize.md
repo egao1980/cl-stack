@@ -688,7 +688,7 @@ A step is one HiGHS simplex iteration, plus one closing step. A solve whose HiGH
 
 `optimize-backend-highs/tests` (Rove, 206 cases as sealed and 216 as built, then the protocol's conformance suite, unmodified, on `(make-instance 'highs-backend)`): `simplest-rational` on numbers whose answer was computed by trying every denominator; capabilities, tolerance, statistics, `:integer` refused with the restart; loading leaves `*optimize-backend*` alone; fixed problems with their values, duals of rows and of bounds, Farkas multipliers and rays, each certificate accepted by the exact checker and refused when tampered with; `1/3` reconstructed exactly, and not reached at tolerance 0, where the checker says why; status and objective equal to `optimize-backend-simplex` on generated 4 x 5 problems, status and objective within `1/1000000` on 8 x 10 and 12 x 14; transportation and assignment problems with the optimum, the only optimal point and a dual proof known by construction, from 12 to 15000 variables, each certificate accepted by the exact checker, in under 20 seconds up to 625 variables and under 60 above; the budget law on twelve problems.
 
-Measured while writing them (SBCL 2.6.11, Windows x86-64): optimize-backend-simplex 0.1.0 solves these integral problems far beyond the hundred rows found for generated problems in "As built" above: 600 variables in 0.06 s, 2400 in 1.2 s, 6000 in 7.5 s. A 100 x 150 transportation problem (15000 variables) is the largest in the tests. Corrected after the build: the sealed text said the exact simplex "was not finished after 8 minutes" on it and called it beyond its reach. What stopped it was the heap, not the time. With SBCL's default 1 GB heap the exact simplex exhausts the heap after about 4 s; inside an image that shows as a solve that never returns. With an 8 GB heap it finishes in 38.8 s and 22254 iterations. So the problem is beyond its reach only at the default heap.
+Measured while writing them (SBCL 2.6.11, Windows x86-64): optimize-backend-simplex 0.1.0 solves these integral problems far beyond the hundred rows found for generated problems in "As built" above: 600 variables in 0.06 s, 2400 in 1.2 s, 6000 in 7.5 s. A 100 x 150 transportation problem (15000 variables) is the largest in the tests. Corrected after the build: the sealed text said the exact simplex "was not finished after 8 minutes" on it and called it beyond its reach. What stopped it was the heap, not the time. With SBCL's default 1 GB heap the exact simplex (0.1.1) dies of heap exhaustion after about 6 s; inside an image that shows as a solve that never returns. With an 8 GB heap it finishes in 37 s and 22254 iterations. So the problem is beyond its reach only at the default heap.
 
 ### OP5a as built (2026-12-24)
 
@@ -711,20 +711,20 @@ Measured while writing them (SBCL 2.6.11, Windows x86-64): optimize-backend-simp
 - **No registry.** Loading the backend leaves `*optimize-backend*` alone; the caller names it. Follow-up: [optimize-protocol#7](https://github.com/egao1980/optimize-protocol/issues/7).
 - Integer and quadratic problems on HiGHS are not in 0.1.0.
 
-**Measured** by the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs) (SBCL 2.6.11, Windows x86-64), on the generated problems of the OP0 demo, variables x constraints, one run each:
+**Measured** by the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs) on the published packages (optimize-protocol 0.2.0, optimize-backend-simplex 0.1.1; SBCL 2.6.11, Windows x86-64), on the generated problems of the OP0 demo, variables x constraints, one run each:
 
 | problem | exact simplex | HiGHS | HiGHS iterations | objective | exact checker on HiGHS's certificate |
 |---|---|---|---|---|---|
-| 5 x 5 | 0.1 ms | 0.3 ms | 1 | equal | accepts |
+| 5 x 5 | 0.0 ms | 0.2 ms | 1 | equal | accepts |
 | 10 x 10 | 0.3 ms | 0.4 ms | 6 | equal | accepts |
-| 20 x 20 | 11.8 ms | 0.7 ms | 14 | within 1e-10 | refuses |
-| 30 x 40 | 115.7 ms | 1.4 ms | 27 | within 1e-10 | refuses |
-| 40 x 60 | 958.0 ms | 2.2 ms | 48 | within 1e-10 | refuses |
-| 60 x 80 | 3989.4 ms | 3.4 ms | 58 | within 1e-10 | refuses |
+| 20 x 20 | 12.5 ms | 0.8 ms | 14 | within 9.0e-11 | refuses |
+| 30 x 40 | 142.9 ms | 6.1 ms | 27 | within 4.6e-11 | refuses |
+| 40 x 60 | 1350.2 ms | 2.3 ms | 48 | within 3.4e-12 | refuses |
+| 60 x 80 | 5833.2 ms | 5.6 ms | 58 | within 4.4e-11 | refuses |
 
-Statuses agree on every row.
+Statuses agree on every row. The machine was running other work during the run, so the times are rough.
 
-The 100 x 150 transportation problem (15000 variables, integral, optimum known by construction): HiGHS takes 0.40 s and 568 iterations, and the exact checker accepts its certificate in 0.20 s. The exact simplex on it exhausts SBCL's default 1 GB heap after about 4 s. With an 8 GB heap it finishes in 38.8 s and 22254 iterations, 97 times as long as HiGHS. Heap, not time, is the simplex's limit there. The exact simplex also solves integral transportation problems far beyond the "about a hundred rows" measured for generated problems: 600 variables in 0.06 s, 2400 in 1.2 s, 6000 in 7.5 s.
+The 100 x 150 transportation problem (15000 variables, integral, optimum known by construction): HiGHS takes 0.42 s and 568 iterations, and the exact checker accepts its certificate in 0.20 s. The exact simplex on it, in a child Lisp with SBCL's default 1 GB heap, dies of heap exhaustion after about 6 s. With an 8 GB heap it finishes in 37.0 s and 22254 iterations, 88 times as long as HiGHS. Heap, not time, is the simplex's limit there ([optimize-backend-simplex#6](https://github.com/egao1980/optimize-backend-simplex/issues/6)). The exact simplex also solves integral transportation problems far beyond the "about a hundred rows" measured for generated problems: 600 variables in 0.06 s, 2400 in 1.2 s, 6000 in 7.5 s.
 
 **Open questions answered.** Question 8: natives are built from source in CI for every platform. Question 9: exact repair is a later item.
 
