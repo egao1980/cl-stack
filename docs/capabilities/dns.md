@@ -73,6 +73,23 @@ This needed two changes elsewhere in the stack:
 - http-backend-async 0.5.0: `:tls-context`, `:tls-peer-check`, `:connect-to`, `tls-verify-error`, HTTP/2 `content-length`.
 - http-server-backend-hunchentoot 0.5.0: `:ssl-client-ca` and mutual TLS, for the test servers.
 
+## Answer cache (dns-protocol#9)
+
+dns-protocol **0.7.0** keeps answers on any `dns-resolver` (stub, DoH, DoT) when given a cache. Default: no cache.
+
+```lisp
+(setf (dns-protocol:resolver-cache r) (dns-protocol:make-dns-cache :max-entries 1024))
+(dns-protocol:resolve "example.com" :a :resolver r)   ; asks the server
+(dns-protocol:resolve "example.com" :a :resolver r)   ; from the cache, TTLs counted down
+(dns-protocol:dns-cache-flush (dns-protocol:resolver-cache r) :name "example.com")
+```
+
+- Key: the only question's name (no case, RFC 4343), type and class. `:cache t` at `make-instance` makes a fresh one; one cache may be shared.
+- Positive: smallest answer TTL, capped at `:max-ttl` (86400). NXDOMAIN / NODATA: min(SOA TTL, MINIMUM) (RFC 2308), capped at `:max-negative-ttl` (10800). TTL 0, TC, other rcodes and conditions are not kept.
+- A cached NXDOMAIN still signals `dns-name-error` with `use-value` and `retry`.
+- LRU bound `:max-entries` (4096); `dns-cache-size`, `-hits`, `-misses`; `:clock` for tests. Thread safe through `concurrency-protocol`.
+- Open: serve-stale (dns-protocol#27), DoH `cache-control` (dns-backend-doh#5), a `:cache` key on the factories (dns-backend-dot#8). Demo: `cl-stack-demos/harness/dns`, section 15.
+
 ## Tests
 
 - `dns-protocol`:
@@ -90,6 +107,6 @@ This needed two changes elsewhere in the stack:
 ## Not yet
 
 - OS resolver backend (getaddrinfo / res_query / DnsQuery_W).
-- DNS over QUIC (dns-protocol#6), Oblivious DoH (#7), DDR discovery (#8), an answer cache (#9).
+- DNS over QUIC (dns-protocol#6), Oblivious DoH (#7), DDR discovery (#8), serve-stale (#27).
 - DNSSEC validation, more typed records (CAA, NAPTR, SVCB/HTTPS, TLSA).
 - Windows: per-adapter servers and the search list from the registry.
