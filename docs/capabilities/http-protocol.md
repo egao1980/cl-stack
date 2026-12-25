@@ -430,6 +430,15 @@ Client `:defaults` keys; a missing key reads the special; NIL = no limit. Every 
 - `decode-content-codings codings input &key max-octets max-codings`: capped decoding for backends (octets or a stream; NIL defaults).
 - `:want-stream t` bodies have no body limit.
 
+### 0.11.0 additions
+
+- **Request-head checks** (http-protocol#95): `check-request-head (method target headers &key pseudo-headers-p)`, `http-token-p`, `valid-header-value-p`. `send` / `send-async` run it on the final URL and merged headers for every backend; `make-http-request` refuses a bad method or header. `http-protocol-error`, the report names the header, never the value.
+- **URL userinfo** (#55): `apply-url-userinfo!` in `send`'s `:before`: userinfo leaves the URL; with no `:auth` it becomes `(:basic user pw)`, percent-decoded.
+- **Cache-Control** (#107): `parse-cache-control` → `(name . argument)` list; `response-freshness` → seconds (private cache, RFC 9111 §4.2), 0 for no-store / unqualified no-cache, NIL without max-age.
+- **Closing** (#71): `close-http-client client` → `backend-close-client backend client` (default nothing); `http:with-client` closes on exit.
+- **Cancel tokens** (#73): `make-http-request :token`, `http-request-token`; `backend-supports-cancel-token-p` (default NIL: a token is refused with `unsupported-operation`, never ignored).
+- **h2c** (#88): `http2-prior-knowledge-p version scheme`: forced `:http/2` on `http://` = prior knowledge (RFC 9113 §3.3); `:auto` stays HTTP/1.1.
+
 ---
 
 ## Backend plan

@@ -393,7 +393,7 @@ The channel and pin-file format is described in [pins.md](pins.md). The overlay 
 ### HTTP/2 preference (`http-protocol` 0.3.1+)
 
 ```lisp
-(cl-repo:load-system "http-protocol" :version "0.8.0")
+(cl-repo:load-system "http-protocol" :version "0.11.0")
 (cl-repo:load-system "http-backend-async" :version "0.7.0")
 (cl-repo:load-system "event-backend-libuv" :version "0.2.12")
 
