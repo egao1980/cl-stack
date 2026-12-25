@@ -180,7 +180,7 @@
   ("sql-migrate" "0.3.0")
   ("diff-protocol" "0.5.0")
   ("revision-protocol" "0.4.0")
-  ("revision-backend-git" "0.5.1")     ; git CLI >= 2.56
+  ("revision-backend-git" "0.6.0")     ; git CLI >= 2.56
   ("revision-backend-jj" "0.3.2")
   ("diff-backend-lisp-source" "0.2.2")
   ;; Process / RPC / SSE

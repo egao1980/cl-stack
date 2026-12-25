@@ -115,7 +115,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `sql-migrate` | **0.3.0** | Alembic-style revision runner (`stack-sql-migrate`; each step's DDL + stamp in one transaction) · [cookbook](cookbooks/sql.md) |
 | `diff-protocol` | **0.5.0** | Diffs as values (`stack-diff`): footprints, lazy content, apply / invert / compose / rebase / three-way. Sexp, text (Myers / histogram, diff3) and tree engines. `:unified` render + git-diff parse. Engine extension API (`register-diff-engine`, hooks, `make-conflict`) · [brief](capabilities/diff.md) |
 | `revision-protocol` | **0.4.0** | Revision DAG (`stack-rev`): refs + tags with CAS (`replace-annotation` restart where `tag-rewrite-p`), as-of on recorded / valid time, walks, merge-base. Content, targets, resumable plans, projections, composite revisions. In-memory store + target · [brief](capabilities/revision.md) |
-| `revision-backend-git` | **0.5.1** | revision-protocol over the git CLI (`stack-rev-git`). Full `refs/…` names used as given. Needs git ≥ 2.56 · [brief](capabilities/revision-backend-git.md) |
+| `revision-backend-git` | **0.6.0** | revision-protocol over the git CLI (`stack-rev-git`). Full `refs/…` names used as given. Clone, fetch, push. Needs git ≥ 2.56 · [brief](capabilities/revision-backend-git.md) |
 | `revision-backend-jj` | **0.3.2** | revision-protocol over the jj CLI (`stack-rev-jj`) · [brief](capabilities/revision-backend-jj.md) |
 | `diff-backend-lisp-source` | **0.2.2** | diff engine `:lisp`: form-level diffs keyed like lisp-mcp locators (`stack-diff-lisp`) · [brief](capabilities/diff-backend-lisp-source.md) |
 | `sql-query-csv` | **0.1.2** | CSV catalog dialect. Files read through csv-protocol: quoted fields may span lines (sql-query-csv#3) |
