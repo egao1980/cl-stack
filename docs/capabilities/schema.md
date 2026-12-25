@@ -28,6 +28,7 @@ Conventions: [API.md](../API.md). Used by [ag-ui.md](ag-ui.md), [llm.md](llm.md)
 |----------|--------|
 | **Shape** | The `schema-class` metaclass and `defschema`. Slots carry Lisp type specifiers. |
 | **Null** | JSON null is `:null` (the same as in `json-protocol`). Lisp `nil` is JSON **false**, except in a `list` / `(list X)` slot, where it dumps as `[]` (0.4.0). |
+| **NIL as absent** | Class option `(:nil-is-absent t)` (0.5.0, [#35](https://github.com/egao1980/schema-protocol/issues/35)), default off, **inherited** like `:extra`; `(:nil-is-absent nil)` turns it off. On: `nil` in an `:optional` slot is absent. `dump` leaves the key out (no `dump-field` call, so a list slot gives no `[]`), `validate` skips it, `parse` of `false` stores `nil`. `:null` and required slots are unchanged. Query with `schema-nil-is-absent-p`. |
 | **Coercion** | Opt-in (`:coerce t`), with `coerce-field` methods. A vector for a `list` slot is taken without `:coerce` (0.4.1). |
 | **Dump** | Type-directed, one `dump-field` call per written slot (0.4.0): `list` / `(list X)` slots dump as vectors (JSON arrays), other slots as before. `eql` methods give wire names; `call-next-method` is the default. |
 | **Extras** | `:extra :forbid` (the default), `:ignore` or `:allow` (the bag is in `schema-extras`). **Inherited**: `nil` means take the parent's setting. |
@@ -49,7 +50,7 @@ Conventions: [API.md](../API.md). Used by [ag-ui.md](ag-ui.md), [llm.md](llm.md)
 
 | Layer | Repo | OCI |
 |-------|------|-----|
-| Protocol (`stack-schema`) | [`schema-protocol`](https://github.com/egao1980/schema-protocol) | **0.4.1** |
+| Protocol (`stack-schema`) | [`schema-protocol`](https://github.com/egao1980/schema-protocol) | **0.5.0** |
 | JSON Schema (`stack-schema-json`) | [`schema-protocol-json`](https://github.com/egao1980/schema-protocol-json) | **0.5.0** |
 | XSD (`stack-schema-xsd`) | [`schema-protocol-xsd`](https://github.com/egao1980/schema-protocol-xsd) | **0.1.4** |
 | Arrow (`stack-schema-arrow`) | [`schema-protocol-arrow`](https://github.com/egao1980/schema-protocol-arrow) | **0.1.2** |
@@ -75,6 +76,7 @@ Conventions: [API.md](../API.md). Used by [ag-ui.md](ag-ui.md), [llm.md](llm.md)
 (defgeneric validate-field (schema-name slot-name value))
 (defgeneric coerce-field (schema-name slot-name value))
 (defgeneric dump-field (schema-name slot-name value))  ; 0.4.0, one call per dumped slot
+(defun schema-nil-is-absent-p (schema))               ; 0.5.0, resolved (:nil-is-absent …)
 (defun schema-issue (path message &key value slot))   ; collect
 (defun schema-fail (path message &key value slot))    ; signal now
 ```
