@@ -3,7 +3,7 @@
 **Repos:** new [`egao1980/canvas-protocol`](https://github.com/egao1980/canvas-protocol) (nicknames `stack-canvas`, `canvas`), new [`egao1980/canvas-backend-svg`](https://github.com/egao1980/canvas-backend-svg) and new [`egao1980/rpc-backend-htmx`](https://github.com/egao1980/rpc-backend-htmx). Later: the [`egao1980/engels`](https://github.com/egao1980/engels) theme (H4h-0b). The server is in [`egao1980/cl-stack-code`](https://github.com/egao1980/cl-stack-code) (H4h-2, with H8d-1).
 **Builds on:** [html-protocol](html-protocol.md) 0.1.0 (trees, serialize, escaping), [sse-protocol](sse.md) 0.1.1 (event blocks), [encoding-protocol](encoding-protocol.md) 0.2.0 (UTF-8), [rpc-protocol](rpc.md) 0.2.0 (modes, codec; H4h-1b), [http-server-protocol](http-server.md) 0.1.0 (Clack apps; H4h-1b) and [crypto-protocol](crypto.md) (tests only: asset checksums).
 **Plan:** the harness plan (not public), row H4h. The web view is H8d-1 ([cl-stack-code.md § H8d](cl-stack-code.md#h8d--locked), "Web page").
-**Status:** published. [`egao1980/canvas-protocol`](https://github.com/egao1980/canvas-protocol) is at OCI **0.4.0** (0.4.0 exports the component readers and `validate-component`). Slice decisions are below.
+**Status:** published. [`egao1980/canvas-protocol`](https://github.com/egao1980/canvas-protocol) is at OCI **0.9.0** (0.4.0 exports the component readers and `validate-component`; 0.9.0 adds [the wider vocabulary](#canvas-protocol-090--the-wider-vocabulary-slice-un-cl-stack1130)). Slice decisions are below.
 
 An agent, or a user at the REPL, wants to *show* something richer than text: a sortable table of test results, a form that edits image state, a chart of benchmark timings. The view should also stay **live**: the page is the image's state, re-rendered on each request.
 
@@ -158,7 +158,7 @@ Tests (`canvas-protocol/tests`, Rove; crypto-backend-ironclad only for checksums
 
 ### canvas-protocol 0.9.0 — the wider vocabulary (slice UN, cl-stack#1130)
 
-**Contract (2026-12-24; written before the code).** The canvas half of ui.md's [UN contract](ui.md#un-contract): the components of O1 to O3 and the field states of O7, as canvas components first. Also canvas-protocol#19 (radio group), #16 (a field error with an application message), #21 (`cell-text`) and #36 (`key-chord`, `parse-sort`). Everything is an addition: the HTML of every 0.8.1 call is byte for byte what it was, and no exported name changes meaning. The rules of [Decisions](#decisions-locked-all-slices) hold: classless semantic HTML, no `class` and no `style`, `id` first, then the component's attributes, then `:attrs`; validation in the constructor (`canvas-error`).
+**Contract (2026-12-24; written before the code; built and published as 0.9.0, [canvas-protocol#37](https://github.com/egao1980/canvas-protocol/pull/37), merged 2026-12-24; see "As built" at the end of this section).** The canvas half of ui.md's [UN contract](ui.md#un-contract): the components of O1 to O3 and the field states of O7, as canvas components first. Issues: canvas-protocol#16 (a field error with an application message), #19 (radio group) and #21 (`cell-text`) are closed; #36 is closed by the predicate `key-chord-p` and the documented spelling, `key-chord` itself unchanged. Everything is an addition: the HTML of every 0.8.1 call is byte for byte what it was, and no exported name changes meaning. The rules of [Decisions](#decisions-locked-all-slices) hold: classless semantic HTML, no `class` and no `style`, `id` first, then the component's attributes, then `:attrs`; validation in the constructor (`canvas-error`).
 
 The closed `data-*` vocabulary gains `data-scroll` (`vertical` `horizontal` `both`), `data-split` (`horizontal` `vertical`), `data-pane`, `data-position` (1 to 99) and `data-icon` (an asset name). The placeholder stylesheet styles them; `canvas.css` and its sum change.
 
@@ -215,6 +215,22 @@ All four are `container-component`s (`component-children`).
 Not in canvas: `popover`, `:tooltip`, `:context-menu`, `:busy`, drag and drop, the selection model and the view-owned props. They need a running view and are ui-protocol's ([UN contract](ui.md#un-contract)). The ui `listbox`, `tree` and `combobox` are windowed collections with rows, not these classes: the canvas ones hold every option, which is right for a page.
 
 Tests: `vocabulary-test` (exact HTML and checks of the leaves and containers), `field-state-test` (the inputs, O7, `field-error`, the mixed checkbox), `tree-component-test`, `un-issues-test` (#36, #21), and `un-gallery-test` (every new component through `csp-violations`, `page` and `freeze`). The tests pin the readings the text leaves open (attribute order of `switch` and `combobox`, the description as the label's last child before the error, `aria-readonly` on each radio). Consumers checked before the publish: the test suites of ui-protocol 0.6.0, ui-backend-webview, ui-backend-iup and ui-backend-tui on 0.9.0.
+
+**As built (0.9.0).** 559 tests, locally on SBCL 2.6.11 on Windows. All 245 exported names of 0.8.1 remain, with the same lambda lists but for the added `:read-only` and `:description` keywords; 53 names are new. 62 calls of the 0.8.1 API give the same strings on 0.9.0, except the stylesheet `freeze` inlines. ui-protocol 0.8.0 is built on it; its suite and the published ui backends pass on it ([UN as built](ui.md#un-as-built-080)). What the code does where the contract was silent:
+
+- The `link` target rule is an internal policy-protocol policy (one permit per prefix, default forbid), like `accept-policy` and `*style-src-policy*`. The match is case-sensitive: `HTTP://a` is refused. It adds no dependency: canvas-protocol has depended on policy-protocol, logic-protocol and logic-backend-datalog since 0.5.0.
+- `field-error` checks FIELD with the input-name rule: it becomes the id `<field>-error`.
+- `cell-text`: a real from a column's `:format` prints as `table` prints it, NIL is `""`, anything else (a node, a list, a keyword) is a `canvas-error`.
+- A `slider`, `radio-group` or `combobox` VALUE is not checked, as in `number-input`: a rejected request string renders again. `:label` of `progress`, `icon`, `toolbar`, `scroll` and `tree` is NIL or a string.
+- `canvas.css` also leaves radios out of the full-width input rule, mutes descriptions and lays out toolbar and tree. `data-position` only marks the divider: the sheet keeps the panes equal.
+
+Open for the owner (the contract's wording allows them, no test pins them):
+
+- `(link "x" "//host/x")` and `(link "x" "/\\host")` pass the `/` rule and render that `href`: both leave the site in a browser.
+- `(text-input "n" :description "")` renders an empty `<small id="n-description"></small>` and `aria-describedby`.
+- `(radio-group "r" '())` renders an empty `<fieldset>`, as `select-input` takes an empty option list.
+- `validate-component` refuses an `image` with no alt and a `link` with no target, so ui-protocol builds those two nodes without canvas's other checks. Proposed by the ui half: make the two checks a lint, or export the remaining per-component checks.
+- `key-chord` accepting the literal `+`, space and keys above ASCII (canvas-protocol#36's first alternative) changes a sealed 0.8.1 test.
 
 ## H4h-0b — theme (locked; contract when the run starts)
 
