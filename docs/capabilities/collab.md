@@ -1,7 +1,7 @@
 # Collab: agents that share machines and repositories
 
 **Issues:** [#1211](https://github.com/egao1980/cl-stack/issues/1211) (this brief) · [collab-protocol#1](https://github.com/egao1980/collab-protocol/issues/1) (slice 1)  
-**Current (2026-12-25):** `collab-protocol` **0.2.0**: presence, version reservations, message board and work queue on a thread-safe in-memory store, plus a conformance suite for backends. `collab-backend-sql` **0.1.0**: the same records in SQLite ([collab-backend-sql#1](https://github.com/egao1980/collab-backend-sql/issues/1)). `collab-mcp` **0.1.0**: the MCP server, one tool `collab` over streamable HTTP with bearer tokens ([collab-mcp#1](https://github.com/egao1980/collab-mcp/issues/1)).
+**Current (2026-12-25):** `collab-protocol` **0.2.0**: presence, version reservations, message board and work queue on a thread-safe in-memory store, plus a conformance suite for backends. `collab-backend-sql` **0.1.0**: the same records in SQLite ([collab-backend-sql#1](https://github.com/egao1980/collab-backend-sql/issues/1)). `collab-mcp` **0.4.0**: the MCP server, one tool `collab` over streamable HTTP, no token by default, loopback plus named LAN addresses ([collab-mcp#1](https://github.com/egao1980/collab-mcp/issues/1), [#10](https://github.com/egao1980/collab-mcp/issues/10)).
 
 Several coding agents on one or more hosts need to know who works where, which version number a lane is about to publish, what was just published, and which host can run a job another lane needs. `collab-protocol` keeps those records. **It never runs a task**: an agent takes a task, does the work on its own host and reports the result.
 
@@ -87,26 +87,32 @@ Helpers for backends (0.2.0), so every store keeps the same rules: `version-stri
 
 ## collab-mcp
 
-**Repo:** [egao1980/collab-mcp](https://github.com/egao1980/collab-mcp) · **Status:** 0.1.0, alpha (slice 1) · **Demo:** [harness/collab-mcp](https://github.com/egao1980/cl-stack-demos/tree/main/harness/collab-mcp)
+**Repo:** [egao1980/collab-mcp](https://github.com/egao1980/collab-mcp) · **Status:** 0.4.0, alpha (slice 1 + LAN) · **Demo:** [harness/collab-mcp](https://github.com/egao1980/cl-stack-demos/tree/main/harness/collab-mcp)
 
 ```lisp
-(collab-mcp:ensure-token-file #p"~/.local/state/collab-mcp/token")   ; one 64-hex token, principal "local"
 (collab-mcp:start-server (collab-protocol:make-memory-store)
-                         :port 0 :token-file #p"/w/tokens" :state-dir #p"/w/state/")
+                         :port 0 :hosts '("192.168.1.5") :allow-hosts '("mini-me.local")
+                         :state-dir #p"/w/state/")        ; no token: anyone who reaches the port reads and writes
 ;; an agent: tools/call collab {"op":"reserve","repo":"x","version":"0.2.0","lane":"a","next":true}
 (collab-mcp:main '("status"))                                         ; 0 up, 3 down
+;; shell: collab-mcp serve --host 192.168.1.5 --allow-host mini-me.local --db collab.sqlite
+;;        COLLAB_URL=http://mini-me.local:7392/mcp collab-mcp call who
 ```
 
 - One MCP tool `collab`, argument `op`: 20 ops over collab-protocol generics (`(collab-ops)`), any store. `make-collab-server` for an in-process server.
-- Streamable HTTP at `/mcp` with `bearer-authenticator`; `GET /health` needs no token. Loopback by default, port 7392. Token file: `TOKEN PRINCIPAL` lines (`read-token-file`, `ensure-token-file`, `token-file-error`).
+- Streamable HTTP at `/mcp`, port 7392. Listens on 127.0.0.1 plus each `:hosts` / `--host` address, never all interfaces by default (`collab-server-hosts`).
+- **No token by default (0.4.0):** no principal; the lane and host a caller states are taken as given; anyone who can reach the port can read and write. `:tokens` / `:token-file` / `--token-file` turn on `bearer-authenticator` (`TOKEN PRINCIPAL` lines: `read-token-file`, `ensure-token-file`, `token-file-error`). `GET /health` tells only the version.
+- The Host / Origin guard (`middleware-cors`) is on in every mode: it admits loopback names, each listen address and each `:allow-hosts` / `--allow-host` name (e.g. `NAME.local`); anything else is 403.
+- `call`: no token needed; the server from `--url`, `--state-dir`, `COLLAB_URL`, or the default state dir.
+- `offers` / `needs` / `data`: known member names (`os`, `arch`, `repo`, …) become keyword keys; other names stay strings under `:extra`, never interned ([collab-mcp#8](https://github.com/egao1980/collab-mcp/issues/8)).
 - Errors are tool errors that list the ops: `unknown-op`, `bad-arguments` (unknown argument names refused), or the collab-protocol condition name. Restarts become arguments: `next: true` on `reserve` and `task-take`.
 - `gap {host}`: idle when every live lane on the host is `idle`, to time a restart.
-- Command line `main`: `serve`, `status`, `stop`; usage error 2. `serve` uses a memory store in slice 1.
+- Command line `main`: `serve` (`--db FILE` for SQLite), `status`, `stop`, `call`; usage error 2.
 - The server never runs a task; board messages are data.
 
 ---
 
 ## What is next
 
-- `collab-mcp`: SQL store for `serve`, policy on writes (LAN slice).
+- `collab-mcp`: policy on writes (who may write which record).
 - Task leases and expiry, needs matching in Datalog, write policy.
