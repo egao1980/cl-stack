@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **published**: `logic-protocol` **0.8.1** + `logic-backend-datalog` **0.8.1** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.4.1**, `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+**Status:** **published**: `logic-protocol` **0.8.1** + `logic-backend-datalog` **0.8.1** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.8.1** (`policy-relations`), `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 Logic 0.8.1 uses `atomic-protocol` 0.2.0 for the read and write barriers
 that publish both sorted delta lists to concurrent readers. Stratification
@@ -530,6 +530,49 @@ For callers that build many small models from one rule set, such as a holiday ca
 - **Deltas** from `update`, `add-rules` and `tick` are sorted on first read; most callers never read them.
 - **Datalog fresh load:** an update that only asserts, into a model that is small next to it (rules-only, empty, a copy or an `:assume` overlay of one), rebuilds the reached relations from scratch with no incremental bookkeeping. Same model and delta. Positions are indexed on first lookup.
 - **Cost:** a calendar year model (43 rules with negation and aggregates, 1162 facts) takes 0.47 ms by `:assume`, 0.49 ms by `copy-program`, 0.77 ms by `make-program` (was 2.0 / — / 3.4 ms on 0.7.0; SBCL arm64).
+
+## Policies as plain Lisp (policy-protocol 0.7.0)
+
+For callers that cannot load the logic stack at run time: a policy is written once with `defpolicy`, compiled to one plain `defun`, and the printed form is committed ([policy-protocol#22](https://github.com/egao1980/policy-protocol/issues/22); first user cl-stack-ssl#81, macOS trust settings). Measured for cl-stack-ssl: the logic stack adds 11 systems and +109–132 ms load on SBCL, +164 ms on CCL, +2.6 s on ABCL; one decision takes 0.35 ms (SBCL) to 7.9 ms (ABCL) by `evaluate-policy`.
+
+```lisp
+(policy-to-lisp policy :function-name 'my-pkg::trust-decision)
+;; → (defun my-pkg::trust-decision (context) ...)
+(my-pkg::trust-decision '((user deny) (anchor)))   ; → :forbid, "user-deny"
+```
+
+Locked decisions:
+
+- **`policy-to-lisp policy &key function-name`** → one form `(defun FUNCTION-NAME (CONTEXT) ...)`. POLICY: a policy or a layered policy. FUNCTION-NAME: a non-NIL symbol with a home package other than `keyword` and `common-lisp`, else `type-error`.
+- **The function** takes a request context (ground facts, as `evaluate-policy`'s `:context`) and returns two values: the effect (`:permit` `:ask` `:forbid` `:no-decision`) and the deciding rule's id (the `policy-rule-id` of `decision-rule`, a named default included), or NIL. For every valid context it equals `evaluate-policy` on that context with any action and resources: names compare case-insensitively, numbers exactly (a float as `rational`), thresholds, `not` / `and` / `or`, both combining modes, plain and named defaults, layers that only tighten.
+- **Plain Lisp:** the form holds only conses, symbols, strings, characters and rationals; every symbol is in `common-lisp`, a keyword, or interned in FUNCTION-NAME's home package (locals and helpers go there). It prints with `with-standard-io-syntax` (`*package*` that package) and reads back `equal`, and it loads and runs with no policy-protocol, logic-protocol or backend. `policy-to-lisp` itself needs no logic backend.
+- **Deterministic:** policies with `equal` `policy-form` and the same FUNCTION-NAME give `equal` forms, so a caller commits the printed form and a test regenerates and compares.
+- **Subset:** rules with action `"*"`, resource `"*"` and no obligations; defaults for every action. Anything else (an action glob, a resource pattern, an obligation, an action-scoped default) signals **`policy-compile-unsupported`**, a `policy-error`: `policy-error-policy` the policy or layer, `policy-error-form` the rule's `policy-rule-form` (or the default), `policy-error-reason` a sentence. No restarts: a partial function would decide differently.
+- **Explanations** stay on the policy side: the caller keeps the `defpolicy` (a test or build system loads it) for `policy-explain`; the generated function returns the rule id.
+
+Tests: `tests/to-lisp-test.lisp` (oracle `evaluate-policy` over every subset of a small fact universe per policy, literal rows, form shape, print / read, determinism, no backend, refusals).
+
+0.7.1 ([policy-protocol#24](https://github.com/egao1980/policy-protocol/issues/24)): every string in the form is a `(simple-array character (*))`, so a form printed on SBCL has no `#A` base-strings and reads on CCL and ABCL.
+
+## Relations a policy reads (policy-protocol 0.8.0)
+
+A caller that keeps a decision asks again only when a fact it depends on changes ([policy-protocol#21](https://github.com/egao1980/policy-protocol/issues/21); first user command-protocol's `command-dependencies`, ui.md decision 23). It needs the context relations a policy's rule conditions read, without its own copy of the condition grammar.
+
+```lisp
+(policy-relations 'limits)              ; → ("in-progress" "mode" "risk")
+(policy-rule-relations rule)            ; → ("mode" "risk")
+```
+
+Locked decisions:
+
+- **`policy-relations policy`** → the relation names the conditions of POLICY's rules read. POLICY: a policy, a layered policy (every layer) or a `defpolicy` name, as `policy-to-lisp` takes. An undefined name or any other object signals `policy-error`.
+- **`policy-rule-relations rule`** → the same for one `policy-rule`; a named or action-scoped default reads nothing (NIL). Not a `policy-rule`: `type-error`.
+- **Names:** each relation is its NAME (model.lisp: `(string-downcase (string x))`), so `(Mode x)`, `("MODE" y)` and `(:mode z)` all read `"mode"`. Only the relation, never its arguments. A threshold `(>= (in-progress client) 3)` reads its atom's relation, `"in-progress"`; `(< a b)` with plain arguments is an atom and reads `"<"`. Relations under `not`, `and`, `or` count.
+- **Shape:** a fresh list of strings, each once, sorted by `string<`; NIL when no rule has a condition. Action globs, resource patterns, obligations and feedback do not matter. The same policy from DSL, sexp text or JSON gives the same list.
+- No logic backend needed.
+- The code `policy-to-lisp` writes reads only these relations. Since 0.8.0 it also checks its context as `evaluate-policy` does (policy-protocol#26): a fact like `(:mode nil)` signals an `error` (a `simple-error`; the form does not load policy-protocol).
+
+Tests: `tests/relations-test.lisp`; `tests/to-lisp-test.lisp` for the generated code.
 
 ## DRed model (logic-backend-datalog 0.4.3)
 

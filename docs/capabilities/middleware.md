@@ -23,8 +23,9 @@
 | [middleware-metrics](https://github.com/egao1980/middleware-metrics) | `middleware-metrics` (`stack-middleware-metrics`) | `metrics-handler` (`/metrics`), `health-handler` (`/healthz`, `/readyz`) |
 | [middleware-rate-limit](https://github.com/egao1980/middleware-rate-limit) | `middleware-rate-limit` (`stack-middleware-rate-limit`) | `rate-limit-handler`, `check-rate-limit` |
 | [middleware-token-gate](https://github.com/egao1980/middleware-token-gate) | `middleware-token-gate` (`stack-middleware-token-gate`) | `token-gate-handler`, `token-gate-url`, `token-gate-decision` |
+| [middleware-static](https://github.com/egao1980/middleware-static) | `middleware-static` (`stack-middleware-static`) | `static-files-handler`, `static-files-app`, `static-files-decision` (0.2.0) |
 
-Planned: `middleware-static`. HTTP request accessors in headers, CORS, metrics, rate limits and the token gate are Clack-specific (they need `middleware-backend-clack`) until a later slice.
+HTTP request accessors in headers, CORS, metrics, rate limits and the token gate are Clack-specific (they need `middleware-backend-clack`) until a later slice.
 
 **Builds on:** closer-mop and bordeaux-threads (core); [http-server-protocol](http-server.md)'s app contract, the Clack env (middleware-backend-clack, which loads no Clack system); blackbird (middleware-backend-blackbird, already a stack dependency through http-protocol)
 
@@ -460,6 +461,105 @@ Refused: missing or malformed Host, a Host not in the list (with the bound port 
 - `token-gate-forbidden` (the 403) and `token-gate-answer` (the gate step) are generic: rpc-backend-htmx gives its error fragment and wraps the step in its request boundary so the gate fails closed. A request that is not a `clack-request` signals an error and never passes.
 - The CSP header did not move: rpc-backend-htmx entries may each set their own policy (#13), known only after the inner request ran, which a fixed `response-headers-handler` cannot carry.
 
+### Static files (`static-files-handler`, middleware-static)
+
+**Gap:** no stack server can serve a directory ([middleware-protocol#6](https://github.com/egao1980/middleware-protocol/issues/6)). Starlette `StaticFiles`, Spring resource handlers and `express.static` cover it. First consumer: ui-flutter's `serve-shell` ([cl-stack#1200](https://github.com/egao1980/cl-stack/issues/1200)), which serves a Flutter web build from the listener that carries the wire. It is a general feature: a Flutter build is one tree among others.
+
+**API** (`middleware-static` 0.2.0, `src/static.lisp`; the file header is the spec):
+
+```lisp
+(defclass static-files-handler (handler) ())
+;; initargs (reader STATIC-FILES-HANDLER-<name>), defaults:
+;;   :static-root           required   ; a pathlib PATH (local, memory, zip), a pathname or a string
+;;   :static-prefix         "/"        ; "/static/" is "/static"
+;;   :static-index          ("index.html") ; a name, a list tried in order, or NIL
+;;   :static-hidden         nil        ; true: names that start with "." may be served
+;;   :static-policy         nil        ; extra inner policy layer (policy-protocol)
+;;   :static-cache-control  "no-cache" ; a string, NIL, or a function of the served name
+;;   :static-etag           :content   ; :content (strong, SHA-256), :stat (weak, mtime-size), NIL
+;;   :static-chunk-size     65536      ; largest octet vector in a body
+(defun static-files-app (root &key app prefix index hidden policy cache-control etag chunk-size))
+                                             ; → Clack app; no APP: 404, or 405 + Allow: GET, HEAD
+(defgeneric static-files-answer (handler request))       ; → Clack response, or NIL (not served)
+(defgeneric static-files-content-type (handler name))    ; → Content-Type value
+(defgeneric static-files-policy (handler request))       ; → layered policy
+(defun static-files-decision (handler request))          ; → STATIC-DECISION, or NIL
+(defun explain-static-files (handler request &optional stream)) ; → text (string or NIL)
+;; STATIC-DECISION readers: -name -allowed-p -refusal (NIL :malformed :traversal :policy)
+;;   -policy-decision (policy-protocol:decision, NIL for a syntax refusal)
+```
+
+Three forms:
+
+```lisp
+;; a mixin in a stack: files under /static, the app for the rest
+(make-handler '(response-headers-handler error-handler static-files-handler clack-handler)
+              :app #'api-app
+              :static-root #p"/srv/www/" :static-prefix "/static"
+              :response-headers '(:x-frame-options "DENY"))
+
+;; a plain Clack app
+(stack-http-server:serve (static-files-app #p"/srv/www/"))
+
+;; beside the wire: every path but the listener's own goes to the app
+(make-wire-listener … :app (static-files-app build-directory
+                                             :cache-control #'shell-cache-control))
+```
+
+**Policy vocabulary:** action `"serve"`, resource the root-relative name (`"assets/app.js"`, `"assets/"` for a directory, `""` for the root), context fact `(hidden)` when a segment starts with `.`. The options make the outer layer: default `(permit :id "served")` and, unless `:static-hidden`, `(forbid :id "hidden" :when (hidden))`. `:static-policy` is an inner layer, so it can only tighten. Path syntax and header parsing stay plain Lisp.
+
+**Behaviour:**
+
+- An `:around` on `(static-files-handler clack-request)`: the static answer when there is one, else the inner layers. GET and HEAD only; any other method, another request class, a path outside the prefix: passed on untouched.
+- The path is the raw `:request-uri` up to `?`, never `:path-info` (each backend decodes that its own way). It is split at `/`, then each segment is percent-decoded once, as http-server-protocol's router does. The prefix matches by segments: `/static` does not cover `/staticfoo`.
+- Refused before any filesystem call, on every OS and filesystem: a segment that does not decode (bad escape, invalid UTF-8, raw non-ASCII) or holds a control character (`:malformed`); an empty segment that is not the last, `.`, `..`, a decoded `/`, `\` or `:`, a trailing dot or space (`:traversal`). Nothing is normalised into a servable name.
+- Then the policy (`:policy`), then the filesystem, only through pathlib's beneath operations: a link out of the root is `:escape`; a segment that is not the directory entry's own name, character for character, is `:alias` (another case, an 8.3 short name; on Windows also a device name or one of `* ? " < > |`, which elsewhere is a missing file). Pathlib's `path-escape-reason` decides: about the name (`:alias :device :character :trailing :colon :separator :nul`) is `:alias`; about the place (`:link :parent :absolute :outside`) or any other is `:escape`.
+- A refused request signals `static-request-refused` and is then not served; its response is the one a missing file gets.
+- A directory with a trailing `/` serves its first permitted index file; without one it is not served, and there is never a listing. Without the trailing `/`, and with an index file, the answer is 308 to the path plus `/`, rebuilt from the decoded segments, so it always starts with one `/`.
+- A file: 200 with `Content-Type`, `Content-Length`, `ETag`, `Last-Modified`, `Accept-Ranges: bytes`, `Cache-Control`, `X-Content-Type-Options: nosniff`, in that order. `If-None-Match` (weak comparison, `*`) comes before `If-Modified-Since` (RFC 9110 13.2.2); the 304 carries the validators and `Cache-Control`. One byte range (`A-B`, `A-`, `-L`) gives 206 with `Content-Range`; an unsatisfiable one 416 with `bytes */N`; several ranges or a malformed value are ignored. `If-Range` takes a strong entity-tag or the exact date. HEAD is the GET without the body.
+- Bodies are octet vectors. More than `:static-chunk-size` octets go out as a Clack streaming response in chunks of that size, read as they are sent.
+- Content type: mime-protocol's `guess-type`; unknown is `application/octet-stream`; a compressed file (`app.js.gz`) is served as the compressed file it is, with no `Content-Encoding`; text types, JSON, XML and SVG get `; charset=utf-8` (canvas-protocol's rule). No type table here.
+
+**Conditions:** `static-option-error` is a `type-error` with `static-option-error-option` (the initarg); the report names the option; restart `store-value` at `make-instance` and in `static-files-app`, the new value checked again. `static-request-refused` is a plain `condition` (`signal`) with `-request`, `-path` (raw), `-reason` (`:malformed :traversal :policy :escape :alias`) and `-decision`; its report never repeats the path. Filesystem errors other than "no such file" propagate (an `error-handler` outside maps them); policy-protocol, logic-protocol and pathlib conditions are not wrapped.
+
+**Locked:**
+
+| Decision | Choice | From |
+|---|---|---|
+| Home | new repo `middleware-static`, package `middleware-static` (`stack-middleware-static`), first release 0.1.0 | coordinator (owner's comment on the issue) |
+| Requests | Clack requests (middleware-backend-clack); other classes pass through | coordinator |
+| Forms | a mixin and a function returning a plain Clack app | coordinator (issue comment) |
+| Filesystems | any pathlib directory: local, memory, zip | issue |
+| Media types | mime-protocol `guess-type`, no local table | issue |
+| ETag, Last-Modified, conditional GET, Range, HEAD | as above | issue |
+| Traversal refused, dotfiles hidden by default | as above | issue |
+| Path source | raw `:request-uri`, split then decoded once | contract author's reading (Hunchentoot's `:path-info` turns `%2f` into `/` and `%00` into NUL) |
+| Refuse, never normalise | `.`, `..`, `//`, `\`, `:`, trailing dot or space are refusals on every OS | contract author's reading |
+| Entry-name rule | each segment must be the directory entry's own name | contract author's reading (pathlib's beneath operations on Windows reached files under other spellings before 0.27.0; from then on only another case does, and the resolved path has the name on disk) |
+| Hide / allow | policy-protocol, options' layer outside, `:static-policy` inside | contract author's reading of the rules-and-logic rule |
+| Refusal | signalled as a plain condition, answered like a missing file | contract author's reading (as `cors-request-refused`) |
+| What is not served | the mixin passes it to the inner layers; the app form answers 404, or 405 with `Allow` | contract author's reading |
+| Directories | index files only, never a listing; 308 to the `/` form | contract author's reading (308 as the router) |
+| ETag | strong, SHA-256 of the content (pathlib's hash); `:stat` and NIL as options | contract author's reading (canvas-protocol's asset ETag) |
+| Cache-Control | `no-cache` by default; a function of the name for per-file rules | contract author's reading |
+| `nosniff` | always sent | contract author's reading |
+| Preconditions | `If-None-Match` before `If-Modified-Since`; `If-Match` and `If-Unmodified-Since` not evaluated | contract author's reading (RFC 9110 13.2.2) |
+| Ranges | one range; several are ignored (the full 200) | contract author's reading |
+| Bodies | one octet vector up to the chunk size, else streamed; the empty vector for no body | contract author's reading (what the Hunchentoot backend accepts) |
+| Compressed files | served as they are, never `Content-Encoding` | contract author's reading |
+
+**Out of scope (0.1.0):** directory listings; a fallback file for unknown paths (a single-page app gives `:app` an app that answers them); precompressed siblings and `Content-Encoding`; several ranges in one request; `If-Match` and `If-Unmodified-Since`; a cache of hashes (each response with a `:content` ETag hashes the file); `(setf static-files-handler-…)` checks.
+
+**Tests** (584, Rove, tables with `deftest-parametrize`; each table runs on a memory, a local and a zip tree where the filesystem matters):
+
+- **Paths (201):** served names and escapes; 116 hostile paths (`..` plain and escaped, single decoding, `%2f`, backslashes, `//`, drives and streams, trailing dot and space, malformed escapes and UTF-8, hidden names, missing names next to the root's siblings), each asserting the 404, no secret marker in the answer and the refusal reason; names a memory tree can hold and Windows cannot; device names; aliases and a junction or symlink out of the root on a real directory; the prefix table.
+- **Serving (79):** media types (a Flutter web build's files), the 200's headers and their order, body shapes and chunking, a 3 MiB file whole and ranged, HEAD, other methods, directories, index files and the redirect, hidden names and the option, Cache-Control forms, ETag modes, files that vanish, concurrent requests.
+- **Conditional and range (96):** `If-None-Match` and `If-Modified-Since` tables, their order, the 304's shape, the range tables (satisfiable, unsatisfiable, ignored), `If-Range`.
+- **Handler (125):** option defaults, normal forms, 41 bad options, `store-value`; what reaches the inner app; the mixin with `response-headers-handler` and `error-handler`; a failing filesystem; refusals signalled and unhandled; decisions, the layered policy, explanations.
+- **Sockets (83):** the app behind `http-server-protocol:serve` on the Hunchentoot backend, beside a second handler as `make-wire-listener … :app` mounts it; raw request lines for 58 hostile targets; headers on the wire, HEAD's `Content-Length`, 304, 206, 416, 308, 405; a 3 MiB file; keep-alive; the stack's HTTP client (http-backend-async on libuv); concurrent connections. A per-run token proves the server answering is the test's own ([http-server-protocol#105](https://github.com/egao1980/http-server-protocol/issues/105)).
+
+Not run: http-server-backend-async (not installed where the contract was written), Woo (Unix only) and HTTP/2 (TLS). On Windows one test is skipped with its reason: pathlib cannot create a file symlink there, and a junction covers links. The symlink branch has not been run.
+
 ### Not a slice: the http client
 
 The http client keeps `prepare-request` / `handle-response` and `:around` on `send` (D11). A mixin that serves both inbound and outbound specializes `handle` and `send` (a cookbook note, no adapter).
@@ -480,6 +580,64 @@ The http client keeps `prepare-request` / `handle-response` and `:around` on `se
 |-------|---------|-------|
 | M0 | middleware-protocol 0.1.0 | **Implemented, published 0.1.0** ([#1](https://github.com/egao1980/middleware-protocol/pull/1) merged; team-solve: 112 tests, 356 assertions). Contract, 112 tests. On the stubs, 108 tests fail; the 4 that pass cover the given parts (the condition tree, a user-defined CLOS handler, the required `:function` initarg). A throwaway reference implementation passes all 356 assertions, and ten mutations of it are each caught (2 to 16 failing assertions each) |
 | M3 | middleware-cors | 0.1.0 published (moved from middleware-protocol 0.2.0). **0.2.0 contract** (draft): Fetch-spec conformant, decisions on policy-protocol, explanation API; fixes middleware-cors#1 to #6 and cl-stack#608 |
+| Static files | middleware-static 0.2.0 | **Implemented, published 0.1.0, then 0.2.0** (as built below) ([middleware-protocol#6](https://github.com/egao1980/middleware-protocol/issues/6), [PR #1](https://github.com/egao1980/middleware-static/pull/1); team-solve). Contract: stubs, 584 tests. On the stubs 582 tests fail, each on the stub's "not implemented" error; the 2 that pass cover the given condition tree and a test skipped on Windows. Proof and mutation table below. An independent review and a test-first pass added 87 tests (671 in all): review notes below. Demo: [cl-stack-demos `harness/middleware-static`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/middleware-static) |
+
+**Static files, proof of the contract** (SBCL 2.6.11, Windows 11; cl-stack-pathlib 0.26.0, mime-protocol 0.6.0, policy-protocol 0.6.1, http-server-backend-hunchentoot 0.6.5, http-backend-async 0.8.1, event-backend-libuv 0.2.14, rove 0.15.1). Before sealing, every assertion was seen to pass on the published stack: 582 of 584 tests, and all 584 (5171 assertions) once `.map` and `.otf` were registered in the image with `mime-protocol:add-type`. mime-protocol 0.6.1 has both types ([mime-protocol#39](https://github.com/egao1980/mime-protocol/issues/39)) and is the contract's floor. Found on the way: [cl-stack-pathlib#157](https://github.com/egao1980/cl-stack-pathlib/issues/157) (beneath operations on Windows), [http-server-protocol#107](https://github.com/egao1980/http-server-protocol/issues/107) (body shapes on Hunchentoot), [http-protocol#116](https://github.com/egao1980/http-protocol/issues/116) (no server-side parsers for `Range` and entity tags). Then one defect at a time was put in, and each is caught:
+
+| Defect | Failing tests | Caught by (first) |
+|---|---:|---|
+| `..` and `.` not refused | 38 | `hostile-paths` ×26, `prefix`, `decisions` |
+| Check on the raw text, decode after | 33 | `hostile-paths` ×24, `odd-names-are-never-served` |
+| Segments decoded twice | 8 | `served-names` ×3, `hostile-paths` ×4 |
+| `%2f` taken as a separator | 13 | `hostile-paths` ×8, `hostile-request-lines` |
+| Backslash not hostile | 15 | `hostile-paths` ×10, `odd-names-are-never-served` ×3 |
+| `:` not refused (drives, streams, devices) | 16 | `hostile-paths` ×12, `odd-names-are-never-served` ×2 |
+| Trailing dot or space not refused | 15 | `hostile-paths` ×10, `odd-names-are-never-served` ×3 |
+| Prefix matched as a string (`/static` ~ `/staticfoo`) | 20 | `prefix` ×6, `hostile-paths` ×6 |
+| Root joined as a string (`/srv/www` ~ `/srv/www-secret`) | 4 | `hostile-paths` ×2, `hostile-request-lines` ×2 |
+| Hidden check on the last segment only | 11 | `hostile-paths` ×6, `hidden-names-are-shown-on-request` |
+| Entry-name check dropped (case, 8.3, `::$DATA`) | 17 | `aliases-of-a-name` ×11, `hostile-request-lines` ×5 |
+| Links followed (plain operations, not beneath) | 18 | `a-link-out-of-the-root-is-not-followed`, `aliases-of-a-name` ×11 |
+| ETag does not follow the content | 58 | `the-content-etag-follows-the-content`, `if-none-match` ×8 |
+| 304 with a body | 18 | `if-none-match` ×8, `conditional-requests-over-the-wire` |
+| `If-None-Match` strong comparison | 3 | `if-none-match` ×2, `conditions-with-the-stat-etag` |
+| `If-None-Match: *` ignored | 6 | `if-none-match` ×2, `conditions-without-an-etag` |
+| `If-Modified-Since` wins over `If-None-Match` | 1 | `if-none-match-comes-before-if-modified-since` |
+| Range start off by one | 22 | `single-ranges` ×13, `ranges-over-the-wire` |
+| Range end off by one | 17 | `single-ranges` ×8, `ranges-over-the-wire` |
+| Suffix range wrong | 6 | `single-ranges` ×4, `a-large-file` |
+| 416 without `Content-Range` | 9 | `unsatisfiable-ranges` ×7 |
+| `If-Range` ignored | 11 | `if-range` ×9 |
+| Whole file in one vector (no chunks) | 8 | `chunks` ×4, `a-large-file` |
+| HEAD with a body | 6 | `head` ×4, `head-of-a-file-larger-than-a-chunk` |
+| HEAD with `Content-Length: 0` | 9 | `head` ×4, `head-over-the-wire` |
+| Directory listed | 10 | `directories` ×2, `a-directory-that-loses-its-index` |
+| Redirect that starts with `//` | 9 | `a-redirect-never-leaves-the-site`, `directories` ×5 |
+| Other methods served as GET | 17 | `other-methods-are-not-served` ×8 |
+| Wrong type for `.wasm` | 4 | `media-types`, `a-flutter-web-build-over-the-wire` |
+| Inner app not reached | 30 | `what-reaches-the-inner-app` ×16 |
+| Inner app reached first | 346 | `what-reaches-the-inner-app` ×5, most serving tests |
+
+A case-sensitive hidden check has no mutation: the rule is "starts with a dot", which has no case. The rows `/.ENV`, `/.Git/config` and `/SECRET~1` pin the neighbouring cases (a dot name under another case stays hidden; an 8.3 alias of a dot name is an alias).
+
+**Static files, the review after verify** (an independent reviewer with a live image and real sockets; no request served content from outside the root or a hidden name). Fixed test-first in 0.1.0, 87 tests in `tests/review-test.lisp`, no sealed test changed:
+
+- A streamed file that turns out shorter than the `Content-Length` already sent is an error, so the server closes the connection (before: the body ended short on a connection kept alive, and a pipelined answer was read as file content).
+- Validators and body come from one view of the file: a file up to the chunk size is read once and its `:content` ETag is the hash of the octets sent; a larger one is stat, hash, first chunk, stat again, with one retry and then not served.
+- A 416 is decided from the stat alone, unless the request carries an entity-tag (`If-None-Match`, `If-Range`), which a sealed test requires.
+- The redirect copies the query only when it is a legal URI query in visible ASCII; otherwise there is no redirect.
+- A relative `:static-root` is made absolute once, at `make-instance`.
+- Options: a circular index list, the value of a `:static-cache-control` function (checked per use, `use-value`), header strings limited to visible ASCII, `reinitialize-instance` checked like `make-instance`, a root pathlib cannot read as a path is a `static-option-error`.
+
+Open, the owner's to decide (0.1.0 keeps the contract's behaviour): `If-Modified-Since` takes the IMF-fixdate only, though RFC 9110 5.6.7 asks for all three date forms; `If-Range` with the `Last-Modified` date gives 206, though a one-second date is not a strong validator (13.1.5); a refused request is handed to the inner app with its raw path, so with a file-serving inner app the refusal is not final. Known costs: the `:content` ETag hashes the file for each response that needs a validator (100 MiB: 1.1 s): `:stat` for large files.
+
+**As built in 0.2.0** ([middleware-static#2](https://github.com/egao1980/middleware-static/issues/2), on cl-stack-pathlib 0.27.0; 704 tests):
+
+- The refusal reason of a `path-escape` follows `path-escape-reason` (rule above), at the stat, the open and the second stat. An 8.3 short name stays `:alias`.
+- On Windows a device name or a character no name may hold now signals `:alias`; in 0.1.0 it was a 404 with nothing signalled.
+- On SBCL on Windows the entry-name check is a `string=` with the resolved path, and no directory is listed. Elsewhere, and in memory and zip trees, the listing stays: macOS answers with the case asked for, and a followed link answers with its target.
+- The hash of a `stat-beneath` result is a beneath read (pathlib 0.27.0).
+- The syntax check on the request path still comes first and is unchanged.
 
 ### Follow-ups
 

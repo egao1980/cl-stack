@@ -714,3 +714,21 @@ On macOS today: **288 existing test cases pass; the 56 new ones fail on the stub
 ```
 
 Contract: `tests/lock-family-test.lisp` (21 cases: arguments, reported families, the refusal and its restart, record exclusion and retry, python3 `flock` / `lockf` children holding and taking, both families in one image per OS).
+
+---
+
+## Beneath a root (0.27.0)
+
+[cl-stack-pathlib#92](https://github.com/egao1980/cl-stack-pathlib/issues/92), [#157](https://github.com/egao1980/cl-stack-pathlib/issues/157). `open-beneath`, `read-bytes-beneath`, `stat-beneath`, `iterdir-beneath`, `write-bytes-beneath` and `write-text-beneath` take a root and a relative path from someone who is not trusted. One rule for all of them; the full table is in the [README](https://github.com/egao1980/cl-stack-pathlib#beneath-a-root-0160).
+
+| Decision | Choice |
+|----------|--------|
+| **Refuse, never repair** | A segment that could mean anything but one entry of its directory signals `path-escape` before any system call. Nothing is trimmed, folded or normalised first. `path-escape-reason` says why: `:absolute`, `:parent`, `:nul`, `:separator`, `:colon`, `:trailing`, `:device`, `:character`, `:link`, `:alias`, `:outside`. |
+| **Which names** | Windows disk: `\`, `:` (drive, stream), a last dot or space, device names (`CON`, `nul.txt`, `COM1`), control characters and `* ? " < > \|` (the set of Python 3.13 `os.path.isreserved`). Memory, zip: `\` and a drive letter. macOS and Linux: only `/` and NUL, the rest are plain names. |
+| **Links** | macOS, Linux, memory: followed while they stay beneath the root. Windows and Lisps other than SBCL: every link or junction is refused. |
+| **Case and 8.3 names (Windows)** | Another case reaches the entry; an 8.3 short name is refused (`:alias`), or a write would replace the long name. The resolved path, what `:check` gets and `file-stat-path` have the names on disk, so a rule can compare with `string=`. |
+| **The gap between check and use** | SBCL holds a handle per directory and opens each segment in it (`openat`; `NtCreateFile` with `FILE_OPEN_REPARSE_POINT`), so a directory swapped for a link is never followed. A write on Windows compares the names once more just before its rename, and its `:check` runs again when the path leads elsewhere by then. |
+| **Not covered** | A hard link to an outside file. A directory another process moves while the walk holds it (on Windows, between that last comparison and the rename). Other Lisps: check, then use. macOS: the resolved path has the case the caller gave. |
+| **Cost (Windows, SBCL)** | `stat-beneath` 0.2 ms, a small write 1.2 ms, a listing of 20000 entries 18 ms. |
+
+Contract: `tests/beneath-test.lisp`, `tests/beneath-check-test.lisp`, `tests/beneath-confinement-test.lisp`.
