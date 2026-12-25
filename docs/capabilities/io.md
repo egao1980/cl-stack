@@ -48,6 +48,9 @@ Listeners live in the same repo, in the system `io-socket` (nickname `stack-io-s
   - Client handshake: pass cl+ssl `(deadline-stream-fd raw)` where it is non-NIL, else RAW itself with `:unwrap-stream-p nil` inside `with-tls-io`. `wrap-tls` takes either result.
   - `tls-close-notify stream` sends close_notify and keeps reading: a TLS half close. A write after it signals `tls-error`.
   - Demo: [`harness/io-socket-tls-lisps`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/io-socket-tls-lisps).
+- 0.14.0 (io-protocol#82): `deadline-stream-peer-host` / `deadline-stream-peer-port` give the peer of a connected or accepted stream: 4 or 16 octets (network order) and the port, read once at connect / accept, still there after `close`. NIL for Unix-domain sockets and named pipes. For a `tls-stream`, ask its `tls-stream-raw`.
+  - Text, for the peer and `socket-listener-host` alike: `(ip-protocol:ip-string (ip-protocol:ip-from-octets host))` → `"127.0.0.1"`, `"::1"`.
+  - Demo: [`harness/io-socket-server`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/io-socket-server), demo 11.
 - TLS failures (0.7.0) are `io-socket-error`s with the SSL condition as the cause: `tls-io-error`, `tls-handshake-error`, `tls-ragged-eof-error`. A peer that closes without `close_notify` reads as end of file by default (as in Python's `ssl`). With `:strict-eof t` it signals, with a `continue` restart (`tls-stream-ragged-eof-p`).
 
 ### io-socket UDP (0.6.0; CCL, ECL, ABCL since 0.9.0)
