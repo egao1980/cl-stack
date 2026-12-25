@@ -3913,6 +3913,155 @@ Published as `ui-layout` 0.1.0 on 2026-12-25 ([ui-layout#1](https://github.com/e
 
 Open for the owner: the home (a repository of its own, or folded into ui-protocol now that it has no writer); the default strengths of content sizes (natural resisted at `:strong`, hugged at `:weak`); the purpose stated by `layout-criteria` (an accuracy limit of half a grid step over the container's extent).
 
+### UY2 contract (ui-layout 0.2.0)
+
+**Contract (slice UY2, 2026-12-25; written before the code).** What a backend with no layout of its own needs from ui-layout: [ui-layout#5](https://github.com/egao1980/ui-layout/issues/5), all six points. The first consumer is the native-free widget core of the [self-drawn backend](#self-drawn-backend-on-impeller-ui) (its decision 10). It has a node tree, a text measurer as a function and a theme's numbers, and needs every rectangle of a window, followed through changes. Everything here is an addition to the [UY contract](#uy-contract): its API, problems, reports and tests hold unchanged, except that three things it refused are now accepted (`:natural` as a size, a positional key, the preferred content sizes). The solver is still optimize-protocol's; ui-layout still knows no theme, renderer or toolkit; ui-protocol does not change.
+
+| Point of the issue | Answer |
+|---|---|
+| 1. Containers as constraint sets | `stack-constraints`, `grid-constraints`, `split-constraints`, `frame-constraints`, `tabs-constraints`, `form-constraints` |
+| 2. Children without keys | ui-protocol's effective key `(CLASS POSITION)` is a subject |
+| 3. Height that depends on width | A box with `:measured`, and a tree that lays out widths first and heights after |
+| 4. Unbounded in one direction | `:natural` as the width or height of a layout; `:scroll` on a box |
+| 5. Nested containers, natural sizes upward | `layout-tree`: what a box reports |
+| 6. Window coordinates | `layout-tree-rectangles`, on whole units |
+
+**One layout.** `make-layout`, `layout-with`, `layout-resize` and `node-layout` take these in addition.
+
+- *Natural size.* `:width` or `:height` may be `:natural`: the container is not bounded in that direction and is as small as its contents allow. The container's row is then `(:constraint :container-width (<= self.width 0) :strength (:weak 1/1000))` in place of the equality (likewise the height): a wish weaker than any a program writes without a weight, and never part of a core. The readers answer `:natural`. `layout-criteria` counts a `:natural` size as 0.
+- `(layout-result-size result)` → `(WIDTH HEIGHT)` of the container as solved, rationals; NIL when infeasible. `(layout-session-size session)` → the same after the last feasible update; NIL before the first.
+- *Preferred sizes.* Two more content sizes, `:preferred-width` and `:preferred-height`, for what may give way and may grow (a wrapping text, a scrolling pane, the child that fills). A preferred size N is two rows: `prefer` `(>= V N) :strength :medium` and `ease` `(<= V N) :strength (:weak 1/1000)`. Their ids are `(layout-content-id :prefer-width K)`, `:ease-width`, `:prefer-height`, `:ease-height`; in the problem they follow the `hug` row of their direction. So a preferred size gives way before a natural one, and takes what is left over before a natural one does. Natural and preferred in one direction for one key: refused, `:content`.
+- *Positional keys.* `(SYMBOL INTEGER)`, SYMBOL neither NIL nor a keyword, INTEGER not negative, is a key and a subject: the effective key ui-protocol gives a child without one, such as `(stack-ui:text 0)`. Its text is `NAME#INTEGER` (`TEXT#0.left`). Any other list is refused as before.
+
+**Containers as constraint sets.** Each function takes keys and numbers and returns a fresh list of constraints in the grammar, relative to `:self`, for `make-layout`, a box or a `constrained` node. Equal arguments give `equal` lists. Gaps and paddings are arguments, 0 when not given.
+
+- PADDING is a non-negative real, `(VERTICAL HORIZONTAL)` or `(TOP RIGHT BOTTOM LEFT)`.
+- NAME prefixes the names of the constraints that have a strength: `NAME-0`, `NAME-1`, … interned in NAME's package, as `named` does. The defaults are symbols of ui-layout, so two sets of one kind in one layout need two names.
+
+| Function | Geometry |
+|---|---|
+| `(stack-constraints keys &key (direction :vertical) (gap 0) (padding 0) (align :stretch) fill name)` | Keys one after another, GAP between them, inside the padding. Across: `:stretch` (both edges), `:start`, `:center`, `:end`. What is left over stays at the end, unless FILL names the key that takes it; the last key then ends at the padding |
+| `(grid-constraints keys &key (columns 1) (gap 0) (row-gap gap) (padding 0) name)` | Row by row in COLUMNS equal columns that share the width, however many keys there are. A row is as high as its highest cell, and its cells are stretched to it |
+| `(split-constraints first second &key (direction :horizontal) (position 50) (divider 0) name)` | FIRST gets POSITION percent (0 to 100) of the size without the divider, SECOND the rest. Natural sizes do not move the divider; required minima do |
+| `(frame-constraints body &key header footer (gap 0) (padding 0) name)` | A card's, a fieldset's, a dialog's inside: HEADER on top, FOOTER at the bottom, BODY fills the rest. Each is one key; HEADER and FOOTER may be NIL |
+| `(tabs-constraints tabs pane &key (gap 0) (tab-gap 0) (padding 0) name)` | TABS (a list of keys) left to right with TAB-GAP, all as high as the highest; PANE (one key) GAP below, to the end. No tabs: the pane alone |
+| `(form-constraints rows &key (column-gap 0) (row-gap 0) (padding 0) name)` | A row is `(LABEL FIELD)`, `(NIL FIELD)` (the field stays in the field column) or `(KEY)` (across both columns). The label column is as wide as its widest label and no wider; the fields share what is left; a row's cells are equally high |
+
+No keys (no rows): NIL.
+
+*When space runs out* the required rows hold (order, gaps, padding, minima). Of the sizes, preferred ones give way first, then natural ones; among equals the last key gives way first and a FILL key last. A key with neither a natural nor a preferred size has size 0 unless it fills. What must not be squeezed gets a minimum. The key that fills should have a preferred size, or none.
+
+Refusals (`layout-syntax-error`): `:gap` (gap, row gap, tab gap, column gap, divider: not a non-negative real, so a token such as `:m` is refused, never guessed), `:padding`, `:direction`, `:align`, `:columns` (not a positive integer), `:position`, `:row`, `:name`, and `:subject` for a FILL that is not among the keys.
+
+**Boxes.** A *box* is one node of a described tree: read-only data.
+
+`(box key &key children constraints content measured flexible scroll)` → a box. Readers: `box-key box-children box-constraints box-content box-measured box-flexible box-scroll`.
+
+- KEY is a subject key, or NIL. `(box-keys boxes)` → the keys the boxes have as siblings: their own, or `(ui-layout:box POSITION)` for one without. These are the keys the constraints use, and the root is named by the same rule.
+- CHILDREN are boxes, CONSTRAINTS their layout, checked as `make-layout` checks them. `:self` is the box.
+- CONTENT is a plist of content sizes (0.1.0's six and the two preferred ones). What is stated takes the place of what would be computed.
+- MEASURED is a datum for the tree's measurer (a string, or a list of text and style: compared with `equal`). It is for a leaf: with children, constraints or scroll it is refused, `:measured`. NIL: nothing to measure.
+- FLEXIBLE is NIL, `:width`, `:height` or `:both`: in that direction the box reports a preferred size, not a natural one. Give it to the box that fills.
+- SCROLL is NIL, `:vertical`, `:horizontal` or `:both`: see "Scrolling" below.
+
+Refusals: `:key`, `:children`, `:flexible`, `:scroll`, `:measured`, and `make-layout`'s for the rest.
+
+**The tree.** `(make-layout-tree box &key (width :natural) (height :natural) measure (grid 1) (backend *layout-backend*))` → a `layout-tree`: BOX in a window of WIDTH by HEIGHT, each a non-negative real or `:natural` (a window that opens at its contents' size). It does not solve. A measured box and no MEASURE: `:measure`. A bad size or GRID: `:size`.
+
+| Function | Does |
+|---|---|
+| `(update-layout-tree tree)` → delta, status | lays out. The delta is `((PATH OLD NEW) …)` in tree order, only the rectangles that changed since the last feasible update; OLD is NIL for a path that had none. A path that is gone is not in it |
+| `(layout-tree-rectangles tree)` | `((PATH LEFT TOP WIDTH HEIGHT) …)` for every box, the root included, in tree order (a parent before its children, children in order), in **window coordinates**: the root is at 0, 0. NIL before the first feasible update |
+| `(layout-tree-rectangle tree path)` | `(LEFT TOP WIDTH HEIGHT)`, or NIL |
+| `(layout-tree-follow tree box)` → T | the tree lays out BOX from the next update on. It need not share anything with the old one: boxes are compared by what they say |
+| `(layout-tree-resize tree width height)` → T | the window's size |
+| `(layout-tree-scroll tree path x y)` → T, `(layout-tree-offset tree path)` → `(X Y)` or NIL | a scrolling box's offset |
+| `(layout-tree-extent tree path)` | `(WIDTH HEIGHT)` of a scrolling box's content after the last feasible update, for a scroll bar; NIL for any other box |
+| `(layout-tree-box tree)`, `(layout-tree-status tree)`, `(layout-tree-report tree)` | the box; the last status, NIL before the first update; the report and, as a second value, the path of its container, when the last update was infeasible |
+
+A PATH is the list of keys from the root, so for boxes made with ui-protocol's effective keys it is the node's key path. A change that is refused changes nothing. Every list answered is the caller's own.
+
+**What a box reports** to the container it is in, per direction. A stated size of the same kind replaces a computed one.
+
+| Box | Size | Minimum |
+|---|---|---|
+| leaf with CONTENT | as stated; nothing stated is a natural size of 0 | as stated |
+| leaf with MEASURED | width: what the measurer answers for no width, *preferred* (it can wrap). Height: natural, at the width it gets | as stated |
+| container | the natural size its constraints give over what its children report; the height at the width it gets | the smallest size at which its **required** constraints and its children's minima hold; wishes have no part in it |
+| any, in a FLEXIBLE direction | the same size, *preferred* | the same |
+| scrolling, in its direction | its content's natural size, *preferred* | none |
+
+The root's `:natural` size is its reported size, not below its minimum and not above its maximum.
+
+**Height that depends on width.** MEASURE is a function `(DATUM WIDTH)` → width, height, called with a box's datum. WIDTH is NIL (no bound: one line) or a non-negative real. Both answers must be non-negative reals (else `:measure`); a condition it signals passes, and the tree stays as it was. A container is laid out in this order:
+
+1. *Widths.* Its layout is solved with its width and `:natural` height, over the children's widths and those heights that are stated in CONTENT. That gives each child's width.
+2. *Heights.* Each child reports its height at that width: a leaf by measuring, a container by these same steps.
+3. *Places.* The layout is solved with all sizes, at the container's width and height.
+
+So text is measured at the width step 1 gave it. Only constraints that tie a width to a height can move a width in step 3; the text is not measured again for it. The functions above have no such constraint.
+
+*Example.* A character is 10 wide, a line 20 high. Window 120 by 300, a stack with padding 10 of a card (a stack with padding 5 around a text of 20 characters) and a button of 60 by 28. The text gets 120 − 20 − 10 = 90, nine characters a line, three lines: text `(15 15 90 60)`, card `(10 10 100 70)`, button top 80. At 240 wide the text is one line: `(15 15 210 20)`, card `(10 10 220 30)`, button top 40.
+
+**Scrolling.** In a scrolling direction a box's content is laid out at its natural size there, not at the viewport's; the box's own rectangle is the viewport. In the other direction the content has the viewport's size. The box's constraints are over the content: `:self` is the extent. The offset is view state: `(0 0)` at first, kept while the box at that path scrolls, dropped with it. It is subtracted from the content's positions as given, never clamped (a view may overshoot). Rectangles are not clipped: a consumer intersects with the viewports above. Refusals: `:scroll` (no scrolling box at the path), `:offset` (not reals).
+
+*Example.* A window of 100 by 100, a stack of a vertical scroll that fills (three rows of 120 by 50) and a status line of 20. The scroll is `(0 0 100 80)`, the rows are at 0, 50 and 100, each 100 wide, the extent is `(100 150)`, the status line `(0 80 100 20)`. Scrolled by 30, the rows are at −30, 20 and 70.
+
+**Whole pixels.** With GRID (default 1, one unit) every number of every rectangle is a multiple of it. A device with a scale factor S takes `:grid (/ S)` and gets whole physical pixels: 2/3 at 150 percent. NIL: exact rationals. Three rules make it safe:
+
+1. Layout is exact inside; only the answer is rounded. **Each edge is rounded in window coordinates**, half up: `(* G (floor (+ (/ EDGE G) 1/2)))`; a width is the difference of two rounded edges. Two edges at one place round to one place, also in different containers, so what touched still touches: no gap and no overlap.
+2. Every size that is reported (stated, measured, a container's) is first rounded **up** to the grid, so a text of 40.3 gets 41.
+3. Text is measured at its width rounded **down**. So a box that is laid out at its reported size is drawn at that size, and no text is drawn narrower than the width it was measured at.
+
+`pixel-rectangles` is unchanged; it rounds half to even, by which a box 1 wide at 3/2 would be 0 wide. *Example.* Three equal columns in 100: edges at 0, 33 1/3, 66 2/3, 100, rectangles `(0 33)`, `(33 34)`, `(67 33)` as left and width, and a text in the first measured at 33.
+
+**Changes.** What did not change is not done again:
+
+- During one update no datum is measured twice at one width for a box, and a pair measured in the update before is not measured again.
+- A container is solved again only when its constraints, its children's keys, what its children report or its size changed. An update with no change, an update after following an equal tree and an update after a scroll solve nothing and measure nothing.
+
+How the solver is used for that (a session per container, answers kept by their inputs, one direction at a time) is the implementation's. A closed-form placement beside the solver is not: that would be a second solver.
+
+**An impossible tree.** `layout-tree-infeasible` is a `layout-infeasible` with `layout-tree-infeasible-path`, the path of the container whose required constraints cannot hold; its report is that container's layout's. It prints as the line `container (…)` with the path, then the report's text:
+
+```
+container ("w" "card")
+infeasible layout: 2 constraints cannot hold together
+  big: (>= (width "a") 300)
+  small: (<= (width "a") 200)
+```
+
+`update-layout-tree` signals it with the restarts of `update-layout`:
+
+| Restart | Does |
+|---|---|
+| `continue` | returns NIL and `:infeasible` |
+| `remove-constraints` NAMES | the tree goes on with a box in which that container is without the constraints named (names, or positions for bare relations), and the update runs again. The next `layout-tree-follow` replaces it |
+
+Either way the tree **keeps all its last rectangles**, the status is `:infeasible` and the report is stored; once a layout holds again its delta is against the rectangles kept. Because minima go up, a window that is too narrow is reported at the root, as `:container-width` against the minima.
+
+**Tests.** 146 cases in `tests/natural-test.lisp`, `containers-test.lisp`, `tree-test.lisp`, `nesting-test.lisp`, `scroll-test.lisp`, `tree-update-test.lisp`, helpers in `tree-support.lisp`; the 206 of 0.1.0 stay as they are. Constraint sets are judged by the rectangles they give, not by their lists. Proved before sealing in a live image: every case fails on the stubs, on a "not implemented" error or on 0.1.0's refusal; every case passes on a throwaway prototype; 24 deliberately wrong variants of it are each caught by a named case.
+
+**Decisions of this contract.**
+
+| # | Decision | Instead of / why |
+|---|---|---|
+| 1 | *lane.* A tree of boxes is ui-layout's own data; the consumer makes boxes from its nodes | Reading ui-protocol's nodes in ui-layout would need the theme's numbers there. A described tree and a mounted one are the same to it |
+| 2 | *lane.* One small layout per container, natural sizes and minima going up, instead of one problem for the window | The solver's time grows faster than linearly with the size of a problem; a change stays in its container; a report names one container |
+| 3 | *lane.* `:natural` is a weak wish for 0 at weight 1/1000 | The same solver finds the natural size; nothing else in the grammar changes |
+| 4 | *lane.* The effective key of ui-protocol is a subject | Positions as subjects would clash with integer keys, and a box's path would not be the node's key path |
+| 5 | *lane.* The measured thing is a datum in the box, the measurer a function of the tree | A closure in each box would make every new tree a changed one |
+| 6 | *lane.* A third kind of size, preferred, between a minimum and a natural size | Without it a long text squeezes the button beside it, and a scroll the status line below it |
+| 7 | *lane.* The last child gives way first | Violations are added up, so any split of the shortage costs the same: without a rule the answer would be the solver's accident |
+| 8 | *lane.* A container reports its required minimum | A parent could otherwise give it a size in which it cannot be laid out, though the window has room |
+| 9 | *lane.* The whole tree keeps its rectangles when one container cannot hold | 0.1.0's rule for a layout. Half a window of new rectangles over half of old ones does not tile |
+| 10 | *lane.* The content of a scroll has exactly its natural size, also when the viewport is larger | The issue's words. A backend that wants a list row to span a wider viewport draws it so |
+| 11 | *lane.* Rounding half up in window coordinates, sizes up, measuring widths down | Rounding in each container gives gaps between containers; half to even makes a size depend on the place |
+
+**Deferred.** Clip rectangles in the answer. A `:justify` of a stack (a box that fills does it). Grid cells over several columns, columns of unequal width. Baseline alignment (a measurer answers no baseline). Constraints between nodes of different containers. Wishes (`layout-suggest`) on a tree: a divider is dragged through `split-constraints`' position. Rules that produce constraints ([ui-layout#2](https://github.com/egao1980/ui-layout/issues/2)).
+
+**Measured on the prototype** (SBCL 2.6.11, Windows, one machine, one run; not a promise and not a test): a window of 73 boxes, 12 cards with a text each: first layout 199 ms, a changed text 21 ms, a changed width 62 ms, a changed height 5 ms, no change under 1 ms. One solve of a column of 30, 100 and 300 children: about 13 ms, 140 ms and 1.46 s. A container with hundreds of children is therefore a window on a list (`collection`), not a stack of all rows; making live resizing of a full window fast enough for each frame is open.
+
 ## Terminal backend rules (U6)
 
 `ui-backend-tui` ([cl-stack#1112](https://github.com/egao1980/cl-stack/issues/1112), repo `egao1980/ui-backend-tui`) is a `ui-backend` that draws the mounted tree in terminal cells. It uses tui-protocol's public interface only: the canvas, the messages, `run-tui`, the widgets of `tui-protocol/widgets`. It needs no native library, so its tests run on every OS with no console. [Relation to tui-protocol](#relation-to-tui-protocol) said a program is portable between the two "with a different view"; with this backend the ui view itself runs in a terminal.
