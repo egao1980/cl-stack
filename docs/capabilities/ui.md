@@ -3090,6 +3090,7 @@ Published as `ui-protocol` 0.9.0 on 2026-12-25 ([ui-protocol#44](https://github.
 - **`debug-ui` and a debugger function that was there.** The newest window is asked first. A condition it gives no restart for goes on to the function that was there before it (an older window's, or the program's own `:debugger`). A closing window drops out of the chain in any order; a function set since with `setf` is left alone. So a decline in one window asks the next. The contract had one window in mind and said nothing.
 - **A run's debugger function** is called only for a condition signalled while `*ui*` is that run: not for a second run stepped inside its batch. A run without one pays a slot read per `ui-error`.
 - **A stop that was answered and then left by a non-local exit before the restart ran** (an error in ON-STOP after the answer, or in a same-thread window stepped after it) is recorded `:declined`, not `(:invoked NAME)`.
+- **`Decline` asks the target's policy, since 0.9.1** ([ui-protocol#50](https://github.com/egao1980/ui-protocol/pull/50); owner's decision, 2026-12-25: "make it ask"). In 0.9.0 and in the contract it asked nothing, so an agent that may only read could decline a stop. Now an agent's `Decline` asks what its restart asks, the action `"restart"`, on the resource `"decline"`: `:read` refuses it, `:act` permits it, and a policy that names the restarts an agent may use must name `"decline"` too. A refusal shows as `denied: …` on the card and the stop stays pending. `ui-decline-stop` takes `:agent`, as `ui-choose-restart` does; without it, and for a person at the window, nothing is asked.
 - **The first answer to a stop stands.** A second one before the handler took the first signals `ui-stale-stop` with the outcome the stop will have. The contract was silent.
 - **Access asked once.** A `"read"` that an `:ask` policy guards is asked at the attach; later reads of the inspection take the approval. `ui-act`s and stops never run in a trial update (`*ui-speculating*`).
 - **`ui-inspection-windows`** answers the live windows in start order. The inspection holds the last stop's condition weakly, so it does not keep a failed model and message alive.
@@ -3101,7 +3102,7 @@ Published as `ui-protocol` 0.9.0 on 2026-12-25 ([ui-protocol#44](https://github.
 
 Open for the owner ([ui-protocol#45](https://github.com/egao1980/ui-protocol/issues/45)):
 
-- **`Decline` asks no policy.** A read-only agent with `:act` on the tool window can decline a pending stop; its click on a restart is refused. As the contract is written, but it sits badly with decision 11.
+- **Closing the tool window declines for anyone.** Since 0.9.1 `Decline` asks the target's policy (above), but an agent with `:act` on a `debug-ui` window can still close it, which closes the inspection and declines its pending stop, whatever the target's policy says.
 - **`ui-inspection-close` leaves a `debug-ui` window running**, still refreshing, with nothing in it that says the inspection is closed.
 - **An error of a tool window stepped inside a stop** replaces the target's condition at the caller.
 - **The snapshot's `:results`** grows with the life of a view: nothing trims the judged events.
