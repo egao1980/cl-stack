@@ -137,7 +137,7 @@
   ("http-backend-java" "0.1.2")
   ("cl-stack-http" "0.4.0")
   ;; HTTP server
-  ("http-server-protocol" "0.9.0")
+  ("http-server-protocol" "0.10.0")
   ("http-server-backend-http2" "0.8.1")
   ("http-server-backend-hunchentoot" "0.6.2")
   ("http-server-backend-woo" "0.6.3" :platforms (:unix))
@@ -198,8 +198,8 @@
   ("rpc-protocol-grpc" "0.3.0")
   ("rpc-backend-inprocess" "0.1.0")
   ("rpc-backend-stdio" "0.8.0")
-  ("rpc-backend-http" "0.3.0")
-  ("rpc-backend-sse" "0.3.0")
+  ("rpc-backend-http" "0.3.1")
+  ("rpc-backend-sse" "0.3.1")
   ("sse-protocol" "0.2.0")
   ("sse-backend-http" "0.2.0")
   ("sse-backend-clack" "0.1.1")
@@ -219,7 +219,7 @@
   ;; AI wire
   ("mcp-protocol" "0.9.0")
   ("mcp-backend-stdio" "0.5.0")
-  ("mcp-backend-streamable-http" "0.5.1")
+  ("mcp-backend-streamable-http" "0.6.0")
   ("a2a-protocol" "0.6.0")
   ("a2a-backend-jsonrpc" "0.3.0")
   ("a2a-backend-httpjson" "0.3.0")

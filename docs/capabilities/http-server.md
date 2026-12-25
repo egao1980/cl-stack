@@ -222,6 +222,15 @@ A router maps URL templates to handlers, and it is itself a Clack app. This is p
 | Errors | `request-body-error` (an `http-server-error`) with a status slot: `request-body-too-large` 413, `request-body-incomplete` 400, `request-body-decode-error` 400 (`use-value`), `request-body-unknown-charset` 415. `request-body-error-response` builds the plain-text reply |
 | Users | rpc-backend-http, rpc-backend-sse, a2a-backend-jsonrpc, a2a-backend-httpjson, mcp-backend-streamable-http |
 
+## Request media type check (0.10.0, http-server-protocol#64)
+
+| Decision | Choice |
+|----------|--------|
+| Predicate | `(request-media-type-p env pattern)`: `:content-type` parsed by `mime-protocol:parse-media-type`, matched by `mime-protocol:media-type-match-p`. Case-insensitive, request parameters ignored, pattern parameters must match, `type/*` and `*/*`, no `+json` suffix match. Missing, empty or unparsable → NIL. Body not read |
+| Readers | `:require-type pattern` on `request-body-octets` / `request-body-text`; a mismatch signals before the body is read |
+| Condition | `request-body-unsupported-media-type` (a `request-body-error`, status 415): `request-body-expected-media-type`, `request-body-content-type`. Restart `continue` reads the body anyway. `request-body-error-response` builds the 415 reply |
+| Users | rpc-backend-http 0.3.1, rpc-backend-sse 0.3.1, mcp-backend-streamable-http 0.6.0 (415 on any POST that is not `application/json`) |
+
 ---
 
 ## Non-goals (this wave)
