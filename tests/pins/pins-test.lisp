@@ -92,6 +92,43 @@
                                       (listp tags) tags)))
                             missing))))))
 
+(deftest pins-meet-dependency-minimums
+  ;; #1121: dns-protocol 0.7.0 needs concurrency-protocol >= 0.2.0 and
+  ;; ip-protocol >= 0.3.0 while the pins said 0.1.1 and 0.2.1. A pinned tag's
+  ;; published minimums hold for the other pins of its file.
+  (let ((below (pins-below-dependency-minimums
+                (list (hub-file "pins/stable.pins") (hub-file "pins/edge.pins")))))
+    (ok (null below)
+        (if (null below) "every stable/edge pin meets its pinned dependents' minimums"
+            (format nil "~d pin~:p below what a pinned dependent requires:~
+                     ~:{~%  ~a ~a < ~a, needed by ~a ~a (~a)~}~
+                     ~%Bump the pin (and QUICKSTART) to a version that meets it."
+                    (length below) below)))))
+
+(deftest dependency-minimums-reported
+  ;; The #1121 pins: dns-protocol 0.7.0 published ip-protocol@>=0.3.0 and
+  ;; concurrency-protocol@>=0.2.0. Commit-tag pins are not compared.
+  (uiop:with-temporary-file (:pathname path :stream out :type "pins")
+    (write '((:pin-format 1)
+             (:channel :edge)
+             (:registry "https://ghcr.io" :namespace "egao1980/cl-systems")
+             (:systems ("dns-protocol" "0.7.0")
+                       ("concurrency-protocol" "0.1.1")
+                       ("ip-protocol" "0.2.1")
+                       ("secrets-protocol" "not-a-version")))
+           :stream out)
+    (finish-output out)
+    (let ((file (file-namestring path)))
+      (ok (equal (list (list "concurrency-protocol" "0.1.1" "0.2.0" "dns-protocol" "0.7.0" file)
+                       (list "ip-protocol" "0.2.1" "0.3.0" "dns-protocol" "0.7.0" file))
+                 (pins-below-dependency-minimums (list path)))))))
+
+(deftest versioned-dependencies-parse
+  (ok (equal '(("ip-protocol" . "0.3.0") ("cl-plus-ssl" . "3.5"))
+             (versioned-dependencies "ip-protocol@>=0.3.0,split-sequence,cl+ssl@>=3.5")))
+  (ok (null (versioned-dependencies "")))
+  (ok (null (versioned-dependencies nil))))
+
 (deftest registry-failure-is-not-a-missing-tag
   ;; No registry listens on 127.0.0.1:9: the check must signal, not report
   ;; the pin as missing.
