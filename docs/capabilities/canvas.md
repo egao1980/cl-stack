@@ -208,7 +208,7 @@ All four are `container-component`s (`component-children`).
 
 **Smaller items.**
 
-- canvas-protocol#36: `key-chord` keeps every 0.8.1 answer and refusal. The keys `+` and space are spelled `"Plus"` and `"Space"` in a chord (`"Ctrl+Plus"`), as 0.8.1 has it; the literal characters (`"+"`, `"Ctrl++"`, `" "`, `"Ctrl+ "`) and a key above ASCII (`"é"`) are not chords, and the sealed 0.8.1 test `key-chord-refusals` says so. `(key-chord-p string)` → the canonical chord, or NIL where `key-chord` would signal (a non-string too); it never signals. That is the issue's second alternative: a documented statement and a predicate. Accepting the literal characters and keys above ASCII changes what that test expects and is left to the owner. `(parse-sort-string sort)` → `(values name descending-p)` for `"name"` and `"-name"`, NIL for NIL, `""`, `"-"` and a non-string; `parse-sort` keeps its two arguments and its answers.
+- canvas-protocol#36: `key-chord` keeps every 0.8.1 answer and refusal. The keys `+` and space are spelled `"Plus"` and `"Space"` in a chord (`"Ctrl+Plus"`), as 0.8.1 has it; the literal characters (`"+"`, `"Ctrl++"`, `" "`, `"Ctrl+ "`) and a key above ASCII (`"é"`) are not chords, and the sealed 0.8.1 test `key-chord-refusals` says so. `(key-chord-p string)` → the canonical chord, or NIL where `key-chord` would signal (a non-string too); it never signals. That is the issue's second alternative: a documented statement and a predicate. Accepting the literal characters and keys above ASCII changes what that test expects and is left to the owner (answered 2026-12-25: a key above ASCII is a chord since [0.10.0](#canvas-protocol-0100--unicode-chords-canvas-protocol42); the literal `+` and space stay refused). `(parse-sort-string sort)` → `(values name descending-p)` for `"name"` and `"-name"`, NIL for NIL, `""`, `"-"` and a non-string; `parse-sort` keeps its two arguments and its answers.
 - canvas-protocol#21: `(cell-text row column)` → the text `table` shows in that cell when the cell is text (the accessor's value through the column's format): a string. ui-protocol drops its copy of the rule.
 - `csp-violations` is empty for a gallery of every new component, and `freeze` leaves no URL in it (an `image` and an `icon` lose their `src`).
 
@@ -230,8 +230,22 @@ Open for the owner (the contract's wording allows them, no test pins them):
 - `(text-input "n" :description "")` renders an empty `<small id="n-description"></small>` and `aria-describedby`.
 - `(radio-group "r" '())` renders an empty `<fieldset>`, as `select-input` takes an empty option list.
 - `validate-component` refuses an `image` with no alt and a `link` with no target, so ui-protocol builds those two nodes without canvas's other checks. Proposed by the ui half: make the two checks a lint, or export the remaining per-component checks.
-- `key-chord` accepting the literal `+`, space and keys above ASCII (canvas-protocol#36's first alternative) changes a sealed 0.8.1 test.
+- Answered 2026-12-25: `key-chord` takes a key above ASCII (0.10.0, below); the literal `+` and space stay refused.
 
+### canvas-protocol 0.10.0 — Unicode chords (canvas-protocol#42)
+
+**Decided by the owner (2026-12-25):** "allow unicode chords". One character above ASCII may be the key of a chord: `"Ctrl+é"`, `"Ctrl+ж"`, `"£"`. The literal `+` and space stay refused and are spelled `Plus` and `Space`. The survey behind it: [key-chords.md](../research/key-chords.md), R2.
+
+**Contract** (the lane's reading of that decision; published as 0.10.0, [canvas-protocol#50](https://github.com/egao1980/canvas-protocol/pull/50)):
+
+- **One character** is, after NFC, one base character with any combining marks, which is what a `KeyboardEvent.key` string can hold. The base is a letter, number, punctuation mark or symbol. Refused: controls, format characters, private use, surrogates, unassigned code points, every kind of space (`data-canvas-keys` is split at white space), a mark alone, two base characters.
+- **Canonical form:** NFC, in JavaScript's `toLowerCase` (the full mapping of the root locale), NFC again. `"ctrl+É"` and `"Ctrl+e"` with a combining acute are both `"Ctrl+é"`; KELVIN SIGN is `"k"`. No compatibility folding: a full-width `＋` is its own key.
+- **Shift** goes with a character whose lower and upper case differ, as with a–z. Any other key refuses it (`"Shift+中"`, `"Shift+£"`), because the browser reports the shifted character itself.
+- **`key-chord-p`** answers the canonical chord, NIL for the refusals, and never signals.
+- **Attributes:** `data-canvas-keys` and the request parameter `key` carry the character itself. `aria-keyshortcuts` takes the same key with `Ctrl` written `Control`; canvas-protocol does not write it (ui-backend-webview#11).
+- **A layout may not have the key.** The chord names the logical key, so `"Ctrl+é"` cannot be pressed on a US layout. Offer such a chord beside another way to the command; a chord by position is canvas-protocol#45.
+- **Both ends agree:** `key-chord` and `canvas-keys.js` fold in the same steps. For every code point they gave the same chord in Node 20, except 160 inputs with characters newer than its Unicode 15.1.
+- **Cost:** a new dependency, `cl-stack-unicode`, which loads the ICU natives where the platform has them. A chord in ASCII never calls it. No chord that was valid changes.
 ## H4h-0b — theme (locked; contract when the run starts)
 
 | Decision | Choice |
