@@ -62,6 +62,18 @@ A handler's error leaves the task `failed` with the condition's text as its stat
 
 Demo: [`cl-stack-demos` `harness/a2a-retry`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/a2a-retry).
 
+## Wire types (a2a-protocol 0.8.0)
+
+The wire types are `stack-schema:defschema` classes ([schema-protocol](schema.md) 0.3.6): one slot list per type gives the wire name, legacy aliases and omit rule. `encode-*` / `decode-*` are `dump` / `parse` over them. The JSON is the same as 0.7.0.
+
+- Parts are three classes under `a2a-part`: `a2a-text-part`, `a2a-file-part`, `a2a-data-part`. `make-text-part`, `make-file-part`, `make-data-part` keep their keywords. `a2a-part-text` and the other readers answer NIL on another part kind.
+- `encode-part` is a generic function; `decode-part` is exported. A caller's own part kind is a `defschema` subclass with an `encode-part` method.
+- A part has exactly one of `text`, `raw`, `url`, `data`, else `a2a-error` -32602. A data part holding JSON `false` (NIL) or `null` (`:null`) round-trips.
+- A wrong-typed field in a decoded object is -32602 too, with the schema error as `:cause`.
+- Pre-1.0 names still decode: `message_id`, `context_id`, `task_id`, `reference_task_ids`, `mimeType`, `"kind":"text"`, role `"user"`.
+
+Demo: [`cl-stack-demos` `harness/a2a-wire`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/a2a-wire).
+
 ## Non-goals (wave-1)
 
 - Push-notification webhooks
