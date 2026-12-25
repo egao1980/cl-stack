@@ -1424,7 +1424,7 @@ Status (O7, O9) is the model's, as plain props: `:required`, `:read-only`, `:err
 
 **The headless backend** supports every new class (`backend-supports-p`). Its native tree holds what a view holds: `ui-fire` and `backend-perform` set the native value of the reported prop (`:value`, `:checked`, `:position`, `:selected`, `:expanded`, a combobox's `:text` for `:search`), also for a view-owned prop, and `ui-snapshot` shows it. A headless view does the same in its own tree and reports view-owned values into its own record. Nothing is drawn, so `:tooltip`, `:busy`, anchors and dismissal are props it records and no more.
 
-**Gallery.** `ui-protocol/gallery` gets `:vocabulary` (the leaves, the containers, a popover, a context menu, the field states) and `:selection` (a listbox, a lazy tree and a combobox on one model, with a drag from the list to the tree), each with its script, checks and agent script. `(gallery-names)` keeps its seven names; `(gallery-names :all t)` lists these after `:catalog`.
+**Gallery.** `ui-protocol/gallery` gets `:vocabulary` (the leaves, the containers, a popover, a context menu, the field states) and `:selection` (a listbox, a lazy tree and a combobox on one model, with a drag from the list to the tree), each with its script, checks and agent script. `(gallery-names)` keeps its seven names and `(gallery-names :all t)` its eight (the sealed UL test `gallery-catalog` pins that list exactly). The two programs are reached by name; listing them is left to the owner.
 
 **Conditions.** `ui-tree-error` reasons `:tooltip :context-menu :drag :dismiss :kind :selection-mode :selected :initial :row`; `ui-not-actionable` reasons `:selection` and `:not-draggable`. Inside the run a refusal stays data.
 
@@ -1453,7 +1453,7 @@ Decided by the UN contract where the proposals left it open, or against them whe
 | 17 | `:on-drop` on `window` stays the platform's file drop | Published; an in-app drop lands on a node inside the window |
 | 18 | `:busy` refuses nothing by default | O9: "it is waiting for the program. How it looks is the view's". The refusal is one rule for a program that wants it |
 | 19 | Pickers (O6) are UF's; UN adds no node and no prop for them | `ui-protocol/forms` is not built |
-| 20 | The new gallery programs are listed only by `(gallery-names :all t)` | UL decision 13: published backend probes iterate `(gallery-names)` |
+| 20 | The new gallery programs are reached by name and listed by neither `(gallery-names)` nor `(gallery-names :all t)` | UL decision 13: published backend probes iterate `(gallery-names)`; the sealed UL test `gallery-catalog` pins `(gallery-names :all t)` to eight names, and what a sealed test expects is the owner's to change |
 | 21 | **Deferred.** O23's full state vocabulary (position in set, set size, current) and AccessKit's actions (UA.x); a selection per view and an expansion per view inside one mirror (with UL.2, [cl-stack#1132](https://github.com/egao1980/cl-stack/issues/1132)); a typeahead rule for listbox and tree (view-side, UW's rate rules); drag between runs and from outside the app (O15, UW); a static check of selection rules through the Datalog-to-SAT bridge | None changes what is here |
 
 **What UN assumes of UV (0.7.0), and does not.**
