@@ -246,6 +246,94 @@ Open for the owner (the contract's wording allows them, no test pins them):
 - **A layout may not have the key.** The chord names the logical key, so `"Ctrl+é"` cannot be pressed on a US layout. Offer such a chord beside another way to the command; a chord by position is canvas-protocol#45.
 - **Both ends agree:** `key-chord` and `canvas-keys.js` fold in the same steps. For every code point they gave the same chord in Node 20, except 160 inputs with characters newer than its Unicode 15.1.
 - **Cost:** a new dependency, `cl-stack-unicode`, which loads the ICU natives where the platform has them. A chord in ASCII never calls it. No chord that was valid changes.
+
+### canvas-protocol 0.11.0 — the default theme as data (canvas-protocol#49)
+
+**Why.** The look of 0.9.1 existed only as CSS text. A backend that draws its own widgets ([ui.md, the look](ui.md#the-look-and-the-cores-home-2026-12-25)) must follow it without copying numbers by hand. From 0.11.0 the theme is an exported object; the token rules of `assets/canvas.css` are generated from it, and tests hold the rest of the sheet to it.
+
+**Not changed:** the HTML of every component, the 24 token names of 0.9.1 and their values, the selectors and the computed value of every declaration, `*canvas-theme*` (still `:placeholder`), `chart-css` and the chart palettes (`--chart-N` are not theme tokens). **No look change**: see "How the look is held".
+
+Every choice below is the lane's reading of the issue unless it says "issue". The sealed tests are `tests/theme-data-test.lisp` with the fixtures in `tests/fixtures/theme/`.
+
+**Values.** A token has a kind, and the kind fixes the Lisp shape of its value and its CSS text:
+
+| Kind | Lisp value | CSS text |
+|------|-----------|----------|
+| `:color` | a `theme-color`: `(make-theme-color red green blue &optional (alpha 1))`, channels integers 0–255, alpha a real 0–1; readers `theme-color-red` `-green` `-blue` `-alpha`; `(theme-color-hex c)` → `"#rrggbb"`, lower case, without the alpha; `(parse-theme-color "#rrggbb" &optional (alpha 1))` (any case; anything else is a `canvas-theme-error`) | `#rrggbb` when alpha is 1, else `rgba(r, g, b, a)` |
+| `:length` | a real, CSS pixels | `8px`; zero is `0` |
+| `:number` | a real (line height, opacity, brightness) | the decimal |
+| `:weight` | an integer 1–1000 | `600` |
+| `:duration` | a real, seconds | `0.12s` |
+| `:em` | a real, in em (letter spacing) | `-0.01em` |
+| `:insets` | a list of four reals: top, right, bottom, left, CSS pixels | the shortest CSS shorthand: `4px`, `3px 12px`, `12px 14px 14px`, `1px 2px 3px 4px` |
+| `:font-family` | a non-empty list of family names (strings) | joined with `, `; a name that is not letters, digits and hyphens is put in double quotes |
+| `:shadow` | a non-empty list of `theme-shadow` layers: `(make-theme-shadow x y blur color)`, readers `theme-shadow-x` `-y` `-blur` `-color` | layers joined with `, `, each `x y blur colour` |
+
+Numbers are exact: the default theme holds rationals (`9/20`, `3/2`), and a rational prints as its exact decimal (`0.45`); a float prints as its shortest decimal. A value of the wrong type is a `type-error` from the constructor (`make-theme-color`, `make-theme-shadow`, `make-theme-token`).
+
+**Tokens.** `(make-theme-token name kind light &optional (dark light))` → a `theme-token`; NAME is a keyword. Readers `theme-token-name`, `theme-token-kind`, `theme-token-light`, `theme-token-dark`; `(theme-token-css-name token)` → `"--accent-soft"` (`--` and the name in lower case). Two schemes, `:light` and `:dark`; a token with one value has it in both.
+
+**Theme.** `(make-theme &key (name :custom) tokens (states '(:normal)) masks styles)` → a `theme` (immutable). Readers `theme-name`, `theme-tokens` (in order), `theme-states`, `theme-masks`, `theme-styles`, `theme-components` (the components of the facts, in first-appearance order). `(find-theme-token theme name)` → the token or NIL. `(theme-value theme name &key (scheme :light))` → the Lisp value; `(theme-css-value theme name &key scheme)` → its CSS text. An unknown name signals `canvas-unknown-token` (a `canvas-theme-error`, which is a `canvas-error`; reader `canvas-unknown-token-name`) with the restart `use-value`, whose value is returned. `make-theme` signals `canvas-theme-error` for two tokens of one name, a first state that is not `:normal`, a mask or fact that names a state the theme lacks, and a fact that names a token it lacks.
+
+`*default-theme*` is the theme of `assets/canvas.css`, named `:default`. Binding it changes no page: bind `*canvas-theme*`.
+
+**The token set** (54; exact values in `tests/fixtures/theme/tokens.sexp`). The 24 of 0.9.1 first, in the stylesheet's order and with its values. Then what was a literal inside a rule (issue, point 3; the names are the lane's):
+
+| Tokens | Value | Used by (every site below reads the token through `var()`) |
+|--------|-------|------|
+| `--text` `--text-s` `--text-xs` | 13px, 12px, 11px | body font size; the size of `input, select, textarea, button` and of a checkbox label · `small`, code, card footer, figcaption, label, legend, status · caption, table header, badge |
+| `--leading` | 1.5 | body and `textarea` line height |
+| `--h1` `--h2` `--h3` `--h4` | 17, 15, 13, 12px | headings |
+| `--weight` `--weight-medium` `--weight-bold` | 400, 500, 600 | every `font-weight` of the sheet |
+| `--tracking` `--tracking-header` `--tracking-caption` | −0.01em, 0.04em, 0.06em | headings · `thead th` · `caption` |
+| `--pad-button` `--pad-field` `--pad-cell` `--pad-card` | `3px 12px`, `3px 9px`, `6px 12px`, `12px 14px 14px` | `button` · the field rule · `th, td` · `article` |
+| `--radius-xs` `--radius-l` | 4px, 12px | `code, kbd`, tree item · dialog |
+| `--focus-width` `--focus-offset` `--focus-ring` | 2px, 1px, 3px | both `outline: … solid var(--accent)` rules · `:focus-visible` offset · the field's focus `box-shadow` |
+| `--disabled-opacity` | 0.45 | the disabled rule |
+| `--primary-hover` | 1.08 | `brightness()` of the hovered submit button (not in the issue's list; a drawn primary button needs it) |
+| `--transition` | 0.12s | the four transition times |
+| `--check` `--badge` | 15px, 18px | checkbox and radio width and height · badge `min-height` |
+| `--gap-s` `--gap-l` | 6px, 24px | `data-gap="s"`, `data-gap="l"` (`--gap` is the middle one) |
+
+Literals that stay (not in the issue; follow-up): the 1.3 and 1.55 line heights, the tab's 30px, the 6px progress bar, the 8px sort arrow, the badge's 9px radius, the 2px focus offset of a header button, the 0.8 placeholder opacity, the paddings of `pre`, `fieldset`, `details`, pane, menu and dialog.
+
+**The stylesheet.** `(theme-token-stylesheet &optional (theme *default-theme*))` → a css-protocol stylesheet built with `make-css-theme` on `:root`: every token's light value in order, and under `@media (prefers-color-scheme: dark)` the tokens whose dark CSS text differs. `(theme-token-css &optional theme)` → the same as text, each rule minified on its own line, ending in a newline (as `chart-css`). A theme with no differing dark value gives one rule (css-protocol then writes no `color-scheme`). `assets/canvas.css` is: the header comment, exactly `(theme-token-css)`, the hand-written rules from `*, *::before, *::after` on, the chart comment, `(chart-css)`. No hand-written `:root` block is left. `SHA256SUMS` follows.
+
+**How the look is held** (issue: "not asked for: any change to the look").
+
+1. `tests/fixtures/theme/canvas-0.10.0.css` is the sheet of 0.10.0, frozen. A test replaces, in the hand-written rules of the new sheet, each `var(--token)` of the 30 new tokens by the token's CSS text and requires the result to equal the rules of 0.10.0 character for character. So every declaration has the value it had; only its spelling changed.
+2. The 24 old tokens keep their CSS text (pinned in `tokens.sexp`), so the generated `:root` rules declare what the hand-written blocks declared, plus the new names.
+3. Outside the tests, before the release: the gallery page rendered in a browser with the 0.10.0 sheet and with the new one, light and dark, and `getComputedStyle` of every element compared property by property.
+
+**States as data** (issue, point 4).
+
+- `theme-states`: the state names, weakest first. Default: `:normal :read-only :hover :pressed :selected :focused :invalid :disabled`. `:normal` is first and always active.
+- `theme-masks`: pairs `(masker masked)`: while MASKER is active, MASKED says nothing. Default: `:disabled` masks `:hover`, `:pressed`, `:focused`.
+- `theme-styles`: facts `(component variant state property token)`, all keywords; VARIANT `:base` is the component itself. Default: 89 facts (`tests/fixtures/theme/styles.sexp`) for `:button` (variant `:primary`), `:field`, `:checkbox`, `:table-header`, `:table-cell`, `:table-row`, `:tab`, `:tree-item`, `:card`, `:badge` (variants `:info` `:ok` `:warn` `:error`), `:dialog`, `:toolbar-button`, `:link`. Properties: `:background :border :text :radius :height :padding :font-size :weight :tracking :outline :outline-width :outline-offset :ring :ring-width :opacity :brightness :accent :size :shadow :shade`. A property a component has no fact for is not drawn (a toolbar button has no background until hovered).
+- **Checked against the sheet, not generated** (the issue allows either): `tests/fixtures/theme/selectors.sexp` names, for each component, variant and state, the rules of `canvas.css` that state it; a test requires each fact to appear there as a declaration whose value contains `var(--token)`. Four facts (a status badge's border, `currentColor` in the sheet) are listed as not in the sheet. Generating the rules would have changed their text and broken check 1.
+
+**Which token applies** is decided by rules in logic-protocol (Datalog), not by code:
+
+- `(component-style theme component &key states (variant :base))` → a plist of property and token name for the facts that win, properties in the order of the theme's facts for that component. STATES is the list of active states, in any order. An unknown component gives NIL, an unknown variant the base's style; a state the theme lacks is a `canvas-theme-error`.
+- The rules: a state is *live* when active and not masked. A fact is a *candidate* when its component is the one asked for, its state is live, and its variant is `:base` or the one asked for. For each property the candidate of the asked variant wins over a base one, whatever their states (a pressed primary button stays accent); among those, the one whose state is latest in `theme-states`.
+- `(theme-style-program theme)` → the logic-protocol program, built once per theme. Base relations: `(:style component variant state property token)`, `(:state-rank state n)` (n from 0), `(:masks masker masked)`, `(:active :normal)`. Derived: `(:live state)`, `(:applies component property token)`. `(theme-style-assumptions theme component &key states variant)` → the facts to pass as `:assume`: `((:component component variant) (:active state) …)`. A caller queries, explains (`logic-protocol:explain` → a proof of why a token applies) and adds rules of its own on a copy.
+- Where the model and the sheet differ, the model is what a drawn widget follows: in a page a disabled field still darkens its border under the pointer and a disabled submit button loses its accent under it (filed as a defect of the sheet; not changed here, because that would change the look).
+
+**A consumer's theme.** `(derive-theme base &key (name :custom) tokens styles)` → a new theme: a token of an existing name replaces it in place (the kind may not change: `canvas-theme-error`), a new name is added at the end; a fact with the component, variant, state and property of an existing fact replaces it, another is added at the end; states and masks are the base's. `theme-stylesheet` has a method on `theme`: the octets of `canvas.css` with the token rules replaced by `(theme-token-css theme)`. So `(let ((*canvas-theme* (derive-theme *default-theme* :tokens …))) …)` serves and freezes a page in that theme, and `(theme-stylesheet *default-theme*)` is the committed file. A theme made with `make-theme` alone must carry every token the sheet reads.
+
+**Serialised form.** `(theme-document theme)` → a tree for json-protocol (alists and vectors, member order fixed); `(theme-json theme)` → its compact JSON text; `(parse-theme-json source)` → a theme (source as `json-protocol:decode` takes it). The text is stable: `tests/fixtures/theme/default-theme.json` is `(theme-json *default-theme*)`, and parsing then writing gives the same text.
+
+```json
+{"format":"canvas-theme","version":1,"name":"default",
+ "tokens":[{"name":"bg","kind":"color","light":{"hex":"#ffffff","alpha":1},"dark":{"hex":"#111114","alpha":1}}, …],
+ "states":["normal","read-only", …],
+ "masks":[["disabled","hover"], …],
+ "styles":[["button","base","normal","background","raised"], …]}
+```
+
+Names are the keywords in lower case. Values by kind: a colour `{"hex","alpha"}`; a length, number, weight, duration and em a number; insets an array of four numbers; a font an array of strings; a shadow an array of `{"x","y","blur","color"}`. `parse-theme-json` signals `canvas-theme-error` for a document that is not an object of format `canvas-theme`, a version other than 1, a missing member, an unknown kind, a value of the wrong shape, and a name that is not lower-case letters, digits and hyphens (so reading a document interns only such names); malformed JSON is json-protocol's condition. Numbers are read back exact (`rationalize`). **The format commits no other end**: ui-wire and the Flutter shell do not read it in this release, and `version` is there so that it can change.
+
+**Not in 0.11.0** (filed): style facts for menu, fieldset, details, code, separator, split, toolbar, status and key-value list; the remaining literals; the shapes the browser draws (checkbox, radio, range, progress), which are the drawn core's; typed CSS values in css-protocol.
 ## H4h-0b — theme (locked; contract when the run starts)
 
 | Decision | Choice |
