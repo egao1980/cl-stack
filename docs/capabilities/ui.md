@@ -1525,7 +1525,7 @@ Open for the owner:
 
 - **The gallery listing.** Unseal the `gallery-catalog` line and list the two programs under `:all`, or keep them reached by name.
 - **A table at `:selection-mode :none`** accepts a `:select` when `:on-select` is given without a mode: the default rules have no fact to refuse on. A refusal needs the fact for such a table (for one that gives `:selected` or `:on-select`, a 0.7.0 table gives neither).
-- **`key-chord`** accepting the literal `+`, space and keys above ASCII (canvas-protocol; [canvas.md](canvas.md#canvas-protocol-090--the-wider-vocabulary-slice-un-cl-stack1130)).
+- **`key-chord`** above ASCII: answered 2026-12-25, a chord since canvas-protocol 0.10.0 ([canvas.md](canvas.md#canvas-protocol-0100--unicode-chords-canvas-protocol42)); the literal `+` and space stay refused.
 - **`(link "x" "//host/x")`** passes the `/` rule and leaves the site (canvas-protocol).
 - **Constructor cost.** What is left is the seven slots UN adds to `ui-node` (the five mirrored extension slots, `initial`, `ext`) and one call per constructor. Removing the mirrored slots, which the `ext` alist already holds, would close most of it.
 
