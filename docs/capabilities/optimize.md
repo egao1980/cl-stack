@@ -1527,6 +1527,7 @@ Its own repository, after the protocol is published. Contract:
 - It declares `:bounds` and has its own `backend-implied-bounds` and `backend-entails-p`: feasibility is reached once, and the minimum and the maximum are found from the same dictionary, instead of two solves from nothing. Evidence comes from its duals as in the default method.
 - It does **not** declare `:project`. Projection is the protocol's elimination asking this backend for bounds; a private elimination in a backend is what [cl-stack#1127](https://github.com/egao1980/cl-stack/issues/1127) rules out.
 - `backend-statistics`, where it reports them, cover an operation as they cover a solve.
+- The laws its tests pin (the lane's readings, for the owner's review): `:bounds` is appended to the 0.2.0 capability list. The second optimisation starts from the dictionary at which the first became feasible; the feasibility pivots are counted once. `:iterations` and `:pivots` are summed over the operation, each optimisation ending with one answering pass; `simplex-backend-nodes` is 1 after an operation that answered and 0 otherwise; after `project` the statistics are those of its last question. Its own methods count `budget` once over the operation, and `store-value` resumes in place. `:node-limit 0` and `:time-limit 0` give the `:budget` answer without a step; other values do not stop an operation. The backend always gives evidence.
 - It passes the 0.6.0 conformance suite, exact and accepted, and its own 0.2.0 tests unchanged.
 
 ### What the neighbours get
