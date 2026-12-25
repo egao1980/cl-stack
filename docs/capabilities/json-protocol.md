@@ -201,6 +201,21 @@ Restarts: `use-value` where it is cheap. Otherwise signal and let callers handle
 
 Demo: [`cl-stack-demos/harness/json-builtin`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/json-builtin).
 
+## Several texts: decode-all (json-protocol 0.18.0)
+
+[json-protocol#88](https://github.com/egao1980/json-protocol/issues/88), for [yaml-protocol#53](https://github.com/egao1980/yaml-protocol/issues/53) (yaml-test-suite `in.json` files). Brief: `json-protocol/docs/decode-all.md`.
+
+| Point | Choice |
+|-------|--------|
+| **API** | `(decode-all source &key max-string-length max-depth max-number-length duplicate-keys)` → fresh simple-vector in source order, `#()` for a blank source. Sources as `decode`. No new generic function, no `:partial` |
+| **Separators** | JSON whitespace or nothing: `{}[1]"a"` is three texts, `12` one number. Comma, BOM, record separator: syntax error |
+| **Values** | Each element is what `decode` gives for that text on the same backend (built-in, jzon, yason; `*json-backend*` NIL stays NIL) |
+| **Limits, duplicates** | Per text, as `decode` |
+| **Errors** | `json-syntax-error`, position / line / column in the whole source, `eof-p` when cut inside a text; trailing garbage is an error; no `close-document` restart |
+| **Not covered** | Lazy reader (`do-json-values`), RFC 7464, serdes `:json` input stream (one value per line) |
+
+Demo: [`cl-stack-demos/harness/json`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/json) (`decode-all.lisp`).
+
 ## HTTP / stack integration
 
 1. `json-protocol` and `json-backend-jzon` publish to GHCR and are added to `pins/stable.pins`.
