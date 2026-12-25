@@ -2396,6 +2396,127 @@ Named now, written and sealed when phase 2 starts.
 | `store_test`, `catalog_test`, `golden_widget_test` | `flutter test` | ops to the store and which widgets rebuild (a `set` rebuilds one); the degrade rule; the golden sessions with `WidgetHarness` |
 | `input_test`, `semantics_test`, `link_test` | `flutter test` | no echo, a held value, a composing field, the caret; roles, labels and the guideline checks; away, blocked controls, a refusal's text, `gone`, the end |
 
+### UFL Lisp side contract (`ui-flutter` 0.1.0)
+
+The Lisp system of [egao1980/ui-flutter](https://github.com/egao1980/ui-flutter): what a Lisp test checks of the Dart side, the golden sessions, the Lisp player against the Dart view end, and the launch of the desktop shell. Checked 2026-12-25 on Windows 11 with SBCL 2.6.11 against ui-wire 0.2.0, ui-protocol 0.9.2, process-protocol 0.17.0 and Flutter 3.50.4; the Dart harness itself is specified here and not yet run.
+
+**Systems.** `ui-flutter` 0.1.0, package `ui-flutter`, nickname `stack-ui-flutter`, sources in `src/`. It depends on ui-wire 0.2.0 with `ui-wire/conformance`, ui-protocol 0.9.2 with `ui-protocol/headless` and `ui-protocol/gallery`, canvas-protocol 0.11.0 (the form rule below names its classes), json-protocol, process-protocol 0.17.0 with process-backend-uiop 0.8.0, bordeaux-threads. Tests: `ui-flutter/tests` (adds yaml-protocol, crypto-protocol, Rove, rove-fixtures), run by the test-op of `ui-flutter`. Every version in the repository is one: `ui-flutter.asd` and the `pubspec.yaml` of `packages/ui_wire`, `packages/ui_flutter` and `app`.
+
+**API**
+
+| Name | Contract |
+|------|----------|
+| `*flutter-root*` | NIL or the directory of a Flutter SDK. Initial value: the environment's `FLUTTER_ROOT` |
+| `(find-dart)`, `(find-flutter)` | The pathname of the program (`bin/dart`, `.bat` or `.exe` on Windows) under `*flutter-root*`, else on `PATH`, else NIL |
+| `(golden-session-names)` | A fresh list: `:counter :form :todo :browser :windows :clock :unlabelled :catalog :vocabulary :selection` |
+| `(record-golden-session name)` | The session of the gallery program NAME as a JSON tree: objects are alists in the order of the file, arrays vectors. Recorded anew at each call; the same tree each time. Another name signals `golden-session-unknown` |
+| `(golden-session-text session)` | The text of the file of SESSION ("The file" below) |
+| `(golden-sessions-directory)` | `packages/ui_wire/test/golden/` of the system |
+| `(golden-session-pathname name &optional directory)` | `NAME.json` (lower case) in DIRECTORY, default the directory above |
+| `(write-golden-sessions &key directory names)` | Records each of NAMES (default all) and writes its file (UTF-8, LF on every system), making DIRECTORY when needed. Returns the pathnames in the order of NAMES |
+| `+harness-protocol+` | `1`: the number the harness says in `ready` |
+| `(start-harness-process &key dart command directory (timeout 60))` | Starts `DART run ui_wire:conformance_harness` in DIRECTORY (default `packages/ui_wire/` of the system) and returns a `harness-process` once it said `ready`. DART defaults to `(find-dart)`; one that is NIL or no file signals `dart-not-found`. COMMAND, a list of a program and its arguments, replaces the whole command (a test's stand-in). No `ready` within TIMEOUT seconds: `harness-timeout`; the process ends first: `harness-process-died`; another protocol number: `harness-refused`. Left by a non-local exit, it stops the process |
+| `(stop-harness-process process &key (timeout 10))` | Closes the process's input and waits; kills it and its children after TIMEOUT seconds. Idempotent. Returns the exit code |
+| `(with-harness-process (var &rest options) &body)` | Start, BODY, stop; the values of BODY |
+| `harness-process-command`, `harness-process-alive-p`, `harness-process-exit-code`, `harness-process-stderr` | The command as a list; a boolean; the exit code, NIL while it runs; what the process wrote on standard error so far, a string |
+| `(make-dart-harness process &key setup (timeout 10))` | A `dart-harness` on PROCESS for one script: sends `make` with SETUP, a script's `setup` (NIL: `{}`). TIMEOUT is how long each request waits for its answer. One process serves any number of harnesses, one after the other |
+| `dart-harness`, `(dart-harness-process harness)` | The class with methods on the six generic functions of `ui-wire.conformance`; its process |
+| `conformance-connect` | `connect`; returns a `wire-channel` on which the view's `hello` already waits |
+| `conformance-break` | Closes the current channel from the suite's side (`break`): it reads `:eof` and is not open |
+| `conformance-do`, `conformance-state`, `conformance-settle` | `do` with the step; `state`, returning the answer's `state` object; `settle`. When `settle` returns, every message the view owed is on the channel |
+| `conformance-close` | `close`: the harness's view is released, the process runs on. On a process that is gone: nothing, no error |
+| the channel | The UW channel rules: `channel-send` writes a `wire` line, on a closed channel it signals `wire-channel-closed`; `channel-receive` gives a text, NIL after `:timeout` seconds without one (at once without `:timeout`), `:eof` once closed and read empty; `channel-close` is `break`; `channel-open-p` is false after either side closed |
+| `*shell-executable*`, `(find-shell)` | NIL or the shell to start (a pathname, a string, or a list of a program and leading arguments). `find-shell`: the variable, else the built Windows shell under the system (`app/build/windows/x64/runner/Release/ui_flutter_shell.exe`) when it is there, else NIL |
+| `(launch-shell url &key (executable (find-shell)) principal token (target :desktop))` | Starts the shell as `PROGRAM… --url=URL --connect [--principal=NAME] [--token-stdin]`, in this order, and returns a `shell`. TOKEN is written as one line to the shell's standard input, which is then closed (closed at once without a token); `--token-stdin` is given exactly when there is a token. The shell's output is discarded. Checks, in order: TARGET (`shell-target-not-built`), URL (`shell-url-error`), the program (`shell-not-found`) |
+| `shell-url`, `shell-command`, `shell-principal`, `shell-process` | The URL; the command as started, a list of strings; the principal; the process-protocol handle. No reader, slot, printed form or report holds the token |
+| `shell-alive-p`, `shell-exit-code` | A boolean; the exit code, NIL while it runs |
+| `(shell-wait shell &key timeout)` | Waits for the shell to end; its exit code, or NIL after TIMEOUT seconds (it runs on) |
+| `(stop-shell shell &key (timeout 5))` | Kills the shell and its children and waits; idempotent; the exit code |
+
+**Conditions.** All under `ui-flutter-error`, an `error`.
+
+| Condition | Readers | When | Restarts |
+|-----------|---------|------|----------|
+| `tool-not-found` | `tool-not-found-name`: what was looked for (the path given, else `"dart"` or `"ui_flutter_shell"`) | parent of the next two | |
+| `dart-not-found` | | `start-harness-process` has no dart | `use-value`: the path of a dart |
+| `shell-not-found` | | the program of `launch-shell` is NIL or no file | `use-value`: another executable |
+| `golden-session-unknown` | `golden-session-unknown-name` | a name that is no session | `use-value`: another name |
+| `harness-error` | `harness-error-process` | parent of the next four | |
+| `harness-process-died` | `harness-error-exit-code`, `harness-error-stderr` (also in the report) | the process ended while an answer or `ready` was awaited | none |
+| `harness-malformed-line` | `harness-error-line` | after `ready`, a line of standard output that is none of the protocol. Signalled in the thread that awaits an answer | `continue`: drop the line, wait on |
+| `harness-timeout` | `harness-error-seconds` | no answer, or no `ready`, in time | `continue`: wait as long again |
+| `harness-refused` | `harness-error-text` | an answer with `"ok": false`; a `ready` with another protocol number | none |
+| `shell-url-error` | `shell-url-error-url` | URL is no string, does not begin with `ws://` or `wss://`, or contains `?`, `#` or `@` (where a credential would ride) | `use-value`: another URL |
+| `shell-target-not-built` | `shell-target-not-built-target` | TARGET is not `:desktop` | none |
+
+**The line protocol** of `dart run ui_wire:conformance_harness` (`packages/ui_wire/bin/conformance_harness.dart`). Standard input and output, UTF-8, one JSON object per line, LF; each object has exactly one of `wire` and `ctl`. Protocol number 1.
+
+| Line | Direction | Meaning |
+|------|-----------|---------|
+| `{"ctl":{"event":"ready","protocol":1}}` | Dart | The first protocol line. Lines of standard output before it are not protocol (a tool's own notes) and are ignored |
+| `{"ctl":{"id":N,"op":"make","setup":{…}}}` | Lisp | A new view from a script's setup (`viewFromSetup`, with `reported`); the view before it is dropped |
+| `{"ctl":{"id":N,"op":"connect"}}` | Lisp | A new channel, the view connects to it. The answer carries `"channel":K`, K counting from 1 in the process, and is written after the view's `hello` on K |
+| `{"ctl":{"id":N,"op":"break","channel":K}}` | Lisp | The suite's end of K is closed: the view reads the end |
+| `{"ctl":{"id":N,"op":"do","step":{…}}}` | Lisp | The `do` step of a script (`fire`, `disconnect`, `connect`, …), as `ConformanceHarness.perform` |
+| `{"ctl":{"id":N,"op":"settle"}}` | Lisp | Let the view finish. The answer is written after every `wire` and `closed` line the view owed |
+| `{"ctl":{"id":N,"op":"state"}}` | Lisp | The answer carries `"state":{…}`, the state object of the suite |
+| `{"ctl":{"id":N,"op":"close"}}` | Lisp | The view is released |
+| `{"ctl":{"id":N,"ok":true,…}}` | Dart | The answer to request N. One per request, in the order of the requests |
+| `{"ctl":{"id":N,"ok":false,"error":TEXT}}` | Dart | Request N failed (an unknown op, an unknown step, no view); the process serves on |
+| `{"wire":TEXT,"channel":K}` | both | One wire message on channel K, TEXT as it is (it need not be JSON) |
+| `{"ctl":{"event":"closed","channel":K}}` | Dart | The view closed its end of K |
+| `{"ctl":{"event":"error","error":TEXT}}` | Dart | A line of input of no known shape: written, then exit code 2 |
+
+Request ids count from 1 and go up by one in a process. The end of input ends the process with code 0. Standard error is for a person; the Lisp side keeps it for `harness-process-stderr` and never parses it.
+
+**The golden sessions.** Ten: the eight of `(gallery-names :all t)` in ui-protocol 0.9.2, `:vocabulary`, `:selection`. A session is a script of ui-wire's conformance suite for a view end (`name`, `end` `"view"`, `about`, `setup`, `steps`), so one player plays it: `run-conformance-script` in Lisp, `playScript` in Dart.
+
+*How a session is recorded.* A headless run of the program with audience rules `(ui-audience-rules :echo :per-view)`, behind `(make-wire-endpoint run :run-id "golden")`; a ui-wire view with no `reports` connects over a memory pair, the generator in the middle. It moves one message at a time: a message of the run is a `send` step, then the view takes it; each message the view writes is an `expect` step (the decoded message as the pattern), then the run takes it; the run turns (`wire-pump`, `ui-step`, `wire-pump`) until nothing moves. The first step is `{"expect":{"type":"hello","versions":[1]}}`. A second, headless view of the run (the observer) is attached after the first settle: it is the truth of what a view that shows what it reports ends with. Then the gallery script, step by step, each followed by a settle:
+
+- `(:fire PATH EVENT . PAYLOAD)` with a PATH: a step `{"do":"fire","path":…,"event":…,"payload":[…]}` (wire values; no `payload` member when empty) and the same fire on the view. `:submit` with no payload carries what a backend would collect, read from the observer's tree: on a `canvas-protocol:form`, one field plist, for each descendant in tree order that is a `canvas-protocol:input-component` the keyword of its upcased `name` and its `value` or `""`, a `canvas-protocol:checkbox` only when `checked`; on a `text-input` or `textarea`, its `value` or `""`.
+- `(:fire NIL …)`, an application event, and `(:advance SECONDS)` happen on the run. They are no step; the frames they cause are.
+
+Two `state` steps end the session: `{"state":{"commit":N,"link":"connected","missing":[…],"outbox":[],"values":[…]}}` with the gallery's `:prop` checks as `values` and its `:absent` checks as `missing`, in their order; and `{"state":{"tree":[…]}}`, the observer's tree. `setup` is `{"reported":[[CLASS,EVENT,PROP],…]}`: for each class the session creates and each row of `(ui-reported-props class)` whose handler prop `on-EVENT` a created node of the class has; sorted by class, then event. A view end that takes `reported` reports PROP on EVENT for nodes of CLASS; `WireView` has `reportedProp` for it.
+
+*The file.* `{`, then `  "name": …,`, `  "end": …,`, `  "about": …,`, `  "setup": …,`, `  "steps": [`, one step per line indented four spaces with a comma after all but the last, `  ]`, `}`, each line ended by LF. Every value is compact JSON with the members of each object in code point order (json-protocol's encoding of a decoded text). `about` is a fixed sentence without versions; nothing of the moment (a time, a random id, a path) is in a file.
+
+**The catalog** (`packages/ui_flutter/lib/catalog.json`), as far as the Lisp side reads it: `common` (props every widget reads); `classes`, wire class name to `{"widget", "props", "ignored"?, "events": {EVENT: {"gesture", "reports"?}}, "role"}`; `degraded`, wire class name to `"stack"`, `"placeholder"` or `"nothing"`. No `provisional` member. Rules, against the committed golden sessions:
+
+1. every class a session creates is in `classes` or in `degraded`, not both;
+2. every prop a `create` or `set` gives a mapped class is in `common`, its `props` or its `ignored`, or is `on-EVENT` of one of its `events`;
+3. a degraded class is `"stack"` only if a recorded node of it has children, and `"placeholder"` only if none has;
+4. every event of an entry has a handler: a recorded node of the class has `on-EVENT`, or, for a class no session creates, the ui-protocol class takes `:on-EVENT`;
+5. `reports` of an event is the prop `ui-reported-props` names for it, and absent when it names none; a session's `reported` rows say the same;
+6. `role` is `(wire-name (node-role (make-instance CLASS)))`.
+
+**Locked decisions**
+
+1. **Golden sessions are conformance scripts.** One format and one player per language; a golden session fails with a step number like any script. They live in `packages/ui_wire/test/golden/`: the pure Dart package reads them without Flutter, `ui_flutter` reads `../ui_wire/test/golden/`.
+2. **Recorded with `:echo :per-view`.** With the default echo rule a value one view reports is never sent to another, so no observer could see it and the gallery's checks would fail on a recorded view (found: `:form`, `:browser`, `:vocabulary`, `:selection`). The messages of the recorded view differ from a default run only by empty `ops` frames and their acks.
+3. **The observer supplies the last tree and the submit payload.** ui-wire's Lisp view reports per event, not per class, so it cannot be the truth; a headless view can. The form rule is spelled here because ui-protocol exports none.
+4. **`reported` is a new setup member**, per class, beside ui-wire's `reports` (per event). ui-wire's Lisp view ignores it, so the Lisp reference end plays a golden session without its state steps (and with them where nothing is reported); the Dart end plays all of it.
+5. **A line protocol on standard input and output, not a socket.** No port, no handshake, the process dies with its pipes. Wire texts travel as JSON strings, so a text that is no JSON travels too. Answers in request order and `settle` answered last make one reader thread enough.
+6. **One process, many harnesses.** `dart run` takes seconds; the 15 scripts and the 10 sessions share one process (`make` per script).
+7. **The token is a line on standard input.** A command line is visible to every process of the user and lands in logs; a URL lands in more. The handle keeps the command and the URL because neither holds it.
+8. **`launch-shell` checks before it starts.** A URL with a query, a fragment or user info is refused: that is where a credential would be put by mistake, and the shell refuses a query itself.
+9. **Toolchain tests skip, visibly, without `dart`.** The Lisp parts are checked on any machine; a skip prints its reason. A verdict on the Dart side needs `FLUTTER_ROOT` (or `PATH`) and `PUB_CACHE` set.
+10. **Processes through process-protocol with `:process-group t`**, so a stop reaches `dart.bat`'s children.
+
+**Not built.** `serve-shell`, `:target :web` and static files (waiting on [middleware-protocol#6](https://github.com/egao1980/middleware-protocol/issues/6)); Android; tokens other than a typed one; a `WidgetHarness` that synthesises gestures (the widget test fires through the wire view).
+
+**Changes to the UFL contract.** (a) The golden sessions are the ten above: `:debugger` and `:restarts` run a target on a thread of its own and are not a function of their script; ui-layout 0.1.0 exports no gallery programs, so `:workbench` and `:dialog` wait for one and ui-layout is no test dependency. (b) The test-op skips the toolchain tests without the toolchain where the UFL contract says it fails. (c) There is no `pathlib-protocol` system; none is needed. (d) Floors are ui-wire 0.2.0 and ui-protocol 0.9.2. (e) Check 5 (`channel-test`, `session-test`) is `ui-wire/ws`'s own suite and is not repeated here. (f) The version check holds three pubspecs. (g) Check 2 is in `golden-test`, and `launch-test` is new. (h) `golden_widget_test` plays through the wire view of a pumped `UiView`, not through a `WidgetHarness`.
+
+**Tests** (`ui-flutter/tests`, 70)
+
+| Suite | Tests | Checks |
+|-------|-------|--------|
+| `fixture-test` | 5 | the manifest names `protocol.json` and the 15 view scripts; the copy, the manifest and the loaded ui-wire's files have one SHA-256 each (carriage returns left out); one version |
+| `golden-test` | 20 | names and paths; the shape and the text of a session; the same text twice; the run id; committed files are the generator's text and the directory holds nothing else; gestures, payloads, the submit rule; `reported`; the last states against the gallery's checks; each session through ui-wire's player |
+| `catalog-test` | 9 | the six rules above, per class |
+| `harness-test` | 20 | against a stand-in process: start, stop, noise before `ready`, no `ready`, another protocol, the six generic functions and the channel rules, no answer, a death in a step (also as the failure of that step under the player), a malformed line, a refusal. With `dart`: the 15 view scripts through one process, a tampered script fails at its step, the ten sessions with their states |
+| `launch-test` | 10 | against a stand-in shell that records its arguments and its input: the token is on standard input and in no argument; no token, no line; the handle; exit code, wait, stop; `shell-not-found`, `shell-url-error`, `shell-target-not-built` and their restarts |
+| `dart-suite-test` | 6 | the Dart files of this contract exist; in `packages/ui_wire`: `dart pub get --offline`, `dart format` changes nothing, `dart analyze --fatal-infos`, `dart test`, and `golden_test.dart` runs a test named `golden NAME` per session; in `packages/ui_flutter`: the same with `flutter`, and `golden_widget_test.dart` |
+
 ### `ui-wire/ws` contract (the wire over a WebSocket)
 
 Issue: [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). ui-wire **0.2.0**. Part of slice UFL0. It is the channel the Flutter shells use, and any other view outside the image.
