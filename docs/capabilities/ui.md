@@ -2392,6 +2392,83 @@ Named now, written and sealed when phase 2 starts.
 | `store_test`, `catalog_test`, `golden_widget_test` | `flutter test` | ops to the store and which widgets rebuild (a `set` rebuilds one); the degrade rule; the golden sessions with `WidgetHarness` |
 | `input_test`, `semantics_test`, `link_test` | `flutter test` | no echo, a held value, a composing field, the caret; roles, labels and the guideline checks; away, blocked controls, a refusal's text, `gone`, the end |
 
+### `ui-wire/ws` contract (the wire over a WebSocket)
+
+Issue: [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). ui-wire **0.2.0**. Part of slice UFL0. It is the channel the Flutter shells use, and any other view outside the image.
+
+**Built on the stack, checked 2026-12-25 on Windows 11 with SBCL 2.6.11:**
+
+- The listener is `http-server-protocol` 0.9.0 with `http-server-backend-hunchentoot` (`serve`, port 0 gives a free port, `server-port` reports it). Its app is a Clack app; the wire path answers with `ws:upgrade` of ws-protocol **0.9.0** and `ws-backend-websocket-driver/server` **0.12.0**.
+- Two gaps were found and fixed in their owners first: a server could not select a subprotocol, so a browser that offered one could not connect ([ws-protocol#35](https://github.com/egao1980/ws-protocol/issues/35)); the HTTP/1.1 server's systems were not dependencies of the backend ([ws-backend-websocket-driver#45](https://github.com/egao1980/ws-backend-websocket-driver/issues/45)).
+- One gap is open: the stack serves no static files ([middleware-protocol#6](https://github.com/egao1980/middleware-protocol/issues/6)). The listener therefore takes a Clack app for every request that is not the wire (`:app`); `serve-shell` of the web shell passes the static-files app there when that issue has shipped. Nothing in `ui-wire/ws` reads a file.
+
+**System and package.** `ui-wire/ws`, a secondary system of ui-wire (UFL decision 6); package `ui-wire.ws`, nickname `stack-ui-wire-ws`. It depends on `ui-wire`, ws-protocol 0.9.0, `ws-backend-websocket-driver/server` 0.12.0, http-server-protocol 0.9.0, `http-server-backend-hunchentoot`, policy-protocol, bordeaux-threads. Tests: `ui-wire/ws/tests`, run by the test-op of `ui-wire/ws`. `ui-wire` itself gains one export, `wire-endpoint-authenticated-p`.
+
+**The subprotocol.** `+wire-subprotocol+` is `"ui-wire.1"`: the wire's major version. `wire-dial` offers it, the listener selects it. A client that offers none is accepted (a tool, a test): the version is settled by `hello` in any case.
+
+**API**
+
+| Name | Contract |
+|------|----------|
+| `ws-channel` | A `wire-channel` over one ws-protocol connection, either end. The channel rules of UW hold as for a memory pair: whole messages in order; `channel-send` on a closed channel signals `wire-channel-closed`; `channel-receive` gives a string, NIL after `:timeout` seconds without one, `:eof` once the channel is closed and what arrived before is read; `channel-close` is idempotent and closes the WebSocket; `channel-open-p` is false after either end closed. Any thread |
+| `(make-ws-channel connection)` | The channel of CONNECTION, a ws-protocol connection whose `:message`, `:close` and `:error` handlers the channel sets. Call it before the connection can deliver a message: in `:on-connect` on a server |
+| `(ws-channel-connection channel)` | The ws-protocol connection |
+| `(wire-dial url &key backend headers verify ca-path)` | A `ws-channel` to the listener at URL (`ws://` or `wss://`), offering `+wire-subprotocol+`. A failure to connect, or an answer that does not select the subprotocol, signals `wire-dial-error` |
+| `wire-dial-error` | A `wire-error`: `wire-error-reason` is `:unreachable`, `wire-dial-error-url` the URL, `wire-dial-error-cause` the ws-protocol condition |
+| `(make-wire-listener endpoint &key host port path origins app on-accept backend)` | A stopped listener for ENDPOINT. HOST `"127.0.0.1"`, PORT 0 (a free one), PATH `"/ws"`. Signals `wire-listener-open` when HOST is not loopback and ENDPOINT has no `:authenticate` |
+| `(start-wire-listener listener)` | Binds and listens; returns LISTENER. Started twice: no second server |
+| `(stop-wire-listener listener)` | Stops accepting and closes the channels it accepted, so each view reads `:eof` and is away. Idempotent |
+| `(with-wire-listener (var endpoint &rest keys) &body)` | Make, start, BODY, stop |
+| `wire-listener-port`, `wire-listener-url`, `wire-listener-running-p`, `wire-listener-endpoint`, `wire-listener-on-accept` | The bound port (the real one after a start with port 0); `ws://HOST:PORT/PATH`; a boolean; the endpoint; the function below |
+| `(wire-listener-app listener)` | The listener as a Clack app, to mount in a server of one's own. The listener's own server runs exactly this |
+| `wire-listener-open` | An `error` (a `wire-error`, reason `:open`): a listener anyone on the network can reach, in front of an endpoint that takes each hello's own claim. Restart `continue` makes the listener anyway |
+| `(wire:wire-endpoint-authenticated-p endpoint)` | True when ENDPOINT was made with `:authenticate`. New in ui-wire 0.2.0 |
+
+**What the app answers**
+
+| Request | Answer |
+|---------|--------|
+| the wire path, a WebSocket upgrade, origin allowed | the upgrade, selecting `ui-wire.1` when offered; `(wire-accept endpoint channel)` and ON-ACCEPT of the new `wire-connection` run before the handshake answer is written. ON-ACCEPT defaults to `wire:wire-serve` (a run with a loop); a test or a hand-stepped run passes a function that keeps the connection and pumps it |
+| the wire path, a WebSocket upgrade, origin refused | 403, no upgrade, nothing reaches the endpoint |
+| the wire path, a `Host` that names none of HOSTS | 403, before anything else and whatever the origin (as built after review) |
+| the wire path, an upgrade that offers only other subprotocols | 400 |
+| the wire path, ON-ACCEPT signals | that channel is closed, the HTTP server answers 500, the listener serves on |
+| the wire path, the listener is stopped (a mounted app) | 503 |
+| the wire path, not an upgrade | 426 with `Upgrade: websocket` |
+| any other path | what APP answers; without APP, 404 |
+
+**Origins.** A browser sends `Origin` with every WebSocket handshake and applies no same-origin rule to it, so any page the user has open can dial a listener on loopback. The listener decides, by a policy (policy-protocol), in this order:
+
+1. no `Origin` header: allow (not a browser);
+2. `Origin` equal to the request's own origin, `http://` or `https://` plus its `Host` header, and that `Host` names one of HOSTS: allow (the page this listener served). Without the host condition a page that rebinds its DNS name to 127.0.0.1 would pass (ui-wire#6);
+3. `Origin` in ORIGINS, a list of origin strings, or ORIGINS is `:any`: allow;
+4. otherwise: deny.
+
+**Hosts (added after the independent review).** `make-wire-listener` takes `:hosts`, the names the listener is known by (no port, no brackets, case ignored), or `:any`; reader `wire-listener-hosts`. Default: the loopback names when HOST is loopback, else HOST itself; a wildcard bind knows no name until `:hosts` is given, and a given list is the whole list. A listed origin or `:any` origins do not excuse a foreign `Host`. `wire-listener-open` (reader `wire-listener-open-hosts`) is decided at make time from HOST and HOSTS. `:origins`, `:path` and `:hosts` are checked at make time (a `type-error` with `store-value`). A failed bind is http-server-protocol's `http-server-bind-error` and leaves the listener stopped and startable. `stop-wire-listener` closes every channel even when one close fails and forgets the server only once it stopped. Known limit: a default loopback listener mounted with `wire-listener-app` in a server bound off loopback cannot see that bind; give it `:hosts` and an endpoint that authenticates. An app beside a loopback listener checks `Host` itself.
+
+A message that is not text (a binary frame) is not a wire message: the channel closes the connection (status 1003) and reads `:eof`.
+
+**Locked decisions**
+
+| # | Decision | Why |
+|---|----------|-----|
+| W1 | The server is http-server-protocol's, the upgrade `ws:upgrade`; no `ws:make-server` | One listener for the wire and for the page (`:app`), and the stack's own HTTP server rather than a second one |
+| W2 | The subprotocol is `ui-wire.1`; offering none is accepted, offering only others is refused | A browser needs an answer to what it offered; a tool needs no ceremony |
+| W3 | The token stays in `hello` (UW decision 20). The listener reads no header, cookie or query for it | One place for it on every transport |
+| W4 | Origin check as above, on by default | Cross-site WebSocket hijacking of a loopback listener is the default failure of such servers |
+| W5 | A listener bound to or known by a host off loopback, in front of an endpoint without `:authenticate` is an error with `continue` | UW says the hello's claim is "never on a network"; the listener is where a network starts |
+| W6 | `wss` is the mounting server's: `wire-listener-app` under a TLS server. The listener's own server is cleartext | cl-stack-ssl on the server side is not checked on Windows yet; no half-tested TLS |
+| W7 | No reconnect in `wire-dial`. A `wire-view` is connected again by its owner, as over any channel | UW: the view keeps its state, the channel is replaceable |
+
+**Tests** (`ui-wire/ws/tests`, Rove, real loopback sockets)
+
+| Suite | Checks |
+|-------|--------|
+| `ws-channel-test` | the channel rules over a socket, both ends: order both ways, text outside ASCII, close then `:eof` after what was sent, send on a closed channel, the receive timeout, a binary message, the subprotocol on both ends; `wire-dial` to nothing and to a server that selects no subprotocol |
+| `ws-listener-test` | port 0 and the URL; start twice, stop twice; the answers of the app (403, 426, 404, APP); the four origin rules; `wire-listener-open` and its restart; `wire-endpoint-authenticated-p`; stop makes the view away |
+| `ws-review-test` | what the independent review asked to pin: the hosts and the `Host` rule, stop and start on failure paths, argument validation, the 400, 500 and 503 answers, origin edge cases |
+| `ws-session-test` | check 5 of "What a Lisp-side test checks": a `wire-view` over `wire-dial` against a headless run behind a listener attaches and follows, the offline story with a real broken socket, at most once across it, a refused view, the end, and the differential test against a headless view |
+
 ## Webview backend rules (U1)
 
 From the CLOG read-through (decision 12):
