@@ -1053,6 +1053,232 @@ The 100 x 150 transportation problem (15000 variables, integral, optimum known b
 
 **Open after OP5a:** [optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6) (a tolerance for `check-certificate` and the conformance suite), [optimize-protocol#7](https://github.com/egao1980/optimize-protocol/issues/7) (a backend registry), [optimize-backend-simplex#4](https://github.com/egao1980/optimize-backend-simplex/issues/4) (start from a basis), [cl-stack-highs#2](https://github.com/egao1980/cl-stack-highs/issues/2) (a real beyond double range escapes as `floating-point-overflow`; `load-lp` docs), [cl-stack-highs#3](https://github.com/egao1980/cl-stack-highs/issues/3) (float traps on other Lisps), [asdf-native#13](https://github.com/egao1980/asdf-native/issues/13), [cl-stack#1101](https://github.com/egao1980/cl-stack/issues/1101) (rove), [lisp-mcp#150](https://github.com/egao1980/lisp-mcp/issues/150).
 
+### OP5b contract: cl-stack-osqp 1.0.0.0
+
+This section is the contract for the binding half of slice OP5b ([cl-stack#1069](https://github.com/egao1980/cl-stack/issues/1069)): the repository [`egao1980/cl-stack-osqp`](https://github.com/egao1980/cl-stack-osqp), system and package `cl-stack-osqp`. Everything here is a locked decision. `optimize-backend-osqp` is another system and uses only what this section exports. The shape follows `cl-stack-highs`; where OSQP differs, this section says so.
+
+**Pinned library.** OSQP release tag `v1.0.0` (Apache-2.0), built from source by `scripts/build-osqp.{sh,ps1}`. Two archives are fetched from the upstream repositories and checked against a pinned SHA-256 before they are unpacked: `osqp/osqp` `v1.0.0` (3265246 bytes, `dd6a1c2e7e921485697d5e7cdeeb043c712526c395b3700601f51d472a7d8e48`) and `osqp/qdldl` `v0.1.8` (21149 bytes, `ecf113fd6ad8714f16289eb4d5f4d8b27842b6775b978c39def5913f983f6daa`; Apache-2.0), the linear solver OSQP's own build would clone with git. CMake runs with FetchContent disconnected. Options, the same on every platform: Release, one shared library, the built-in algebra (QDLDL and AMD, BSD 3-clause, compiled in), `OSQP_USE_FLOAT=OFF` (doubles), `OSQP_USE_LONG=ON` (64-bit `OSQPInt`, upstream's default), printing and profiling on, `OSQP_ENABLE_INTERRUPT=OFF` (no Ctrl-C handler inside a Lisp image), `OSQP_CODEGEN=OFF`, no static library, demo or tests. The system version is the OSQP version plus a package revision, `1.0.0.0`. The binding is written from `include/public/osqp_api_{functions,types,constants}.h` at that tag.
+
+**Platforms.** linux amd64 and arm64, darwin arm64 and amd64, windows amd64 (MSVC, static C runtime: `osqp.dll` imports only `KERNEL32.dll`).
+
+**Finding the library.** An asdf-native component, `(:native-library "osqp" :env "CL_STACK_OSQP_NATIVE")`, loads it at ASDF load: from `$CL_STACK_OSQP_NATIVE`, then `native/` (the installed overlay), then `lib/<os>-<arch>/` (a checkout). It is not optional and has no fall-back to a system OSQP. Missing, `(asdf:load-system "cl-stack-osqp")` signals `asdf-native:native-library-not-found` (an `error`), whose report lists every path tried, the platform directory among them, and offers the restarts `use-value` (a pathname) and `continue`.
+
+**What the library exports.** The shared library exports exactly the functions its header marks `OSQP_API`, twenty of them. The allocators the header also declares (`OSQPCscMatrix_new`, `OSQPSettings_new`, `OSQPCodegenDefines_new`, their `_free` functions, the other `OSQPCscMatrix_*` constructors, `osqp_get_solution`) carry no `OSQP_API` mark and are not among the exports of `osqp.dll` (checked on the Windows build; the header is the same everywhere), so the binding relies on none of them on any platform: it allocates the structures itself and fills them with `osqp_set_default_settings` and `OSQPCscMatrix_set_data`.
+
+**Floating-point traps.** Every call the safe layer makes runs with traps masked, as in `cl-stack-highs` (on SBCL; [cl-stack-highs#3](https://github.com/egao1980/cl-stack-highs/issues/3) is the same gap here). Callers of the raw layer wrap their calls in `(without-float-traps …)`.
+
+#### Raw layer
+
+The exported C API one to one.
+
+- **Names.** `osqp_foo_bar` is `osqp-foo-bar`; `OSQPCscMatrix_set_data` is `osqp-csc-matrix-set-data`; the enumerator or macro `OSQP_FOO_BAR` is the constant `+osqp-foo-bar+`.
+- **Types.** `OSQPInt` is the foreign type `osqp-int` (64 bits, signed), `OSQPFloat` is `osqp-float` (`:double`). The structures are CFFI structures named `osqp-csc-matrix`, `osqp-settings`, `osqp-info`, `osqp-solution`, `osqp-solver` and `osqp-codegen-defines`, used as `(:struct cl-stack-osqp:osqp-info)`. Their slots are **keywords** named after the C fields: `:status-val`, `:eps-abs`, `:prim-inf-cert`; `(cffi:foreign-slot-value p '(:struct osqp-info) :iter)`. The `status` field of `osqp-info` is an array of 32 characters. The two enum-typed fields of `osqp-settings` (`:linsys-solver`, `:cg-precond`) are C `int`s. `(cffi:foreign-type-size '(:struct osqp-settings))` is 248, of `osqp-info` 168, of `osqp-csc-matrix` 64, of `osqp-solution` and `osqp-solver` 32.
+- **Arguments** are those of the header, in its order. Solvers, structures, arrays and out-parameters are `:pointer`; `const char*` arguments are `:string`. The functions return what C returns: an `OSQPInt` error flag, or for `osqp-version` and `osqp-error-message` a Lisp string. `osqp-cold-start`, `osqp-get-dimensions`, `osqp-set-default-settings`, `osqp-set-default-codegen-defines` and `osqp-csc-matrix-set-data` return nothing.
+- **Flags are returned, never signalled.**
+- `(osqp-version)` is `"1.0.0"`. `(osqp-capabilities)` is 25: `+osqp-capability-direct-solver+`, `-update-matrices+` and `-derivatives+`.
+
+Functions (20): `osqp-csc-matrix-set-data`, `osqp-capabilities`, `osqp-version`, `osqp-error-message`, `osqp-get-dimensions`, `osqp-setup`, `osqp-solve`, `osqp-cleanup`, `osqp-warm-start`, `osqp-cold-start`, `osqp-update-data-vec`, `osqp-update-data-mat`, `osqp-set-default-settings`, `osqp-update-settings`, `osqp-update-rho`, `osqp-adjoint-derivative-compute`, `osqp-adjoint-derivative-get-mat`, `osqp-adjoint-derivative-get-vec`, `osqp-set-default-codegen-defines`, `osqp-codegen` (exported by the library; with code generation off it answers `+osqp-func-not-implemented+`).
+
+Constants, with the header's values: the capabilities `+osqp-capability-direct-solver+` 1, `-indirect-solver+` 2, `-codegen+` 4, `-update-matrices+` 8, `-derivatives+` 16; the statuses `+osqp-solved+` 1, `+osqp-solved-inaccurate+`, `+osqp-primal-infeasible+`, `+osqp-primal-infeasible-inaccurate+`, `+osqp-dual-infeasible+`, `+osqp-dual-infeasible-inaccurate+`, `+osqp-max-iter-reached+`, `+osqp-time-limit-reached+`, `+osqp-non-cvx+`, `+osqp-sigint+`, `+osqp-unsolved+` 11; the polish statuses `+osqp-polish-linsys-error+` -2, `+osqp-polish-failed+` -1, `+osqp-polish-not-performed+` 0, `+osqp-polish-success+` 1, `+osqp-polish-no-active-set-found+` 2; `+osqp-unknown-solver+` 0, `+osqp-direct-solver+` 1, `+osqp-indirect-solver+` 2; `+osqp-no-preconditioner+` 0, `+osqp-diagonal-preconditioner+` 1; the errors `+osqp-no-error+` 0, `+osqp-data-validation-error+` 1, `+osqp-settings-validation-error+`, `+osqp-linsys-solver-init-error+`, `+osqp-noncvx-error+`, `+osqp-mem-alloc-error+`, `+osqp-workspace-not-init-error+`, `+osqp-algebra-load-error+`, `+osqp-fopen-error+`, `+osqp-codegen-defines-error+`, `+osqp-data-not-initialized+`, `+osqp-func-not-implemented+` 11; `+osqp-adaptive-rho-update-disabled+` 0, `-iterations+` 1, `-time+` 2, `-kkt-error+` 3; and `+osqp-infty+`, `1d30`.
+
+#### Safe layer
+
+A handle that owns the solver, Lisp sequences in, fresh Lisp vectors out, conditions for failures. Reals of any kind are accepted and coerced; every double that comes back is a `double-float`, every vector of doubles a `(simple-array double-float (*))`. The problem is OSQP's: minimise `½ xᵀ P x + qᵀ x` subject to `l <= A x <= u`.
+
+```lisp
+;; the handle: OSQP has no empty solver, so making the handle is osqp_setup
+(make-osqp &key q l u p-start p-index p-value a-start a-index a-value settings) → osqp   ; type OSQP
+(close-osqp osqp) → T | NIL                 ; osqp_cleanup; NIL when already closed (harmless)
+(osqp-open-p osqp) → T | NIL
+(osqp-pointer osqp) → foreign pointer       ; the OSQPSolver*, for raw calls on a safe handle
+(with-osqp (var &rest make-osqp-arguments) &body body)   ; a fresh handle, closed on any exit; the values of BODY
+(call-with-osqp function &rest make-osqp-arguments)      ; what WITH-OSQP expands into
+(without-float-traps &body body)            ; for raw calls; the values of BODY
+(call-without-float-traps function)
+(num-variables osqp) (num-constraints osqp) → integers
+(infinity) → 1d30                           ; OSQP's infinity: a bound of this size or more is no bound
+(version) → "1.0.0"
+(capabilities) → (:direct-solver :update-matrices :derivatives)   ; in the order of the bits
+
+;; settings: NAME is a keyword, the C field's name: :eps-abs :max-iter :polishing …
+(default-settings) → plist                  ; every setting and OSQP's default, in the order of the C structure
+(settings osqp) → plist                     ; as they stand in the solver
+(setting osqp name) → value                 ; SETF-able
+(update-settings osqp &rest plist) → osqp   ; several at once
+
+;; solving and answers
+(solve osqp) → status, polish status        ; keywords
+(status osqp) → keyword                     ; :unsolved before the first solve
+(solution osqp) → x, y                      ; primal values, one per variable; multipliers, one per row
+(primal-infeasibility-certificate osqp) → vector | NIL, exists-p   ; one double per row
+(dual-infeasibility-certificate osqp) → vector | NIL, exists-p     ; one double per variable
+(info osqp) → plist      (info osqp key) → value
+(iterations osqp) → integer                 ; (info osqp :iter)
+(objective-value osqp) → double-float       ; (info osqp :obj-val)
+
+;; warm starts and changes that keep the factorisation's pattern
+(warm-start osqp &key x y) → osqp           ; either may be left out
+(cold-start osqp) → osqp
+(update-vectors osqp &key q l u) → osqp     ; any subset; l and u may be given together or alone
+(update-matrices osqp &key p-value p-index a-value a-index) → osqp
+(status-keyword code) (polish-status-keyword code) (error-keyword code) → keyword   ; for raw integers
+```
+
+- **`make-osqp`.** The number of variables `n` is the length of `q`, of rows `m` the length of `l`, which `u` must share. `P` is given by its **upper triangle** in compressed columns: `p-start` has one entry per column, or one more, the number of non-zeros; `p-index` row indices; `p-value` the values. All three NIL (the default) is `P = 0`, a linear problem. `A` likewise, by columns, `m` by `n`; all three NIL with `m = 0` is a problem with no rows. Sequences are lists or vectors. A bound of NIL is no bound on that side. Lengths that do not fit each other are an `osqp-argument-error` before the C API is reached. OSQP copies the data: the binding frees every buffer it allocated before `make-osqp` returns, on a failed setup too.
+- **`settings`** in `make-osqp` is a plist over OSQP's defaults, with one difference: `:verbose` is NIL unless given, so OSQP prints nothing.
+- **Setting names and values.** The keywords are the fields of `OSQPSettings`: `:device :linsys-solver :allocate-solution :verbose :profiler-level :warm-starting :scaling :polishing :rho :rho-is-vec :sigma :alpha :cg-max-iter :cg-tol-reduction :cg-tol-fraction :cg-precond :adaptive-rho :adaptive-rho-interval :adaptive-rho-fraction :adaptive-rho-tolerance :max-iter :eps-abs :eps-rel :eps-prim-inf :eps-dual-inf :scaled-termination :check-termination :check-dualgap :time-limit :delta :polish-refine-iter`. Booleans (`:allocate-solution :verbose :warm-starting :polishing :rho-is-vec :scaled-termination :check-dualgap`) take a generalized boolean and read as T or NIL. Floats (`:rho :sigma :alpha :cg-tol-fraction :adaptive-rho-fraction :adaptive-rho-tolerance :eps-abs :eps-rel :eps-prim-inf :eps-dual-inf :time-limit :delta`) take any real and read as doubles. `:linsys-solver` is `:direct` or `:indirect`; `:cg-precond` is `:none` or `:diagonal`; `:adaptive-rho` is `:disabled`, `:iterations`, `:time` or `:kkt-error`. The rest are integers. An unknown name is an `osqp-argument-error`; a value of the wrong Lisp type is a `type-error`; a value OSQP refuses (a negative tolerance) is an `osqp-error`, with the code `:settings-validation` from setup and from `osqp_update_settings` (a `:rho` refused on a handle comes from `osqp_update_rho`, whose flag is `:data-validation`). A keyword outside an enumeration, or an integer in its place, is a `type-error`. `:allocate-solution` cannot be given (the handle needs the solution): an `osqp-argument-error`.
+- **Changing a setting** on a handle: `(setf (setting osqp name) value)` and `update-settings` go through `osqp_update_settings`, and `:rho` through `osqp_update_rho`. The settings OSQP reads only at setup (`:device :linsys-solver :allocate-solution :scaling :rho-is-vec :sigma :adaptive-rho :adaptive-rho-interval :adaptive-rho-fraction :adaptive-rho-tolerance`) are an `osqp-argument-error` there: OSQP itself would ignore them in silence. `setf` returns the value given. A change that signals leaves the settings as they were, all of them: `update-settings` is all or nothing, `:rho` included. The polish status is that of the last polish: OSQP does not reset it when a later solve runs without polishing.
+- **Statuses are values**: `:solved :solved-inaccurate :primal-infeasible :primal-infeasible-inaccurate :dual-infeasible :dual-infeasible-inaccurate :max-iter-reached :time-limit-reached :non-convex :interrupted :unsolved` (codes 1 to 11). Polish statuses: `:linsys-error :failed :not-performed :success :no-active-set` (-2 to 2). `solve` returns both. Nothing is signalled for an infeasible problem or a limit.
+- **`solution`** returns fresh vectors when the status is `:solved`, `:solved-inaccurate`, `:max-iter-reached` or `:time-limit-reached` (the last iterate). In any other status OSQP has no point to give and `solution` signals `osqp-error` (status NIL, operation `"solution"`).
+- **Multipliers** are OSQP's: `P x + q + Aᵀ y = 0` at the optimum, `y_i <= 0` where the lower bound of row `i` is active, `y_i >= 0` where the upper one is, 0 where neither.
+- **Certificates.** `primal-infeasibility-certificate` returns a vector only in the statuses `:primal-infeasible` and `:primal-infeasible-inaccurate`, `dual-infeasibility-certificate` only in `:dual-infeasible` and `:dual-infeasible-inaccurate`; otherwise both return `NIL, NIL`. (Outside those statuses OSQP fills the arrays with a marker, `OSQP_NAN`, which in 1.0.0 is the number 2143289344.0 and not a NaN; the safe layer never returns it.) The primal certificate `v` is OSQP's `δy`: `Aᵀ v = 0` and `Σ_{v_i>0} u_i v_i + Σ_{v_i<0} l_i v_i < 0`, to OSQP's `:eps-prim-inf`. The dual certificate `d` is OSQP's `δx`: `P d = 0`, `qᵀ d < 0`, and `(A d)_i` is 0 on a row with two finite bounds, `>= 0` where only the lower is finite and `<= 0` where only the upper is, to `:eps-dual-inf`.
+- **`info`** is a plist, or one value by key: `:status` (the keyword), `:status-string` (OSQP's text, `"solved"`), `:status-polish` (the keyword), `:obj-val :dual-obj-val :prim-res :dual-res :duality-gap :iter :rho-updates :rho-estimate :setup-time :solve-time :update-time :polish-time :run-time :primdual-int :rel-kkt-error`. Integers for `:iter` and `:rho-updates`, doubles for the rest. An unknown key is an `osqp-argument-error`. These are what OSQP measured: `:prim-res` and `:dual-res` are the norms of its residuals, `:duality-gap` the primal less the dual objective.
+- **`warm-start`** takes `x` of length `n` and `y` of length `m`; **`update-vectors`** new `q` (length `n`) and bounds (length `m`, NIL entries as in `make-osqp`); **`update-matrices`** new values for the stored non-zeros of `P` (its upper triangle) and `A`, in their stored order: the whole vector, or with `p-index` / `a-index` the positions to change. The sparsity pattern cannot change. A wrong length is an `osqp-argument-error`; what OSQP refuses (a lower bound above an upper one) is an `osqp-error`. After `update-vectors` or `update-matrices` OSQP resets the status to `:unsolved` (`:iter` and `:obj-val` keep their last values) and `solution` signals until the next `solve`; after `warm-start`, `cold-start` and a settings change the status stays. The next `solve` starts from the previous point when `:warm-starting` is on (the default). An index outside the stored non-zeros, and an index given without values, are an `osqp-argument-error` before the C API is reached. The flags of `osqp_update_data_mat` are its own, not error codes: a non-zero one is an `osqp-error` with that status and a NIL code.
+- **A closed handle** never reaches the C API: every operation on it signals `osqp-closed-error`, except `close-osqp` and `osqp-open-p`.
+- There is no finalizer: close what you make.
+
+#### Conditions
+
+| Condition | Is | Readers | When |
+|---|---|---|---|
+| `osqp-error` | `error` | `osqp-error-status` (the C error flag, an integer; NIL when the C API was not called), `osqp-error-code` (its keyword: `:data-validation :settings-validation :linsys-solver-init :non-convex :mem-alloc :workspace-not-init :algebra-load :fopen :codegen-defines :data-not-initialized :func-not-implemented`; NIL with a NIL status), `osqp-error-operation` (a string, the C function that failed, e.g. `"osqp_setup"`), `osqp-error-message` (OSQP's own text for the flag; NIL with a NIL status. It is the raw function of that name: one function, which takes a flag or an `osqp-error`); the report names the operation and the message | the C API answered a non-zero flag: data it refuses (`l > u`, a `P` that is not upper triangular), settings it refuses, a `P` that is not positive semidefinite (`:non-convex`, at setup); or no solution to give |
+| `osqp-closed-error` | `osqp-error` | | an operation on a closed handle |
+| `osqp-argument-error` | `osqp-error` | status NIL | sequences whose lengths do not fit, an unknown setting or info name, a setup-only setting changed on a handle; nothing was changed |
+
+An argument of the wrong Lisp type, a non-handle where a handle is expected included, is a `type-error`, raised before the C API is reached. Statuses, polish results and missing certificates are values, not conditions. There are no restarts in this version: none of these failures has a recovery the binding could perform.
+
+#### Not bound in 1.0.0.0
+
+Nothing the shared library exports is left out of the raw layer. The safe layer does not cover the adjoint derivatives or code generation (off in this build); both are reachable through the raw layer on `(osqp-pointer o)`. The indirect (conjugate gradient) solver, MKL and CUDA algebras are not in this build.
+
+#### Tests
+
+`cl-stack-osqp/tests` (Rove): the stage-A smoke test; the version and capabilities; every constant and every raw function against the library; structure sizes and the defaults read back through the raw structures; a raw-layer solve; the handle and `with-osqp` on normal, thrown, returned and error exits, 300 handles in a row; settings: defaults, round trips per kind, unknown names, refused values, setup-only settings; small convex problems solved to hand-computed values, multipliers, objective and info, with and without polishing, a linear problem, a problem with no rows; an infeasible and an unbounded problem with their certificates checked by arithmetic; a non-convex `P`, bad data and bad lengths as conditions; the iteration limit; warm starts (fewer iterations from the solution than from cold); `update-vectors` and `update-matrices` against fresh handles on the changed problem; a closed handle; generated strictly convex problems of 200 variables and 300 rows with an optimum known by construction.
+
+### OP5b contract: optimize-backend-osqp 0.1.0
+
+This section is the contract for the backend half of slice OP5b ([cl-stack#1069](https://github.com/egao1980/cl-stack/issues/1069)): the repository [`egao1980/optimize-backend-osqp`](https://github.com/egao1980/optimize-backend-osqp), system and package `optimize-backend-osqp`, version 0.1.0. It is a backend of `optimize-protocol` for linear and convex quadratic problems, on the safe layer of `cl-stack-osqp` 1.0.0.0. Everything here is a locked decision.
+
+**How an inexact answer is judged was decided by the owner (2026-12-24) and built in optimize-protocol 0.4.0** (the [acceptance contract](#acceptance-contract-optimize-protocol-040) above): the backend returns the doubles OSQP computed, as the rationals they are, states an accuracy, and the protocol's acceptance checker judges the answer for the caller's purpose. So this backend does **not** round to simple fractions (the route `optimize-backend-highs` 0.1.0 took through the exact suite), has no tolerance scheme of its own beyond the accuracy it states, and does not claim the exact conformance suite.
+
+#### Surface
+
+Depends on `optimize-protocol` 0.4.0 and `cl-stack-osqp` 1.0.0.0, and uses only what they export.
+
+```lisp
+(make-instance 'osqp-backend &key (accuracy 1d-6) settings) → backend
+(osqp-backend-accuracy b) → the accuracy as given
+(osqp-backend-settings b) → the settings plist as given
+(osqp-backend-statistics b) → plist | NIL          ; of the last solve on B
+(backend-capabilities b) → (:linear :quadratic :duals)
+osqp-not-converged                                 ; an optimize-error; restarts CONTINUE and ACCEPT-ANSWER
+(osqp-not-converged-status c) (osqp-not-converged-statistics c)
+(accept-answer &optional condition)                ; invokes the restart, as cl:continue does
+```
+
+- **Capabilities.** `:linear` and `:quadratic`: convex quadratic objectives; a non-convex one is refused by the protocol before the backend runs. `:duals`: every `:optimal` answer of a problem without strengths and `:lex` has duals, as doubles. No `:exact`. No `:certificate`: the answers carry the data of a certificate (below), but in doubles, and the exact `check-certificate` is not expected to accept it; acceptance is the judgement for this backend. No `:integer`, no `:core` (the protocol's default core method), no `:nonconvex`.
+- **Strengths, squared levels, `:lex` and sessions** are not declared. They work through the protocol's stages and its re-solving session, in doubles: each stage is held on the values the stage before returned, so the error of a stage is carried into the next (the hold rule for float backends is still [optimize-protocol#5](https://github.com/egao1980/optimize-protocol/issues/5)). The backend's own tests say how close such answers are to the exact QP backend's. Sessions on OSQP's warm starts and in-place updates (`:sessions`) are not in 0.1.0.
+- **`accuracy`** is a positive real that, as a rational, is at most `1/1000` (so `1/1000` and `1d-4` are taken and the double `1d-3`, which lies just above, is not); anything else is a `type-error` from `make-instance`. It is the accuracy the backend aims for and, when OSQP delivers it, states (below).
+- **`settings`** is a plist of `cl-stack-osqp` settings laid over the backend's own choices, for a caller who knows OSQP (`:max-iter`, `:rho`, `:time-limit` …). An unknown name is the binding's `osqp-argument-error`, when a solve first uses it.
+- **Loading never changes `*optimize-backend*`.** The caller names the backend.
+- **The native library** is the binding's business: missing, `(asdf:load-system "optimize-backend-osqp")` fails with `asdf-native:native-library-not-found`. The backend adds no fall-back.
+- **OSQP handles** live only inside `backend-solve`: each is closed on every exit, a non-local exit from a handler included. The backend object holds its accuracy, its settings and the last statistics, nothing native. OSQP prints nothing unless `:verbose` is among the settings.
+- `solution-exact-p` is false on every answer, `:budget` included.
+
+#### From the problem to OSQP and back
+
+OSQP minimises `½ xᵀ P x + qᵀ x` subject to `l <= A x <= u`. From `problem-rows` and `problem-objective-terms`:
+
+- **Columns**: the variables in declaration order.
+- **Rows**: the constraint rows that have terms, in order (`<=` is `(-inf, rhs]`, `>=` is `[rhs, +inf)`, `=` is `[rhs, rhs]`), then one row `l <= x <= u` per variable that has a bound. A problem may have no rows.
+- **Objective**: `P` is the upper triangle of the Hessian (`H_xx = 2 q_xx`, `H_xy = q_xy` in the protocol's normal form), `q` the linear coefficients. `:maximize` is given to OSQP negated, and the multipliers are turned back. No objective: `P = 0`, `q = 0`. The constant is the protocol's (`make-solution` computes the objective from the values).
+- **Numbers** go to OSQP as the nearest doubles. A bound of `10^30` or more is no bound to OSQP. OSQP's own scaling stays on.
+
+Answered **without OSQP** (0 iterations, statistics status `:unsolved`), checked in this order, as `optimize-backend-highs` does:
+
+1. A constraint row with no terms that is false: `:infeasible`, one multiplier (`1` on `<=`, `-1` on `>=`, on `=` the sign opposite to its right-hand side).
+2. A variable with `lower > upper`: `:infeasible`, `((:lower x) . -1)` and `((:upper x) . 1)`.
+3. No variables: `:optimal`, no values, no duals.
+
+These three are exact arithmetic over the problem; they state accuracy as any answer of this backend does and are still not marked exact.
+
+Back, per OSQP status:
+
+- **`:solved`** is `:optimal`. Values: OSQP's `x`, each double as `(rational x)`. Duals: OSQP's multipliers `y` in the protocol's sense and sign (the rate of change of the optimal objective, in the problem's own sense, per unit of right-hand side: for a minimised objective the dual of a row is `-y`). The multiplier of a variable's bound row goes to `(:lower x)` when the lower bound is the active side by its sign and to `(:upper x)` otherwise. Exact zeros are dropped; nothing is rounded.
+- **`:primal-infeasible`** is `:infeasible`. Multipliers: OSQP's certificate, divided by its largest absolute entry, as rationals: a positive entry belongs to the upper side of its row and a negative one to the lower side, which is the protocol's sign rule; entries of bound rows go to `(:upper x)` or `(:lower x)` by sign.
+- **`:dual-infeasible`** says the objective has a direction of unbounded descent, not that the problem is feasible. The backend then solves the same rows with a zero objective: when that is `:solved` the answer is `:unbounded`, with that point as `:values` and OSQP's certificate (divided by its largest absolute entry) as `:ray`; when it is `:primal-infeasible` the answer is `:infeasible` with that run's certificate. The iterations of both runs count.
+- **The `-inaccurate` statuses, `:max-iter-reached` and `:time-limit-reached`** (outside a budget, below) mean OSQP stopped before its tolerances were met. The backend signals `osqp-not-converged`, an `optimize-error` with the OSQP status and the statistics, inside two restarts: `continue` runs OSQP on from where it stopped, with the same limits again; `accept-answer` takes OSQP's verdict as it stands: the last iterate as `:optimal`, or the inaccurate certificate as `:infeasible` or as the ray of the `:unbounded` resolution, with the coarser accuracy the measurements give (below). Unhandled it is an error: the backend never returns an unconverged answer on its own.
+- Any other outcome (`:non-convex`, a `cl-stack-osqp:osqp-error`) passes through as the binding's condition: not caught, not turned into a status.
+- Every answer goes through `(make-solution problem status … :exact-p nil :accuracy a)`.
+
+#### Accuracy
+
+The stated accuracy is relative to `max(1, |number|)`, as the protocol defines it, and it is a statement about what OSQP measured, not a proof: OSQP is a first-order method and reports residuals, not a distance to the optimum.
+
+- **The backend's own settings**, before the caller's `settings`: polishing on, and tolerances (`:eps-abs`, `:eps-rel`, `:eps-prim-inf`, `:eps-dual-inf`), an iteration limit and a termination check chosen from the backend's accuracy so that a `:solved` answer of a well-scaled problem is within the accuracy. Which values is the backend's choice; they are in its documentation.
+- **`:optimal` from `:solved`**: the accuracy stated is the backend's accuracy when OSQP's measurements support it, and otherwise the larger number they support. The rule that decides, over `cl-stack-osqp`'s `info` (`:status-polish`, `:prim-res`, `:dual-res`, `:duality-gap`, `:rel-kkt-error`), is fixed in the tests: on every generated problem of the suite the error of each value, measured against the exact QP backend where the optimum is unique, and of the objective everywhere, is within the accuracy the answer states.
+- **`accept-answer`**: the accuracy stated is the larger of the backend's accuracy and what the same measurements give for the unconverged point; it may be coarser than `1/1000`, which a caller's `(:accuracy-limit L)` then refuses.
+- **`:infeasible` and `:unbounded`**: the accuracy stated is the infeasibility tolerance OSQP was given (`:eps-prim-inf`, `:eps-dual-inf`), the larger of the two for an `:unbounded` answer.
+- **`:budget`**: the backend's accuracy.
+- The statistics carry the measurements themselves, so a caller's criteria can use them as facts.
+
+#### Budget
+
+A step is one ADMM iteration, plus one closing step. A solve whose OSQP runs make N iterations in all takes **N + 1 steps**; an answer without OSQP takes 1. N depends on the problem, the accuracy and the settings, not on the budget: OSQP is deterministic, and after `store-value` the backend starts the solve again from the model with the larger allowance.
+
+- The allowance A is the `budget` plus every number given to `store-value`. With no budget OSQP's own limit (`:max-iter`) is the only one, and reaching it is `osqp-not-converged`, not a budget.
+- The solve answers when `A >= N + 1`. Otherwise the backend calls `(signal-budget-exceeded budget)`; `(store-value n)` adds n and the solve starts again; unhandled, the answer is a `:budget` solution. With `A = 0` OSQP is not run.
+
+#### Statistics
+
+`(osqp-backend-statistics b)` is NIL before the first solve on B, then a plist for the last one with at least: `:iterations` (all runs), `:runs`, `:status` and `:polish` (OSQP's keywords of the last run; `:unsolved` and `:not-performed` with 0 iterations when OSQP was not run), `:prim-res`, `:dual-res`, `:duality-gap`, `:rel-kkt-error` (doubles of the last run, NIL when OSQP was not run) and `:accuracy` (what the answer states). The same problem gives the same statistics on every solve, timings apart.
+
+#### Conformance and tests
+
+- `(run-conformance backend)` on `(make-instance 'osqp-backend)` runs the **accepted suite** of optimize-protocol 0.4.0, the default for a backend without `:exact`, and passes it unmodified: the status is the reference backend's on every problem, and every `:optimal` answer is accepted by the default criteria with an accuracy no coarser than `1/1000` and an objective interval that holds the reference optimum.
+- The exact suite is not claimed and not run as a pass/fail test.
+- `optimize-backend-osqp/tests` (Rove), beside the accepted suite: capabilities, accuracy and settings arguments, statistics, loading leaves `*optimize-backend*` alone, `:integer` and a non-convex objective refused by the protocol; fixed linear and quadratic problems with values, objective and duals (rows and bounds) within the stated accuracy of hand-computed answers; `judge` accepts them and refuses one against a stricter purpose; infeasible problems whose multipliers are a Farkas certificate within tolerance by arithmetic; unbounded problems with a feasible point and a ray; a problem that is both dual infeasible and infeasible; the three answers without OSQP; `osqp-not-converged` from a small iteration limit with both restarts; the budget law; generated convex problems against `optimize-backend-qp` (a test dependency) in status and within the stated accuracy in objective and, where the optimum is unique, values; least-squares layouts (N panels sharing a width with squared weak wishes, through the protocol's stages) against `optimize-backend-qp` at sizes the exact backend solves in under a second, within a tolerance the tests state, and beyond its reach with the required rows checked; a re-solving session on such a layout; linear problems against `optimize-backend-simplex` in status and objective.
+
+**Measured while writing the tests** (2026-12-24; a throwaway prototype in a live image, never committed; SBCL 2.6.11, Windows x86-64, OSQP 1.0.0). The contract above stands; these are the facts the tests rest on.
+
+- The tests are 621 cases; the accepted suite is 164. A prototype passes both with these settings from the accuracy `a`: polishing on, `:eps-abs` and `:eps-rel` `a/100`, `:eps-prim-inf` and `:eps-dual-inf` `a`, `:max-iter 100000`, `:check-termination 25`, `:adaptive-rho :kkt-error`; and this rule: a `:solved` answer states `a`, an accepted unconverged one the larger of `a` and 100 times the largest of `|prim-res|`, `|dual-res|` and `|duality-gap|`.
+- **OSQP's default step-size adaptation (`:adaptive-rho :iterations`) does not converge on some small linear problems**: the generated 4 x 5 problem of seed 20 has a primal residual of 2.7 after 100000 iterations, and seed 51 of the accepted suite's own 3 x 4 family needs more than 20000. With `:kkt-error` every generated problem of the tests is solved within the limit.
+- **Tolerances equal to the accuracy are not enough.** With `:eps-abs` and `:eps-rel` at `a` an answer OSQP could not polish was up to three times `a` from the exact objective. Polishing does not succeed on about one generated problem in eight (26 of 210: degenerate, without an objective, or without rows), so the rule cannot rest on the polish status. At `a/100` every `:solved` answer of the tests is within `a`, polished or not; a polished one is within `1e-14`.
+- **A run stopped at its iteration limit can report `:solved-inaccurate`**, not only `:max-iter-reached`. Under a budget, any unconverged status with the allowance used up is the budget.
+- **Signs, as measured**: the dual of a row is `-y` under `:minimize` and with no objective, `y` under `:maximize`; OSQP's primal certificate has the protocol's sign as it is; its dual certificate is a direction of improvement in the problem's own sense, for both senses.
+- **An answer made by the protocol's stages states no accuracy** (`solution-accuracy` is NIL, whatever the backend stated for each stage), and each stage is held on the doubles of the one before, so a later stage can be infeasible by the error of an earlier one: on 2 of 60 generated problems with strengths (seeds 15 and 31 with the settings above; which seeds depends on the settings) OSQP then stops short of its tolerances (`osqp-not-converged`). So the tests state their own tolerances for staged answers (`1/100000` for layouts, `1/10000` for generated problems) and, for the generated ones, take the answer with `accept-answer`. Both are [optimize-protocol#5](https://github.com/egao1980/optimize-protocol/issues/5).
+- **Layouts**: the exact QP backend takes 0.1 s at 60 panels, 1 s at 100 and 3.2 s at 130; the tests compare with it up to 60 and go to 600 against the optimum worked out without a solver. The prototype answers 1000 panels in 0.1 s, within `1e-10` of that optimum.
+- **Not observable through the public interface, so not tested**: that every OSQP handle is closed on every exit, and that OSQP prints nothing.
+
+#### Where 0.1.0 departs from the sketch and the OP5b row
+
+| Sketch or slice table | 0.1.0 | Why, and the follow-up |
+|---|---|---|
+| "sessions through OSQP's updates" | sessions through the protocol's re-solving session; `:sessions` not declared | a native session must itself declare `:strengths` and `:lex`, and so needs the float hold rule of [optimize-protocol#5](https://github.com/egao1980/optimize-protocol/issues/5); `cl-stack-osqp` already has `warm-start`, `update-vectors` and `update-matrices` for it |
+| OP2's note: "declare `:quadratic`, then `:sessions`, `:strengths` and `:lex` of its own" | `:quadratic` only | as above |
+| `check-certificate` "within a tolerance the caller sets" | no tolerance anywhere; a stated accuracy and the 0.4.0 acceptance checker | the owner's decision of 2026-12-24 |
+| "its KKT duals fit the certificate as it is" | duals and the certificate's data are returned in doubles; `:certificate` is not declared | the exact checker refuses doubles; duals have no facts in 0.4.0, so they are not judged either |
+| exact repair | absent | as for HiGHS; an exact finish from OSQP's active set needs the exact linear algebra of [cl-stack#1127](https://github.com/egao1980/cl-stack/issues/1127) |
+| "loading a native backend registers it" | loading does nothing to `*optimize-backend*` | [optimize-protocol#7](https://github.com/egao1980/optimize-protocol/issues/7) |
+
+### OP5b as built (2026-12-25)
+
+- **Published:** `cl-stack-osqp` 1.0.0.0 ([cl-stack-osqp#1](https://github.com/egao1980/cl-stack-osqp/pull/1); source package plus overlays for linux-amd64, linux-arm64, darwin-arm64, darwin-amd64 and windows-amd64, built by its publish workflow) and `optimize-backend-osqp` 0.1.0 ([optimize-backend-osqp#1](https://github.com/egao1980/optimize-backend-osqp/pull/1)), both on GHCR. Each was a team-solve run: contract and failing tests first, then the implementation.
+- **The library:** OSQP 1.0.0 (Apache-2.0) with QDLDL 0.1.8 (Apache-2.0) and its bundled AMD (BSD-3-Clause), from the upstream release archives pinned by SHA-256 in the build scripts; 64-bit integers, doubles, the built-in linear algebra, no interrupt handler, no code generation. Details and hashes in the binding's NOTICE.
+- **Tests** (SBCL 2.6.11, Windows x86-64, `cl-repo test` in a fresh process): binding 481; backend 621 of its own and the unmodified accepted conformance suite of optimize-protocol 0.4.0, 164 of 164. The exact suite is not claimed.
+- **No CI test leg ran**: the test workflows were disabled by the owner. The Linux and macOS overlays were built by the publish workflow and never loaded or tested; CCL, ECL and ABCL were never run.
+- **Design chosen (binding):** plain functions over one funnel and one settings table; the solver's own structures are the only truth (nothing cached in Lisp); `update-settings` is all-or-nothing through a snapshot. The binding allocates OSQP's structures itself, because the library exports only its 20 `OSQP_API` functions.
+- **Design chosen (backend):** the HiGHS backend's pipeline (problem, model, one or two OSQP runs, answer) with each run read into plain data before its handle closes, and one small table from OSQP status to answer.
+- **Settings from the accuracy `a`:** polishing on, `:eps-abs` and `:eps-rel` at `a/100`, `:eps-prim-inf` and `:eps-dual-inf` at `a`, `:max-iter 100000`, `:check-termination 25`, `:adaptive-rho :kkt-error`, `:polish-refine-iter 10`. OSQP's default adaptive-rho rule did not converge on some small generated linear problems.
+- **Accuracy stated:** `max(a, 100 · max(eps-abs, eps-rel))` for a `:solved` answer, which is `a` under the backend's own settings; the larger of that and 100 times the largest of OSQP's residuals and gap for an answer taken with `accept-answer`. It is a measurement, not a proof.
+- **Where the build departs from or adds to the contract:**
+  - `continue` after an `-infeasible-inaccurate` status gives OSQP one more limit of iterations than the stretch before, not the same limit again: OSQP keeps no iterate in those statuses and starts from zero, so the same limit would never end.
+  - An unexported `osqp-undecided` (an `optimize-error`) for an OSQP status that is no answer, an infinity or NaN among an answer's numbers, or a certificate of zeros. No test problem reached it.
+  - "OSQP prints nothing unless `:verbose`" does not hold for OSQP's polishing notice and its `ERROR in …` lines, which go to the C standard output ([cl-stack-osqp#2](https://github.com/egao1980/cl-stack-osqp/issues/2)).
+  - Staged answers (strengths, `:lex`) state no accuracy, because the protocol's staged solution drops it ([optimize-protocol#15](https://github.com/egao1980/optimize-protocol/issues/15)), and on a few generated problems a later stage does not converge on the doubles held from the stage before ([optimize-protocol#5](https://github.com/egao1980/optimize-protocol/issues/5)): the caller then chooses `accept-answer`.
+- **Measured** (one run each, same machine): least-squares layout through the protocol's stages, exact QP backend against OSQP: 100 panels 741 ms and 1.9 ms, 200 panels 14.4 s and 4.5 ms, values equal to about `1e-11` relative; OSQP alone at 1000 panels 133 ms. Generated linear problem with 40 variables and 60 rows: simplex 1280 ms, HiGHS 3.3 ms, OSQP 70 ms (13625 iterations): for linear problems HiGHS is the native backend to use.
+- **Demo:** `cl-stack-demos/harness/optimize/osqp`, run on the published versions: a small QP with statistics; `judge` accepting the answer, refusing it for a stricter purpose, and `accept` with `use-backend` onto the exact QP backend; the layout and linear timings; infeasible, unbounded and `osqp-not-converged` with both restarts.
+- **Found, filed:** cl-stack-osqp#2 and optimize-protocol#15 above; the default criteria accept an unconverged answer whose stated accuracy is very coarse ([optimize-protocol#16](https://github.com/egao1980/optimize-protocol/issues/16)).
 ---
 
 ## Heuristic optimization
