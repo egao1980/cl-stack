@@ -4166,6 +4166,130 @@ Both packages are published for `windows-amd64` only. Linux and macOS overlays a
 - **Demo**: [`harness/ui-impeller-frame`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-frame) on the published versions, with `demo-output.txt` and the read-back picture `frame.png` written through image-protocol.
 - **The later slices are queue items**: UI2 [cl-stack#1237](https://github.com/egao1980/cl-stack/issues/1237), UI3 [cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238), UI4 [cl-stack#1239](https://github.com/egao1980/cl-stack/issues/1239), UI5 [cl-stack#1240](https://github.com/egao1980/cl-stack/issues/1240), UI6 [cl-stack#1241](https://github.com/egao1980/cl-stack/issues/1241), UIR [cl-stack#1214](https://github.com/egao1980/cl-stack/issues/1214).
 
+### UI2 contract (canvas-backend-impeller 0.1.0)
+
+Slice UI2 ([cl-stack#1237](https://github.com/egao1980/cl-stack/issues/1237)): canvas-protocol 0.12.0 draw lists drawn with Impeller, text measured on Impeller's paragraphs, images as textures. One system, `canvas-backend-impeller`, one package of the same name; repository [`egao1980/canvas-backend-impeller`](https://github.com/egao1980/canvas-backend-impeller). The sealed tests are the contract where this text and a test differ. Choices marked *lane* are this contract's and not the owner's; everything under "Measured" was read from one machine (Windows 11, SBCL 2.6.11, NVIDIA GeForce RTX 3060, the driver's OpenGL ES 3.2, cl-stack-impeller 1.4.0.0) and nowhere else.
+
+What the owner's words ask of this slice. "Keep native free core in impeller for now but check if it can be reused in IUP - then extract it to ui-backend-rendered": so nothing here knows a node tree, a window or an event; the system takes a draw list and a place to draw, and its errors are canvas-protocol's, so that a core written against canvas-protocol alone can sit on it. "Impeller - there's a new look in canvas - check that or mimic zed": the look is data of canvas-protocol (the theme) and arrives here already resolved into paints and text styles; this system owns no colour and no metric. "steer towards recomposable dynamic applications and AI agent interaction": the unit is a plain list that can be built, compared and replaced at any moment, the unsupported set is data an agent can read before it draws, and every picture can be read back as pixels or as an image-protocol image. "use full power of Lisp, datalog, sat etc": acceptance of a pixel is decided by canvas-protocol's judge (a Datalog program), never by a tolerance written here. "when creating UI demos we need to record them", "as videos": `render-draw-list-image` is the frame source; the frames of a demo come from the renderer's own framebuffer, not from the screen.
+
+**Dependencies.** `canvas-protocol` 0.12.0, `cl-stack-impeller` 1.4.0.0, `image-protocol` 0.4.0, `cffi`, `bordeaux-threads` (the last two are already in the closure). No window library: the caller makes an OpenGL ES context current and hands over a resolver, as `impeller:make-opengl-es-context` takes it. The tests add `cl-stack-sdl3` 3.4.22.0 for a hidden window.
+
+#### Conditions
+
+- `impeller-canvas-error` (a `canvas:canvas-error`): base of what this system signals itself. A failed native call stays `impeller:impeller-call-error`; a draw list that is not valid stays `canvas:invalid-draw-list`; an operation that cannot be drawn is `canvas:unsupported-draw-operation`.
+- `impeller-object-released`, reader `impeller-object-released-object`: a renderer, measurer, layout or texture was *used* after its release. *Lane, changed from the coordinator's decision 4:* releasing twice is not an error. Every release function answers true the first time and NIL afterwards, and `canvas:release-text-layout` on a released layout does nothing and answers NIL, as canvas-protocol's fixed measurer does; a core tested on the fixed measurer must not start failing on this one.
+- `impeller-wrong-thread`, readers `impeller-wrong-thread-object`, `-owner`, `-thread`: an entry was called on another thread than the one that made the object. One restart, `continue`: make the call on this thread anyway (the caller vouches that the owner is not running). *Lane:* there is no dispatcher here; marshalling to the UI thread is UI3's.
+
+#### The renderer
+
+- `make-impeller-renderer context resolver &key (paragraph-cache-size 256)` → an `impeller-renderer`, a `canvas:draw-renderer`. CONTEXT is an Impeller context and stays the caller's. RESOLVER maps a GL function name to its address. The calling thread owns the renderer. It makes its own measurer.
+- `release-impeller-renderer renderer` → true, then NIL. Releases its textures, its cached paragraphs, its measurer with every layout still alive, and its framebuffer; not the context. It must run before the Impeller context is released ([cl-stack-impeller#2](https://github.com/egao1980/cl-stack-impeller/issues/2)).
+- `with-impeller-renderer ((variable context resolver &rest options) &body body)`: make, run, release on every way out.
+- `impeller-renderer-context renderer` → the context it was made with.
+- `impeller-renderer-resources renderer` → a plist: `:framebuffers` (0 or 1 alive), `:framebuffers-made` (how many it ever made), `:textures` (textures alive that it owns, the per-rectangle ones below included), `:paragraphs` (paragraphs in its cache), `:layouts` (layouts alive of its measurer).
+- `canvas:renderer-measurer` → the renderer's `impeller-measurer`, the same object on every call. What it measures is what `:text` draws: one paragraph code for both.
+- `canvas:renderer-unsupported-features` → `((:dashes :rect :rounded-rect :oval :path))`: canvas-protocol's own form, the feature and the kinds it is unsupported on. `canvas:resolve-draw-list` takes this renderer as it is. Only features canvas-protocol names can be declared (any other entry is its `canvas-error`), so the image refusal below is not in the list (*lane*).
+- `canvas:render-draw-list renderer draw-list target &key (scale 1) width height` → the draw list as it was drawn (after the restarts below). TARGET is one of:
+  - a display-list builder (a foreign pointer from `ffi:impeller-display-list-builder-new`): the operations are appended between a save and a restore, with SCALE applied; nothing is flushed;
+  - the name of a GL framebuffer (an integer; 0 is the window's) with `:width` and `:height`, its size in pixels (a `type-error` without them): the list is drawn and flushed. Impeller clears the framebuffer to transparent first; what was there is gone (measured).
+- `draw-list-display-list renderer draw-list &key (scale 1)` → an Impeller display list, immutable, the caller's to release (`ffi:impeller-display-list-release`) before the context.
+- `render-draw-list-pixels renderer draw-list width height &key (scale 1)` → an array `(rows columns 4)` of `(unsigned-byte 8)`, rows = `(ceiling (* height scale))`, columns likewise, row 0 the top, red green blue alpha as the framebuffer holds them: **premultiplied**. Where nothing is drawn the pixel is `0 0 0 0`. The renderer keeps one framebuffer, uses it again while the size in pixels is the same and replaces it when the size changes.
+- `render-draw-list-image renderer draw-list width height &key (scale 1)` → the same picture as an image-protocol `:rgba` image, **straight** alpha.
+
+WIDTH, HEIGHT and every coordinate of a draw list are logical units; SCALE is pixels per unit (the display's factor), applied before the list's own transforms.
+
+The draw list is validated and every refusal is signalled **before** anything reaches the target: a refusal nobody answers leaves a builder as it was and the framebuffer untouched. Every refusal goes through `canvas:render-unsupported` (restarts `canvas:skip-operation` and `canvas:use-placeholder`, condition `canvas:unsupported-draw-operation` with the renderer, the operation, an index and the feature); this system writes no restart of its own. There are two refusals:
+
+- `:dashes`, declared: a dashed stroke on `:rect`, `:rounded-rect`, `:oval` or `:path`. Impeller's C interface has no path effect; it draws a dashed *line* only. A dashed `:line` is drawn, with any dash list and offset. These are what `canvas:resolve-draw-list` refuses for this renderer, in the order of the list, each with its index in the list given.
+- `:image-source`, not declared: the source of an `:image` is neither an image-protocol image nor an `impeller-texture`. The renderer calls `canvas:render-unsupported` itself with `:feature :image-source` (the documented use of that function). *Lane:* its index is the operation's index in the list given when no operation before it was replaced; when one was, the index may be the one in the list given or the one in the list after `resolve-draw-list` (an implementation may resolve the dashes first and then look at the images, or do both in one pass). The order between a `:dashes` and an `:image-source` refusal of one list is not specified either. Both follow from the gap written down below; the tests pin only what both readings share.
+
+Everything else of canvas-protocol 0.12.0 is drawn: all 41 conformance cases pass on the prototype, shadows and blurs included.
+
+#### Drawn text
+
+`:text` is drawn with the paragraph the measurer lays out for the same string, style and width, so glyphs are where the measurer's boxes are. canvas-protocol's two text conformance cases ask only where ink is and are passed by a renderer that draws a box in place of the glyphs ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55)), so the sealed tests of this system pin the ink itself, with canvas-protocol's `:ink` rule over boxes the measurer answers:
+
+- **The ink rule** (*lane*; the only margin used): text drawn at a whole point at scale 1 puts its ink inside its layout's box, rounded outward to whole pixels and grown by one pixel (the antialiasing of an edge).
+- Every index of a string that is not white space has ink in the box of its cluster: canvas-protocol's nine measurer samples (Latin, Cyrillic, CJK, Arabic, a ZWJ family, a flag, a skin-tone emoji, an astral character, several lines), with string indices.
+- Glyphs, not a filled box, a frame or a bar: an upright capital has ink in the middle third of its line between its own edges and none in the two rows under the top of the line; a space has none; `HHHH` and `LLLL` in a monospaced font have the same boxes and different pictures, an `L` with nothing in its right third above the foot and an `H` with a stem there.
+- The ink has the style's colour: pixels of exactly that colour, none of another text's.
+
+#### Images
+
+- `image-texture renderer image` → the `impeller-texture` of an image-protocol image: uploaded once, the same object for the same (`eq`) image afterwards. An image in a draw list goes the same way. The image must not be changed afterwards.
+- `adopt-texture renderer handle width height` → an `impeller-texture` around an Impeller texture the caller made (video frames, an atlas). The renderer takes over the caller's reference. WIDTH and HEIGHT are given because Impeller cannot be asked for them.
+- `impeller-texture-width`, `impeller-texture-height` (also after release), `impeller-texture-handle` (signals after release).
+- `release-impeller-texture texture` → true, then NIL. A released texture in a draw list signals `impeller-object-released`.
+- Pixels of an image are straight alpha and are premultiplied on upload. Sampling is linear. With a source rectangle, colour from outside the rectangle does not come in: the texels the rectangle touches become a texture of their own, made once per rectangle and released with the image's texture (*lane*; Impeller has no strict source constraint). An adopted texture has no pixels to cut, so its source rectangle is sampled as Impeller samples it and its border takes up to half a texel from outside.
+
+#### The measurer
+
+- `make-impeller-measurer` → an `impeller-measurer` (a `canvas:text-measurer`) with a typography context of its own. It needs no window, no GL context and no renderer. The calling thread owns it.
+- `release-impeller-measurer measurer` → true, then NIL; releases every layout still alive. `with-impeller-measurer ((variable) &body body)`.
+- `impeller-measurer-layout-count measurer` → layouts alive.
+- `canvas:measurer-capabilities` → `:cluster-boxes :hit-testing :word-ranges :bidi`: Impeller gives all four.
+- `canvas:layout-text` → an `impeller-layout` (a `canvas:text-layout`) that owns a native paragraph until `canvas:release-text-layout`. All queries of canvas-protocol answer in **string indices**; Impeller's UTF-16 offsets never leave this system.
+- `*generic-font-families*`: an alist, generic name → the families tried for it; no families means Impeller's default font. Initially `sans-serif`, `system-ui`, `ui-sans-serif` → the default; `serif`, `ui-serif` → Times New Roman, Georgia; `monospace`, `ui-monospace` → Consolas, Cascadia Mono, Courier New.
+
+Rules of a layout (*lane* where canvas-protocol is silent):
+
+- **Families.** The style's family list is walked from the front; the first family that is installed is used; a generic name stands for its entry of `*generic-font-families*`; nothing installed means the default font. Whether a family is installed is found by measuring (Impeller has no font query).
+- **Weight** goes to the nearest hundred; **slant** `:italic` or `:normal`.
+- **Lines** cover the string: the first starts at 0, each starts where the one before ended, the last ends at the length; a line's `:end` includes its line break. An empty string has one line, 0 to 0, with the font's line height and width 0.
+- **Width** of a layout is its widest line. Unwrapped, the alignment happens inside that width rounded up to a whole unit.
+- **A box** takes its horizontal extent from the cluster and its vertical extent from the line, so every box lies inside its line. Every index of a cluster answers the cluster's box. The index equal to the length answers a zero-width box where the caret goes after the last character.
+- **`text-index-at`** always answers: the point is clamped to the nearest line, then to its nearest cluster.
+- **`text-word-range`** follows Impeller's word boundaries (UAX #29); a space is a word of its own.
+- `:slant :oblique` is refused by canvas-protocol; `:align :justify` is laid out as `:start`.
+
+The measurer does not call `unicode-protocol` at all: clusters and words come from Impeller.
+
+#### Threading and lifetime
+
+- GL and Impeller calls belong to one thread. Every entry that takes a renderer, a measurer, a layout or a texture checks the calling thread first and signals `impeller-wrong-thread` otherwise. The plain readers do not check.
+- Every entry masks the float traps itself; callers need no `with-impeller-float-traps`.
+- Order of release: layouts and textures (or just their owner), the renderer, display lists the caller holds, the Impeller context, then the GL context. A release in the wrong order is not detected here.
+- A paragraph cache of at most `:paragraph-cache-size` entries (0: none) serves `:text` operations; `:paragraphs` never exceeds it.
+
+#### Measured
+
+- **Fonts.** `ImpellerParagraphStyleSetFontFamily` takes one name. A comma list is not parsed, CSS generic names are not resolved, an unknown family falls back to the default (Segoe UI metrics) with no report. Weight is one of nine. Hence the walk above.
+- **Glyph bounds.** `ImpellerGlyphInfoGetGraphemeClusterBounds` exchanges x and y (as UI1 found); the box's vertical origin is 0.28 above the line and its height 21.28 on a line of 21. Corrected here; nothing was reported upstream.
+- **Empty text.** A paragraph of the empty string has no line, height 21 at size 16, and its longest line reads -3.4e38.
+- **Wrapping narrower than a cluster.** Given less width than one cluster, the paragraph breaks *inside* the cluster (the family emoji into three lines, a flag into its two regional indicators), and half the width can give more lines than a quarter. canvas-protocol 0.12.0 as published does not specify that case and its measurer conformance never wraps narrower than the widest cluster; **the Impeller measurer passes `run-measurer-conformance` with no failure** (the prototype: NIL, on the measurer alone and on a renderer's), and the contract seals exactly that. The tests also seal, at widths that hold the widest cluster, that a cluster is not split and a narrower width gives no fewer lines.
+- **Bidi and clusters.** Arabic answers `:rtl` with x falling; a ZWJ family, a flag and a skin-tone emoji are one cluster each; CJK is one word a character.
+- **Pixels.** A wrapped framebuffer is cleared by Impeller on every draw. Read-back is premultiplied: red at alpha 1/5 reads `51 0 0 51`. Straight texels must be premultiplied before upload: `0 128 0` at alpha 51 over white reads `204 230 204`.
+- **Edges.** An axis-aligned rectangle is not antialiased on this surface: a pixel is drawn when its centre is inside (a rectangle from 4.5 fills column 4; from 4.25 to 10.25 fills row 4 and not row 10). Glyphs are antialiased in grey, with no colour fringe.
+- **Texture contents** are copied at creation: the buffer can be freed as soon as `ImpellerTextureCreateWithContentsNew` returns (observed, not documented).
+- **GL objects.** Deleted textures leave the context at the next draw, not at release. The glyph atlas adds textures as new glyphs appear.
+- **Time.** 300 frames of 400 by 300 with a rectangle and a changing text, drawn and read back: 0.73 s. 2,000 layouts of a short label: 0.09 s.
+
+#### What UI3 gets
+
+A renderer for a draw list at a scale factor into the window's framebuffer (`render-draw-list` with name 0), a display list to keep between frames, the measurer for layout before drawing, textures for images, pixels and images for tests and for the recorded demos, a resource count to assert on, and conditions that are canvas-protocol's. What it does not get: a frame loop, damage tracking, a dispatcher, or antialiased rectangle edges at fractional positions (lay out on whole pixels).
+
+#### Gaps found in other libraries (not worked around here)
+
+- canvas-protocol: a renderer cannot declare a refusal of its own. `renderer-unsupported-features` takes only the feature names canvas-protocol knows (`(canvas:make-recording-renderer :unsupported '(:image-source))` is a `canvas-error`, and so is `resolve-draw-list` on a renderer that answers such a list), and `resolve-draw-list` has no place for a renderer's own test of one operation. So "this image source is not mine" is a second pass outside `resolve-draw-list`, and the index of such a refusal cannot be the given list's once an earlier operation was replaced, short of doing again here what `resolve-draw-list` does. What would close it: a generic the resolver asks for each operation (renderer, operation → a feature or NIL), or leave for a renderer to name features of its own.
+- canvas-protocol: dash geometry (the on pieces of a dashed line from the dash list and the offset) is every renderer's and has no export; this system computes it for `:line`.
+- canvas-protocol: the two text conformance cases are passed by a renderer that draws a box where the text is ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55), known). On this prototype a renderer that draws nothing for text fails them; a filled box, a frame and a bar pass.
+- cl-stack-impeller / Impeller: no font query, one family name, no texture size, no path effect, no strict source rectangle; glyph bounds with x and y exchanged.
+
+Fixed in the published canvas-protocol 0.12.0 and no longer gaps: an unsupported feature on some kinds only; the measurer conformance wrapping narrower than a cluster.
+
+#### The sealed tests
+
+81 cases in seven files, `tests/measurer-test.lisp` (26), `renderer-test.lisp` (20), `conformance-test.lisp` (3), `unsupported-test.lisp` (7), `image-test.lisp` (7), `text-test.lisp` (17, nine of them one case a script) and `chart-test.lisp` (1), with the helpers `tests/support.lisp` and `tests/support-more.lisp`. Rules they follow (*lane*):
+
+- **One thread, one session a case.** GL, SDL and Impeller calls belong to one thread, and a live image evaluates on a different worker thread each time. So every case that draws opens its whole session inside one call, on the thread that runs it: `with-renderer` (`tests/support.lisp`) opens SDL, a hidden window with an OpenGL ES 3.0 context, an Impeller context and a renderer, runs the body, and takes them down in the order renderer, Impeller context, GL context, window, SDL ([cl-stack-impeller#2](https://github.com/egao1980/cl-stack-impeller/issues/2)). There is no session that outlives a case and no thread of the suite's own. The measurer cases open nothing.
+- **Rows.** The first row `glReadPixels` gives is the bottom of the picture; every array and image this system answers has row 0 at the top. A case with a picture that is not symmetric pins it for the pixels and for the image.
+- **Pixels are judged** by exact equality where Impeller is exact (axis-aligned fills on whole pixels, texels at their own size), and otherwise by canvas-protocol's judge alone (`judge-draw-probe`, `run-draw-conformance`). No test holds a tolerance for a pixel. Lengths of a layout are compared within a hundredth of a unit (single floats from Impeller).
+- **Fonts** are what Windows 11 ships, and a case states a rule, not a number of one font: the default font is proportional (`iiii` narrower than `WWWW`); `monospace` resolves to a family in which they are equally wide; Consolas is installed and is not the default; a family that does not exist is passed over; a wrap width is made from a measured word (`hello` and two units), not written down. Named in tests: Consolas, Times New Roman, and whatever the system gives for Cyrillic, CJK, Arabic and emoji.
+- **Resources are asserted two ways**: by `impeller-renderer-resources` and `impeller-measurer-layout-count`, and by asking the GL context which framebuffer and texture names are alive.
+- **Proved before sealing**, in one live image: with the stubs all 81 cases fail, each on the stub's "not implemented" error; on a throwaway prototype (never committed) all 81 pass, twice in a row; and twenty-four deliberately wrong variants of the prototype each fail the cases named for them (rows not flipped, an image handed out premultiplied, straight texels uploaded, UTF-16 offsets as indices, scale ignored, clips ignored, text as nothing, a box, boxes a cluster, a frame, a bar, a source rectangle ignored or bleeding, layouts, textures and framebuffers leaked, a cache without bound or without hits, the thread check missing, dashes skipped silently or drawn solid, exchanged glyph bounds, transforms in the wrong order, colours premultiplied twice).
+
+Measured on one machine and sealed all the same, so another GPU or driver may differ: rectangle edges on whole pixels are exact (no antialiasing); a texel drawn at its own size is its pixel exactly; `51 0 0 51` for red at a fifth; glyph stems at size 64 hold pixels of exactly the text colour; the same text drawn twice gives the same pixels.
+
 ### The look and the core's home (2026-12-25)
 
 The owner on questions 4 and 5: "Impeller - there's a new look in canvas - check that or mimic zed. Keep native free core in impeller for now but check if it can be reused in IUP - then extract it to ui-backend-rendered". What follows is the check; the choices marked *lane* are this contract's. Read for it: canvas-protocol at `93b9a15` (0.9.1), ui-backend-iup at `c2c72fd`, cl-stack-iup at `09c26c5`, and IUP's public headers and documentation at the commit cl-stack-iup pins. Nothing was built or run.
