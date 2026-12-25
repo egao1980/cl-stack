@@ -1,7 +1,7 @@
 # Collab: agents that share machines and repositories
 
 **Issues:** [#1211](https://github.com/egao1980/cl-stack/issues/1211) (this brief) · [collab-protocol#1](https://github.com/egao1980/collab-protocol/issues/1) (slice 1)  
-**Current (2026-12-25):** `collab-protocol` **0.1.1**: presence, version reservations, message board and work queue on a thread-safe in-memory store, plus a conformance suite for backends.
+**Current (2026-12-25):** `collab-protocol` **0.2.0**: presence, version reservations, message board and work queue on a thread-safe in-memory store, plus a conformance suite for backends. `collab-backend-sql` **0.1.0**: the same records in SQLite ([collab-backend-sql#1](https://github.com/egao1980/collab-backend-sql/issues/1)).
 
 Several coding agents on one or more hosts need to know who works where, which version number a lane is about to publish, what was just published, and which host can run a job another lane needs. `collab-protocol` keeps those records. **It never runs a task**: an agent takes a task, does the work on its own host and reports the result.
 
@@ -12,7 +12,7 @@ Several coding agents on one or more hosts need to know who works where, which v
 | Decision | Choice |
 |----------|--------|
 | Shape | One package `collab-protocol`. Every op is a generic function whose first argument is a store (`collab-store`). Backends subclass it and specialise every op. |
-| Stores | `memory-store` now (`make-memory-store &key clock lease`). `collab-backend-sql` (on `sql-protocol`) next. MCP server `collab-mcp`, one tool `collab`. |
+| Stores | `memory-store` (`make-memory-store &key clock lease`). `sql-store` in `collab-backend-sql` (on `sql-protocol`, SQLite, plain tables). MCP server `collab-mcp`, one tool `collab`. |
 | Refusals | Advisory everywhere (warn and carry on) except version reservation, which refuses. |
 | Data | Every `offers` / `needs` / `data` argument is plain data (`plain-data-p`): what a SQL row or a JSON body can carry. No op reads, parses or acts on a message or a task. |
 | Time | A store reads its own clock (a function → seconds). A record is live while `now < expires-at`. |
@@ -23,7 +23,7 @@ Several coding agents on one or more hosts need to know who works where, which v
 
 ## collab-protocol
 
-**Repo:** [egao1980/collab-protocol](https://github.com/egao1980/collab-protocol) · **Status:** 0.1.1, alpha
+**Repo:** [egao1980/collab-protocol](https://github.com/egao1980/collab-protocol) · **Status:** 0.2.0, alpha
 
 ```lisp
 (let ((store (collab-protocol:make-memory-store)))
@@ -59,12 +59,33 @@ Several coding agents on one or more hosts need to know who works where, which v
 
 ### Conformance suite
 
-System `collab-protocol/conformance`. A backend's test-op calls `(collab-protocol/conformance:run-conformance factory)`, where `factory` is `(&key clock lease)` → a fresh empty store. 73 cases on `memory-store` (0.1.1).
+System `collab-protocol/conformance`. A backend's test-op calls `(collab-protocol/conformance:run-conformance factory)`, where `factory` is `(&key clock lease)` → a fresh empty store. 76 cases on `memory-store` (0.2.0).
+
+Helpers for backends (0.2.0), so every store keeps the same rules: `version-string-p` (type `version-string`), `version<`, `same-path-p`, `path-inside-p`.
+
+---
+
+## collab-backend-sql
+
+**Repo:** [egao1980/collab-backend-sql](https://github.com/egao1980/collab-backend-sql) · **Status:** 0.1.0, alpha · **Demo:** [harness/collab](https://github.com/egao1980/cl-stack-demos/tree/main/harness/collab) section 5
+
+```lisp
+(collab-backend-sql:with-sql-store (store :database-name "/w/collab.db")
+  (collab-protocol:post-task store "Run the suite on Windows." "fix-42" :needs '(:os "windows")))
+;; another process, same file
+(collab-backend-sql:with-sql-store (store :database-name "/w/collab.db")
+  (collab-protocol:take-task store "win-1" :offers '(:os "windows")))
+```
+
+- `(make-sql-store &key database-name connection clock lease busy-timeout poll-interval ensure-schema)`, `close-store`, `with-sql-store`. SQLite only in 0.1.0.
+- Plain tables, one per record kind; `ensure-schema` is idempotent, the version is in `collab_schema` (`+schema-version+` = 1, `schema-version`). A newer database: `schema-version-mismatch`.
+- Each write is one IMMEDIATE transaction; conditions come after the commit. Plain data is stored as sexp text and read back with `sexp-protocol`'s safe reader.
+- `wait-messages` wakes at once for a post through the same object, within `poll-interval` (default 1/4 s) for one through another object or process.
+- Passes the conformance suite (71 cases) plus 9 SQL cases.
 
 ---
 
 ## What is next
 
-- `collab-backend-sql`: the store on `sql-protocol`, same conformance suite.
 - `collab-mcp`: the MCP server, one tool `collab` with ops.
 - Task leases and expiry, needs matching in Datalog, write policy.
