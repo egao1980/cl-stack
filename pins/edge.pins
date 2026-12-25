@@ -314,7 +314,7 @@
   ("toml-protocol" "0.2.3")
   ("toml-backend-tomlet" "0.2.3")
   ;; IO / system information
-  ("io-socket" "0.13.0")
+  ("io-socket" "0.14.0")
   ("dns-protocol" "0.14.0")
   ("dns-backend-stub" "0.2.0")
   ("dns-backend-doh" "0.3.0")
