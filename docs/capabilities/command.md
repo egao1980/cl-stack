@@ -184,7 +184,7 @@ Fixtures: one small command set (an item list with rename, delete, move, search)
 Each of these stays as proposed below and goes to a later slice:
 
 - The data form (`invocation->data`), with K1, where the tool adapter needs it. An invocation is already a plain list.
-- Validating a result against `:returns`. 0.1.0 stores the type (`command-returns`). schema-protocol 0.3.6 validates a value only as a field of a schema class, not against a bare type; the missing interface is filed on schema-protocol.
+- Validating a result against `:returns`. 0.1.0 stores the type (`command-returns`). schema-protocol 0.6.0 has `validate-value` for it (schema-protocol#31; command-protocol 0.1.1 checks arguments with it); the result check is command-protocol#4.
 - Scope and overrides, the `standard` group, key-binding resolution (O19), slots (O20), the picker (O21): their own slice after K0 (open question 8).
 - A shared fixture system for consumers' tests: when the first consumer needs it.
 - i18n keys for labels and documentation: strings only in 0.1.0.

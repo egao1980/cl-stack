@@ -80,7 +80,7 @@
   ("log4cl" "1.1.4")
   ("vom" "0.1.4")
   ;; Schema
-  ("schema-protocol" "0.5.0")
+  ("schema-protocol" "0.6.0")
   ("schema-protocol-json" "0.7.0")
   ("schema-protocol-proto" "0.5.1")
   ("schema-protocol-xsd" "0.2.0")
