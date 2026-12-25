@@ -226,6 +226,23 @@ Five new files in `revision-backend-git/tests`, plus `v1-support`. That makes **
 - Replaying merge commits; interactive rebase; `rebase-diff` through `replay` (diff values stay with diff-protocol)
 - Network, signing, GC, `update-ref --stdin` transactions (as in V0); jj (V2); composite-revision parts (V3)
 
+## Remotes (0.6.0)
+
+[revision-backend-git#13](https://github.com/egao1980/revision-backend-git/issues/13). Backend-level API in `stack-rev-git`; refspecs are git's syntax. Lifted into revision-protocol once revision-backend-jj has the same operations ([revision-backend-jj#16](https://github.com/egao1980/revision-backend-jj/issues/16)).
+
+```lisp
+(clone-repository url path &key bare branch depth git env permit-force progress) ; → git-store
+(fetch-remote store &key (remote "origin") refspecs prune progress)               ; → list of remote-update
+(push-remote store &key (remote "origin") refspecs progress)                      ; → list of remote-update
+```
+
+- All three parse git's `--porcelain` output into `remote-update` values: `ref`, `old`, `new`, `status` (`:new :fast-forward :forced :deleted :up-to-date`). Fetch lists only changed refs; push lists up-to-date ones too.
+- Push: `:refspecs` required; `ls-remote` records the remote's ids first. A rejected ref signals `push-rejected` (a `revision-error`: `remote`, `ref`, `reason`).
+- Restart `revision-protocol:force` on `push-rejected`, only when `permit-force-p` holds for the refspec destination; it retries with `--force-with-lease=<ref>:<id seen>`, never bare `--force`.
+- `:progress` is `(phase done total)` from git's `--progress` lines, called after git exits (live progress: [revision-backend-git#21](https://github.com/egao1980/revision-backend-git/issues/21)).
+- Tests: `remote-test`, 9 cases against a local bare remote over `file://`.
+- Open: credentials through secrets-protocol and an auth-failure condition ([revision-backend-git#18](https://github.com/egao1980/revision-backend-git/issues/18)); a `+` refspec skips the force gate ([revision-backend-git#20](https://github.com/egao1980/revision-backend-git/issues/20)).
+
 ---
 
 ## Implementation tasks
