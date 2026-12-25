@@ -49,7 +49,7 @@ A dual-era **client** prefers modern. It falls back to legacy as described above
 |-------|------|
 | Protocol | [`egao1980/mcp-protocol`](https://github.com/egao1980/mcp-protocol) **0.2.0** |
 | stdio (A) | [`egao1980/mcp-backend-stdio`](https://github.com/egao1980/mcp-backend-stdio) **0.1.1** |
-| Streamable HTTP (B) | [`egao1980/mcp-backend-streamable-http`](https://github.com/egao1980/mcp-backend-streamable-http) **0.7.0** |
+| Streamable HTTP (B) | [`egao1980/mcp-backend-streamable-http`](https://github.com/egao1980/mcp-backend-streamable-http) **0.8.0** |
 | Interop canary | [`egao1980/mcp-parity`](https://github.com/egao1980/mcp-parity): Lisp ↔ FastMCP 3 and the official Node SDK v2 (stdio and Streamable HTTP) |
 
 ## Protocol surface
@@ -123,9 +123,9 @@ Issues [#27](https://github.com/egao1980/mcp-backend-streamable-http/issues/27),
 | **Stock helper** | `(bearer-authenticator tokens)`: alist or hash table, token → non-NIL principal, copied; every token compared with `secrets-protocol:constant-time-equal` |
 | **Server backend** | `*http-server-backend*`, or http-server-backend-async (declared) when NIL. The `/hunchentoot` subsystem and `mcp-http-server-required` are gone |
 
-## Streamable HTTP client: SSE as it arrives, GET stream, legacy HTTP+SSE (mcp-backend-streamable-http 0.8.0, locked)
+## Streamable HTTP client: SSE as it arrives, GET stream, legacy HTTP+SSE (mcp-backend-streamable-http 0.8.0)
 
-Issue [#11](https://github.com/egao1980/mcp-backend-streamable-http/issues/11). Contract: branch `agent/sse-stream-contract-9c41` (team-solve), sealed tests `tests/stream-test.lisp`. Needed by cl-stack-code H3e-2b (sampling / elicitation from HTTP servers).
+Issue [#11](https://github.com/egao1980/mcp-backend-streamable-http/issues/11). Shipped in 0.8.0 (PR [#29](https://github.com/egao1980/mcp-backend-streamable-http/pull/29)); tests `tests/stream-test.lisp`. Demo: `cl-stack-demos/harness/mcp-http-stream`. Needed by cl-stack-code H3e-2b (sampling / elicitation from HTTP servers).
 
 | Topic | Rule |
 |-------|------|
