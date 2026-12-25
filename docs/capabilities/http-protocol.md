@@ -443,11 +443,11 @@ Client `:defaults` keys; a missing key reads the special; NIL = no limit. Every 
 
 For server backends on the stack's own sockets (http-server-protocol#49). Binary `(unsigned-byte 8)` streams, field octets ISO-8859-1.
 
-- `read-request-head stream &key max-head-octets` → `(values method target version headers)`, NIL at clean EOF. Headers `(name . value)`, names lower-cased, order and repeats kept; the stream is left at the first body octet. `*max-request-head-octets*` 65536.
+- `read-request-head stream &key max-head-octets` → `(values method target version headers)`, NIL at clean EOF. Headers `(name . value)`, names lower-cased, order and repeats kept; the stream is left at the first body octet. `*max-request-head-octets*` 65536 (a positive integer, 0.13.0).
 - Strict RFC 9112: CRLF only, no obs-fold, no space before the colon, HTTP/1.1 needs exactly one Host.
 - Refusals: `http-request-error` (`request-error-status`) → `bad-request-line` (400 / 505), `bad-header-field`, `incomplete-request-head` (400), `request-head-too-large` (431), `bad-body-framing` (400 / 501), `bad-request-body` (400). Reports never show values.
-- `request-body-framing headers` → `:none` / `:length n` / `:chunked` (RFC 9112 §6.3).
-- `make-chunked-input-stream stream`, `make-content-length-input-stream stream length`: the body, then EOF; the connection stream stays open, right after the body.
+- `request-body-framing headers` → `:none` / `:length n` / `:chunked` (RFC 9112 §6.3). 0.13.0: a repeated Content-Length field is 400, equal values too; a list in one field still reads.
+- `make-chunked-input-stream stream &key max-line-octets`, `make-content-length-input-stream stream length`: the body, then EOF; the connection stream stays open, right after the body. 0.13.0: `*max-chunk-line-octets*` 8192 bounds each chunk-size line and the trailer section (`bad-request-body` over it).
 - `make-chunked-output-stream stream &key trailers buffer-size`, setf-able `chunked-output-stream-trailers`; `close` writes the last chunk and trailers, `close :abort t` writes nothing.
 - `write-response-head stream status headers &key version reason`: one write, no flush; a bad name or value is refused before any octet.
 
