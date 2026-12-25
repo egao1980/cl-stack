@@ -149,6 +149,8 @@ Restarts are established **around each field** inside `parse`. They are live whe
 
 The other field restarts are `skip-field` and `use-default`.
 
+On a `list`, `vector` or `sequence` slot the hook runs once with the whole parsed container, `()` included, never per element (0.9.0, schema-protocol#41). It is skipped when the field already has an issue.
+
 ---
 
 ## What not to do
