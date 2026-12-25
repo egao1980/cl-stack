@@ -106,7 +106,7 @@ Decided (user, 2026-12-24): heuristic optimization is part of this design too. T
 
 | Slice | Delivers | Needs |
 |-------|----------|-------|
-| **OP7** | optimize-protocol minor: `project`, `entails-p`, `implied-bounds`; on the simplex backend | OP0 |
+| **OP7** | optimize-protocol minor: `project`, `entails-p`, `implied-bounds`; on the simplex backend. **Built (2026-12-25):** `optimize-protocol` 0.6.0 and `optimize-backend-simplex` 0.3.0. For CL0: `store-entails-p` is `entails-p` (its evidence names the row ids, for `explain`); `store-project` is `project`, whose result is canonical, so two answers are the same exactly when their `problem-form`s are `equal` (subsumption of one by another is `entails-p` per row); `fact-bounds` is `implied-bounds`; give projections a `:budget`. With integer variables all three answer about the relaxation (CL3). See [optimize.md](optimize.md#op7-contract-optimize-protocol-060-optimize-backend-simplex-030) | OP0 |
 | **CL0** | `constraint-logic-protocol` 0.1.0 and `constraint-logic-backend-datalog` 0.1.0: `:where`, constrained facts, `query`, `holds-p`, bounds and samples, `explain`, `why-not`, subsumption, the static termination check, the budget. Demo | OP7; logic-protocol |
 | **CL1** | incremental `update` with deltas | CL0; optimize sessions (OP1) |
 | **CL2** | optimisation in queries, strengths | CL0; OP1 |
