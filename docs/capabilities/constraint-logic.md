@@ -2,7 +2,7 @@
 
 **Decided (user, 2026-12-24):** linear constraints inside rule bodies (constraint Datalog) are added "as an extension protocol that builds on top of logic and optimization".
 **Builds on:** [logic-protocol](logic.md) (terms, rules, facts, `update`, `explain`) · [optimize-protocol](optimize.md) (linear expressions, constraints, exact solving, cores, certificates)
-**Status:** brief **draft**, for review. Nothing is built. Everything below the decision line is this brief's proposal. Built with **team-solve**, in its own repositories.
+**Status:** **CL0 is built and published:** `constraint-logic-protocol` 0.1.1 and `constraint-logic-backend-datalog` 0.1.0, see [As built](#as-built). CL1 to CL4 are not built. Everything below the decision line is this brief's proposal, and the readings in the CL0 contract are the lane's, for review. Built with **team-solve**, in its own repositories.
 
 Datalog derives facts about known values. optimize-protocol finds values for unknown numbers. Neither can state a relation that holds for a *range* of numbers and reason with it. This protocol can:
 
@@ -22,8 +22,8 @@ Datalog derives facts about known values. optimize-protocol finds values for unk
 
 | System | Repo | Role | Slice |
 |--------|------|------|-------|
-| `constraint-logic-protocol` (nick `stack-clp`) | new `egao1980/constraint-logic-protocol` | Rules with `:where` constraint literals; constrained facts (a fact pattern plus a constraint set); queries whose answers are constraint sets; `explain`; conditions. The constraint-store generic functions. No backend inside | **CL0** |
-| `constraint-logic-backend-datalog` | new `egao1980/constraint-logic-backend-datalog` | Bottom-up evaluation over constrained facts, on logic-protocol's terms and stratification and on an optimize-protocol backend for the constraint store | **CL0** |
+| `constraint-logic-protocol` (nick `stack-clp`) | [`egao1980/constraint-logic-protocol`](https://github.com/egao1980/constraint-logic-protocol) | Rules with `:where` constraint literals; constrained facts (a fact pattern plus a constraint set); queries whose answers are constraint sets; `explain`; conditions. The constraint-store generic functions. No backend inside | **CL0** |
+| `constraint-logic-backend-datalog` | [`egao1980/constraint-logic-backend-datalog`](https://github.com/egao1980/constraint-logic-backend-datalog) | Bottom-up evaluation over constrained facts, on logic-protocol's terms and stratification and on an optimize-protocol backend for the constraint store | **CL0** |
 | optimize-protocol minor | [`egao1980/optimize-protocol`](https://github.com/egao1980/optimize-protocol) | What the store needs and OP0 lacks: `project` (eliminate variables), `entails-p`, `implied-bounds` | **OP7** in [optimize.md](optimize.md) |
 | incremental evaluation | the backend | `update` with deltas of constrained facts | **CL1** |
 | optimisation in queries | the protocol and backend | `(:minimize e)` / `(:maximize e)` over an answer's constraint set; strengths | **CL2** |
@@ -84,6 +84,7 @@ So the protocol states what it guarantees:
 - **Subsumption.** A new constrained fact that one existing fact already covers is dropped. This makes many recursive programs terminate, not all.
 - **Non-recursive use of constraints always terminates.** A program in which no constraint variable flows through a recursive cycle is checked statically and needs no budget.
 - **Otherwise a budget.** Evaluation of a recursive constrained component runs under a step budget; running out signals `constraint-logic-budget-exceeded` and returns what was derived, marked incomplete. No silent approximation.
+- **And a size limit** (as built, 0.1.1). The step budget bounds the number of facts, not the size of their numbers. A derived fact whose numbers pass `*constraint-logic-size-limit*` stops the evaluation the same way, with the reason `:size`. See [Changes after the seal](#changes-after-the-seal).
 
 ### Termination: what the sources say
 
@@ -117,9 +118,11 @@ Decided (user, 2026-12-24): heuristic optimization is part of this design too. T
 - **policy-protocol.** Numeric conditions in policies today compare known values. With this, "may spend up to the remaining budget" can be analysed for ranges of values, which [agent-policy](agent-policy.md) lists as needing more than the finite domain.
 - **SAT.** Boolean structure over constraint atoms beyond what rules give is SMT and stays out; CL3 covers integer and Boolean variables through optimize-protocol.
 
-## CL0 contract: constraint-logic-protocol 0.1.0, constraint-logic-backend-datalog 0.1.0
+## CL0 contract: constraint-logic-protocol 0.1.1, constraint-logic-backend-datalog 0.1.0
 
 Queue item [cl-stack#1192](https://github.com/egao1980/cl-stack/issues/1192). Where this section differs from the sketch above, this section decides for 0.1.0. The tests in `constraint-logic-protocol/tests` and `constraint-logic-protocol/conformance` are the specification where this text is silent.
+
+This text was sealed before the build, for 0.1.0 of both systems. Later decisions changed it in places. Each such sentence is corrected where it stands, marked with the version, and listed under [Changes after the seal](#changes-after-the-seal). The current protocol is 0.1.1. What was published and measured is under [As built](#as-built).
 
 **What the owner said** (2026-12-24): asked "can constraints be datalog?", then "3. yes add as an extension protocol that builds on top of logic and optimization"; "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"; "we can include optimization based on heuristics too into the design of both protocol"; "On inexact optimization - have logical checker for "good enough"".
 
@@ -132,10 +135,10 @@ Queue item [cl-stack#1192](https://github.com/egao1980/cl-stack/issues/1192). Wh
 
 ### Systems
 
-- `constraint-logic-protocol` 0.1.0 (package `constraint-logic-protocol`, nickname `stack-clp`; `src/`). Depends on `logic-protocol` (0.9.0 or later) and `optimize-protocol` (0.6.0 or later) and uses only what they export. No backend of either family is loaded by it. The package uses neither protocol's package: `make-program`, `query`, `explain`, `project` and others exist there too.
+- `constraint-logic-protocol` 0.1.1, after 0.1.0 (package `constraint-logic-protocol`, nickname `stack-clp`; `src/`). Depends on `logic-protocol` (0.9.0 or later) and `optimize-protocol` (0.6.0 or later) and uses only what they export. No backend of either family is loaded by it. The package uses neither protocol's package: `make-program`, `query`, `explain`, `project` and others exist there too.
 - `constraint-logic-protocol/conformance` (package of that name; `tests/conformance/`): `(run-conformance backend) → boolean`, the suite every backend runs on itself. It depends on `logic-backend-datalog` and `optimize-backend-simplex`, which are its oracles.
 - `constraint-logic-protocol/tests` (`tests/`): the protocol's own tests, on a stand-in backend where one is needed. Depends on `optimize-backend-simplex`.
-- `constraint-logic-backend-datalog` 0.1.0 (its own repository; package of that name). Depends on `constraint-logic-protocol`, `logic-protocol`, `optimize-protocol` and `optimize-backend-simplex`. Loading it sets `*constraint-logic-backend*` to a `datalog-backend` when it is NIL, so `(asdf:load-system "constraint-logic-backend-datalog")` is enough to run a program.
+- `constraint-logic-backend-datalog` 0.1.0 (its own repository; package of that name). Depends on `constraint-logic-protocol` (0.1.1 or later), `logic-protocol`, `optimize-protocol` and `optimize-backend-simplex`. Loading it sets `*constraint-logic-backend*` to a `datalog-backend` when it is NIL, so `(asdf:load-system "constraint-logic-backend-datalog")` is enough to run a program.
 
 ### Terms and rules
 
@@ -149,14 +152,16 @@ constraint  ::= (<= e e) | (>= e e) | (= e e)
 e           ::= a linear expression of optimize-protocol over the rule's variables and numbers
 ```
 
-- A body may have several `(:where …)` literals, anywhere; their constraints are conjoined, in order. `(parse-rule form) → rule`; `rule-form`, `rule-head`, `rule-body` (the literals without the `:where` ones, in order), `rule-constraints` (the constraints of all `:where` literals, in order), `rule-variables` (first occurrence over the form).
+- A body may have several `(:where …)` literals, anywhere; their constraints are conjoined, in order. `(parse-rule form) → rule`; `rule-form` (as given), `rule-head`, `rule-body` (the literals without the `:where` ones, in order; since 0.1.1 normalised, see the next item), `rule-constraints` (the constraints of all `:where` literals, in order), `rule-variables` (first occurrence over the form).
+- **Names** (0.1.1). `not` and the six built-in operators are read by the name of the symbol, in any package, as logic-protocol reads them: `(:not atom)` is a negation and `(:<= a b)` the comparison. In `rule-body` a negation is `(cl:not atom)` and a built-in has its `cl` operator. `(negated-literal-p literal)` says whether a body literal is a negation.
+- **`:where` is the name of the constraint literal only** (0.1.0 fix pass): a relation cannot be named `:where`, and `:where` literals with no `:-` before them, as in `(rule H (:where …))`, are `:malformed`.
 - **A constraint variable** is a variable that stands for a number that need not be known. A variable of a rule that occurs in no positive body atom but in a constraint is one. A variable bound by a body atom is the constant the fact has there, or the fact's own constraint variable.
 - **Safe rules.** Every variable of the head must occur in a positive body atom or in a constraint; every variable of a negated atom or of a built-in must occur in a positive body atom. Otherwise `constraint-logic-syntax-error` with the reason `:unsafe`.
-- **Built-ins** are tests on constants, with logic-protocol's meaning: `=` and `/=` are `equal`; the four comparisons hold only between two rationals. Numeric relations between constraint variables are written in `:where`.
+- **Built-ins** are tests on constants, with logic-protocol's meaning: `=` holds for a constant and itself, `/=` for every other pair; `<`, `<=`, `>`, `>=` hold between two rationals by value and between two strings by `string<` and its kin (case-sensitive); no other pair is ordered. (Corrected in 0.1.1: the sealed text said the four comparisons "hold only between two rationals", which is not logic-protocol's meaning.) Numeric relations between constraint variables are written in `:where`.
 - **A constraint over something that is not a number** (a variable bound to a symbol or a string) does not hold: the rule derives nothing for that binding. It is not an error.
 - **Refused**, as `constraint-logic-unsupported` with a feature: a strict inequality or `/=` inside `:where` (`:strict-inequality`: the store has none, see OP7); `glob` and `prefix` (`:string-builtins`: logic-protocol exports no evaluator for them); aggregates (`:aggregates`); a rule that logic-protocol reads as anything but a normal rule, such as `next`, weak and choice rules (`:rule-kind`); a negated atom or a built-in with a variable that can be a constraint variable (`:constraint-negation`, `:constraint-builtin`; decided by the open positions below).
-- **Refused** as `constraint-logic-syntax-error`: a form that is not a rule or a literal (`:malformed`; the ordinary part is read by `logic-protocol:parse-rule`, and what it refuses is refused here with the same form); a constraint that is not linear, as `optimize-protocol:linear-form` refuses it (`:non-linear`).
-- **The form a condition carries:** for `:malformed` the form that was given; for `:unsafe` and `:rule-kind` the rule form; for `:non-linear` and `:strict-inequality` the constraint; for `:string-builtins`, `:aggregates`, `:constraint-negation` and `:constraint-builtin` the literal.
+- **Refused** as `constraint-logic-syntax-error`: a form that is not a rule or a literal (`:malformed`; the ordinary part is read by `logic-protocol:parse-rule`, and what it refuses is refused here with the same form); a constraint that is not linear, as `optimize-protocol:linear-form` refuses it (`:non-linear`); a number that is not finite is `:non-linear` too (0.1.0 fix pass).
+- **The form a condition carries:** for `:malformed` the form that was given (a malformed `:where` argument of `query` or of a write is itself that form, not the pattern or the atom: 0.1.0 fix pass); for `:unsafe` and `:rule-kind` the rule form; for `:non-linear` and `:strict-inequality` the constraint; for `:string-builtins`, `:aggregates`, `:constraint-negation` and `:constraint-builtin` the literal.
 - Stratification is `logic-protocol:stratify` on the rules without their `:where` literals; its `logic-unstratifiable` passes through.
 
 ### Constrained facts
@@ -172,8 +177,9 @@ e           ::= a linear expression of optimize-protocol over the rule's variabl
 (canonical-fact pattern constraints &key store budget) → constrained-fact, :fact
                                                        → NIL, :infeasible | :budget
 (fact-covers-p general specific &key store budget) → boolean, decided-p
-(fact-bounds f expression &key store budget) → lower, upper, status     ; status :bounds | :budget
-(fact-sample f &key store budget) → ground atom, :sample | NIL, :budget
+(fact-bounds f expression &key store budget) → lower, upper, status     ; status :bounds | :budget | :infeasible
+(fact-sample f &key store budget) → ground atom, :sample | NIL, :budget | NIL, :infeasible
+(fact-size f) → integer                   ; 0.1.1: the largest integer-length of a numerator or denominator in f
 ```
 
 - A constrained fact is a pattern (an atom whose arguments are constants and variables) and a list of constraints over the pattern's variables. It stands for every ground atom obtained by giving the variables numbers that satisfy the constraints. A ground fact has no variables and no constraints. Facts are immutable data.
@@ -185,6 +191,8 @@ e           ::= a linear expression of optimize-protocol over the rule's variabl
   5. Constraints that cannot hold: NIL and `:infeasible`. A non-number where a number is needed (a constraint variable given as a symbol) is `:infeasible` too.
 - **Covering** (subsumption, by one fact). `general` covers `specific` when the pattern of `specific` is an instance of the pattern of `general` (its variables replaced by variables or numbers of `specific`) and the constraints of `specific` entail those of `general` after that replacement. Both are canonical, and for canonical facts this is exactly "every ground atom of `specific` is one of `general`".
 - `fact-bounds`: the least and greatest value of a linear expression over the fact's variables; NIL for a side that is not bounded. `fact-sample`: one ground atom of the fact; which one is not specified in 0.1.0.
+- **Checked input** (0.1.0 fix pass). `canonical-fact`, `fact-bounds` and `fact-sample` check the constraints they are given as those of a rule, and `fact-bounds` its expression, so they signal this protocol's conditions and not optimize-protocol's. Only `make-constrained-fact` checks nothing. A fact that cannot hold has no sample (NIL, `:infeasible`) and no bounds (NIL, NIL, `:infeasible`). A fact with variables and no constraint is sampled with 0 for every variable, and no store is asked.
+- `fact-size` (0.1.1): 0 for a fact with no number; coefficients count. It is what `*constraint-logic-size-limit*` limits.
 - `constrained-fact<` orders by the patterns with the variables renamed by first occurrence (`logic-protocol:fact<`), then by the renamed constraint lists as forms: a rational before a symbol before a list, rationals by value, symbols by name, lists element by element with a proper prefix first.
 
 ### The store
@@ -195,7 +203,7 @@ linear-store                                ; the store of 0.1.0: real variables
 (make-store &key backend budget) → linear-store   ; backend NIL: optimize-protocol:*optimize-backend* when asked
 (store-backend s) (store-budget s)
 *constraint-store*   (default-store)        ; NIL until bound; (default-store) is it, or a fresh (make-store)
-*store-budget*                              ; the budget of a store made without one; a finite integer
+*store-budget*                              ; the budget of a store made without one; 1000 (0.1.0 fix pass)
 
 (store-satisfiable-p store constraints &key budget) → satisfiable-p, decided-p
 (store-entails-p store constraints constraint &key budget) → entailed-p, evidence, decided-p
@@ -233,6 +241,7 @@ A variable of a rule **can be a constraint variable** when it occurs in no posit
 ```lisp
 *constraint-logic-backend*   (default-backend)
 *constraint-logic-budget*                   ; the step budget of a write given none; a finite integer
+*constraint-logic-size-limit*               ; 0.1.1: the size limit of an evaluation, 1024 bits; NIL for none
 (make-program &key rules facts backend store budget (termination :budget)) → program
 (program-rules p) (program-base-facts p) (program-backend p) (program-store p)
 (program-facts p &key relation) → constrained facts, sorted by constrained-fact<
@@ -241,18 +250,20 @@ A variable of a rule **can be a constraint variable** when it occurs in no posit
 (assert-fact p fact &key where budget) → program
 (retract-fact p fact &key where budget) → program
 (query p pattern &key where) → constrained facts, complete-p
-(holds-p p ground-atom) → boolean
-(explain p fact) → proof | why-not
-(why-not p ground-atom) → why-not | NIL
+(holds-p p ground-atom) → boolean, decided-p
+(explain p fact) → proof | why-not | NIL, decided-p
+(why-not p ground-atom) → why-not | NIL, decided-p
 ```
 
-- **Facts.** In `:facts` an element is an atom (ground, or with variables: then every number is allowed there), `(:constrained ATOM constraint…)`, or a constrained fact. `assert-fact` takes an atom and `:where` a list of constraints. The constraints of a fact are checked as those of a rule. A base fact is kept in canonical form; one that cannot hold is a `constraint-logic-syntax-error` with the reason `:infeasible-fact`. Asserting a fact that is already a base fact (`constrained-fact=`; twice in `:facts` too) and retracting one that is not change nothing.
+- **`decided-p`** (0.1.0 fix pass; the sealed text gave these three one value). It is NIL when a question the store left open could change the answer: the `:store` condition was signalled first and nobody gave a new budget. The first value is NIL then. Since 0.1.1 it is NIL also when the backend could not decide the why-not.
+
+- **Facts.** In `:facts` an element is an atom (ground, or with variables: then every number is allowed there), `(:constrained ATOM constraint…)`, or a constrained fact. `assert-fact` takes an atom and `:where` a list of constraints. The constraints of a fact are checked as those of a rule. A base fact is kept in canonical form; one that cannot hold is a `constraint-logic-syntax-error` with the reason `:infeasible-fact`. One the store cannot decide within its budget goes through the `:store` signal first; not handled, the write signals the error `constraint-logic-undecided` and the program is as it was (0.1.0 fix pass). Asserting a fact that is already a base fact (`constrained-fact=`; twice in `:facts` too) and retracting one that is not change nothing.
 - **Writes evaluate.** `make-program`, `assert-fact` and `retract-fact` check the whole program, then evaluate it from nothing through the backend (incremental evaluation is CL1). A write that signals an error leaves the program as it was.
 - **The model** is the set of constrained facts the rules derive from the base facts, stratum by stratum. One step of a rule: choose a fact for every positive body atom so that the patterns agree; the negated atoms, which are ground by then, must not hold; the built-ins must be true; conjoin the constraints of the chosen facts and of the rule; the head with those constraints, made canonical, is derived unless they cannot hold. A derived fact that a fact of the model covers is dropped; the facts of the model it covers are removed. At the end no fact of the model covers another. The variables of a derived fact are named as the head of its rule names them.
-- **Budget.** `budget` is NIL (then `*constraint-logic-budget*`) or a non-negative integer; it is the budget of that write only. A **step** is one derived fact of a budgeted relation that is kept. Before the step that would pass the budget the backend signals `constraint-logic-budget-exceeded` with the reason `:steps` and the budget of the write; `(store-value n)` allows `n` more steps (the budget a later signal of the same write reports is not specified). Not handled, evaluation stops: the strata above are not evaluated, the program has what was derived, every fact of which holds, and `program-complete-p` is NIL. A program whose termination is `:static` never signals for steps. When the store cannot decide a question within its budget the reason is `:store`, the condition's budget is the store's, `(store-value n)` asks that question again with the budget `n`, and not handled the evaluation stops likewise.
+- **Budget.** `budget` is NIL (then `*constraint-logic-budget*`) or a non-negative integer; it is the budget of that write only. A **step** is one derived fact of a budgeted relation that is kept. Before the step that would pass the budget the backend signals `constraint-logic-budget-exceeded` with the reason `:steps` and the budget of the write; `(store-value n)` allows `n` more steps (the budget a later signal of the same write reports is not specified). Not handled, evaluation stops: the strata above are not evaluated, the program has what was derived, every fact of which holds, and `program-complete-p` is NIL. A program whose termination is `:static` never signals for steps. When the store cannot decide a question within its budget the reason is `:store`, the condition's budget is the store's, `(store-value n)` asks that question again with the budget `n`, and not handled the evaluation stops likewise. Since 0.1.1 there is a third reason, `:size`: before a backend keeps a derived fact whose `fact-size` is larger than `*constraint-logic-size-limit*`, it signals with that reason and the limit in force; `(store-value n)` makes `n` bits the limit for the rest of that evaluation, and not handled the evaluation stops likewise. The limit applies to derived facts only, not to base facts, queries or answers.
 - **`:termination :static`** asks for a program that needs no budget: when `check-termination` says `:budget`, `make-program` (and a later write) signals the error `constraint-logic-unbounded-recursion` with the budgeted relations; its restart `continue` goes on under the budget.
-- **`query`.** `pattern` is one atom; `:where` constraints over its variables, both checked as a rule's. An answer is, for a fact of the model whose pattern agrees with `pattern`, the canonical fact of `pattern` under that agreement with the fact's and the `:where` constraints; answers that cannot hold are left out, an answer another covers is left out, and the rest is sorted. The variables of an answer are those of `pattern`. The second value is `program-complete-p`, and NIL too when a store question stayed undecided (signalled with the reason `:store` first; the answer in question is left out).
-- **`holds-p`** takes a ground atom (else `constraint-logic-syntax-error`, `:not-ground`): true when a fact of the model covers it. On an incomplete program it answers from what was derived.
+- **`query`.** `pattern` is one atom; `:where` constraints over its variables, both checked as a rule's. An answer is, for a fact of the model whose pattern agrees with `pattern`, the canonical fact of `pattern` under that agreement with the fact's and the `:where` constraints; answers that cannot hold are left out, an answer another covers is left out, and the rest is sorted. The variables of an answer are those of `pattern`. A variable of a fact stands for numbers only, so an agreement never gives it a symbol or a string through a variable of the pattern: `(s ?x ?x)` has no answer for `(s ?x foo)` (0.1.0 fix pass; the code before it answered `(s foo foo)`). The second value is `program-complete-p`, and NIL too when a store question stayed undecided (signalled with the reason `:store` first; the answer in question is left out).
+- **`holds-p`** takes a ground atom (else `constraint-logic-syntax-error`, `:not-ground`): true when a fact of the model covers it. On an incomplete program it answers from what was derived. Its second value is `decided-p`, above.
 - `backend` is `:backend`, else `*constraint-logic-backend*`, else `constraint-logic-no-backend` with the restart `use-backend`. `store` is `:store`, else `(default-store)`.
 
 ### Proofs and reasons
@@ -276,10 +287,12 @@ A variable of a rule **can be a constraint variable** when it occurs in no posit
 ```
 
 - `(explain p fact)`: `fact` is a ground atom or a constrained fact. When a fact of the model covers it, the proof of the first such fact in model order. Otherwise, for a ground atom, the why-not; for a constrained fact, NIL. A premise is a fact that was in the model when the step was made; it, or a fact that covers it, is in the model.
-- `(why-not p atom)` is NIL when the atom holds. Otherwise one reason per rule whose head agrees with the atom, the head's variables bound by it. The body's literals other than `:where` are tried in order over the model:
+- `(why-not p atom)` is NIL when the atom holds. Otherwise one reason per rule whose head agrees with the atom, the head's variables bound by it. The body's literals other than `:where` are tried in order over the model. Made exact in 0.1.1: the order is that of `rule-body`, with the head's variables bound; a negation or built-in whose variables are not yet bound is tried at the first later place where they are, and is reported with its own index; "furthest" is measured in `rule-body` positions.
   - `:no-match`, `:negation`, `:builtin`: no choice of facts gets past the literal `reason-literal` at `reason-index` (its 0-based position in `rule-body`), and that is the furthest any choice gets;
   - `:constraints`: some choice satisfies every literal and the constraints cannot hold for any. `reason-core` is the irreducible core of the first such choice: a list of `(constraint . origin)`, the constraint with every variable that the atom or the chosen facts bind to a constant replaced by it, `origin` either `(:rule i)`, the i-th of `rule-constraints`, or `(:premise j fact)`, a constraint of the fact chosen for the literal at index `j`, written over the rule's variables. The constraints of a core cannot hold together and can with any one left out; their order is not specified.
+  - `:incomplete` (0.1.1): the program is not complete, and the rule would derive the atom from what was derived.
   - `reason-literal` is the literal as the rule has it; it and `reason-index` are NIL for `:constraints`, `reason-core` is NIL for the other kinds.
+- The second value of `explain` and `why-not` is `decided-p` (see Programs). NIL, NIL means not decided: the store left open whether the atom holds, or (0.1.1) the backend could not decide the why-not.
 - Reasons come from rules only: an atom that does not hold and that no rule's head agrees with (a relation of base facts only, or an unknown one) has a why-not with no reasons.
 
 ### Conditions
@@ -291,7 +304,10 @@ A variable of a rule **can be a constraint variable** when it occurs in no posit
 | `constraint-logic-unsupported` | `constraint-logic-error` | `constraint-logic-unsupported-feature`, `constraint-logic-unsupported-form` | |
 | `constraint-logic-unbounded-recursion` | `constraint-logic-error` | `constraint-logic-unbounded-recursion-relations` | `continue` |
 | `constraint-logic-no-backend` | `constraint-logic-error` | | `use-backend` |
-| `constraint-logic-budget-exceeded` | `condition` | `constraint-logic-budget-exceeded-reason` (`:steps`, `:store`), `constraint-logic-budget-exceeded-budget` | `store-value` |
+| `constraint-logic-undecided` (0.1.0 fix pass) | `constraint-logic-error` | `constraint-logic-undecided-form`, `constraint-logic-undecided-budget` | |
+| `constraint-logic-budget-exceeded` | `condition` | `constraint-logic-budget-exceeded-reason` (`:steps`, `:store`; 0.1.1: `:size`), `constraint-logic-budget-exceeded-budget` | `store-value` |
+
+`constraint-logic-undecided` is signalled when a question that must be decided stays open: the store could not say within its budget whether a base fact of a write can hold, and the `:store` signal before it was not handled. Its form is the fact form as given, its budget the store's.
 
 `(use-backend backend &optional condition)` invokes the restart, as `cl:use-value` does. Conditions of logic-protocol (`logic-unstratifiable`) and optimize-protocol (`optimize-no-backend`, `optimize-unsupported`, `optimize-budget-exceeded`) pass through as they are.
 
@@ -303,13 +319,15 @@ constraint-logic-backend                                    ; protocol class
 (backend-evaluate backend rules base-facts store &key budget budgeted) → model, complete-p, steps
 (backend-facts backend model &key relation) → constrained facts, sorted
 (backend-explain backend model fact) → proof                ; fact is a fact of the model
-(backend-why-not backend model rules atom store) → why-not
+(backend-why-not backend model rules atom store) → why-not, decided-p     ; 0.1.1: NIL, NIL means not decided
 (signal-budget-exceeded reason budget) → further allowance | NIL
+(call-deciding store question) → answer, T | NIL, NIL       ; 0.1.1
+(rule-logic-rule rule) → what logic-protocol:stratify takes ; 0.1.1
 ```
 
-`rules` are checked rules, `base-facts` canonical facts, `budgeted` the budgeted relations. The protocol does the reading, the checks, the canonical base facts, `query`, `holds-p`, which fact `explain` is about, and keeps the model the backend returned. `signal-budget-exceeded` signals the condition inside `store-value` and returns the allowance given, or NIL when nobody handled it.
+`rules` are checked rules, `base-facts` canonical facts, `budgeted` the budgeted relations. The protocol does the reading, the checks, the canonical base facts, `query`, `holds-p`, which fact `explain` is about, and keeps the model the backend returned. `signal-budget-exceeded` signals the condition inside `store-value` and returns the allowance given, or NIL when nobody handled it. `call-deciding` (0.1.1) is how a backend, and the protocol itself, asks a store question under the `:store` condition: `question` is a function of a budget (NIL: the store's own) that returns an answer and whether it was decided; while it is not, the condition is signalled with the store's budget and an allowance `n` asks the same question again with `n`; not handled, the values are NIL and NIL. A `backend-why-not` method that returns the why-not alone has decided.
 
-`constraint-logic-backend-datalog` 0.1.0: `datalog-backend`; capabilities `(:negation :builtins :explain)`; bottom-up evaluation stratum by stratum, firing a rule only for choices that use a fact new in the last round (semi-naive); `(datalog-backend-statistics b)` → `(:rounds n :derived n :kept n :subsumed n)` of its last evaluation: `:derived` the heads derived (one for each choice of facts whose constraints can hold), `:kept` those that entered the model, `:subsumed` the facts removed from the model because a later one covers them. It passes the conformance suite.
+`constraint-logic-backend-datalog` 0.1.0: `datalog-backend`; capabilities `(:negation :builtins :explain)`; bottom-up evaluation stratum by stratum, firing a rule only for choices that use a fact new in the last round (semi-naive); `(datalog-backend-statistics b)` → `(:rounds n :derived n :kept n :subsumed n)` of its last evaluation: `:derived` the heads derived (one for each choice of facts whose constraints can hold), `:kept` those that entered the model, `:subsumed` the facts removed from the model because a later one covers them. It passes the conformance suite. The facts a new fact covers are found before it is kept, so a stopped evaluation leaves no covered fact: no fact of a stopped program covers another.
 
 ### Conformance
 
@@ -317,9 +335,11 @@ On the backend under test: a program with no `:where` has the facts logic-backen
 
 ### For the next slices
 
-- **CL1** (incremental): writes go through `backend-evaluate` with the whole program; CL1 adds a backend function for a change and the delta of constrained facts. `assert-fact` and `retract-fact` return the program so that `update` can return the delta.
-- **CL2** (optimisation in queries): `query` has `:where` only; `fact-sample` returns any solution. Both are where `(:minimize e)` and a preference enter, through `store` functions that take an objective.
-- **CL3** (integer and Boolean variables): every number question goes through the store's generic functions, and a fact carries no kinds. A store class with kinds answers them through optimize-protocol's integer support; OP7's three operations answer about the relaxation, so "satisfiable" and "covers" need care there (a relaxation that has a point may have no integer point; an entailment that is true stays true).
+In the owner's order. Each item says the seam the contract left, then what the slice gets from CL0 as built.
+
+- **CL1** ([cl-stack#1197](https://github.com/egao1980/cl-stack/issues/1197), incremental): writes go through `backend-evaluate` with the whole program; CL1 adds a backend function for a change and the delta of constrained facts. `assert-fact` and `retract-fact` return the program so that `update` can return the delta. As built: writes evaluate from nothing and are atomic today; the model holds nothing of the store or of the run; a proof names the premises its fact depends on; the statistics are per evaluation.
+- **CL3** ([cl-stack#1195](https://github.com/egao1980/cl-stack/issues/1195), integer and Boolean variables): every number question goes through the store's generic functions, and a fact carries no kinds. A store class with kinds answers them through optimize-protocol's integer support; OP7's three operations answer about the relaxation, so "satisfiable" and "covers" need care there (a relaxation that has a point may have no integer point; an entailment that is true stays true). As built: the seam is the generic functions `store-satisfiable-p`, `store-entails-p`, `store-project`, `store-subsumes-p`, `store-bounds`, `store-sample` and `store-core` on a store class; an undecided answer is already part of their signatures (`decided-p`, or the status `:budget`; `store-core` alone has none), and `call-deciding` turns it into the budget condition; `fact-size` and the size limit bound the numbers. The [termination table](#termination-what-the-sources-say) applies in full there: over the integers with addition, fact entailment is undecidable (Kaminski et al.).
+- **CL2** ([cl-stack#1210](https://github.com/egao1980/cl-stack/issues/1210), optimisation in queries): `query` has `:where` only; `fact-sample` returns any solution. Both are where `(:minimize e)` and a preference enter, through `store` functions that take an objective. As built: `fact-bounds` and `fact-sample` are the two questions an objective generalises; the constraints of a fact are, as they stand, the constraints of an optimize-protocol problem over its variables; `call-deciding` is the way to ask under the store budget. The logical checker for "good enough" stays out of CL0, because CL0's store is exact.
 - **CL4** (widening): the budget's `store-value` is the only way on in 0.1.0; widening is another restart at the same place, and `program-complete-p` gains a third answer.
 
 ### Readings of the lane, for the owner's review
@@ -341,12 +361,100 @@ None of these is the owner's sentence; each is a decision this contract locks an
 13. The store's functions return "undecided" instead of signalling; evaluation turns it into the budget condition.
 14. The datalog backend depends on the simplex backend, so loading it is enough.
 
+Decisions of the backend that the contract did not pin, as they stand after the backend's fix pass. The backend's independent review judged each; its judgement is in brackets.
+
+15. A later `:steps` signal of one write reports the allowance reached so far: 3, 5, 7, 9 for a budget of 3 and `(store-value 2)` each time. [Fine: the contract leaves it open.]
+16. A why-not that needs a store answer the store leaves open, with the signal not handled, is not decided: `backend-why-not` returns NIL, NIL. This replaced the first build's choice (the fact in question counts as not covering). [That choice was a guess, which the contract forbids; it needed the second value, added in 0.1.1.]
+17. A why-not on a program that is not complete, for a rule that would derive the atom from what was derived, has the kind `:incomplete`. This replaced the first build's choice (`:constraints` with a NIL core). [That choice was not acceptable as a `:constraints` reason: in the review's example the atom follows in one step from a fact of the model.]
+18. A why-not whose atom puts a non-number where a constraint needs a number, as in `(fits nav left wide)`: the kind `:constraints`, with the first such constraint as a core of one; the store is not asked. [Fine: consistent with reading 7.]
+19. The equality that a fact with a repeated variable adds, as `(d ?x ?x)` chosen for `(d ?a ?b)`, has the origin `(:premise j fact)`: `((= ?b ?a) :premise j fact)`. [Fine; the contract's wording of `:premise`, "a constraint of the fact", should name it.]
+20. Base facts that cover each other: a covered one is dropped and not counted; one that a later base fact covers counts in `:subsumed`. `program-base-facts` still lists both. [Fine.]
+21. `backend-explain` of a fact that is no fact of the model is NIL. [Fine.]
+22. The statistics are those of the last evaluation begun, also when it stopped or was left by an error: a fresh record is put on the backend when an evaluation starts. [Not judged.]
+23. In evaluation a negated atom or a built-in is tested right after the positive atom that binds the last of its variables. A why-not does not use that order: see `why-not` in Proofs and reasons. [The first build used it in why-not too, which the review found against the contract.]
+
+### Changes after the seal
+
+Every change here is a decision of the lane, not of the owner. Each is corrected in the text above where it stands.
+
+**Before 0.1.0: the protocol's fix pass**, after the protocol's independent review.
+
+- `holds-p`, `explain` and `why-not` return a second value, `decided-p`. Why: with a store question left open and no handler, the three answered "does not hold" with no mark, against "the store never guesses".
+- New condition `constraint-logic-undecided` (readers `constraint-logic-undecided-form`, `constraint-logic-undecided-budget`), signalled when a question that must be decided stays open and the `:store` signal is not handled, as when a base fact is made canonical. Why: the first build signalled the bare root error, with no reader and no text.
+- `:where` is a reserved relation name. Why: a generated rule with a head of the relation `:where` was accepted.
+- A number that is not finite is `:non-linear`. Why: it was taken as a non-number, so the rule parsed and never fired.
+- A malformed `:where` argument is carried as the form of the `:malformed` condition. Why: the condition carried the pattern or the atom, which was well formed.
+- `canonical-fact`, `fact-bounds` and `fact-sample` check their input. Why: unchecked input leaked `optimize-syntax-error`, and a dotted list a raw `type-error`.
+- `fact-sample` of a fact that cannot hold gives NIL and `:infeasible`. Why: the sealed signature listed `:sample` and `:budget` only.
+- `fact-sample` of a fact with no constraint gives zeros without asking a store. Why: it signalled `optimize-no-backend` where every other function on such a fact asks nothing.
+- `*store-budget*` is 1000. Why: under the first default the budget never stopped a dense projection (see Known limits).
+- `(rule H (:where …))` without `:-` is `:malformed`. Why: it was accepted, because the `:where` literals were removed before logic-protocol read the form.
+- A variable of a query pattern never takes a non-number where a constraint needs a number. Why: a wrong answer, defect D1 of that review: with the fact `(s ?x ?x)`, `(query p '(s ?x foo))` answered `(s foo foo)`.
+- Exported functions have docstrings. Why: 35 had none.
+
+**0.1.1**, after the backend's independent review.
+
+- `not` and the six built-in operators are read by symbol name in any package, as logic-protocol does. `rule-body` is normalised to `(cl:not atom)` and the `cl` operators; `rule-form` stays as given. Why: a wrong answer: `(:not (b ?x))` was read as a positive atom of a relation `:not`, so the rule derived nothing and its checks were skipped.
+- The built-ins have logic-protocol's meaning, which the sealed text had wrong ("hold only between two rationals"): `=` holds for a constant and itself, `/=` for every other pair; `<`, `<=`, `>`, `>=` hold between two rationals by value and between two strings by `string<` and its kin (case-sensitive); no other pair is ordered. Why: the conformance clause "a program with no `:where` has the facts logic-backend-datalog has" failed for programs that compare strings.
+- New exports: `rule-logic-rule`, `negated-literal-p`, `call-deciding`, `*constraint-logic-size-limit*` (1024 bits, NIL for none), `fact-size`. Why: the backend re-read each rule to stratify it and held private copies of the other two; the last two are the size limit.
+- New reason `:size` of `constraint-logic-budget-exceeded`. Why: the step budget bounds the number of kept facts, not the size of numbers. A program whose coefficients square at each step did not return: at budget 19 it took 0.14 s and had coefficients of 524289 bits; at budget 24 it did not return and could not be interrupted. The limit applies to derived facts only.
+- `backend-why-not` returns a second value; NIL, NIL means not decided. Why: the backend function had no way to say "undecided", so the backend guessed.
+- New reason kind `:incomplete`. Why: on a stopped program a `:constraints` reason was reported although another choice derives the atom.
+- `why-not` tries a rule's literals in `rule-body` order with the head's variables bound; a negation or built-in whose variables are not yet bound is tried at the first later place where they are and reported with its own index; "furthest" is measured in `rule-body` positions. Why: the backend used the order of evaluation, and reported a later literal where an earlier one already failed.
+- The facts a new fact covers are found before it is kept, so a stopped evaluation leaves no covered fact. Why: a `:store` stop between keeping a fact and removing what it covers left a covered fact in the model.
+
+### As built
+
+**Published.** `constraint-logic-protocol` 0.1.0, then 0.1.1. `constraint-logic-backend-datalog` 0.1.0, which requires the protocol 0.1.1.
+
+**Tests.** The protocol's own: 287. The conformance suite: 122 cases. The backend's own: 19. All run locally with `cl-repo.cmd test`, on SBCL 2.6.11, Windows x86-64 only. The protocol's lock resolved `logic-protocol` 0.9.0 and `optimize-protocol` 0.6.0. The backend's lock resolved `optimize-protocol` 0.7.0, `optimize-backend-simplex` 0.3.0 and `logic-backend-datalog` 0.8.1.
+
+**No CI leg ran.** The test workflows are switched off by the owner. So no run exists on Linux, on macOS or on another implementation.
+
+**Demo.** `cl-stack-demos/harness/constraint-logic/`.
+
+**What the reviews checked that held.** The backend's independent review ran generated programs, single runs, against the first build (protocol 0.1.0). Its five defects are the 0.1.1 changes above. What held:
+
+- Plain Datalog: 4087 programs equal to logic-backend-datalog. The only 5 differences were string comparisons, corrected in 0.1.1.
+- A naive evaluator: 3971 complete constrained programs equal as sets, 1302 of them recursive under the budget. In every model no fact covers another.
+- Grounding: 500 non-recursive programs, 72000 points, `holds-p` against the ground instances.
+- Step budgets: 484 terminating budgeted programs at every budget from 0 to the full count; 128 `:static` programs never signalled.
+- Store budgets 0 to 6 on 245 programs: answered signals give the model of an unlimited run; unanswered ones leave facts that hold.
+- Proofs replayed for every fact of 1337 programs, complete and stopped.
+- why-not: 589 programs, 17505 atoms, 11411 reasons; 2731 cores, each infeasible together and feasible with any one left out. Kinds and indexes were equal to a walk in the backend's own order, which 0.1.1 changed.
+- Statistics: 571 programs without subsumption, `:derived` equal to the number of choices whose constraints hold.
+- The protocol's independent review: `canonical-fact` on 23000 generated sets, `fact-covers-p` on 7424 pairs against an exact oracle, the store on 400 sets under budgets 0 to 6, the termination check on 3000 rule sets: no failure apart from its defects, which the fix pass before 0.1.0 covers.
+
+**Performance.** Measured by the backend's independent review on the first build: single runs, shared machine.
+
+| Program | Size | Seconds | Store calls |
+|---|---|---|---|
+| ground chain, transitive closure | 100 / 200 edges | 0.05 / 0.29 | 0 |
+| transitive closure over interval edges | 8 / 16 / 32 edges (44 / 152 / 560 facts) | 0.02 / 0.22 / 3.0 | 1620 / 20808 / 296208 |
+| panels, 4 slots, 2 windows | 8 / 16 / 24 panels | 0.04 / 0.10 / 0.15 | 1833 / 5898 / 9898 |
+| counting to k (no fact covers another) | 400 | 0.006 | 801 |
+| widening to k (each fact covers the last) | 400 | 0.018 | 1201 |
+
+What grows badly: the store calls of the interval closure, about 14 times per doubling, and the time of the ground chain, about n^2.5. The causes are the first three limits below.
+
+**Known limits.**
+
+- Covering asks every open fact of the relation, both ways: the store calls are about twice the square of a relation's open facts. (egao1980/constraint-logic-backend-datalog#2)
+- A join scans the whole log of a relation, unless the atom is ground. (egao1980/constraint-logic-backend-datalog#2)
+- Dead entries stay in the logs and are skipped one by one. (egao1980/constraint-logic-backend-datalog#2)
+- `(store-value 0)` on a `:steps` signal signals again at once; a handler that always answers 0 never returns. (egao1980/constraint-logic-protocol#3)
+- Dense projection in optimize-protocol is not bounded by the store budget: n=8 took 2.3 s, n=10 over 300 s. Measured before the default became 1000; a budget of 200 stopped n=8, a budget of 2000 did not. (egao1980/optimize-protocol#24)
+- `optimize-protocol:infeasible-core` takes no budget, so `store-core` hands none on. (egao1980/optimize-protocol#24)
+- A why-not on a stopped program says `:incomplete` only for an atom one step from what was derived; further away it gives the reasons of a complete program, so a caller reads `program-complete-p` beside it. Found by the demo. (egao1980/constraint-logic-protocol#3)
+- `proof-bindings` through a repeated variable of a premise is not pinned (question Q4 of the backend's independent review). (egao1980/constraint-logic-protocol#3)
+- The backend keeps a private `match-head` and a private evaluator of the built-ins, because no export covers them (logic-protocol exports no evaluator of its built-ins). (egao1980/constraint-logic-protocol#3, egao1980/logic-protocol#38)
+
 ## Slices
 
 | Slice | Delivers | Needs |
 |-------|----------|-------|
 | **OP7** | optimize-protocol minor: `project`, `entails-p`, `implied-bounds`; on the simplex backend. **Built (2026-12-25):** `optimize-protocol` 0.6.0 and `optimize-backend-simplex` 0.3.0. For CL0: `store-entails-p` is `entails-p` (its evidence names the row ids, for `explain`); `store-project` is `project`, whose result is canonical, so two answers are the same exactly when their `problem-form`s are `equal` (subsumption of one by another is `entails-p` per row); `fact-bounds` is `implied-bounds`; give projections a `:budget`. With integer variables all three answer about the relaxation (CL3). See [optimize.md](optimize.md#op7-contract-optimize-protocol-060-optimize-backend-simplex-030) | OP0 |
-| **CL0** | `constraint-logic-protocol` 0.1.0 and `constraint-logic-backend-datalog` 0.1.0: `:where`, constrained facts, `query`, `holds-p`, bounds and samples, `explain`, `why-not`, subsumption, the static termination check, the budget. Demo | OP7; logic-protocol |
+| **CL0** | **Shipped:** `constraint-logic-protocol` 0.1.1 (after 0.1.0) and `constraint-logic-backend-datalog` 0.1.0: `:where`, constrained facts, `query`, `holds-p`, bounds and samples, `explain`, `why-not`, subsumption, the static termination check, the step budget and the size limit. Demo. See [As built](#as-built) | OP7; logic-protocol |
 | **CL1** | incremental `update` with deltas | CL0; optimize sessions (OP1) |
 | **CL2** | optimisation in queries, strengths | CL0; OP1 |
 | **CL3** | integer and Boolean variables. OP3 is built (2026-12-25: `optimize-protocol` 0.5.0, `optimize-backend-simplex` 0.2.0): `:integer` and `:boolean` variables by branch and bound on the simplex backend, 0-1 problems on the bridge `optimize-protocol/sat`, the status `:feasible` with a bound for a search stopped early; cores of integer problems are irreducible through the default method, at one search per dropped row. See [optimize.md](optimize.md#as-built-op3-2026-12-25) | CL0; OP3 (built) |
@@ -374,7 +482,7 @@ None of these is the owner's sentence; each is a decision this contract locks an
 
 ## Open questions
 
-1. **The name:** `constraint-logic-protocol`, or `clp-protocol`?
-2. **Negation of constrained facts:** needed, or is ground-only enough for the uses in sight?
+1. **The name:** `constraint-logic-protocol`, or `clp-protocol`? **As built:** `constraint-logic-protocol`, nickname `stack-clp`. The lane's reading 1; both systems are published under it.
+2. **Negation of constrained facts:** needed, or is ground-only enough for the uses in sight? **As built:** CL0 has negation of ground atoms only (reading 2) and refuses the rest. Whether more is needed stays open.
 3. **The first real consumer:** the composition check in ui-protocol, or policy analysis?
-4. **Order:** before or after OP1 and the layout slice?
+4. **Order:** before or after OP1 and the layout slice? **As built:** CL0 needed OP7 only and was built on it. The order of CL1 and CL2, which need OP1, against the layout slice stays open.
