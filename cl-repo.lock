@@ -284,6 +284,6 @@
 ;;; the project files this lock was resolved from
 (:inputs
  (("cl-stack.asd"
-   "sha256:c017a3003257e651b79959c907c2c50d7310ebe85f27e7f3ac43220800488007")
+   "sha256:0c4c654ef3c5594ea49667bea5101b33643834fb7bcb8f3de7be5a2f28c32fcf")
   ("qlfile"
    "sha256:5bcea735db89f48a56b790b57cc09e3b75ce63b4c061b91544826ebf0967d1c4")))

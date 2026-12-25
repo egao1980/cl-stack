@@ -16,7 +16,9 @@
            #:pins-registry-unreachable-pins
            #:pins-registry-unreachable-causes
            #:*default-pins-path*
-           #:stale-pins))
+           #:stale-pins
+           #:pins-below-dependency-minimums
+           #:versioned-dependencies))
 
 (in-package #:cl-stack)
 

@@ -82,16 +82,15 @@
           "no such repository")
     (error (e) (format nil "tag list unavailable: ~a" e))))
 
-(defun pins-missing-on-registry (paths &key (attempts 3) (recent 5))
-  "Ask the registry of each pin file in PATHS whether every pinned tag exists
-   (a manifest HEAD per distinct name:tag, sent in batches by the
-   cl-repository client). Pins are checked whatever their :platforms.
-   Returns a list of (name version files tags) for the tags the registry
-   does not have. TAGS is the RECENT newest tags it does have for that name,
-   or a string when it has none to show. Pins with no answer after ATTEMPTS
-   rounds signal PINS-REGISTRY-UNREACHABLE, as a failed lookup is not a
-   missing tag."
-  (let ((pending (%pin-entries paths))
+(defun %ask-registry (entries method attempts)
+  "Send METHOD (:head or :get) for the manifest of each pin entry of ENTRIES,
+   in batches, up to ATTEMPTS rounds. Returns an alist (entry . answer) of
+   the answered entries, ANSWER being REGISTRY-REQUEST's values as a list,
+   and as a second value the entries whose tag the registry does not have.
+   Entries with no answer after the last round signal
+   PINS-REGISTRY-UNREACHABLE."
+  (let ((pending entries)
+        (answered '())
         (absent '())
         (failures '()))
     (loop for attempt from 1 to attempts
@@ -101,7 +100,7 @@
                              (mapcar (lambda (e)
                                        (list (cl-repository-client/registry-auth:pull-registry
                                               (third e))
-                                             :head
+                                             method
                                              (format nil "/v2/~a/manifests/~a"
                                                      (%pin-repository e) (second e))
                                              :accept cl-oci-client/pull:*default-accept*))
@@ -110,7 +109,7 @@
                (setf failures '())
                (loop for e in pending
                      for answer in answers
-                     do (cond ((consp answer))
+                     do (cond ((consp answer) (push (cons e answer) answered))
                               ((%tag-absent-p answer) (push e absent))
                               (t (push e again)
                                  (push answer failures))))
@@ -120,15 +119,83 @@
       (error 'pins-registry-unreachable
              :pins (mapcar (lambda (e) (list (first e) (second e))) pending)
              :causes failures))
-    (let ((tag-lists (make-hash-table :test 'equal)))
-      (mapcar (lambda (e)
-                (let* ((repo (%pin-repository e))
-                       (tags (or (gethash repo tag-lists)
-                                 (setf (gethash repo tag-lists)
-                                       (%registry-tags (third e) repo)))))
-                  (list (first e) (second e) (fifth e)
-                        (if (listp tags) (%newest-tags tags recent) tags))))
-              (sort absent #'string< :key #'first)))))
+    (values (nreverse answered) (nreverse absent))))
+
+(defun pins-missing-on-registry (paths &key (attempts 3) (recent 5))
+  "Ask the registry of each pin file in PATHS whether every pinned tag exists
+   (a manifest HEAD per distinct name:tag, sent in batches by the
+   cl-repository client). Pins are checked whatever their :platforms.
+   Returns a list of (name version files tags) for the tags the registry
+   does not have. TAGS is the RECENT newest tags it does have for that name,
+   or a string when it has none to show. Pins with no answer after ATTEMPTS
+   rounds signal PINS-REGISTRY-UNREACHABLE, as a failed lookup is not a
+   missing tag."
+  (let ((absent (nth-value 1 (%ask-registry (%pin-entries paths) :head attempts)))
+        (tag-lists (make-hash-table :test 'equal)))
+    (mapcar (lambda (e)
+              (let* ((repo (%pin-repository e))
+                     (tags (or (gethash repo tag-lists)
+                               (setf (gethash repo tag-lists)
+                                     (%registry-tags (third e) repo)))))
+                (list (first e) (second e) (fifth e)
+                      (if (listp tags) (%newest-tags tags recent) tags))))
+            (sort absent #'string< :key #'first))))
+
+;;; Dependency minimums: a pin below the :version floor another pin of its
+;;; file declares in its published depends-on.versioned annotation
+;;; (cl-stack#1121: dns-protocol 0.7.0 needs ip-protocol >= 0.3.0).
+
+(defun versioned-dependencies (annotation)
+  "The (name . minimum) pairs of a dev.common-lisp.system.depends-on.versioned
+   ANNOTATION (\"ip-protocol@>=0.3.0,split-sequence\"), names as registry
+   packages (cl+ssl → cl-plus-ssl). Items with no minimum are left out."
+  (loop for item in (and annotation (uiop:split-string annotation :separator ","))
+        for at = (search "@>=" item)
+        when (and at (plusp at))
+          collect (cons (cl-oci/system-names:oci-package-name (subseq item 0 at))
+                        (subseq item (+ at 3)))))
+
+(defun %published-minimums (answer)
+  "Versioned dependencies of the manifest or image index in registry ANSWER."
+  (let ((m (cl-oci-client/pull:parse-manifest-body (first answer) (third answer))))
+    (versioned-dependencies
+     (typecase m
+       (cl-oci/image-index:image-index
+        (cl-oci/image-index:image-index-annotation
+         m cl-oci/annotations:+cl-depends-on-versioned+))
+       (t (cl-oci/manifest:manifest-annotation
+           m cl-oci/annotations:+cl-depends-on-versioned+))))))
+
+(defun pins-below-dependency-minimums (paths &key (attempts 3))
+  "Pins of the files at PATHS below the minimum version another pin of the
+   same file requires, read from the depends-on.versioned annotation of that
+   pin's tag on its registry. Returns a list of
+   (name pinned minimum dependent dependent-version file), sorted by name,
+   then dependent. Commit-tag pins are not compared; tags the registry lacks
+   are left to PINS-MISSING-ON-REGISTRY. Pins with no answer after ATTEMPTS
+   rounds signal PINS-REGISTRY-UNREACHABLE."
+  (let ((entries (%pin-entries paths))
+        (below '()))
+    (loop for (dependent . answer) in (%ask-registry entries :get attempts)
+          do (loop for (dep . minimum) in (%published-minimums answer)
+                   do (dolist (file (fifth dependent))
+                        (let ((pin (find-if (lambda (e)
+                                              (and (string-equal dep (cl-oci/system-names:oci-package-name
+                                                                      (first e)))
+                                                   (member file (fifth e) :test #'string=)))
+                                            entries)))
+                          (when (and pin
+                                     (dotted-version-p (second pin))
+                                     (dotted-version-p minimum)
+                                     (uiop:version< (second pin) minimum))
+                            (push (list (first pin) (second pin) minimum
+                                        (first dependent) (second dependent) file)
+                                  below))))))
+    (sort below (lambda (a b)
+                  (or (string< (first a) (first b))
+                      (and (string= (first a) (first b))
+                           (string< (format nil "~a ~a" (fourth a) (sixth a))
+                                    (format nil "~a ~a" (fourth b) (sixth b)))))))))
 
 ;;; Stale check: a pin or QUICKSTART row behind the newest version tag its
 ;;; registry has (cl-stack#875). Not a pins-unit test: a sibling publish would
