@@ -3065,7 +3065,7 @@ Decision 21 says logic next to a widget is a local worker: a small program with 
 
 ## Layout constraints
 
-Decision 27. The solver is [optimize-protocol](optimize.md) (brief, not built). This section is **this brief's reading of how ui-protocol uses it, for review**.
+Decision 27. The solver is [optimize-protocol](optimize.md) (built: the protocol with its acceptance criteria, and the Cassowary, QP and OSQP backends). This section is **this brief's reading of how ui-protocol uses it, for review**; what slice UY builds of it is the [UY contract](#uy-contract) below, in a system of its own, `ui-layout`.
 
 `stack` and `grid` stay, and cover most windows. Constraints are for what they cannot say: relations between nodes that are not siblings, priorities when space runs out, sizes that depend on content measured by the view.
 
@@ -3096,6 +3096,188 @@ Decision 27. The solver is [optimize-protocol](optimize.md) (brief, not built). 
 - A backend with no layout of its own (the GPU drawing surface, the terminal, the headless backend) solves through optimize-protocol in the run or next to the view, and sets rectangles. The terminal backend already does this for the cells of a horizontal row ([U6 decision 6](#u6-contract-decisions)).
 - The webview backend translates what CSS can say and solves the rest. Solving next to a browser view at resize speed is a case where a WebAssembly module may be needed; that is decided when measured.
 - The headless backend always solves, so tests assert rectangles and cores on every platform.
+
+### UY contract
+
+**Contract (slice UY, 2026-12-25; written before the code, sealed when the solve starts).** This subsection and the two after it are the UY contract ([cl-stack#1134](https://github.com/egao1980/cl-stack/issues/1134)): layout constraints as data, a `constrained` container, the problem handed to optimize-protocol, content sizes as view facts, the report of an impossible layout, sessions for resize and drag, the headless solve and two gallery programs. It is built on ui-protocol 0.8.0 ([UN](#un-contract): "What UY may assume") and optimize-protocol 0.4.0 ([optimize.md](optimize.md): the problem, strengths, cores, sessions, [acceptance](optimize.md)). What it decided is in [UY contract decisions](#uy-contract-decisions). The owner's words it answers: "we have sat / logic solver add linear / quadric programming / optimization to implement layout constraints and other similar problem solving (as protocol with backends)"; "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction".
+
+Everything is in a new repository, `egao1980/ui-layout`, version 0.1.0. ui-protocol does not change. Only exported names of ui-protocol and optimize-protocol are used.
+
+**Systems.**
+
+| System | Package | Depends on | Holds |
+|--------|---------|------------|-------|
+| `ui-layout` | `ui-layout` (and `ui-layout/variables`, which only holds the variables' symbols) | ui-protocol 0.8.0, optimize-protocol 0.4.0, optimize-protocol/acceptance, optimize-backend-cassowary 0.1.0 | the grammar, the layout, the node, facts, solving, the report, sessions |
+| `ui-layout/headless` | `ui-layout/headless` | ui-layout, ui-protocol/headless | the layouts of a headless run |
+| `ui-layout/gallery` | `ui-layout/gallery` | ui-layout | two programs, their scripts and checks |
+| `ui-layout/tests` | `ui-layout/tests` | the three above, optimize-backend-qp 0.1.0, optimize-backend-osqp 0.1.0, rove 0.15.1, rove-fixtures 0.1.2 | the Rove suites below |
+
+The QP and OSQP backends are dependencies of the tests only: a backend is an argument, and a program that wants squared wishes loads the backend it names. No third-party dependency is added. Nothing optimize-protocol added after 0.4.0 is used.
+
+**The grammar.** A layout's constraints are a list. Each is a *relation* or `(:constraint NAME RELATION [:strength S])`:
+
+- A relation is optimize-protocol's: `(= A B)`, `(<= A B)`, `(>= A B)` over linear expressions (`+ - * /`, numbers). Numbers pass as written.
+- Inside a relation, a list whose head is a symbol named `LEFT`, `TOP`, `WIDTH`, `HEIGHT`, `RIGHT`, `BOTTOM`, `CENTER-X` or `CENTER-Y` **in any package** is a *term* `(ATTRIBUTE SUBJECT)`. So constraints written in a program's package, read from a file or sent by an agent need no import. `ui-layout` exports the eight symbols.
+- A subject is `:self` (the container) or a child's key. A key is a string, an integer, or a symbol that is not NIL and not `:self`. Its *text* is the string itself, the symbol's name, or the integer in decimal; `:self`'s text is `self`. Two subjects of one layout with the same text are refused.
+- `left`, `top`, `width`, `height` are variables. The others are shorthands: `(right K)` is `(+ (left K) (width K))`, `(bottom K)` is `(+ (top K) (height K))`, `(center-x K)` is `(+ (left K) (/ (width K) 2))`, `(center-y K)` is `(+ (top K) (/ (height K) 2))`.
+- NAME is a symbol that is not NIL and not a keyword, unique in the layout. A bare relation's id is its 0-based position in the list. `:strength` is optimize-protocol's: a level `:strong`, `:medium`, `:weak`, or `(LEVEL WEIGHT)`. No strength: required.
+
+**Helpers** return lists of bare relations, as data, with `ui-layout`'s attribute symbols:
+
+| Function | Result |
+|----------|--------|
+| `(row keys &key (gap 0) within)` | when WITHIN: `(= (left K1) (left WITHIN))`; for each neighbour pair `(= (left B) (+ (right A) GAP))`; when WITHIN: `(= (right Kn) (right WITHIN))`. No keys: NIL |
+| `(column keys &key (gap 0) within)` | the same with `top` and `bottom` |
+| `(align attribute keys)` | `(= (ATTRIBUTE Ki) (ATTRIBUTE K1))` for each key after the first. ATTRIBUTE is any of the eight, by name; else refused, `:attribute` |
+| `(equal-widths keys)`, `(equal-heights keys)` | `(align 'width keys)`, `(align 'height keys)` |
+| `(aspect key ratio)` | `((= (width KEY) (* RATIO (height KEY))))` |
+| `(named prefix relations &key strength)` | each relation as `(:constraint PREFIX-i RELATION [:strength S])`, i from 0 in decimal, the name interned in PREFIX's package. PREFIX not a name: `:name`. An element that is already `(:constraint …)`: `:form` |
+
+**The layout as data.** `(make-layout &key children constraints width height content violation)` → a `layout`. CHILDREN is the list of keys, in order. WIDTH and HEIGHT are the container's size: non-negative reals, read with `rational`. CONTENT is a list of `(KEY . plist)`, one entry per key, the plist over `:natural-width :min-width :max-width :natural-height :min-height :max-height` with non-negative reals. VIOLATION is optimize-protocol's `:violation` (NIL, `:absolute`, `:squared`, or `((LEVEL KIND) …)`). Readers: `layout-children`, `layout-constraints`, `layout-width`, `layout-height`, `layout-content`, `layout-violation`; constraints and content are returned as given. `(layout-with layout &key …the same keys)` → a new layout with the keys given replaced (a key given as NIL replaces), checked the same way; the layout given is not changed.
+
+`make-layout` signals `layout-syntax-error` (slots `form`, the thing refused, and `reason`) with these reasons:
+
+| Reason | When |
+|--------|------|
+| `:children` | not a list; a key that is not a key (`NIL`, `:self`, a list); a key twice; two keys with the same text |
+| `:size` | a width or height that is missing, not a real, or negative |
+| `:form` | constraints not a list; a constraint that is not a list; `(:constraint NAME)` with no relation; a relation that is not a list |
+| `:name` | a name that is NIL, a keyword or not a symbol; a name twice |
+| `:attribute` | a term that does not have exactly one argument |
+| `:subject` | a term whose subject is not `:self` or a child (the `form` is the term) |
+| `:content` | content not a list of `(KEY . plist)`; a key that is not a child or is there twice; an unknown kind; a value that is missing, not a real or negative |
+
+What is left is optimize-protocol's to judge when the layout is made, and its `optimize-syntax-error` passes unchanged: a product of two terms, an unknown strength level, an unknown `:violation`, a symbol that is not a variable.
+
+**The problem.** `(layout-variable attribute subject)` → the variable: a symbol named `TEXT.ATTRIBUTE` with the attribute in lower case (`nav.left`, `self.width`, `NAV.left` for the symbol `nav`), interned in `ui-layout/variables`. ATTRIBUTE is one of the four variables, by name (else `:attribute`); SUBJECT is a subject (else `:subject`). `(layout-content-id kind subject)` → the id of a content row, a symbol `TEXT.KIND` in the same package, KIND one of `:min-width :max-width :resist-width :hug-width :min-height :max-height :resist-height :hug-height` (else `:content`).
+
+`(layout-problem layout)` → the plist `optimize-protocol:make-problem` takes, a pure function of the layout:
+
+- `:variables`: for `:self`, then each child in order: `LEFT TOP (WIDTH :lower 0) (HEIGHT :lower 0)`.
+- `:constraints`, in this order (*the problem's order*):
+  1. `(:constraint :container-left (= self.left 0))`, `:container-top` likewise, `(:constraint :container-width (= self.width W))`, `(:constraint :container-height (= self.height H))`;
+  2. the layout's constraints in order, each `(:constraint ID EXPANDED [:strength S])`, terms replaced by variables and shorthands by their expansion, nothing else rewritten;
+  3. content rows, children in child order, per child in the order of the kinds above: `:min-…` is `(>= V N)` and `:max-…` is `(<= V N)`, both required; a natural size N is two rows, `resist` `(>= V N) :strength :strong` and `hug` `(<= V N) :strength :weak`.
+- `:violation V`, only when the layout's is not NIL.
+
+**The node.** `constrained` is a class and its constructor: `(constrained children &key constraints gap direction id attrs key enabled visible a11y tooltip context-menu busy drag on-drop)`. It is a subclass of ui-protocol's `stack` and takes the stack's arguments with the stack's checks, so a backend that does not know the class has a stack and the program still shows. `:constraints` is an ordinary prop, **first** in `node-props` and always present (NIL when there are none), before the stack's props and tails. `(constrained-constraints node)` reads it. Role `:group`, no actions: to an agent it is a group whose children have key paths. Every child has a key that is a subject key, and the keys make a layout's children (else `layout-syntax-error`, `:children`); the constraints are checked as `make-layout` checks them, at construction. The reconciler needs nothing new: equal constraints are no op, changed ones are one `(:set H :constraints NEW)`, constraints that go are `(:set H :constraints NIL)`.
+
+`(node-layout node &key width height content violation)` → the layout of a `constrained` node (its children's keys, its constraints); another node is a `type-error`.
+
+**Content sizes are view facts.** A view reports sizes with `ui-set-view-fact`; the names are strings, because a view fact's name is a constant. `(layout-fact-name key-path what)` → `"layout:PATH:WHAT"`, PATH as `ui-path-string` prints the key path, WHAT in lower case, one of `:width :height` (the container's size, on the container's path) and `:natural-width :natural-height :min-width :min-height :max-width :max-height` (on a child's path); another WHAT is refused, `:content`.
+
+`(view-facts-layout constraints children key-path view-facts &key violation)` → a layout. VIEW-FACTS is a list of `(:view-fact VIEW NAME VALUE)` as `ui-view-facts` gives them for one view. Width and height are the container's two facts (one missing: `:size`). Content has an entry per child with at least one fact, children in child order, the kinds in the order `:natural-width :natural-height :min-width :min-height :max-width :max-height`. Other facts are not read.
+
+**Solving.** `*layout-backend*` is an `optimize-backend-cassowary:cassowary-backend`: exact rationals, strengths, sessions. `(solve-layout layout &key (backend *layout-backend*) criteria)` → a `layout-result`:
+
+1. the problem is made and solved on BACKEND with `optimize-protocol:solve`. A refusal of the backend (`optimize-unsupported`, with optimize-protocol's `use-backend` restart) passes unchanged: Cassowary refuses a squared level.
+2. `:infeasible`: the report is made and `layout-infeasible` is signalled (below).
+3. otherwise the solution is judged with `optimize-protocol/acceptance:accept` and CRITERIA, default `(layout-criteria layout)`. `optimize-not-accepted` and its restarts pass unchanged: `continue` takes the answer as it is, `use-value` another solution, `use-backend` solves again on another backend. The result holds what came out of that.
+
+Readers: `layout-result-layout` (the layout that was solved), `layout-result-status` (the solution's), `layout-result-rectangles` → `((KEY LEFT TOP WIDTH HEIGHT) …)` in child order, relative to the container, the numbers read from the solution with `rational` (NIL when infeasible), `(layout-result-rectangle result key)` → `(LEFT TOP WIDTH HEIGHT)` or NIL, `layout-result-solution` (optimize-protocol's), `layout-result-judgement` (the acceptance judgement; NIL when infeasible), `layout-result-accepted-p`, `layout-result-report` (the report when infeasible, else NIL).
+
+`(check-layout layout &key backend)` → NIL when the required constraints can hold, else the report. It signals nothing and judges nothing: the lint.
+
+**Criteria: good enough for the purpose.** The owner: "On inexact optimization - have logical checker for "good enough""; "Usually numerical optimization engines optimise for a specific set of values to be maximum or minimum, they can give suboptimal solution but that solution can be still acceptable for original purpose of optimization"; "Criteria for coarseness should be relative to expected estimate". There is no numeric tolerance in ui-layout. `(layout-criteria layout &key (grid 1))` → `optimize-protocol/acceptance` criteria, as data: `*default-criteria*` extended with the one fact `(:accuracy-limit L)`, `L = GRID / (2 · max(1, width, height))`. The expected estimate of a layout is its container: an answer is too coarse when its stated relative accuracy, over the container's extent, could move an edge by half a grid step. GRID is a positive real (else `:size`). A program states another purpose by passing its own criteria (more facts and rules through `extend-criteria`). The judgement is part of the result, with optimize-protocol's facts and explanation.
+
+`(pixel-rectangles rectangles &key (grid 1))` → the rectangles on the grid: each edge (left, top, left + width, top + height) is rounded to the nearest multiple of GRID with `cl:round`, and the width and height are the differences. Neighbours that touched still touch.
+
+**The report.** A `layout-report` is why the required constraints cannot hold: an irreducible core from `optimize-protocol:infeasible-core`, put in the problem's order (container rows, constraints, content rows, then variable bounds in the order of the variables), so one layout gives one report whatever found the core.
+
+- `(layout-report-layout report)`, `(layout-report-ids report)` → the ids: `:container-width`, a name, a position, a content id, or `(:lower VARIABLE)` for a bound, as optimize-protocol names it.
+- `(layout-report-core report)` → one plist per id: `(:id ID :kind KIND :constraint FORM :mentions TERMS)`. KIND is `:container`, `:constraint`, `:content` or `:bound`. FORM is in the grammar, over subjects: the relation as written for a constraint; `(= (width :self) 500)` for a container row; `(>= (width K) N)` or `(<= …)` for a content row; `(>= (width K) 0)` for a bound. TERMS are the terms of FORM in order of first appearance, each once, shorthands as written, with `ui-layout`'s attribute symbol.
+- `(layout-report-text report)` → the text for a person and an agent: the line `infeasible layout: N constraints cannot hold together` (`1 constraint`), then per entry two spaces, the id, `: `, the form. Symbols print in lower case without a package, keywords with their colon, strings in double quotes, lists in parentheses with single spaces. Lines are separated by a newline; no newline at the end.
+
+```
+infeasible layout: 4 constraints cannot hold together
+  :container-width: (= (width :self) 500)
+  main-min: (>= (width "main") 400)
+  nav-fixed: (= (width "nav") 240)
+  2: (<= (+ (width "nav") (width "main")) (width :self))
+```
+
+**Conditions and restarts.** `layout-error` (an `error`) is the parent. `layout-syntax-error` has `layout-syntax-error-form` and `layout-syntax-error-reason`. `layout-infeasible` has `layout-infeasible-report`, and its printed report is the report's text. Conditions of optimize-protocol pass unchanged.
+
+`solve-layout` signals `layout-infeasible` with three restarts:
+
+| Restart | Does |
+|---------|------|
+| `continue` | returns a result with status `:infeasible`, no rectangles, the report |
+| `use-value` LAYOUT | solves that layout instead |
+| `remove-constraints` NAMES | solves the layout without the constraints named: names, and positions for bare relations. A name the layout does not have is ignored. `(remove-constraints names &optional condition)` invokes it |
+
+A layout that is still infeasible signals again. Nothing is guessed: no rectangle comes out of an infeasible layout.
+
+**Sessions.** A session keeps a layout solved while it changes. `(make-layout-session layout &key (backend *layout-backend*))` → a `layout-session`; it does not solve. A backend that refuses the problem refuses here. Changes are cheap and do not solve; `update-layout` solves.
+
+| Function | Does |
+|----------|------|
+| `(layout-session-layout s)` | the layout as it stands |
+| `(layout-resize s width height)` → T | the container's size |
+| `(layout-add-constraint s constraint)` → the name | adds `(:constraint NAME RELATION [:strength S])` after the others. A bare relation: `:form`. A name in use: `:name`. Checked like `make-layout` |
+| `(layout-remove-constraint s name)` → T | removes by name. No such name, or a position: `:name` |
+| `(layout-suggest s attribute subject value &optional (strength :strong))` → the value as a rational | a wish for a variable (`left top width height`; a shorthand: `:attribute`; an unknown subject: `:subject`), optimize-protocol's edit variable. A later wish for the same variable replaces the value |
+| `(layout-end-suggestion s attribute subject)` → T, or NIL when there was none | ends the wish |
+| `(layout-session-suggestions s)` | `((ATTRIBUTE SUBJECT VALUE STRENGTH) …)` in the order first suggested |
+| `(layout-session-follow s layout)` → T | the session's layout becomes LAYOUT, by changes to the solver's session: constraints, content rows and variables that went are removed, new ones added. Wishes on a child that left are dropped, and so is its rectangle. A different `:violation`: refused, `:violation` |
+| `(update-layout s)` → delta, status | solves. The delta is `((KEY OLD NEW) …)` in child order, only the rectangles that changed since the last feasible update; OLD is NIL for a child that had none |
+| `(layout-session-status s)`, `(layout-session-rectangles s)`, `(layout-session-report s)` | the last status (NIL before the first update), the rectangles of the last feasible update, the report of the last update when it was infeasible |
+
+A change that is refused leaves the session as it was. An update that cannot hold stores the report, sets the status `:infeasible`, **keeps the rectangles** of the last layout that worked and signals `layout-infeasible` with `continue` (returns NIL and `:infeasible`) and `remove-constraints` (removes them from the session's layout and updates again). Once the conflict is gone the session works again, and its delta is against the rectangles kept. A session on a backend without sessions of its own gives the same answers. A session's answers are not judged: sessions are for the exact default backend (decision 9).
+
+**The headless solve.** `ui-layout/headless` makes rectangles and cores assertable in every test, on every platform. `(headless-layout run key-path &key (view :display) violation)` → the layout of the `constrained` node mounted at KEY-PATH in a headless run: its constraints prop, its children's keys, the sizes from the view's facts. No such node, or not a `constrained` one: `layout-syntax-error`, `:node`. `(headless-rectangles run &key (view :display) (backend *layout-backend*))` → `((KEY-PATH LEFT TOP WIDTH HEIGHT) …)` for the children of every `constrained` container of the run: containers in tree order, each one's children in child order, rectangles relative to their container. A `constrained` container that is a child of another takes its width and height from its solved rectangle, not from facts. `layout-infeasible` passes with `solve-layout`'s restarts; after `continue` that container contributes no rectangles.
+
+**Gallery.** `ui-layout/gallery`: `(layout-gallery-names)` → `(:workbench :dialog)`; `(layout-gallery-program name)` → a program for `make-headless-ui`; `(layout-gallery-script name)` and `(layout-gallery-checks name)` → fresh lists. An unknown name is an error. A script step is `(:fire KEY-PATH EVENT . PAYLOAD)` or `(:view-fact NAME VALUE)` (the display reports a fact). A check is ui-protocol/gallery's `(:prop KEY-PATH PROP VALUE)`, `(:children KEY-PATH KEYS)`, `(:quit-p BOOLEAN)`, or `(:rectangles RECTANGLES)` (what `headless-rectangles` gives) or `(:infeasible KEY-PATH IDS)` (solving that container is refused with a report of those ids).
+
+- **`:workbench`**: the example at the head of this section as a program. Window `"main"` > stack `"tools"` (slider `"nav-size"`, whose `:change` sets the wished width of the navigation, 240 at the start; button `"toggle-side"`, whose `:click` shows and hides the side panel) and constrained `"work"` with texts `"nav"`, `"editor"` and, while shown, `"side"`. Constraints: `(row keys :gap 8 :within :self)`, each child's `top` and `bottom` equal to the container's, `(>= (width "editor") 400)`, `equal-sides` `(= (width "nav") (width "side"))` at `:medium` while the side panel shows, `nav-wide` `(= (width "nav") WISH)` at `:weak`. Script: the facts width 1000 and height 600 of `("main" "work")`; fire `nav-size` `:change` 300; the fact width 700; fire `toggle-side` `:click`. Checks: the children of `("main" "work")` are `("nav" "editor")`; `nav-size`'s `:value` is 300; `(:rectangles ((("main" "work" "nav") 0 0 292 600) (("main" "work" "editor") 300 0 400 600)))`; `(:quit-p nil)`.
+- **`:dialog`**: content sizes and an impossible layout. Window `"main"` > constrained `"form"` with text `"label"`, text input `"field"` (its `:change` sets the value), buttons `"ok"` and `"cancel"`. Constraints, in order: `(= (left "label") 12)`, `(= (top "label") 12)`, `(= (left "field") (+ (right "label") 8))`, `(= (right "field") (- (width :self) 12))`, `(= (center-y "field") (center-y "label"))`, `(= (right "ok") (- (width :self) 12))`, `(= (bottom "ok") (- (height :self) 12))`, `(= (right "cancel") (- (left "ok") 8))`, `(= (top "cancel") (top "ok"))`, and `same-buttons` `(= (width "cancel") (width "ok"))` at `:medium`. Script: the facts of `("main" "form")` width 320, height 160; label natural-width 40, min-width 40, natural-height 16; field min-width 120, natural-height 24; ok natural-width 60, natural-height 28; cancel natural-width 80, natural-height 28; fire `field` `:change` `"Ada"`; the fact width 180. Checks: `field`'s `:value` is `"Ada"`; `(:infeasible ("main" "form") (:container-width 0 2 3 label.min-width field.min-width))` (the two content ids); `(:quit-p nil)`. At 320 wide the rectangles are label `(12 12 40 16)`, field `(60 8 248 24)`, ok `(228 120 80 28)`, cancel `(140 120 80 28)`.
+
+**What the backends get.** Stated, not built in UY. A backend that knows `constrained` reads the `:constraints` prop from the `:create` and `:set` ops it already receives, reports the container's size and its children's content sizes as the view facts above, keeps a `layout-session` per container (`layout-session-follow` after a commit or a fact, `update-layout`, then set the rectangles of the delta), and on `layout-infeasible` keeps the last rectangles and logs the report's text. A backend that does not know the class lays it out as the stack it is. A toolkit with a constraint layout of its own may translate the constraints instead; the report still comes from `check-layout`.
+
+**The seam for rules (OP4).** `logic-protocol/optimize` is not built. Its seam is here: constraints are data with names, a session adds and removes them by name, and a layout is followed by changes. Rules that derive "which constraints apply" from facts then drive `layout-add-constraint`, `layout-remove-constraint` and `layout-session-follow`; nothing in ui-layout has to change.
+
+### UY contract decisions
+
+Decided by the UY contract; for the owner's review. Rows marked *lane* are the lane's reading of the roadmap and this section, taken by the coordinator before the contract was written.
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | *lane.* The home is a new system and repository, `ui-layout`, not a ui-protocol minor | ui-protocol stays free of a solver and of optimize-protocol; another lane holds ui-protocol; a program that uses no constraints loads nothing |
+| 2 | *lane.* Constraints are data; the problem is a pure function of the layout, as data (`layout-problem`) | A program, a file, a rule and an agent write, read and diff the same lists; tests pin the problem as a golden plist |
+| 3 | Attributes are recognised by name in any package | Importing eight symbols into every program, and into what an agent sends, to say `(left "nav")` |
+| 4 | Variables and content ids are symbols `text.attribute` in a package of their own | optimize-protocol's ids and acceptance facts must be constants; a string key and a symbol key both get a readable name in cores and judgements |
+| 5 | `constrained` is a subclass of `stack`, and `:constraints` is an ordinary prop, first and always present | A new class unknown to every backend would show nothing; an extension prop that is absent at its default cannot be declared from outside ui-protocol (below) |
+| 6 | Children of a `constrained` container must be keyed | Constraints name children; a position is not a name that survives a change |
+| 7 | *lane.* Content sizes are view facts under string names `layout:PATH:WHAT`, with strengths: minimum and maximum required, natural resisted at `:strong` and hugged at `:weak` | A view fact's name and value are constants, so the subject is in the name; Auto Layout's defaults, where a medium wish may stretch a node and may not squeeze it |
+| 8 | *lane.* The default backend is Cassowary: exact, absolute violations; squared wishes name a QP backend | Exact rationals make golden rectangles and unique cores; least squares is asked for, with `:violation`, and the backend is an argument. Minimal dependencies: QP and OSQP are test dependencies |
+| 9 | *lane.* An inexact answer is accepted by `optimize-protocol/acceptance` criteria exported as data (`layout-criteria`); the judgement is in the result. Sessions are not judged | No tolerance in ui-layout. The coarseness limit is relative to the container, the expected estimate. A session's edit rows have ids that are not constants, so its answers cannot be judged yet; sessions are for the exact backend |
+| 10 | *lane.* An impossible layout is a condition with restarts and a report, and a session keeps the last rectangles that worked | "Reported, not guessed". `continue`, `use-value` and `remove-constraints` are what the development window, a lint and an agent each need |
+| 11 | The report is in the problem's order, as data and as one text | A one-shot solve and a session find the same core in different orders; one text serves the log, the gallery's lint and an agent |
+| 12 | The headless solve is a system of this repository over `ui-snapshot` and view facts; the headless backend is not changed | The same reason as 1. Rectangles and cores are asserted on every platform all the same |
+| 13 | The gallery is this repository's, with two more kinds of step and check | ui-protocol/gallery's tables cannot be extended from outside |
+| 14 | *lane.* The seam for rules is add and remove by name and `layout-session-follow` | OP4 is not built; what it will drive exists and is tested |
+| 15 | Positions are the ids of bare relations; only named constraints are added to and removed from a session | optimize-protocol's rule for ids; a position does not survive an insertion |
+
+**Deferred.** The feasibility check of a composition (SAT for slots, then the parts' required constraints at the declared view classes). Agent suggestions with a speculative preview. Rules that produce constraints (OP4). Constraints between nodes of different containers. Backends: handing the constraints to a toolkit's own constraint layout, the webview translation to CSS, a WebAssembly solver next to a browser view ("use webassembly when needed only", "for example when UI is in browser": when measured). `stack` and `grid` read as constraint sets. Judged sessions.
+
+**ui-protocol would have to add**, for a later slice (nothing here is worked around, and no test depends on it): a public way for a class outside ui-protocol to declare an extension prop with a default; a public reader of a mounted node's props by key path on any run (the headless snapshot is the only one); an agent-state generic, so an agent's tree can carry "constrained, N constraints"; view facts with a subject, so sizes need no names built from paths.
+
+### Tests (slice UY)
+
+Headless and exact unless said; every expected rectangle is worked out by hand in the test's comments. Layouts in tests are fully determined (one optimum) and their cores are unique.
+
+| Suite | Checks |
+|-------|--------|
+| `grammar-test` | each helper's expansion; variable and content-id names; the layout's readers, defaults and `layout-with`; the golden problem; each shorthand's expansion; content rows in order; every refusal reason; what optimize-protocol refuses |
+| `node-test` | `constrained` is a stack; props in order; golden reconcile ops (create, no change, changed, gone); a headless run, the agent tree and text, one `:set` on a commit; the refusals; `node-layout` |
+| `solve-test` | the default backend; strengths give way in order as the container narrows; a level beats every weaker one, weights inside a level; shorthands as geometry; the result's readers; an exact answer is judged and accepted; the backend as an argument and as the default; an empty layout; `pixel-rectangles` |
+| `content-test` | natural, minimum and maximum widths against wishes of each strength; heights; a dialog placed by content sizes; a minimum that does not fit |
+| `infeasible-test` | `check-layout`; the report as data and as text, for each kind of row; the condition and its restarts; `continue`, `use-value`, `remove-constraints` by name and by position; removing what does not help signals again |
+| `session-test` | no solve before the first update; deltas of a resize and a drag; a wish's strength; add and remove by name; the refusals leave the session unchanged; an infeasible update keeps the rectangles and recovers; `remove-constraints` in a session; following a layout as children and content sizes come and go; a session on the QP backend |
+| `squared-test` | QP, exact: squared wishes share the space evenly, by weight, and per level; Cassowary refuses a squared level and `use-backend` passes through; a squared session |
+| `acceptance-test` | OSQP, in doubles: `layout-criteria` as data; an answer accepted for the pixel grid and equal to the exact one on it; an answer refused for a grid finer than its accuracy, with `continue`, `use-backend` and `use-value`; criteria of the caller's |
+| `headless-test` | fact names; a layout from view facts; a run's layout and rectangles as facts and commits change; an infeasible run; a nested container; a session that follows a run |
+| `gallery-test` | the names; both programs hold their checks after their scripts; scripts are data; the workbench's and the dialog's rectangles, the dialog's core and its text |
 
 ## Terminal backend rules (U6)
 
