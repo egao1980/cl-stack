@@ -49,7 +49,7 @@ A dual-era **client** prefers modern. It falls back to legacy as described above
 |-------|------|
 | Protocol | [`egao1980/mcp-protocol`](https://github.com/egao1980/mcp-protocol) **0.2.0** |
 | stdio (A) | [`egao1980/mcp-backend-stdio`](https://github.com/egao1980/mcp-backend-stdio) **0.1.1** |
-| Streamable HTTP (B) | [`egao1980/mcp-backend-streamable-http`](https://github.com/egao1980/mcp-backend-streamable-http) **0.2.0** |
+| Streamable HTTP (B) | [`egao1980/mcp-backend-streamable-http`](https://github.com/egao1980/mcp-backend-streamable-http) **0.7.0** |
 | Interop canary | [`egao1980/mcp-parity`](https://github.com/egao1980/mcp-parity): Lisp ↔ FastMCP 3 and the official Node SDK v2 (stdio and Streamable HTTP) |
 
 ## Protocol surface
@@ -110,3 +110,15 @@ The issue is [mcp-protocol#17](https://github.com/egao1980/mcp-protocol/issues/1
 | **Unchanged** | A handler's `mcp-error` ends `call-tool` with it. A client without a handler answers -32601. |
 | **Not in scope** | Server-initiated JSON-RPC requests for 2025-11-25 servers built on this library (a serve loop that routes responses), url-mode elicitation, sampling with tools. |
 | **Tests** | `tests/host-test.lisp` runs over rpc-backend-stdio's in-memory pair, with the server loop recording every request's params. There are 10 cases: 8 fail on the stubs, and explicit capabilities and the no-handler error hold already. |
+
+## Streamable HTTP server: caller authentication (mcp-backend-streamable-http 0.7.0)
+
+Issues [#27](https://github.com/egao1980/mcp-backend-streamable-http/issues/27), [#26](https://github.com/egao1980/mcp-backend-streamable-http/issues/26). Demo: `cl-stack-demos/harness/mcp-http-auth`.
+
+| Decision | Choice |
+|----------|--------|
+| **Hook** | `make-mcp-app` / `mcp-serve` `:authenticate`: env → principal, or NIL → 401 with `WWW-Authenticate: Bearer`. After the Host / Origin guard, before the session and the body. Without it every caller is anonymous |
+| **Principal** | `rpc-protocol:*rpc-principal*` around the handler, as in rpc-backend-http and a2a-protocol. Never from the payload |
+| **Sessions** | A session answers only the principal that opened it (`equal`); another gets 404 |
+| **Stock helper** | `(bearer-authenticator tokens)`: alist or hash table, token → non-NIL principal, copied; every token compared with `secrets-protocol:constant-time-equal` |
+| **Server backend** | `*http-server-backend*`, or http-server-backend-async (declared) when NIL. The `/hunchentoot` subsystem and `mcp-http-server-required` are gone |
