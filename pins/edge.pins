@@ -296,6 +296,7 @@
   ("repl-backend-wasm" "0.4.0")
   ("lisp-mcp" "0.29.0")
   ("agent-tools" "0.6.0")
+  ("collab-protocol" "0.1.1")
   ("cl-stack-code" "0.21.0")
   ("cl-stack-micro" "0.11.0")
   ;; Messaging / cache / directory / object store / config
