@@ -906,6 +906,128 @@ not accepted: status :feasible, accuracy 0
   held (not (:coarse))
 ```
 
+### Accuracy of staged answers and coarseness relative to an estimate (optimize-protocol#15, #16)
+
+Two additions to 0.5.0, made before it is published: [optimize-protocol#15](https://github.com/egao1980/optimize-protocol/issues/15) (a bug) and [optimize-protocol#16](https://github.com/egao1980/optimize-protocol/issues/16) (a design question the owner answered). They amend two sentences above: "No relation is added or changed" and "four kinds and one default rule" hold for the first part of 0.5.0; this subsection adds five relations, one default fact and two default rules. The tests `tests/staged-accuracy.lisp` and `tests/coarseness.lisp` of optimize-protocol are the specification where this text is silent.
+
+**What the owner said (2026-12-25), on #16:** "Criteria for coarseness should be relative to expected estimate".
+
+**The reading this subsection builds on** (the coordinator's and the lane's, for the owner's review; only the sentence above is the owner's):
+
+- No fixed absolute accuracy limit enters the default criteria. Coarseness is judged **per quantity**: the width of its interval compared with an expected estimate of that quantity's size.
+- The estimate is a fact: stated by the caller where they know it, otherwise derived from the problem.
+- The default criteria refuse an answer with an interval that is wide compared with its estimate; the ratio limit is the one stated number.
+- The comparison is computed in Lisp when the facts are made, because logic-protocol has no arithmetic in rule bodies ([logic-protocol#34](https://github.com/egao1980/logic-protocol/issues/34)). The rule stays a plain comparison of facts.
+
+#### A staged solution states the accuracy of its stages (#15)
+
+- A solution the protocol builds by stages (strengths, `:lex`, on a backend that does not declare them) has as `solution-accuracy` the **coarsest** (largest) `solution-accuracy` over the stage answers it was built from, the answer that ended the solve included.
+- If any of those answers was inexact and stated none (NIL), the staged solution states none (NIL): the protocol invents no accuracy. An exact stage answer counts as 0. When every stage answer was exact the solution is exact and its accuracy is 0, as before.
+- This holds for every status a staged solve returns: `:optimal`, `:feasible`, `:infeasible`, `:unbounded`, `:budget`.
+- Nothing else of a staged solution changes. `answer-facts`' fallback to `+default-accuracy+` for an inexact answer that states none is unchanged (0.4.0): so the facts of a staged answer now carry the accuracy its stages stated, `(:accuracy 1/1000)` in the issue's reproduction, where they said `(:accuracy 1/1000000)`.
+
+#### The facts (#16)
+
+Five relations are added to the vocabulary. No 0.4.0 relation or kind changes meaning.
+
+| Fact | When | Meaning |
+|---|---|---|
+| `(:expected KIND SUBJECT E)` | values; per measured quantity of the kinds `:value`, `:row`, `:objective` that has an estimate | `E`, a positive rational: the expected size (magnitude) of the quantity |
+| `(:coarseness KIND SUBJECT R)` | per `:expected` fact of a measured quantity | `R = (HI − LO) / (2·E)`: the half-width of the measured interval `[LO, HI]` over the estimate |
+| `(:no-estimate KIND SUBJECT)` | values; per measured quantity of those three kinds that has no estimate | it is not judged for coarseness |
+| `(:coarseness-limit L)` | a fact of the criteria, or of the caller | a quantity whose coarseness exceeds `L` is wide |
+| `(:wide KIND SUBJECT)` | derived | the coarseness of the quantity exceeds a limit |
+
+"Values" as above: the status is `:optimal` or `:feasible`. An answer without values has none of these facts. The kinds `:integrality`, `:bound`, `:gap` and `:relative-gap` are **not judged for coarseness** in 0.5.0: they have no `:expected`, `:coarseness` or `:no-estimate` fact.
+
+**Derived estimates.** `answer-facts` derives them from the problem, through its public readers only. These three derivations ship:
+
+| Quantity | Estimate | No estimate when |
+|---|---|---|
+| `:value X` | the larger of the absolute values of the two bounds of `X` (a Boolean: 1) | a bound is missing |
+| `:row ID` | the absolute value of the right-hand side of the row as `problem-rows` (required) or `problem-soft-rows` (soft) gives it | never (but see 0) |
+| `:objective I` | the larger absolute end of the range of objective `I` over the box of the bounds, by the interval arithmetic of the measurement (term by term; `x·x` from 0 when the range of `x` holds 0; `x·y` the least and the greatest of the four products). An objective that mentions no variable: the absolute value of its constant | a variable it mentions, in a linear or a quadratic term, has a bound missing |
+
+A derived estimate of **0 is no estimate** (a variable bounded by `[0, 0]`, a row with right-hand side 0, an objective whose range is `[0, 0]`). So every measured quantity of the three kinds has, among the facts of `answer-facts`, either `(:expected …)` with `(:coarseness …)`, or `(:no-estimate …)`. An exact answer is a point: its coarseness is 0 wherever there is an estimate. `answer-facts … :accuracy a` reads the intervals with `a`, and the coarseness follows.
+
+**Stated estimates.** The caller states an estimate as a fact `(:expected KIND SUBJECT E)` among the `:facts` of `judge` / `accept`, or among the facts of the criteria: `(:expected :value x 300)`, `(:expected :objective 0 12)` (a reference answer's optimum is stated this way).
+
+- A stated estimate **replaces the derived one** for that quantity: the judgement's facts do not hold the derived `(:expected KIND SUBJECT …)`, its `(:coarseness …)` or the `(:no-estimate KIND SUBJECT)` of that quantity; they hold the stated fact and, when the quantity was measured and its kind is one of the three, `(:coarseness KIND SUBJECT R)` computed from it. So `judgement-facts` is: the answer's facts less those replaced, the criteria's, `FACTS`, and the coarseness of each stated estimate.
+- **Every stated estimate is applied**: two stated for one quantity (one in the criteria, one from the caller) are both facts, with a coarseness each. As with limits, a fact can only make the judgement stricter.
+- `E` is a positive real; a float is read as `(rational E)` for the ratio. An `E` that is not a positive real (0, negative, not a number) is **refused when the judgement is made**: `judge` and `accept` signal `optimize-syntax-error` with the fact as its form, whatever quantity it names and whatever the status of the answer. `make-criteria` and `extend-criteria` do not check it.
+- An estimate stated for a quantity that was not measured, or for a kind that is not judged for coarseness, is only a fact: it makes no `:coarseness` fact and is not an error.
+
+#### The default criteria (#16)
+
+```lisp
++default-coarseness-limit+ → 1          ; exported from optimize-protocol/acceptance
+
+;; rules: those of the first part of 0.5.0, and two more
+(rule (:wide ?k ?s) :- (:coarseness ?k ?s ?r) (:coarseness-limit ?l) (> ?r ?l)
+                       (:measured ?k ?s ?lo ?hi) (:expected ?k ?s ?e))
+(rule (:coarse)     :- (:wide ?k ?s))
+;; facts
+(:coarseness-limit 1)
+;; goal: unchanged
+(and (:answered) (not (:contradicted)) (not (:unsure)) (not (:coarse)))
+```
+
+- The default limit is 1: an interval whose half-width exceeds the expected size of the quantity says nothing about it. A coarseness **equal** to the limit is not wide.
+- The body of `:wide` carries the interval and the estimate so that the explanation names them; they decide nothing.
+- **Stricter by a fact:** `(:coarseness-limit 1/100)` among the caller's facts or the criteria's. Every limit present is applied, so a looser fact loosens nothing. **Looser needs its own criteria** (`make-criteria` with its own `:coarseness-limit` fact, or none).
+- The 0.4.0 rule `(:coarse) :- (:accuracy ?a) (:accuracy-limit ?l) (> ?a ?l)` and its switch `(:accuracy-limit L)` stay as they are. The accepted conformance suite keeps its stated `(:accuracy-limit 1/1000)`.
+- **No estimate: not judged coarse**, and the judgement says so (the `:no-estimate` facts, `judgement-query`, and the explanation).
+- The verdict is logic-protocol's, as in 0.4.0. Lisp measures, derives the estimates, computes the ratio and prints; nothing in Lisp decides acceptance.
+
+#### The explanation (#16)
+
+Under a failed `(not (:coarse))` the explanation has, as for any failed `(not ATOM)`, the base facts of one proof. For a wide quantity these are four: its coarseness, the limit, its interval and its estimate. Which wide quantity, and the order of the four lines, are not specified; `judgement-query` with `(:wide ?k ?s)` gives them all.
+
+After the result lines, **one more line names the measured quantities that have no estimate**, when there are any, whether the answer is accepted or not:
+
+```
+  no estimate, not judged for coarseness: :value x, :value y, :objective 0
+```
+
+Two spaces, the words `no estimate, not judged for coarseness: `, then `KIND SUBJECT` per quantity, separated by a comma and a space, printed as every term of the explanation is. The order: the values in declaration order, the required rows in the order of `problem-rows`, the soft rows in the order of `problem-soft-rows`, the objectives by number. Nothing is added when every measured quantity has an estimate, and for an answer without values.
+
+The reproduction of #16 (variables `x >= 0`, `y >= 0`, `0 <= z <= 1/2`; `edge: x + 2y <= 4`; `level: x + y + z = 7/2`; a quadratic objective; the answer x = 214/125, y = −293/1000, z = −1577/500 with a stated accuracy of 110000) is **refused by default**. `z` (346940 over 1/2), `edge` (408320 over 4) and `level` (645260 over 7/2) are wide; `x`, `y` and the objective have no estimate. One of its three possible explanations:
+
+```
+not accepted: status :optimal, accuracy 110000
+  held (:answered)
+  held (not (:contradicted))
+  held (not (:unsure))
+  failed (not (:coarse))
+    (:coarseness :row edge 102080)
+    (:coarseness-limit 1)
+    (:expected :row edge 4)
+    (:measured :row edge -204159437/500 204160563/500)
+  no estimate, not judged for coarseness: :value x, :value y, :objective 0
+```
+
+A problem whose values are honestly of size 1e+6 (bounds `[0, 2000000]`, an accuracy of 1/1000000, so absolute errors of 1 and 2) is accepted: its coarseness is about 1e−6.
+
+#### What 0.4.0 keeps, and what changed
+
+- Every relation, kind, rule and switch of 0.4.0 and of the first part of 0.5.0 keeps its meaning. Criteria a caller wrote for 0.4.0 (their own rules and goal) judge as before: the new facts are among the judgement's facts and decide nothing there.
+- `answer-facts`, `judge`, `accept` and `make-criteria` keep their lambda lists. One export is added: `+default-coarseness-limit+`.
+
+| 0.4.0 said (default criteria) | 0.5.0 |
+|---|---|
+| "facts: none" | one fact, `(:coarseness-limit 1)` |
+| eight rules (nine with `:feasible`) | two more: `:wide`, and `(:coarse) :- (:wide ?k ?s)` |
+| "Two switches a caller turns on with a fact … Without those facts the two criteria hold": no answer is coarse unless the caller states `(:accuracy-limit L)` | an answer is also coarse, by default, when a quantity with an estimate has an interval whose half-width exceeds the estimate. `(:accuracy-limit L)` is unchanged |
+| "Widths and slacks in rules need arithmetic in rule bodies …; until it does, vagueness is limited through the accuracy" | the width over the estimate is computed when the facts are made, and compared by a rule |
+| an answer's facts: the status, the accuracy, `(:exact)`, the measurements and the limits | also, per value, row and objective, `(:expected …)` with `(:coarseness …)`, or `(:no-estimate …)`. A caller that compares whole fact sets sees them |
+| `(judgement-facts j)`: the answer's, the criteria's, then `FACTS` | the same, less the derived estimates a stated one replaces, plus the coarseness of each stated estimate |
+| the explanation: a head line and one line per result with its details | the same, and a last line for the quantities without an estimate. The 0.4.0 example above (`not accepted: status :optimal, accuracy 1/100 …`) ends with `  no estimate, not judged for coarseness: :value y, :objective 0` |
+| a staged solution of an inexact backend: `solution-accuracy` NIL, facts read with `+default-accuracy+` | the coarsest accuracy its stages stated (#15) |
+
+**Tests changed by this contract** (each pinned what this subsection changes): the whole fact sets of five answers in `tests/acceptance.lisp` and one in `tests/integer-acceptance.lisp`, which gain the estimate facts; the facts of the default criteria (none, now one) in two tests; `judgement-facts` of an exact answer, which gains the default fact. The list with test names, old and new, is in the contract commit of optimize-protocol.
+
+**Recorded, not solved here:** a derived estimate can be small without the quantity being small (a row `x − y >= 1/1000000`, a variable bounded by `[0, 1/1000000]`): an honest answer is then wide by default, and the caller states an estimate or its own limit. The accepted conformance suite states no estimate of the objective; it may add `(:expected :objective 0 <the reference's optimum>)` where that optimum is not 0, if that changes no verdict.
+
 ### Conformance (0.5.0)
 
 - **The reference backend** declares `(:linear :quadratic :integer :exact :duals :certificate)`. It solves the relaxation at the root, then enumerates the integer assignments inside the bounds and solves the rest as before. Every integer variable must be bounded both ways, else an `optimize-error`. One budget counts over the root and the enumeration: an incumbent gives `:feasible` with the root's bound, none gives `:budget`. Exponential in two ways (the relaxation is a vertex enumeration over the bound rows too): about five 0-1 variables is its limit. It is the oracle.
@@ -922,15 +1044,16 @@ Branch and bound over **LP relaxations in exact rationals**.
 - **Capabilities** become `(:linear :integer :exact :duals :certificate)`. A problem with no integer variable behaves exactly as in 0.1.1: same answers, statistics and budget law.
 - **QP nodes are refused.** `optimize-backend-qp` does not declare `:integer`, so a problem that requires `:integer` and `:quadratic` gets `optimize-unsupported` on both backends. The reason: a QP node solve has no warm start ([optimize-backend-qp#2](https://github.com/egao1980/optimize-backend-qp/issues/2)) and the QP backend is not this slice's repository.
 - **Nodes are solved cold**: no dual simplex and no start from a basis yet ([optimize-backend-simplex#3](https://github.com/egao1980/optimize-backend-simplex/issues/3), [#4](https://github.com/egao1980/optimize-backend-simplex/issues/4)).
-- **Node selection:** depth first until the first incumbent (the child on the side nearer the fractional value first; a tie goes down), then best bound first (ties: the deeper node, then the older).
+- **Node selection:** depth first until the first incumbent (the child on the side nearer the fractional value first; a tie goes down), then best bound first (ties: the deeper node, then the older). A node is solved when it is selected; a node that waits has its parent's relaxation bound. After an infeasible node in the depth-first phase, the newest open node.
 - **Branching:** the integer variable whose value's fractional part is nearest 1/2, ties by declaration order; the children are `x <= floor(v)` and `x >= ceiling(v)`.
 - **Deterministic:** the same problem gives the same tree, statistics and answer on every run.
 - **Pruning is exact:** a node whose relaxation is infeasible, or whose bound is not better than the incumbent's objective. No tolerance.
-- **Budget:** the protocol's `:budget` counts simplex iterations over all nodes (the unit of 0.1.0); `signal-budget-exceeded` with `store-value` resumes the same search. Two options end a search without a condition: `(make-instance 'simplex-backend :node-limit n :time-limit seconds)`, NIL for none, readers `simplex-backend-node-limit` and `simplex-backend-time-limit`. When any of the three ends the search: an incumbent gives `:feasible` with `solution-bound` the best bound over the open nodes (never better than the true optimum, never worse than the root's); none gives `:budget`, with the root's bound when the root was solved.
+- **Budget:** the protocol's `:budget` counts simplex iterations over all nodes (the unit of 0.1.0); `signal-budget-exceeded` with `store-value` resumes the same search. Two options end a search without a condition: `(make-instance 'simplex-backend :node-limit n :time-limit seconds)`, NIL for none, readers `simplex-backend-node-limit` and `simplex-backend-time-limit`. When any of the three ends the search: an incumbent gives `:feasible` with `solution-bound` the best bound over the open nodes (never better than the true optimum, never worse than the root's); none gives `:budget`, with the root's bound, or a tighter proven one, when the root was solved.
+- **Limits:** both limits are checked before a node is solved, the root included, and apply to every solve. `:node-limit n` lets n nodes be solved; `:node-limit 0` and `:time-limit 0` give `:budget` with no bound and no iterations, for continuous problems too. A value that is neither NIL nor a non-negative integer (`:node-limit`) / non-negative real (`:time-limit`) is a `type-error` from `make-instance`.
 - **Answers:** as the list under Certificates. At the root an integral relaxation gives `:optimal` with duals and the `:optimal` certificate.
-- **An unbounded relaxation at the root:** the search goes on over the same rows with no objective. An integer point found gives `:unbounded` with the certificate (that point, the relaxation's ray); none gives `:infeasible`, with no certificate unless the root relaxation itself is infeasible.
+- **An unbounded relaxation at the root:** the search goes on over the same rows with no objective. An integer point found gives `:unbounded` with the certificate (that point, the relaxation's ray); none gives `:infeasible`, with no certificate unless the root relaxation itself is infeasible. When the root's own point is an integer point, the answer is `:unbounded` with it, in one node. A `:budget` answer from that search has no bound.
 - **Termination** is guaranteed when every integer variable is bounded. With unbounded integer variables the search may not end (`2x − 2y = 1` over free integers): the budgets are the answer.
-- **Statistics:** the nodes solved are reported (`:nodes n`). If a 0.1.x test pins the exact shape of the statistics plist, a new reader is added instead of a key.
+- **Statistics:** `(simplex-backend-nodes b)`: the relaxations solved to an answer in the last solve (0 before any solve, 1 for an answered continuous problem; a node cut short by the budget is not counted). The plist of `simplex-backend-statistics` stays `(:iterations n :pivots n)`, summed over nodes: a 0.1.x test pins its shape.
 - **Its tests:** the protocol's conformance (exact, with the integer tests) on a `simplex-backend`; a knapsack, an assignment, a small set cover and mixed integer problems by hand; equality with the reference on `random-integer-problem` and `random-zero-one-problem`; determinism; the node limit and the budget (`:feasible`, the bound on the right side of the optimum, `store-value` to `:optimal`); statistics.
 
 ### The bridge: optimize-protocol/sat
