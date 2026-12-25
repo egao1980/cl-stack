@@ -110,6 +110,21 @@ dns-protocol **0.10.0**: RFC 8767. Off by default.
 - `dns-cache-stale-hits` counts them. Serving does not refresh the entry; a fresh answer replaces it.
 - Not yet: the client-response timer, the failure-recheck timer, EDE code 3. Demo: `cl-stack-demos/harness/dns`, section 17.
 
+### Backend caps a lifetime (dns-protocol#36)
+
+dns-protocol **0.12.0**: a backend lowers how long the cache keeps one answer (DoH `cache-control: max-age`, RFC 8484 §5.1).
+
+```lisp
+(defmethod dns-protocol:resolver-response-lifetime ((r my-resolver) query response lifetime)
+  (let ((max-age (max-age-of response)))
+    (if max-age (min max-age lifetime) lifetime)))
+```
+
+- Called once per answer the cache rule would keep, after `:max-ttl`; never on a hit, without a cache, or for a stale answer.
+- Lower only: the cache keeps min(result, LIFETIME). It drives expiry, hit TTLs and the start of the stale window.
+- NIL or <= 0: not stored (the caller still gets the answer; an entry already there stays). Anything else: `type-error`, nothing stored.
+- DoH wiring: dns-backend-doh#5. Demo: `cl-stack-demos/harness/dns`, section 20.
+
 ## SVCB and HTTPS records (dns-protocol#28)
 
 dns-protocol **0.8.0** types SVCB (64) and HTTPS (65, a subclass), RFC 9460. Needed for DDR (#8): the `_dns.resolver.arpa` answer is SVCB.
