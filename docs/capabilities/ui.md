@@ -3234,7 +3234,7 @@ A change that is refused leaves the session as it was. An update that cannot hol
 
 **What the backends get.** Stated, not built in UY. A backend that knows `constrained` reads the `:constraints` prop from the `:create` and `:set` ops it already receives, reports the container's size and its children's content sizes as the view facts above, keeps a `layout-session` per container (`layout-session-follow` after a commit or a fact, `update-layout`, then set the rectangles of the delta), and on `layout-infeasible` keeps the last rectangles and logs the report's text. A backend that does not know the class lays it out as the stack it is. A toolkit with a constraint layout of its own may translate the constraints instead; the report still comes from `check-layout`.
 
-**The seam for rules (OP4).** `logic-protocol/optimize` is not built. Its seam is here: constraints are data with names, a session adds and removes them by name, and a layout is followed by changes. Rules that derive "which constraints apply" from facts then drive `layout-add-constraint`, `layout-remove-constraint` and `layout-session-follow`; nothing in ui-layout has to change.
+**The seam for rules (OP4).** `logic-protocol/optimize` (logic-protocol 0.9.0) was published while this contract was being written, and this slice does not use it. Its seam is here: constraints are data with names, a session adds and removes them by name, and a layout is followed by changes. Rules that derive "which constraints apply" from facts then drive `layout-add-constraint`, `layout-remove-constraint` and `layout-session-follow`; nothing in ui-layout has to change.
 
 ### UY contract decisions
 
@@ -3255,7 +3255,7 @@ Decided by the UY contract; for the owner's review. Rows marked *lane* are the l
 | 11 | The report is in the problem's order, as data and as one text | A one-shot solve and a session find the same core in different orders; one text serves the log, the gallery's lint and an agent |
 | 12 | The headless solve is a system of this repository over `ui-snapshot` and view facts; the headless backend is not changed | The same reason as 1. Rectangles and cores are asserted on every platform all the same |
 | 13 | The gallery is this repository's, with two more kinds of step and check | ui-protocol/gallery's tables cannot be extended from outside |
-| 14 | *lane.* The seam for rules is add and remove by name and `layout-session-follow` | OP4 is not built; what it will drive exists and is tested |
+| 14 | *lane.* The seam for rules is add and remove by name and `layout-session-follow` | OP4 is not used in this slice (it was published after the tests were written); what it will drive exists and is tested |
 | 15 | Positions are the ids of bare relations; only named constraints are added to and removed from a session | optimize-protocol's rule for ids; a position does not survive an insertion |
 
 **Deferred.** The feasibility check of a composition (SAT for slots, then the parts' required constraints at the declared view classes). Agent suggestions with a speculative preview. Rules that produce constraints (OP4). Constraints between nodes of different containers. Backends: handing the constraints to a toolkit's own constraint layout, the webview translation to CSS, a WebAssembly solver next to a browser view ("use webassembly when needed only", "for example when UI is in browser": when measured). `stack` and `grid` read as constraint sets. Judged sessions.
