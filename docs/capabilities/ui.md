@@ -3870,7 +3870,7 @@ Not yet known, and filed when a slice meets it, never worked around: whether the
 
 ### What phase 2 (UI1) would download or build
 
-Nothing below has been fetched. Each item waits for the owner's approval.
+Nothing below had been fetched when this was written. The owner has since approved the first two rows, and only those; what they held is in [UI1, the native part](#ui1-the-native-part-what-was-found-2026-12-25).
 
 | Item | From | Size | Checksum | Licence |
 |------|------|------|----------|---------|
@@ -3893,14 +3893,31 @@ Not needed at any point: the Flutter SDK, Dart, depot_tools (unless question 1 o
 6. **AccessKit's releases break its interface** every few weeks: the binding is generated and pinned, as Impeller's.
 7. **One machine.** With CI test legs off, Linux and macOS are not run at all until UI6.
 
+### UI1, the native part: what was found (2026-12-25)
+
+After the owner approved the two downloads ("Download both": the Impeller SDK for Windows and the SDL 3.4.22 source), and before any Lisp was written. This replaces the "not confirmed" rows of the survey for Windows; the text above is left as it was written.
+
+- **Archives, checked before they were opened.** `impeller_sdk.zip` for `windows-x64` at engine `9cd60c2018612c4602571f959abc20236181c996`: 108,142,797 bytes, SHA-256 `2393bd4b2141c1cef7da06f763e6328645cbe0be03057dc9385fb4f38fa248df`, which is the subject digest of the provenance file beside it, and the bucket's MD5 agrees. `SDL3-3.4.22.tar.gz`: 15,668,511 bytes, SHA-256 `60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427` (GitHub's digest of the asset).
+- **The SDK zip** holds `impeller.dll` (6,887,424 bytes, SHA-256 `2efaac09fcbd346a2e930ca34ae0004ca3d36368aee8abd84e6d3bfb5577fc29`), its import library, a 407 MB static library, `impeller.h`, the C++ wrapper, `impellerc.exe`, three examples and a notice. The zip's size is the static library. The DLL imports `KERNEL32`, `USER32` and `SHLWAPI` only; its debug information is a separate file that is not in the zip, so there is nothing to strip. No OpenGL ES implementation is bundled.
+- **The header** states version 1.4.0 and the library answers the same. 176 functions are exported. OpenGL ES and Vulkan are compiled in; Metal is not.
+- **The licence notice** in the zip is a pointer: it names the Flutter engine's `sky_engine` LICENSE of that commit as the bundle's licence. That text, with the third-party notices, is not in the zip and must be in the repository before an overlay is published.
+- **SDL3 builds from source** in about 30 seconds with CMake, Ninja and MSVC 19.52 (Visual Studio 2026 Build Tools), static C runtime: `SDL3.dll`, 3,012,096 bytes, system DLLs only.
+- **Impeller draws on this workstation** (Windows 11, NVIDIA GeForce RTX 3060), shown by a C program against the two libraries ([`probe/probe.c`](https://github.com/egao1980/cl-stack-impeller/blob/main/probe/probe.c)):
+  - a paragraph (Latin, Cyrillic, CJK, Arabic) is laid out with no window and no graphics context: one line at a wide width, four at 120;
+  - SDL makes an OpenGL ES 3.0 context from **the driver's own ES profile** ("OpenGL ES 3.2 NVIDIA 610.88"), with no ANGLE; Impeller accepts it;
+  - a display list (white, a rectangle, the paragraph) drawn into a framebuffer the program owns, with a depth and stencil attachment, reads back with `glReadPixels`: the rectangle's 10,000 pixels are `217 25 25` for the colour `0.85 0.1 0.1`, the rest white or text. The first row read is the bottom of the picture;
+  - the same list draws to the window's framebuffer and swaps; a Vulkan context is created too.
+- So decision 7 holds here without ANGLE, and question 2 stays open only for machines whose driver has no ES profile. Not tried: another GPU vendor, a machine with no GPU, a visible window, Linux, macOS.
+- **Repositories** created the same day: [`egao1980/cl-stack-impeller`](https://github.com/egao1980/cl-stack-impeller) (the fetch script with its pins, the vendored header, the probe) and [`egao1980/cl-stack-sdl3`](https://github.com/egao1980/cl-stack-sdl3) (the build script, the 75 headers of the build, the licence texts). Each has an `.asd` that loads the native library and nothing else: no binding, no test, nothing published.
+
 ### Open questions for the owner (UI)
 
-1. **A prebuilt Impeller library** (decision 5): accept Flutter's CI artifact, checked and stripped, as the overlay, against the stack's habit of building natives from source? The alternative is an engine source build per platform.
+1. *Answered 2026-12-25: the prebuilt artifact is accepted* (the owner approved its download for the first slice). **A prebuilt Impeller library** (decision 5): accept Flutter's CI artifact, checked and stripped, as the overlay, against the stack's habit of building natives from source? The alternative is an engine source build per platform.
 2. **OpenGL ES on Windows** (decision 7): if the driver's ES profile does not serve, build ANGLE from source into `cl-stack-angle`, or take Vulkan on Windows and give up capture and pixel tests there?
-3. **Where SDL3's library comes from** (decision 6): a source build as written, or the official Windows binary (`SDL3-3.4.22-win32-x64.zip`, 1,168,379 bytes, SHA-256 `274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417`) for a faster start?
-4. **The look**: one default theme of the backend's, or a design to follow (the system's accent and fonts, a named design system)? Related to open question 22 of this brief.
+3. *Answered 2026-12-25: from source* (the owner approved the source archive). **Where SDL3's library comes from** (decision 6): a source build as written, or the official Windows binary (`SDL3-3.4.22-win32-x64.zip`, 1,168,379 bytes, SHA-256 `274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417`) for a faster start?
+4. **The look**: one default theme of the backend's, or a design to follow (the system's accent and fonts, a named design system)? Related to open question 22 of this brief. *Still open.* The owner on questions 4 and 6 (2026-12-25): "look and text input first". The coordinator's reading: after the vocabulary is drawn (UI3), the look (the theme) and text input come before accessibility; the work starts from one default theme as data, and which design it follows is not decided.
 5. **The core's home** (decision 9): a system of `ui-backend-impeller`, or a repository of its own (`ui-backend-drawn`) that takes its renderer as an argument, so the same widgets draw to SVG with no GPU?
-6. **Order after UI3**: text input before accessibility as written, or the other way round?
+6. *Answered 2026-12-25*: "look and text input first" (the owner; the coordinator's reading is under question 4). **Order after UI3**: text input before accessibility as written, or the other way round?
 
 ---
 
