@@ -45,7 +45,11 @@ Listeners live in the same repo, in the system `io-socket` (nickname `stack-io-s
 - `tls-accept` (`io-socket/tls`, cl-stack-ssl) accepts and then runs a server handshake bounded by `:handshake-timeout`. It returns a `tls-stream`.
 - 0.13.0 (io-protocol#72): `tls-stream`, `wrap-tls` and `tls-accept` load on every Lisp (before: SBCL only). Tested on SBCL, CCL and Miser; ABCL loads no OpenSSL.
   - A raw stream with a descriptor (an SBCL socket) keeps the descriptor transport. One without (other Lisps, a Windows named pipe) gets two memory BIOs after the handshake, and io-socket moves the ciphertext through the raw stream's bounded reads and writes.
-  - Client handshake: pass cl+ssl `(deadline-stream-fd raw)` where it is non-NIL, else RAW itself with `:unwrap-stream-p nil` inside `with-tls-io`. `wrap-tls` takes either result.
+  - Client handshake (0.15.0, io-protocol#78): `tls-connect host port &key connect-timeout read-timeout write-timeout nodelay hostname verify alpn-protocols certificate key password cipher-list method handshake-timeout strict-eof` connects and runs the client handshake. `wrap-tls-client raw &key …` (the same TLS keys) does it on a raw stream you already have (`unix-connect`, `pipe-connect`, STARTTLS). Both pick the transport as `tls-accept` does and return a `tls-stream`. Unsupplied cl+ssl options keep cl+ssl's defaults (`:verify :required`). `tls-connect` sends HOST as SNI unless it is an IP literal. A failed handshake signals `tls-handshake-error` (cause: the cl+ssl condition), a timeout an `io-timeout`; either way the raw stream is closed.
+
+    ```lisp
+    (stack-io-socket:tls-connect "example.com" 443 :connect-timeout 5 :handshake-timeout 10)
+    ```
   - `tls-close-notify stream` sends close_notify and keeps reading: a TLS half close. A write after it signals `tls-error`.
   - Demo: [`harness/io-socket-tls-lisps`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/io-socket-tls-lisps).
 - 0.14.0 (io-protocol#82): `deadline-stream-peer-host` / `deadline-stream-peer-port` give the peer of a connected or accepted stream: 4 or 16 octets (network order) and the port, read once at connect / accept, still there after `close`. NIL for Unix-domain sockets and named pipes. For a `tls-stream`, ask its `tls-stream-raw`.
