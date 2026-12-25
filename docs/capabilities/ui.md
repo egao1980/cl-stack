@@ -37,7 +37,7 @@ ui-protocol/headless   ui-backend-webview      ui-backend-iup          later: ui
 ## Non-goals
 
 - **No `web-component` node.** Third-party JavaScript widgets (code editor, terminal, plots) are wrapped as canvas-protocol components and served through the HTTP stack (user, 2026-12-12). A backend that cannot show one reports it through `ui-unsupported-node`.
-- A widget toolkit drawn by us. Self-drawn widgets need layout, focus, text editing, IME and AccessKit: about a year of work for a non-native look ([§7](../research/native-ui.md#7-googles-low-level-stack-a-gpu-canvas-backend)). U4 adds GPU **drawing surfaces**, not widgets.
+- A widget toolkit drawn by us. Self-drawn widgets need layout, focus, text editing, IME and AccessKit: about a year of work for a non-native look ([§7](../research/native-ui.md#7-googles-low-level-stack-a-gpu-canvas-backend)). U4 adds GPU **drawing surfaces**, not widgets. **Reversed by the owner on 2026-12-25 for one backend**: [Self-drawn backend on Impeller](#self-drawn-backend-on-impeller-ui).
 - A CAPI-compatible facade (`define-interface`). Not now; revisit after U2 (decision 7).
 - A binding as the product. `cl-stack-iup` and `cl-stack-webview` exist to serve backends. Apps do not call them.
 - A layout engine of our own inside ui-protocol. Layout is the canvas containers (`stack`, `grid`) and whatever the backend's native layout does with them. Since decision 27, layout constraints are data on a container, solved by [optimize-protocol](optimize.md): [Layout constraints](#layout-constraints).
@@ -3736,6 +3736,174 @@ None of these blocks 0.1.0.
 
 ---
 
+## Self-drawn backend on Impeller (UI)
+
+**Status (2026-12-25): survey and contract, written before any code ([cl-stack#1201](https://github.com/egao1980/cl-stack/issues/1201)). Nothing here is built, no repository exists yet and nothing was downloaded.** The owner, asked "shall we add more backends - like the one behind Flutter?", chose: "Let's do both - widget streaming (A) and Impeller". This section is Impeller: Lisp draws every node itself on a GPU 2D renderer, with no native widgets. It reverses the non-goal "a widget toolkit drawn by us" for this backend and takes over the natives of slice U4. Rows marked *owner* are the owner's words or earlier decisions of this brief; rows marked *lane* are this contract's readings, for review.
+
+### Survey (2026-12-25)
+
+Read from primary sources on the web; nothing was downloaded, built or run for it. The macOS spike of 2026-11 ([native-ui.md §5](../research/native-ui.md), spike 5.6) is the only thing ever run. "Not confirmed" means no primary source was found or the artifact was not opened.
+
+**Impeller's standalone C interface** ([README](https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/toolkit/interop/README.md), [`impeller.h`](https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/toolkit/interop/impeller.h), [`BUILD.gn`](https://github.com/flutter/flutter/blob/master/engine/src/flutter/impeller/toolkit/interop/BUILD.gn)):
+
+| Point | Finding |
+|-------|---------|
+| What it offers | One header, 20 opaque reference-counted handle types, structs passed by pointer. Contexts (OpenGL ES, Metal, Vulkan); surfaces (a wrapped GL framebuffer, a wrapped Metal drawable, a Vulkan swapchain Impeller makes from a `VkSurfaceKHR`); a display-list builder (save, layer, transform, clip by rectangle, oval, rounded rectangle and path; draw paint, line, dashed line, rectangle, oval, rounded rectangle, path, shadow, texture, paragraph, another display list); paths; paints with blend modes, stroke settings, gradients, colour, image and mask filters; textures from raw RGBA8888 pixels or a GL texture; fragment programs compiled by the bundled `impellerc`; typography contexts with system fonts and registered fonts; paragraph styles and a paragraph builder |
+| Text | Paragraph layout is built in (Skia's paragraph module, HarfBuzz and ICU inside, ICU data bundled). A paragraph answers its sizes and baselines, line metrics, the word around an index, and a glyph cluster's box and direction from an index or from a point. Text goes in as UTF-8; **every index is a UTF-16 code unit**. Not in the header as read: rectangles for a range, inline placeholders, font metrics outside a paragraph, font features |
+| What is absent | No CPU renderer and no Direct3D context. No offscreen target and no pixel readback of its own. No image decoding (raw pixels only, one pixel format). No windows, input, text editing, clipboard, cursors or accessibility |
+| Threads | Objects are thread-safe reference-counted handles, with two exceptions the header states: an OpenGL ES context is created, used and collected on one thread; a typography context is not thread-safe. Display lists are immutable and may be built anywhere |
+| Distribution | Prebuilt `impeller_sdk.zip` per engine commit, from Flutter's CI: `https://storage.googleapis.com/flutter_infra_release/flutter/<engine-sha>/<platform>/impeller_sdk.zip` for `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64` and Android. The engine commit of a stable release is in `bin/internal/engine.version` at its tag. Contents per `BUILD.gn` (the zip was not opened): the header, a C++ wrapper, three examples, the shared and the static library, `impellerc`. The build is CI's `host_debug`; the README says to strip before shipping. No list of SHA-256 sums is published: the bucket gives MD5 and CRC32C, and an in-toto provenance file sits beside each zip |
+| Current pin candidate | Flutter 3.50.4 stable (2026-12-21), engine `9cd60c2018612c4602571f959abc20236181c996`. Zip sizes from the bucket's listing: windows-x64 108,142,797 bytes, linux-x64 23,035,443, linux-arm64 22,526,952, darwin-arm64 252,237,594, darwin-x64 254,424,557 |
+| Source build | Target `//flutter/impeller/toolkit/interop:sdk` in the Flutter engine tree: depot_tools, a `gclient sync` of the engine, Visual Studio with the Windows SDK on Windows. Checkout size and build time: not confirmed (one third-party report: 1.5 hours for one Windows target in a VM) |
+| Windows | OpenGL ES and Vulkan are compiled in by the build defaults (read from `args.gni`; that the prebuilt DLL has both is inferred). OpenGL ES: the library loads no GL itself; the embedder makes a context current and passes a function resolver. Windows has no system OpenGL ES, so the context comes from ANGLE (`libEGL.dll`, `libGLESv2.dll`, Direct3D 11 underneath) or from a driver's ES profile. Vulkan: Impeller creates the instance and device itself and takes a surface. No first-hand report of the standalone library on Windows was found |
+| Licence | BSD 3-clause (the Flutter Authors). Linked in: Skia (BSD-3), HarfBuzz (MIT-style), ICU (Unicode licence), FreeType (FTL), by the build files; a ready notices file for the standalone SDK: not confirmed |
+| Stability | None promised: the header says so, and a context is refused unless the caller's version constant equals the library's. Header and library must come from one zip. The header's version was 1.4.0 in the 2026-11 spike and on `master` today; in the 3.50.4 zip: not confirmed |
+| Users outside Flutter | Bindings for Rust ([impellers](https://github.com/coderedart/impellers)), .NET ([NImpeller](https://github.com/AvaloniaUI/NImpeller), with an Avalonia backend), Go, Nim, and Common Lisp ([borodust/aw-impeller](https://github.com/borodust/aw-impeller), MIT, three commits, platforms not documented; a Linux example with SDL3 exists). Several build the library themselves, with patches for what upstream lacks (offscreen surfaces with readback among them) |
+
+**What must come from elsewhere:**
+
+| Need | Candidates | Finding |
+|------|-----------|---------|
+| Windows, input, IME, clipboard, cursors, HiDPI | **SDL 3.4.22** (zlib, 2026-12-01) | The only candidate with all of it behind a C interface: OpenGL ES, Vulkan and Metal windows; text input with composition events, the candidate window's place (`SDL_SetTextInputArea`) and an option to draw the composition itself; clipboard with MIME types; system and custom cursors; per-monitor scale; native handles (`HWND`, `NSWindow`, X11, Wayland) through window properties; windows and text input on the main thread. Official Windows binaries and source archives on its release page |
+| | GLFW 3.5.1 (zlib) | Committed characters only: no composition, no candidate placement (its IME pull request is still open). Text-only clipboard. Impeller's own examples use it |
+| | sokol_app, RGFW, winit | sokol_app makes its own Direct3D or GL 4 context on Windows; RGFW's IME and clipboard are not confirmed; winit is Rust with no C interface |
+| OpenGL ES on Windows | ANGLE (BSD-3) | **The ANGLE project publishes no binaries.** Sources found: a source build (its own build, or the vcpkg port `angle`), or copies from another product's installation. The Flutter Windows engine links ANGLE statically, so its artifacts give no DLL; whether the Windows `impeller_sdk.zip` carries one: not confirmed (the build file lists none) |
+| Accessibility | **AccessKit**, `accesskit-c` 0.24.0 (MIT or Apache-2.0, 2026-12-06) | A self-drawn window is one opaque rectangle to a screen reader until the program pushes a tree. AccessKit takes tree updates (roles, names, values, bounds, actions) and serves UI Automation on Windows (an adapter on the `HWND`), NSAccessibility on macOS and AT-SPI on Linux; action requests come back through a callback. One release zip for all platforms (71,763,891 bytes, SHA-256 `648da01c966ad94aef91d15b3af3ffb1f988c137368608b441e3ca4e949cc186`), or a Rust build. Single- and multi-line text inputs are supported; rich text is not. Breaking releases are frequent. Used by egui, Slint, Bevy, Freya and Xilem. The alternatives are a hand-written provider per platform |
+| Text editing | none | No library edits text for a self-drawn toolkit. The backend owns the caret, selection, movement by cluster and word, the composition drawn inline, the clipboard and what a screen reader hears of it, on top of the paragraph's metrics |
+
+**Skia and Vello on the same points**, so the choice is on record:
+
+| | Impeller standalone | Skia | Vello |
+|---|---|---|---|
+| Official C interface | Yes, one header | No (removed in milestone 106). A fork's C shim exists for SkiaSharp | No (Rust; a third-party C ABI for .NET only) |
+| Prebuilt binaries | Official, per engine commit | None from Google; third parties (SkiaSharp's NuGet natives, JetBrains skia-pack in C++) | None found |
+| Windows graphics | OpenGL ES (needs ANGLE or a driver's ES profile), Vulkan | Direct3D, GL, Vulkan; a CPU rasteriser | wgpu (Direct3D 12, Vulkan); a CPU renderer (`vello_cpu`) |
+| Without a GPU | No | Yes | Yes |
+| Paragraph layout | Built in and in the C interface | In C++ only; not in the C shim | None (glyph runs; layout is another crate) |
+| Licence | BSD-3 | BSD-3 | Apache-2.0 or MIT |
+| Stability | None; exact version match | None; a milestone every four weeks | None; 0.x |
+
+Reading (*lane*): Impeller is usable from C on Windows by its own documents, and nothing found says otherwise; it has not been run on Windows by us or, as far as found, by anyone who wrote it down. It is the only one of the three with an official C interface, official binaries and paragraph layout behind that interface. Its costs against Skia are no CPU renderer, no Direct3D and no readback of its own. The owner's choice stands; slice UI1 is where it is proved or refuted on this workstation.
+
+### Decisions
+
+| # | | Decision | Instead of / why |
+|---|---|----------|------------------|
+| 1 | *owner* | A self-drawn backend on Impeller is built, beside the Flutter view end ([cl-stack#1200](https://github.com/egao1980/cl-stack/issues/1200)) | "Let's do both - widget streaming (A) and Impeller". The research's estimate for a drawn toolkit, about a year for one developer, is not withdrawn: the slices below are cut so each one is useful alone |
+| 2 | *owner* | The window layer is SDL3 | Decision 4 of this brief (zlib allowed, "SDL3 for the U4 Impeller canvas"). The survey agrees: GLFW has no composition events |
+| 3 | *lane* | Five repositories. Natives: `cl-stack-impeller`, `cl-stack-sdl3`, `cl-stack-accesskit` (slice UI5), `cl-stack-angle` (only if decision 7 needs it). The drawing layer: `canvas-backend-impeller`. The backend: `ui-backend-impeller` | The names this brief already proposed (`cl-stack-sdl3`, `cl-stack-impeller`, `canvas-backend-impeller`) and the pattern of `cl-stack-iup` under `ui-backend-iup` and of `canvas-backend-svg`. One native library per repository, as `cl-stack-osqp` and `cl-stack-highs` |
+| 4 | *lane* | Each native wrapper is a CFFI binding **generated from the vendored header**, generated output committed, with a hand-written package beside it, the library loaded at ASDF load from the overlay by absolute path, and a version check after the load | `cl-stack-iup`'s contract, which this repeats rule for rule. Not a third-party Lisp binding (aw-impeller, cl-sdl3): the stack's natives are its own, pinned and tested. A header that changes with every engine roll is regenerated, not edited |
+| 5 | *lane* | **Impeller's library is taken prebuilt** from the pinned `impeller_sdk.zip`, checked against a SHA-256 recorded in the build script, stripped, and published as the overlay. The pin is a Flutter stable release's engine commit. Package version: the header's version plus a revision (`1.4.0.0`), the engine commit in `ORIGIN` | **A departure from `cl-stack-osqp` and `cl-stack-iup`, which build from source and take no prebuilt binary.** A source build is the Flutter engine: depot_tools, an engine checkout and hours per platform. The artifact is the project's own CI output with provenance beside it. Open for the owner (question 1) |
+| 6 | *lane* | SDL3 is built from its source archive with CMake, static C runtime on Windows, as `cl-stack-iup` builds IUP. Version `3.4.22.0`. The binding covers the headers the backend uses (init, video, events, keyboard, mouse, clipboard, properties, timer, dialog, the GL, Vulkan and Metal entry points), not all of SDL | The precedent, and a small build. No variadic function is bound (`SDL_Log`, `SDL_SetError`): the generator skips them by rule |
+| 7 | *lane* | **Graphics: OpenGL ES on Windows and Linux, Metal on macOS.** The backend draws into a framebuffer it owns and reads pixels back with `glReadPixels`, so capture and pixel tests exist on every platform. On Windows the ES context is asked of SDL, which tries the driver's ES profile and then ANGLE. Slice UI1 first tries, with no further download, the driver's ES profile and Vulkan on this workstation, and records what works | Vulkan needs no extra library but gives no readback: no `backend-capture`, no pixel test. ANGLE is what Flutter itself uses on Windows, and with Direct3D's software device it may give pixels on a machine with no GPU (not confirmed). If the driver's profile does not serve, ANGLE must be built from source in `cl-stack-angle`: open for the owner (question 2) |
+| 8 | *lane* | **Drawing is data first.** The widgets produce a draw list, canvas-protocol's ([canvas-protocol#40](https://github.com/egao1980/canvas-protocol/issues/40)); `canvas-backend-impeller` turns a draw list into a display list and answers text measurement. The backend never calls Impeller for a widget | Golden draw lists are the tests, as golden op lists are the reconciler's. An agent and a debugger read what is on screen as data. A second renderer (SVG for a picture with no GPU, Skia or Vello if Impeller fails) replaces one system |
+| 9 | *lane* | `ui-backend-impeller` is two systems: `ui-backend-impeller/core` with no native dependency (widgets, layout, input rules, focus, text editing, the accessibility tree as data), and `ui-backend-impeller` (the core with SDL3, Impeller and AccessKit: window, frames, events, capture) | The core's tests run on every platform with no display, GPU or native library, as `ui-backend-tui`'s do. Open: whether the core is its own repository, named for what it is (question 5) |
+| 10 | *lane* | **Geometry is ui-layout's.** Every rectangle comes from a layout solved through ui-layout: `constrained` as written, the other containers through constraint sets ui-layout provides ([ui-layout#5](https://github.com/egao1980/ui-layout/issues/5)). Content sizes come from text measurement and are reported as view facts. An impossible layout keeps the last rectangles and logs the report | "What the backends get" in the UY contract. No private layout code in the backend: the gaps are filed on ui-layout |
+| 11 | *lane* | **Input, focus and surfaces are a logic-protocol rule set that is data**, in the shape of `ui-backend-tui`'s: facts for nodes, rectangles under the pointer, focus and the message; derived: the surface on top, the focus order, the intent of lowest rank. A program adds or replaces rules | The workspace rule (rules go through the logic family) and the owner's direction ("use full power of Lisp, datalog, sat etc"). A key binding is a fact; what is modal is one rule |
+| 12 | *lane* | **The look is data**: a theme is a table of tokens (colours, radii, paddings, type sizes) the widgets read; the default theme is in the backend. Dark and light follow the system appearance | A self-drawn backend has no platform look to inherit. Whether a run may hand a view a token set is this brief's open question 22; until answered the theme is an argument of the backend |
+| 13 | *lane* | One thread: the UI thread is SDL's thread and the thread of the GL context and of the typography context. On macOS it is the initial thread | Each of the three requires it ([Threading](#threading-and-the-main-thread-rule-ui)) |
+| 14 | *lane* | Frames are drawn when something changed: at `backend-commit`, on a resize, an exposure, a hover or focus change, a timer of the backend (caret, spinner). No continuous render loop | A tool window that sits idle uses no GPU and no CPU |
+| 15 | *lane* | Accessibility is AccessKit, fed from the protocol's own agent tree (`ui-tree`: role, name, state, actions) plus the backend's rectangles; an assistive action takes the path of the user's own input | The tree an agent reads and the tree a screen reader reads are one. The roles of slice UN are ARIA's and AccessKit's already (O23) |
+| 16 | *lane* | Windows first, then macOS and Linux as their own slice. Other Lisps than SBCL are not a goal of the first releases | The owner's workstation; the macOS path is the one the spike ran; CI test legs are off |
+| 17 | *lane* | U4 (`drawing-view`, charts on a GPU) is not built separately: it falls out of UI2 and UI3 | Same natives, same drawing layer; a `drawing-view` is a node whose draw list the program gives |
+
+### Repositories and systems
+
+| Repository | System (package) | Depends on | Holds |
+|------------|------------------|------------|-------|
+| `egao1980/cl-stack-impeller` | `cl-stack-impeller` (`cl-stack-impeller.ffi` generated; `cl-stack-impeller` by hand); `cl-stack-impeller/generator` | cffi, asdf-native, float-features | The library as overlays (`windows-amd64` first; `linux-amd64`, `linux-arm64`, `darwin-arm64`, `darwin-amd64` with UI6), found in `$CL_STACK_IMPELLER_NATIVE`, `native/`, `lib/<pair>/` and loaded at ASDF load; the version check (`ImpellerGetVersion` against the header's constant); float-trap macros; handle macros that release on exit; a helper of about ten OpenGL ES calls resolved through the context's resolver (framebuffer, texture, `glReadPixels`), for the owned framebuffer |
+| `egao1980/cl-stack-sdl3` | `cl-stack-sdl3` (`.ffi` generated; hand-written beside it); `/generator` | the same | SDL3 as overlays for the same pairs; `open` and `close`; the main-thread check; events read into Lisp values |
+| `egao1980/cl-stack-accesskit` (UI5) | `cl-stack-accesskit` | the same | accesskit-c as overlays; tree updates from Lisp data; the three adapters |
+| `egao1980/cl-stack-angle` (only by question 2) | `cl-stack-angle` | asdf-native | `libEGL.dll` and `libGLESv2.dll` for `windows-amd64`, built from source, loaded before SDL asks for a context |
+| `egao1980/canvas-backend-impeller` | `canvas-backend-impeller` | canvas-protocol (with the draw list), cl-stack-impeller, image-protocol | A draw list to a display list; text measurement on Impeller's paragraphs, with the conversion between Lisp string indices and UTF-16 code units; images as textures; charts drawn through the draw list. No window, no ui-protocol |
+| `egao1980/ui-backend-impeller` | `ui-backend-impeller/core` | ui-protocol, canvas-protocol, ui-layout, logic-protocol with logic-backend-datalog, bordeaux-threads | The widgets (a node, its state and its rectangle to a draw list), the layouts, the rule set, focus, text editing, the accessibility tree as data, the backend's snapshot. Backend class `impeller-backend`, `make-impeller-backend`, as `iup-backend` |
+| | `ui-backend-impeller` | the core, canvas-backend-impeller, cl-stack-sdl3, cl-stack-impeller, cl-stack-accesskit (from UI5) | The window, the loop, frames, native events to the rules, the clipboard, cursors, the IME, capture, the AccessKit adapter |
+
+No third-party Lisp dependency is added beyond cffi, bordeaux-threads and float-features, which the stack's natives already use. Only exported names of every protocol are used; what is missing is filed on its owner (below).
+
+### Threading and the main-thread rule (UI)
+
+- **One UI thread.** `backend-start` opens SDL on the calling thread, which becomes the UI thread: SDL's windows and events, the GL context and Impeller's OpenGL ES context, the typography context and every paragraph live on it. On macOS it must be the initial thread: `backend-requires-main-thread-p` is true there and false on Windows and Linux, as for IUP; `ui-not-main-thread` and its `run-on-main-thread` restart are the protocol's.
+- **The loop** is a toolkit loop: `backend-run-loop` waits in SDL's event wait. `backend-wake` and `backend-call` push an SDL user event from any thread (the one SDL call other threads make); its handler runs the queued calls and one `ui-run-step`.
+- **No re-entry.** A native event is turned into `ui-dispatch` only between ops. A live resize on Windows runs inside the system's own modal loop: the backend redraws from an event watch there (a layout session update and a frame, no reconcile) and delivers `:resize` when the loop returns. The file dialog is SDL's asynchronous one: its answer arrives as an event, so there is no nested loop.
+- **Display lists** may be built off the UI thread (they are immutable and thread-safe); the first releases build them on it.
+- **Float traps** are masked around the loop, every callback and every op (`with-toolkit-float-traps`); the bindings have their own macro, as `cl-stack-iup`.
+- **No C varargs** are bound, by the generator's rule and a test.
+- **Order of shutdown.** Every Impeller object is released before the GL context and the window go; `backend-stop` does it in that order on every way out and is idempotent.
+- **Tests** create windows hidden; one test per platform shows a window without activating it.
+
+### What can be checked without a GPU
+
+| Needs | What is checked |
+|-------|-----------------|
+| Nothing native (`ui-backend-impeller/core`, any OS, no display) | The mapping of every node class; rectangles from ui-layout with canvas-protocol's fixed measurer; the draw list of each widget in each state, golden; hit testing; the rule set, focus order and every key and pointer message to its event; echo; text editing as a script of keys to value, caret and selection; the accessibility tree as data; each `ui-act` action against the headless backend's messages; the gallery probes against the headless snapshot, N of M programs and K of L commits |
+| The native libraries, no window and no GPU | The libraries load from the overlays at ASDF load; versions; the missing-library conditions and restarts; generated bindings equal the generator's output. **Paragraph layout and hit testing with real fonts**: a typography context takes no graphics context by its signature, so metrics should need no GPU (to be confirmed in UI1) |
+| A GL context: a GPU, or software GL (Mesa's llvmpipe on Linux; ANGLE on Direct3D's software device on Windows, not confirmed) | Pixels: each draw operation read back, a widget's picture, `backend-capture` as an image-protocol image, the window smoke tests |
+| A person | A real input method (Japanese, Chinese, Korean); NVDA and Narrator on Windows, VoiceOver on macOS, Orca on Linux; recorded in the backend's README |
+
+CI test legs are disabled by the owner: until they return, every claim above is a local run on one machine and is reported so.
+
+### Slices
+
+Each slice is a queue item of its own with its contract tests written first (team-solve). UI1 is phase 2 of [cl-stack#1201](https://github.com/egao1980/cl-stack/issues/1201); the later ones are filed when UI1 has shown that Impeller draws on Windows.
+
+| Slice | Delivers | Acceptance (Rove; Windows x86-64, SBCL) |
+|-------|----------|------------------------------------------|
+| **UI1** | `cl-stack-impeller` 1.4.0.0 and `cl-stack-sdl3` 3.4.22.0 for `windows-amd64`: natives, generated bindings, loading, conditions. **A window with one drawn frame** | Both libraries load from their overlays at ASDF load and report their versions; the missing-library condition with `use-value`, `retry` and `continue` against an empty directory; no variadic prototype bound; the committed bindings equal the generator's output. A paragraph ("Impeller from SBCL — Привет, 日本語, مرحبا") is laid out with no window: positive sizes, one line at a wide width and more at a narrow one, a glyph box for an index and the index back from its centre. **The frame**: a hidden SDL window with an OpenGL ES context; an Impeller context; a display list (white fill, a red rectangle at known coordinates, the paragraph); drawn into an owned framebuffer and read back: the rectangle's centre is the red given, a corner is white, the paragraph's box holds pixels that are not white; then presented to the window once with no error. A wake from a second thread reaches the loop. Recorded in the README: which of the driver's ES profile, ANGLE and Vulkan worked on this machine, the library's size before and after stripping, the time to the first frame |
+| **UI2** | The draw list in canvas-protocol ([canvas-protocol#40](https://github.com/egao1980/canvas-protocol/issues/40), its own run) and `canvas-backend-impeller` 0.1.0 | Each draw operation and paint read back as pixels at known points; clips and transforms; an image as a texture; text measurement answering the protocol with Lisp string indices for Latin, Cyrillic, CJK, Arabic and emoji clusters, with the UTF-16 conversion as its own table of cases; a chart of each kind drawn; a draw list the renderer cannot draw signals with its restarts. Demo |
+| **UI3** | `ui-backend-impeller` 0.1.0: the 0.9.0 vocabulary as drawn widgets, geometry from ui-layout ([ui-layout#5](https://github.com/egao1980/ui-layout/issues/5)), the rule set, focus, pointer and keys, menus, dialogs and alerts drawn in the window, scrolling, the theme, HiDPI, the clipboard, cursors, capture. Text fields show and select but edit only by whole-value `:change` until UI4 | In the core, with no native library: `backend-supports-p` is true for every class of the mapping table and false otherwise, and each unsupported class signals `ui-unsupported-node`; exact rectangles; golden draw lists per widget and state (normal, hover, pressed, focused, disabled, busy); every default key and pointer message; modality; each `ui-act` action; the gallery probes against headless for `(gallery-names :all t)`, `:vocabulary` and `:selection`, printed as N of M. With a window: each gallery program drawn and captured, the capture not blank and of the window's size in physical pixels; `ui-act`, `ui-tree` and `ui-send` from a second thread into a run blocked in the loop; the three ways out of the loop. Demo |
+| **UI4** | Text input: editing in `text-input`, `textarea`, `number-input`, `combobox` and the file chooser's path: caret, selection by keys and pointer, movement by cluster, word and line, the clipboard, undo, bidirectional text, the IME with the composition drawn inline and the candidate window placed at the caret | The editing model in the core as scripts (keys in; value, caret, selection and events out), with the fixed measurer and with real paragraphs; caret and selection rectangles for mixed-direction text; composition: SDL text-editing events injected into the loop give the composition state, a commit gives one `:change`, a cancel gives none, and the text-input area reported to SDL is the caret's rectangle; controlled inputs keep the caret across the model's echo. A person's check with a real input method, recorded |
+| **UI5** | Accessibility: `cl-stack-accesskit` 0.24.0.0 and the bridge | In the core: the accessibility tree of each gallery program as data, golden; every role of the protocol mapped to an AccessKit role, none left out; updates carry only what changed. On Windows: a UI Automation client in a second process reads the window's tree (names, roles, values, bounds), invokes a button and sets a field, and the program receives `:click` and `:change`; focus follows. A person's check with NVDA and Narrator, recorded. macOS and Linux adapters are declared and checked in UI6 |
+| **UI6** | The gallery and conformance runs on Windows, then macOS (Metal, the initial thread) and Linux (EGL, X11 and Wayland): overlays for the other pairs, the probes on each, the `constrained` container, several windows, the tray, drag and drop, `drawing-view` | The UI3 to UI5 suites on each platform, each reported as run or not run; the gallery tool windows of slice UT shown on this backend; frame times for the 3002-node tree; the demos captured on the published versions |
+
+### What each slice needs from the protocols
+
+| Owner | Need | Item |
+|-------|------|------|
+| canvas-protocol | The draw list as data, paints, text measurement as a protocol, a fixed measurer, a renderer generic (UI2, UI3) | [canvas-protocol#40](https://github.com/egao1980/canvas-protocol/issues/40), filed with this contract |
+| ui-layout | The vocabulary's containers as constraint sets, children without keys, height that depends on width, scrolling content, nested containers, rectangles in window coordinates (UI3) | [ui-layout#5](https://github.com/egao1980/ui-layout/issues/5), filed with this contract |
+| ui-protocol | A reader of a mounted node's props by key path on any run, and view facts with a subject, for content sizes (UI3); the agent state of a class outside the protocol (UI5) | [ui-protocol#47](https://github.com/egao1980/ui-protocol/issues/47), open |
+| ui-protocol | What `backend-capture` returns, by capability (UI3) | [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33), open |
+| image-protocol | Decoded pixels as RGBA for textures, and an image from read-back pixels. Read from its interface when UI2 starts; nothing filed |  |
+
+Not yet known, and filed when a slice meets it, never worked around: whether the protocol's reported props cover a text field's caret and selection for UI4 and UI5; whether an assistive action needs an origin of its own beside the display's and an agent's.
+
+### What phase 2 (UI1) would download or build
+
+Nothing below has been fetched. Each item waits for the owner's approval.
+
+| Item | From | Size | Checksum | Licence |
+|------|------|------|----------|---------|
+| Impeller SDK, Windows x86-64, engine `9cd60c2018612c4602571f959abc20236181c996` (Flutter 3.50.4) | `https://storage.googleapis.com/flutter_infra_release/flutter/9cd60c2018612c4602571f959abc20236181c996/windows-x64/impeller_sdk.zip` | 108,142,797 bytes | No SHA-256 is published. The bucket's MD5 is `gfRJ14FWO0T9lvF0fQ3K+w==` (base64); the provenance file `impeller_sdk.zip.intoto.jsonl` beside it is read first and the SHA-256 it states is pinned in the build script | BSD-3, with Skia, HarfBuzz, ICU and FreeType inside; their notices are collected into the repository |
+| SDL 3.4.22 source | The release `release-3.4.22` of `libsdl-org/SDL` on GitHub, the source archive | Not recorded in the survey; a few megabytes | GitHub's digest of the asset, pinned in the build script; the source archives also have signature files | zlib |
+| Build tools | Looked for on the workstation, not run: CMake is on the path (Strawberry Perl's copy); the MSVC compiler is not on the path of a plain shell (it needs the Visual Studio developer environment; whether Build Tools are installed was not checked); no vcpkg. The machine has an NVIDIA GeForce RTX 3060, the Vulkan loader (`vulkan-1.dll`) and `d3dcompiler_47.dll`, which ANGLE needs | none unless Build Tools are missing: then that is filed, not worked around | | |
+| Only by question 2: ANGLE source | `chromium.googlesource.com/angle/angle` at a pinned commit, or the vcpkg port | Not confirmed; a source build with its own toolchain download | A pinned commit | BSD-3 |
+
+For UI5, later: `accesskit-c-0.24.0.zip` from the release of `AccessKit/accesskit-c` (71,763,891 bytes, SHA-256 above), or a Rust build of the same tag.
+
+Not needed at any point: the Flutter SDK, Dart, depot_tools (unless question 1 or 2 is answered with a source build).
+
+### Risks
+
+1. **Unproved on Windows.** No first-hand report of the standalone library on Windows was found. UI1 is the smallest slice and answers it; if neither OpenGL ES nor Vulkan gives a frame here, the lane hands back with the evidence and the Skia row of the comparison.
+2. **No stability promise.** Every re-pin regenerates the binding and may break `canvas-backend-impeller`. Decision 8 keeps the damage in one system.
+3. **Debug-flavoured binaries.** The published SDK is CI's `host_debug` build. Whether it is fit to ship (size, speed) is measured in UI1; the fallback is the engine's source build.
+4. **No readback in Impeller.** Capture stands on the owned framebuffer (decision 7). On Vulkan there is none.
+5. **The size of a drawn toolkit.** Text editing, the IME and accessibility are each a project. The slices are ordered so that a tool window with buttons, lists, tables and trees works before any of the three is complete.
+6. **AccessKit's releases break its interface** every few weeks: the binding is generated and pinned, as Impeller's.
+7. **One machine.** With CI test legs off, Linux and macOS are not run at all until UI6.
+
+### Open questions for the owner (UI)
+
+1. **A prebuilt Impeller library** (decision 5): accept Flutter's CI artifact, checked and stripped, as the overlay, against the stack's habit of building natives from source? The alternative is an engine source build per platform.
+2. **OpenGL ES on Windows** (decision 7): if the driver's ES profile does not serve, build ANGLE from source into `cl-stack-angle`, or take Vulkan on Windows and give up capture and pixel tests there?
+3. **Where SDL3's library comes from** (decision 6): a source build as written, or the official Windows binary (`SDL3-3.4.22-win32-x64.zip`, 1,168,379 bytes, SHA-256 `274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417`) for a faster start?
+4. **The look**: one default theme of the backend's, or a design to follow (the system's accent and fonts, a named design system)? Related to open question 22 of this brief.
+5. **The core's home** (decision 9): a system of `ui-backend-impeller`, or a repository of its own (`ui-backend-drawn`) that takes its renderer as an argument, so the same widgets draw to SVG with no GPU?
+6. **Order after UI3**: text input before accessibility as written, or the other way round?
+
+---
+
 ## Testing
 
 ### U0: headless
@@ -3915,6 +4083,12 @@ Added 2026-12-25 ([cl-stack#1200](https://github.com/egao1980/cl-stack/issues/12
 | Slice | Delivers | Needs |
 |-------|----------|-------|
 | **UF (Flutter)** | a Flutter view end over ui-wire: `ui_wire` and `ui_flutter` in Dart, a shell for Windows desktop and Android, the wire conformance scripts replayed in Dart, golden sessions of the gallery ([UF contract](#uf-contract-the-flutter-view-end)). Contract only; nothing is built | new `egao1980/ui-flutter`. UW; `ui-wire/ws` ([ui-wire#3](https://github.com/egao1980/ui-wire/issues/3)); the Flutter SDK. Not the forms slice, which the table above also calls UF |
+
+Added 2026-12-25 ([cl-stack#1201](https://github.com/egao1980/cl-stack/issues/1201); contract only, nothing built):
+
+| Slice | Delivers | Needs |
+|-------|----------|-------|
+| **UI1–UI6** | a self-drawn backend on Impeller ([contract](#self-drawn-backend-on-impeller-ui)): natives and a first frame on Windows (UI1), the draw list and `canvas-backend-impeller` (UI2), the vocabulary as drawn widgets in `ui-backend-impeller` (UI3), text input (UI4), accessibility through AccessKit (UI5), gallery runs and the other platforms (UI6). Takes over U4 | new `egao1980/cl-stack-impeller`, `cl-stack-sdl3`, `canvas-backend-impeller`, `ui-backend-impeller`, later `cl-stack-accesskit`; the owner's approval of the downloads; [canvas-protocol#40](https://github.com/egao1980/canvas-protocol/issues/40), [ui-layout#5](https://github.com/egao1980/ui-layout/issues/5) |
 
 The webview backend rules are part of U1. Raw input on `drawing-view` is part of U4.
 
