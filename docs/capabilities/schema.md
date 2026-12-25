@@ -87,19 +87,26 @@ Conventions: [API.md](../API.md). Used by [ag-ui.md](ag-ui.md), [llm.md](llm.md)
 (defun schema-fail (path message &key value slot))    ; signal now
 ```
 
-Conditions: `schema-error` → `schema-validation-error` (`schema-validation-error-issues`), `schema-unknown`, `schema-unknown-format`, `schema-unknown-type` (0.6.0, `schema-unknown-type-spec`). `schema-type-warning` (0.7.0, a `style-warning`; readers `-schema`, `-slot`, `-type`).
+Conditions: `schema-error` → `schema-validation-error` (`schema-validation-error-issues`), `schema-unknown`, `schema-unknown-format`, `schema-unknown-type` (0.6.0, `schema-unknown-type-spec`). `schema-type-warning` (0.7.0, a `style-warning`; readers `-schema`, `-slot`, `-type`). `schema-field-invalid` (0.8.0, a plain condition; reader `schema-field-invalid-issue`).
 
 ### Run-time schemas and accessors (0.7.0, schema-protocol#32)
 
 - `defschema` option `(:accessors nil)`: no default accessors; slot `:accessor nil` drops one. Slots may then use locked names (`cl:count`, `type`).
 - `make-schema` takes `defschema` slot forms and defines no functions (`:accessor` / `:reader` / `:writer` → `schema-error`). NAME NIL: anonymous, not in `list-schemas`; pass the class to `parse` / `dump`.
 - `remove-schema` drops the registry entry and the `find-class` name. Old instances keep working.
-- Unknown slot type at definition → one `schema-type-warning` per slot. Forward references stay legal; `muffle-warning` keeps the class. SBCL and CCL detect; ABCL fails open.
+- Unknown slot type at definition → one `schema-type-warning` per slot. Forward references stay legal; `muffle-warning` keeps the class. SBCL, CCL and ABCL (0.8.0, #46) detect.
+- `(remove-schema 'schema-object)` signals `schema-error` (0.8.0, #47).
 
 ```lisp
 (let ((c (stack-schema:make-schema nil '((count integer) (type string :optional t)))))
   (stack-schema:dump (stack-schema:parse c '(:count 2))))  ; count, type: no accessors, no lock
 ```
+
+### Field restarts (0.8.0, schema-protocol#43)
+
+- `parse` signals `schema-field-invalid` (with `signal`) for each field issue: type mismatch, constraint, missing required field. The field's `use-value`, `skip-field`, `use-default` are active (`skip-field`, `use-default` exported).
+- Taking one drops that field's issues. Declining: every issue goes into the one `schema-validation-error` after the last field, as before. `(or …)` alternatives do not signal.
+- Demo: cl-stack-demos `harness/schema-dump`, section 6.
 
 ---
 
