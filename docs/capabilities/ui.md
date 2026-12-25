@@ -2120,30 +2120,32 @@ Published as `ui-wire` 0.1.0 on 2026-12-25 ([ui-wire#1](https://github.com/egao1
 - **Filed:** [ui-protocol#39](https://github.com/egao1980/ui-protocol/issues/39) (the id `:display`), [ui-protocol#40](https://github.com/egao1980/ui-protocol/issues/40) (what the wire needs: forgetting results, the reported prop and a rate rule per handler, a transport call for a restoration record, an end hook, view services), [ui-protocol#41](https://github.com/egao1980/ui-protocol/issues/41) (the transport seam: a lost restart, attach after the end, undocumented values and order), [ui-backend-webview#6](https://github.com/egao1980/ui-backend-webview/issues/6) (the page protocol as a `wire-channel`), [ui-spec#3](https://github.com/egao1980/ui-spec/issues/3), [ui-wire#2](https://github.com/egao1980/ui-wire/issues/2) (the `use-value` hello against an endpoint that closes after `refused`, texts, backpressure, the attach decision as rules, channels on real streams).
 - **Not run:** the suite on ui-protocol 0.8.0 (the demo ran on it); Linux and macOS; any Lisp but SBCL 2.6.11; no CI test leg. Quint was not installed, so no model check ran.
 
-### UF contract (the Flutter view end)
+<a id="uf-contract-the-flutter-view-end"></a>
 
-**Contract (slice UF, 2026-12-25; survey and contract only, nothing is built).** This subsection and the two after it are the UF contract ([cl-stack#1200](https://github.com/egao1980/cl-stack/issues/1200)): a Flutter (Dart) application that connects to a ui-protocol run over [ui-wire](#uw-contract) and shows the streamed tree with Flutter's own widgets. It is the first view end that is not Lisp. It is built on wire 1.0 (ui-wire 0.1.0), and maps the vocabulary of ui-protocol 0.9.0 over canvas-protocol 0.9.0 and of ui-layout 0.1.0. What it decided is in [UF contract decisions](#uf-contract-decisions). The owner's words it answers: "shall we add more backends - like the one behind Flutter?", then "Let's do both - widget streaming (A) and Impeller": this is A. Earlier words that still hold: "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"; "use webassembly when needed only", "for example when UI is in browser".
+### UFL contract (the Flutter view end)
 
-The name: the roadmap already calls `ui-protocol/forms` UF. The issue names this slice UF too. Here "UF" is the Flutter end; the forms slice is written `ui-protocol/forms`.
+**Contract (slice UFL, 2026-12-25; `ui_wire` in Dart is built, the rest is not).** This subsection and the two after it are the UFL contract ([cl-stack#1200](https://github.com/egao1980/cl-stack/issues/1200)): a Flutter (Dart) application that connects to a ui-protocol run over [ui-wire](#uw-contract) and shows the streamed tree with Flutter's own widgets. It is the first view end that is not Lisp. It is built on wire 1.0 (ui-wire 0.1.0), and maps the vocabulary of ui-protocol 0.9.0 over canvas-protocol 0.9.0 and of ui-layout 0.1.0. What it decided is in [UFL contract decisions](#UFL-contract-decisions). The owner's words it answers: "shall we add more backends - like the one behind Flutter?", then "Let's do both - widget streaming (A) and Impeller": this is A. Earlier words that still hold: "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"; "use webassembly when needed only", "for example when UI is in browser".
 
-This is not U5 (`ui-backend-rfw`). rfw replaces whole widget libraries and has no text field, no transport and no reconnect ([flutter.md](../research/flutter.md#2-how-others-ship-a-tree-to-a-thin-flutter-client)); UF is the "one more implementer of the wire contract" that note's section 5 describes. It is not a `ui-backend` either: the run's display is whatever backend the program runs on (the headless one for a run that only has remote views), and the Flutter application is a view of that run.
+The label: this slice is **UFL** (the lane's pick). It was first written UF, as the issue names it, but the roadmap's UF is `ui-protocol/forms`. The names `ui-flutter`, `ui_wire` and `ui_flutter` are the owner's ("yes").
+
+This is not U5 (`ui-backend-rfw`). rfw replaces whole widget libraries and has no text field, no transport and no reconnect ([flutter.md](../research/flutter.md#2-how-others-ship-a-tree-to-a-thin-flutter-client)); UFL is the "one more implementer of the wire contract" that note's section 5 describes. It is not a `ui-backend` either: the run's display is whatever backend the program runs on (the headless one for a run that only has remote views), and the Flutter application is a view of that run.
 
 **Where the code lives.** A new repository, `egao1980/ui-flutter`, with one version for everything in it (0.1.0 at the first release).
 
 | Part | Language | Holds | Depends on |
 |------|----------|-------|------------|
-| `packages/ui_wire` | Dart, no Flutter | wire values and messages, the version rule, the admission table read from `protocol.json`, channels (memory pair, JSON Lines over streams, WebSocket), the view end (`WireView`), the conformance player and its harness | the Dart SDK only (`dart:convert`, `dart:io`, `dart:async`); `test` and `lints` for development |
+| `packages/ui_wire` | Dart, no Flutter | wire values and messages, the version rule, the admission table read from `protocol.json`, channels (memory pair, JSON Lines over streams, WebSocket), the view end (`WireView`), the conformance player and its harness | the Dart SDK only. The core uses no `dart:io`, so it runs in a browser; the WebSocket transport is picked by a conditional import (`dart:io`, or the browser's `WebSocket` through `dart:js_interop`). `test`, `lints` and `stream_channel` for development |
 | `packages/ui_flutter` | Dart, Flutter | the node store, the catalog (class → widget builder), the `UiView` widget, events, view facts, restoration, the widget harness | `ui_wire`, the Flutter SDK (`material`); `flutter_test` for development |
-| `app/` | Dart, Flutter | the shell: a connect screen and one `UiView`; Windows desktop first, then Android | `ui_flutter` |
+| `app/` | Dart, Flutter | the shell: a connect screen and one `UiView`; Windows desktop and the web first, then Android | `ui_flutter` |
 | `ui-flutter` (ASDF, at the root) | Lisp | `launch-shell` (starts the built shell on a listener's URL), the generator of the golden sessions and of `catalog.json`'s check, the Lisp harness that puts the Dart end under ui-wire's player | ui-wire 0.1.0 with `ui-wire/ws` ([ui-wire#3](https://github.com/egao1980/ui-wire/issues/3)), ui-protocol 0.9.0, `ui-protocol/gallery`, `ui-protocol/headless`, json-protocol, process-protocol, pathlib-protocol |
-| `ui-flutter/tests` | Lisp | the Rove tests of [Tests (slice UF)](#tests-slice-uf) | the above, ui-layout 0.1.0, Rove, rove-fixtures |
+| `ui-flutter/tests` | Lisp | the Rove tests of [Tests (slice UFL)](#tests-slice-UFL) | the above, ui-layout 0.1.0, Rove, rove-fixtures |
 
 - **No runtime dependency from pub.dev** in `ui_wire` and `ui_flutter` at 0.1.0. A node that needs a plugin (a native file dialog, opening a URL) is degraded until that plugin is decided on (decision 16).
 - **Tested** with `dart test` (`ui_wire`), `flutter test` (`ui_flutter`; widget tests run on the host with no device and no display) and the ASDF test-op (`ui-flutter/tests`, with `cl-repo test`). The test-op is the one verdict: one of its tests runs the two Dart suites through process-protocol and holds their exit status, and fails when the toolchain is missing.
 - **Versioned** by the `.asd` and the two `pubspec.yaml` files, which a test holds equal.
-- **Published** means three things: the Lisp system `ui-flutter` on `ghcr.io/egao1980/cl-systems`, as every first-party system; a git tag `vX.Y.Z` on the repository, which is how a Dart project depends on the packages (a `git:` dependency with `ref` and `path`); and a GitHub Release on that tag with the built shell (a Windows zip; an Android APK from slice UF4). Nothing goes to pub.dev: a package there cannot be taken back and needs a publisher account, which is the owner's to decide (open question 1).
+- **Published** means three things: the Lisp system `ui-flutter` on `ghcr.io/egao1980/cl-systems`, as every first-party system; a git tag `vX.Y.Z` on the repository, which is how a Dart project depends on the packages (a `git:` dependency with `ref` and `path`); and a GitHub Release on that tag with the built shell (a Windows zip; an Android APK from slice UFL5). Nothing goes to pub.dev for now (the owner: "not for pub.dev for now"). The web shell is a second file of the Release: the `build/web` directory, zipped.
 
-**Toolchain** (surveyed 2026-12-25; nothing was installed). Flutter stable is 3.50.4 with Dart 3.14.4. Neither `flutter` nor `dart` is on this machine's PATH.
+**Toolchain** (surveyed, then installed on the owner's word, 2026-12-25). Flutter stable 3.50.4 with Dart 3.14.4 is unpacked at `D:\flutter`, with `PUB_CACHE` at `D:\pub-cache`; the archive's SHA-256 was held against the one in Flutter's releases file. `flutter doctor -v` passes for Windows desktop (Build Tools 2026, Windows SDK 10.0.26100.0) and for Chrome. A new project built for Windows, and for the web as JavaScript and with `--wasm`. The Android toolchain is not installed. The rows below are the survey as it was written.
 
 | Target | Needs | On the Windows workstation |
 |--------|-------|----------------------------|
@@ -2151,15 +2153,25 @@ This is not U5 (`ui-backend-rfw`). rfw replaces whole widget libraries and has n
 | Windows desktop | Visual Studio 2019 or later, the IDE with "Desktop development with C++" or Build Tools with the C++ build tools workload, with the components "MSVC x64/x86 build tools" and "C++ CMake tools for Windows" (read from `flutter_tools`' `visual_studio.dart`) | Build Tools 2019, 2022 and 2026 are installed with the `VCTools` workload. Whether "C++ CMake tools for Windows" is among their components is not confirmed until `flutter doctor -v` runs |
 | Android | Android Studio (the docs' route), SDK Platform API 36, Build-Tools, Command-line Tools, Platform-Tools, Emulator, CMake, NDK; the SDK licences accepted; an emulator image with hardware acceleration, or a device with USB debugging | none of it is installed. JDK 17 is. Sizes and whether the command-line tools alone suffice were not confirmed |
 | iOS | a Mac with Xcode, CocoaPods for plugins, an Apple ID for a device | not possible on this machine |
-| web | nothing more | not a target of UF: a browser has ui-backend-webview, and Dart's numbers on the web cannot tell `1` from `1.0`, which the value table needs |
+| web | nothing more than the SDK and a browser | a target (the owner). Chrome and Edge are installed. See "The web shell" below |
 
 **The channel.** WebSocket, RFC 6455 over HTTP/1.1: one wire message per text frame.
 
 - **Lisp side:** `ui-wire/ws`, a `wire-channel` over a ws-protocol connection and a listener that accepts connections for an endpoint ([ui-wire#3](https://github.com/egao1980/ui-wire/issues/3)). The server is the stack's own (`ws-protocol` 0.4.0 and later, `ws-backend-websocket-driver`); nothing third-party is added.
-- **Dart side:** `dart:io`'s `WebSocket` behind `ui_wire`'s `WireChannel` interface (`send`, `receive`, `close`, `isOpen`), so another transport is a class.
-- The token travels in `hello` only, as UW decision 20 says: never in the URL, the command line or a log. `launch-shell` hands it to the shell on standard input. A listener on a host that is not loopback needs `:authenticate` and should be `wss`, through cl-stack-ssl.
+- **Dart side:** `connectWebSocket(uri)` behind `ui_wire`'s `WireChannel` interface (`send`, `receive`, `close`, `isOpen`, `isEof`, `onActivity`): `dart:io`'s `WebSocket` on the VM and the desktop, the browser's `WebSocket` on the web, chosen at compile time. It offers the subprotocol `ui-wire.1` (the lane's name; [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3) settles it).
+- The token travels in `hello` only, as UW decision 20 says: never in the URL, the command line or a log. `launch-shell` hands it to the desktop shell on standard input. A browser has no standard input: there the user enters it on the connect screen (see "The web shell"). A listener on a host that is not loopback needs `:authenticate` and should be `wss`, through cl-stack-ssl.
 - Liveness is WebSocket ping and pong. The wire's `ping` is answered and never sent.
 - `make-stream-channel`'s JSON Lines is the second channel of `ui_wire`: it carries the conformance run between the Lisp player and the Dart process, with no network.
+
+**The web shell** (the owner: "focus on desktop / web shells first"; every choice below is the lane's reading until the owner has seen it).
+
+- **Built** with `flutter build web --release` from the same `app/`. The application's code is compiled to JavaScript. This is the reading of "use webassembly when needed only": Flutter on the web has no renderer without WebAssembly (CanvasKit is a `.wasm` file in both build modes), so the renderer is the needed part. The application as WebAssembly (`--wasm`, the skwasm renderer) is not built until a measurement or the number rule below asks for it. Both modes built on this machine, and `ui_wire`'s tests pass in Chrome in both.
+- **Self-contained.** By default a Flutter web build loads CanvasKit from Google's CDN and a text font from Google Fonts at run time. The shell is built with `--no-web-resources-cdn` and carries its font as an asset, so a page served on a loopback or an offline network asks no other host. Whether those two are all it takes on 3.50 is checked in slice UFL3.
+- **Served** by the Lisp side from the same listener that accepts the WebSocket: the files of `build/web` under `/`, the wire under `/ws`. One origin, so there is no cross-origin rule to configure and the page derives the wire URL from its own. `serve-shell` in `ui-flutter` does it on what `ui-wire/ws`'s listener offers ([ui-wire#3](https://github.com/egao1980/ui-wire/issues/3)). A page served over `https` can only open `wss`.
+- **The token.** Never in the URL, as on every target; that includes the fragment, which stays in the browser's history. A loopback listener without `:authenticate` needs none: that is the case `launch-shell :target :web` opens the default browser on. For a listener with `:authenticate` the user types or pastes the token on the connect screen. It is kept in memory and not written to the browser's storage.
+- **Numbers.** In the JavaScript build Dart has one number type: `2.0` read from the wire is the integer 2, and a double with no fraction is written `2`. Widgets take `num`, and a run must take an integer where an event reports a real (a slider). Stated on [ui-wire#4](https://github.com/egao1980/ui-wire/issues/4). In the WebAssembly build numbers are exact.
+- **View facts:** `platform` is `:web`. Whether the view's identity and outbox are stored in the browser is not decided.
+- **Tested** on this machine with `dart test -p chrome` and `dart test -p chrome -c dart2wasm` (`ui_wire`), `flutter test --platform chrome` (`ui_flutter`), and the built page opened on a live run. An automated run of the built page needs a browser driver, which is not installed and not approved: until then that step is done by hand.
 
 **The view end in Dart** follows "The view end" of the UW contract rule by rule (frames, no echo, fire, ops behind unacknowledged input, link, the return, a new run, refusal, acks, `link detached`), and takes its admission verdicts from `protocol.json`'s table. `WireView` has the reference view's surface under Dart names: `connect(channel)`, `pump()`, `fire(keyPath, event, payload)`, `resend(id)`, `note(keyPath, state)`, `setFact(name, value)`, `close()`, and the getters `link`, `commit`, `runId`, `viewId`, `tree`, `rules`, `outbox`, `results`, `restoration`, `refusal`. A refusal is a result the caller reads, with `retry(versions)` in the place of `use-value`.
 
@@ -2184,50 +2196,50 @@ Wire values in Dart: a string, an `int` (a `BigInt` for `$int`), a `double`, `tr
 
 | Class | Flutter widget | Props read | Events fired (payload) | Slice |
 |-------|----------------|-----------|------------------------|-------|
-| `window` | the view's surface: a `Scaffold` whose title is the window's; a second root is a page of the view's own window switcher | title; the size and state props are ignored on a surface the program cannot size | `close` (the view's close control or back at the root), `resize` (width height, when the surface's size settles), `focus` (the application gains or loses focus) | UF2 |
-| `stack` | `Column` or `Row` with spacing | direction, gap | | UF2 |
-| `grid` | rows of equal cells | columns | | UF2 |
-| `card` | `Card` with a title line and a footer | title, footer | | UF2 |
-| `details` | `ExpansionTile` | summary, open | `toggle` (open-p) | UF2 |
-| `fieldset` | a bordered group with its legend | legend | | UF2 |
-| `tabs` | `TabBar` over the active pane | tabs, active | `select` (the tab's key) | UF2 |
-| `code-block` | selectable monospace text, scrolling sideways | text, language | | UF2 |
-| `kv-list` | a two-column `Table` | pairs | | UF2 |
-| `badge` | a small tinted label | text, status | | UF2 |
-| `table` | `DataTable` with a sort arrow and a pager | rows, columns, sort, page, page-size, caption; selection-mode, selected | `sort` (`"name"` or `"-name"`), `page`, `activate` (row index), `select` (the list of indices) | UF2; selection UF3 |
-| `form` | a group; submitting collects the fields below it by name | | `submit` (the field plist) | UF2 |
-| `text-input`, `textarea` | `TextField` (multi-line for `textarea`) | name, label, value, placeholder, required, error | `change` (string), `submit` (string; Enter in `text-input`) | UF2 |
-| `number-input` | `TextField` with the number keyboard | as `text-input` | `change` (the string as typed) | UF2 |
-| `date-input` | a field that opens the date picker | as `text-input` | `change` (ISO date string) | UF2 |
-| `checkbox` | `Checkbox`, tristate for `:mixed` | checked, label | `change` (boolean) | UF2 |
-| `select-input` | `DropdownMenu` | options, value | `change` (value string) | UF2 |
-| `submit-button`, `button` | `FilledButton`, `ElevatedButton` | label | `click` | UF2 |
-| `text` | `Text` | string | | UF2 |
-| `menu-bar`, `menu`, `menu-item`, `menu-separator` | `MenuBar` with `SubmenuButton` and `MenuItemButton` on a wide surface, one menu button on a narrow one; a context menu is a `MenuAnchor` | label, items, shortcut, checked, kind | `click`; `open` (the key path the menu was opened on) | UF2; context menus UF3 |
-| `dialog` | a modal barrier and a `Dialog` in the window's overlay, shown while the node is there | title, modal, dismiss | `close` (Escape, back, the close control; a tap outside at `:any`). The view never closes it itself | UF2 |
-| `alert` | `AlertDialog` in the same overlay, a button per pair | text, title, kind, buttons | the button's handler; `close` | UF2 |
-| `collection` | `ListView.builder` over `total`, a placeholder for a row outside the window | total, offset, indices, gap, direction | `range` (offset count) as the list scrolls | UF2 |
+| `window` | the view's surface: a `Scaffold` whose title is the window's; a second root is a page of the view's own window switcher | title; the size and state props are ignored on a surface the program cannot size | `close` (the view's close control or back at the root), `resize` (width height, when the surface's size settles), `focus` (the application gains or loses focus) | UFL2 |
+| `stack` | `Column` or `Row` with spacing | direction, gap | | UFL2 |
+| `grid` | rows of equal cells | columns | | UFL2 |
+| `card` | `Card` with a title line and a footer | title, footer | | UFL2 |
+| `details` | `ExpansionTile` | summary, open | `toggle` (open-p) | UFL2 |
+| `fieldset` | a bordered group with its legend | legend | | UFL2 |
+| `tabs` | `TabBar` over the active pane | tabs, active | `select` (the tab's key) | UFL2 |
+| `code-block` | selectable monospace text, scrolling sideways | text, language | | UFL2 |
+| `kv-list` | a two-column `Table` | pairs | | UFL2 |
+| `badge` | a small tinted label | text, status | | UFL2 |
+| `table` | `DataTable` with a sort arrow and a pager | rows, columns, sort, page, page-size, caption; selection-mode, selected | `sort` (`"name"` or `"-name"`), `page`, `activate` (row index), `select` (the list of indices) | UFL2; selection UFL4 |
+| `form` | a group; submitting collects the fields below it by name | | `submit` (the field plist) | UFL2 |
+| `text-input`, `textarea` | `TextField` (multi-line for `textarea`) | name, label, value, placeholder, required, error | `change` (string), `submit` (string; Enter in `text-input`) | UFL2 |
+| `number-input` | `TextField` with the number keyboard | as `text-input` | `change` (the string as typed) | UFL2 |
+| `date-input` | a field that opens the date picker | as `text-input` | `change` (ISO date string) | UFL2 |
+| `checkbox` | `Checkbox`, tristate for `:mixed` | checked, label | `change` (boolean) | UFL2 |
+| `select-input` | `DropdownMenu` | options, value | `change` (value string) | UFL2 |
+| `submit-button`, `button` | `FilledButton`, `ElevatedButton` | label | `click` | UFL2 |
+| `text` | `Text` | string | | UFL2 |
+| `menu-bar`, `menu`, `menu-item`, `menu-separator` | `MenuBar` with `SubmenuButton` and `MenuItemButton` on a wide surface, one menu button on a narrow one; a context menu is a `MenuAnchor` | label, items, shortcut, checked, kind | `click`; `open` (the key path the menu was opened on) | UFL2; context menus UFL4 |
+| `dialog` | a modal barrier and a `Dialog` in the window's overlay, shown while the node is there | title, modal, dismiss | `close` (Escape, back, the close control; a tap outside at `:any`). The view never closes it itself | UFL2 |
+| `alert` | `AlertDialog` in the same overlay, a button per pair | text, title, kind, buttons | the button's handler; `close` | UFL2 |
+| `collection` | `ListView.builder` over `total`, a placeholder for a row outside the window | total, offset, indices, gap, direction | `range` (offset count) as the list scrolls | UFL2 |
 | `chart`, `drawing-view` | a placeholder with the title and the description | title, description | | later (U4 and the Impeller lane) |
 | `file-chooser` | a panel that says the view cannot choose files of the run's machine, with a cancel button | title | `cancel` | later (a path source, [ui-protocol#12](https://github.com/egao1980/ui-protocol/issues/12)) |
 | `tray` | nothing | | | not mapped |
-| `heading` | `Text` in the headline style of its level, a header to assistive technology | text, level | | UF3 |
-| `separator` | `Divider`, `VerticalDivider` | orientation | | UF3 |
-| `progress` | `LinearProgressIndicator`, indeterminate with no value | value, max, label | | UF3 |
-| `image` | `Image.network` for a URL; the alt text for an asset name ([ui-wire#4](https://github.com/egao1980/ui-wire/issues/4)) | source, alt, width, height | | UF3 |
-| `icon` | `Icon` from a table of names; the label for a name it lacks | name, label | | UF3 |
-| `link` | underlined text that can be tapped; the href shows as a tooltip and is not opened (decision 16) | label, href | `click` | UF3 |
-| `item-list` | a column with bullets or numbers | ordered | | UF3 |
-| `toolbar`, `status-bar` | a row in a bar | label, orientation | | UF3 |
-| `scroll` | `SingleChildScrollView` with its controller | direction, label | | UF3 |
-| `split` | two panes and a divider that drags | direction, position | `change` (position, 1 to 99) | UF3 |
-| `slider` | `Slider` | value, min, max, step | `change` (a number) | UF3 |
-| `switch` | `Switch` | checked | `change` (boolean) | UF3 |
-| `radio-group` | a column of radio tiles | options, value, legend | `change` (value string) | UF3 |
-| `popover` | an `OverlayPortal` that follows its anchor | anchor, dismiss | `close` | UF3 |
-| `option` | `ListTile` | label, description | | UF3 |
-| `listbox` | `ListView.builder` with selection | collection's; label, selection-mode, selected | `select` (the list of keys), `activate` (the row's key), `range` | UF3 |
-| `tree`, `tree-item` | one `ListView.builder` over the flattened items, indented by level, with an expander | collection's; label, expanded, selection-mode, selected | `toggle` (expanded-p), then `range` for a lazy item; `select` (key paths), `activate` (key path) | UF3 |
-| `combobox` | a text field with a list of options below it | the input props, collection's; text, free | `change` (the option's key, or the text), `search` (the text typed) | UF3 |
+| `heading` | `Text` in the headline style of its level, a header to assistive technology | text, level | | UFL4 |
+| `separator` | `Divider`, `VerticalDivider` | orientation | | UFL4 |
+| `progress` | `LinearProgressIndicator`, indeterminate with no value | value, max, label | | UFL4 |
+| `image` | `Image.network` for a URL; the alt text for an asset name ([ui-wire#4](https://github.com/egao1980/ui-wire/issues/4)) | source, alt, width, height | | UFL4 |
+| `icon` | `Icon` from a table of names; the label for a name it lacks | name, label | | UFL4 |
+| `link` | underlined text that can be tapped; the href shows as a tooltip and is not opened (decision 16) | label, href | `click` | UFL4 |
+| `item-list` | a column with bullets or numbers | ordered | | UFL4 |
+| `toolbar`, `status-bar` | a row in a bar | label, orientation | | UFL4 |
+| `scroll` | `SingleChildScrollView` with its controller | direction, label | | UFL4 |
+| `split` | two panes and a divider that drags | direction, position | `change` (position, 1 to 99) | UFL4 |
+| `slider` | `Slider` | value, min, max, step | `change` (a number) | UFL4 |
+| `switch` | `Switch` | checked | `change` (boolean) | UFL4 |
+| `radio-group` | a column of radio tiles | options, value, legend | `change` (value string) | UFL4 |
+| `popover` | an `OverlayPortal` that follows its anchor | anchor, dismiss | `close` | UFL4 |
+| `option` | `ListTile` | label, description | | UFL4 |
+| `listbox` | `ListView.builder` with selection | collection's; label, selection-mode, selected | `select` (the list of keys), `activate` (the row's key), `range` | UFL4 |
+| `tree`, `tree-item` | one `ListView.builder` over the flattened items, indented by level, with an expander | collection's; label, expanded, selection-mode, selected | `toggle` (expanded-p), then `range` for a lazy item; `select` (key paths), `activate` (key path) | UFL4 |
+| `combobox` | a text field with a list of options below it | the input props, collection's; text, free | `change` (the option's key, or the text), `search` (the text typed) | UFL4 |
 | `ui-layout:constrained` | a stack (rule 2) until rectangles reach the view ([ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)); then `CustomMultiChildLayout` set from the solved rectangles | constraints (not read by a view that does not solve) | | later |
 
 `choose` is never on the wire: the run mounts the chosen node.
@@ -2266,7 +2278,7 @@ Wire values in Dart: a string, an `int` (a `BigInt` for `$int`), a `double`, `tr
 
 **Restoration.** The view notes, per key path: `scroll` (x y) of a `scroll`, `scroll-index` of a collection, `caret`, `focus`, and each view-owned prop. A note is sent as `restoration` when the gesture ends (a scroll that stops), not per pixel. The record the run sends is applied to the nodes that are there and kept for those that come later.
 
-**The offline outbox** is `ui_wire`'s, as the wire's rules 3, 6 and 7 say: events queue in order while the link is away, a return replays them, a new run addresses them again by key path. From slice UF4 the view's identity (view id, run id, commit), its outbox, its noted facts and its record are also written to the application's own storage when they change, so a phone that kills the application returns as the same view. The tree is not stored: the return brings it.
+**The offline outbox** is `ui_wire`'s, as the wire's rules 3, 6 and 7 say: events queue in order while the link is away, a return replays them, a new run addresses them again by key path. From slice UFL5 the view's identity (view id, run id, commit), its outbox, its noted facts and its record are also written to the application's own storage when they change, so a phone that kills the application returns as the same view. The tree is not stored: the return brings it.
 
 **Windows and overlays.** One Flutter view shows one `window` root at a time. The others are listed in a switcher the view owns. `dialog`, `alert`, `popover` and menus are entries in that window's overlay, mounted and removed by ops, never by a route the view pops on its own. Several native windows on the desktop wait for Flutter's windowing API to reach the stable channel; its state in 3.50 was not confirmed.
 
@@ -2293,16 +2305,19 @@ Wire values in Dart: a string, an `int` (a `BigInt` for `$int`), a `double`, `tr
 
 | Slice | Delivers | Acceptance | Needs |
 |-------|----------|------------|-------|
-| **UF0** | the repository; `ui-wire/ws`; the `ui-flutter` Lisp system with the generator, the golden sessions and an empty catalog check | checks 1, 2, 4 and 5 above | [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). No Flutter |
-| **UF1** | `ui_wire` in Dart: values, messages, channels, `WireView`, the player, the harness process | value vectors from Lisp, N of N agree; the message table and the 119 admission rows of `protocol.json`; 15 of 15 view scripts with the Dart player and 15 of 15 with the Lisp player; the golden sessions with `WireViewHarness` | the Flutter SDK (for Dart) |
-| **UF2** | `ui_flutter` for the classes marked UF2; the shell on Windows desktop; `launch-shell` | the golden sessions of the seven `(gallery-names)` programs, `:catalog` and the two tool windows with `WidgetHarness`; check 3 for those classes; semantics and guideline checks; the IME and held-value tests; the conformance program shown in the shell from a live run | UF1; the Windows desktop toolchain |
-| **UF3** | the classes marked UF3, the extension props, view-owned props, restoration notes | `:vocabulary` and `:selection` with `WidgetHarness`; check 3 for every class; a restoration round trip (note, drop, return, the record applied) | UF2 |
-| **UF4** | Android: the build, the connect screen, the stored outbox, `wss` and the token | the shell built for Android and driven on an emulator by an integration test against a live run; a kill and a restart return as the same view with the outbox replayed | UF3; the Android toolchain; cl-stack-ssl |
+| **UFL0** | the repository; `ui-wire/ws`; the `ui-flutter` Lisp system with the generator, the golden sessions and an empty catalog check | checks 1, 2, 4 and 5 above | [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). No Flutter |
+| **UFL1** | `ui_wire` in Dart: values, messages, channels, `WireView`, the player, the harness process | value vectors from Lisp, N of N agree; the message table and the 119 admission rows of `protocol.json`; 15 of 15 view scripts with the Dart player and 15 of 15 with the Lisp player; the golden sessions with `WireViewHarness` | the Flutter SDK (for Dart) |
+| **UFL2** | `ui_flutter` for the classes marked UFL2, the look and text input first (the owner's order); the shell on Windows desktop; `launch-shell` | the golden sessions of the seven `(gallery-names)` programs, `:catalog` and the two tool windows with `WidgetHarness`; check 3 for those classes; semantics and guideline checks; the IME and held-value tests; the conformance program shown in the shell from a live run | UFL1; the Windows desktop toolchain |
+| **UFL3** | the web shell: the build, `serve-shell`, the token on the connect screen, the self-contained page | the UFL2 sessions with `flutter test --platform chrome`; the built page names no other host (read from the build's files); a live run shown in Chrome and in Edge | UFL2; the listener of `ui-wire/ws` serving files |
+| **UFL4** | the classes marked UFL4, the extension props, view-owned props, restoration notes | `:vocabulary` and `:selection` with `WidgetHarness`; check 3 for every class; a restoration round trip (note, drop, return, the record applied) | UFL2 |
+| **UFL5** | Android: the build, the connect screen, the stored outbox, `wss` and the token | the shell built for Android and driven on an emulator by an integration test against a live run; a kill and a restart return as the same view with the outbox replayed | UFL4; the Android toolchain; cl-stack-ssl |
 | later | `constrained` by rectangles; view services (`focus`, clipboard, a file dialog, opening a link); the drag source; native windows; iOS on a Mac | | [ui-layout#4](https://github.com/egao1980/ui-layout/issues/4), [ui-protocol#49](https://github.com/egao1980/ui-protocol/issues/49), [ui-wire#4](https://github.com/egao1980/ui-wire/issues/4) |
 
-**Demo** (cl-stack-demos `harness/ui-flutter`, from UF2): a gallery program run in Lisp and shown in the Flutter shell on the Windows desktop; an event and its result; a refused event with its text; the link dropped and the outbox replayed on the return, with the condition and restart of the Lisp side for a listener that cannot bind. The captured output is the Lisp side's transcript and the wire messages; a screenshot is added by hand.
+**Built so far** (2026-12-25, [ui-flutter#1](https://github.com/egao1980/ui-flutter/pull/1)): the Dart half of UFL1. `packages/ui_wire` has the values, the message table, the view's 68 admission rows generated from `protocol.json`, the memory and WebSocket channels, `WireView`, the player and `WireViewHarness`. `dart test` passes 52 tests on the VM and 48 in Chrome, as JavaScript and as WebAssembly; the 15 view scripts pass on each. Not built: the JSON Lines channel, the harness process, the value vectors from Lisp, the Lisp player against the Dart end, the golden sessions. What the scripts made the Dart end carry that the contract did not name: a set of known packages (a `create` of a class in an unknown package is `malformed`, as `unknown-message.json` holds), stated on [ui-wire#4](https://github.com/egao1980/ui-wire/issues/4).
 
-### UF contract decisions
+**Demo** (cl-stack-demos `harness/ui-flutter`, from UFL2): a gallery program run in Lisp and shown in the Flutter shell on the Windows desktop; an event and its result; a refused event with its text; the link dropped and the outbox replayed on the return, with the condition and restart of the Lisp side for a listener that cannot bind. The captured output is the Lisp side's transcript and the wire messages; a screenshot is added by hand.
+
+### UFL contract decisions
 
 *Owner* rows are the owner's words. *Lane* rows are the lane's reading where the owner did not speak; each is open until the owner has seen it.
 
@@ -2310,11 +2325,12 @@ Wire values in Dart: a string, an `int` (a `BigInt` for `$int`), a `double`, `tr
 |---|----------|-------|------------------|
 | 1 | A Flutter application is a view end over ui-wire that shows the tree with Flutter's own widgets | owner | "widget streaming (A)". Not rfw blobs (U5), not an A2UI bridge (UX), not a self-drawn backend (the Impeller lane) |
 | 2 | Its own repository, `egao1980/ui-flutter`, holding two Dart packages, the shell and one Lisp system | lane | A directory of ui-wire. Dart code with its own toolchain and release artefacts does not belong in a Lisp system's repository; the workspace rule asks for a repository per first-party part |
-| 3 | Published is the Lisp system on GHCR, a git tag for the Dart packages and a GitHub Release with the shell; not pub.dev | lane | GHCR cl-systems holds Lisp systems. A pub.dev package is permanent and needs an account: the owner's call |
-| 4 | `ui_wire` has no Flutter in it and depends on the Dart SDK only | lane | One package. The wire end is then tested with `dart test`, reused by a command-line tool or a server, and has no third-party code to audit |
-| 5 | The channel is a WebSocket, on ws-protocol at the Lisp side and `dart:io` at the Dart side | lane | A raw socket with JSON Lines (no framing a proxy or a phone network passes, no TLS story), or SSE with POST (ui-backend-webview's, two connections). Own stack first: the stack has the server |
+| 3 | Published is the Lisp system on GHCR, a git tag for the Dart packages and a GitHub Release with the shell; not pub.dev for now | owner for pub.dev ("not for pub.dev for now"), lane for the rest | GHCR cl-systems holds Lisp systems. A pub.dev package is permanent and needs an account: the owner's call |
+| 4 | `ui_wire` has no Flutter in it, depends on the Dart SDK only, and keeps `dart:io` out of its core | lane; the web target makes the last part necessary | One package. The wire end is then tested with `dart test`, reused by a command-line tool or a server, and has no third-party code to audit |
+| 5 | The channel is a WebSocket, on ws-protocol at the Lisp side; at the Dart side `dart:io` or the browser's, by a conditional import | lane | A raw socket with JSON Lines (no framing a proxy or a phone network passes, no TLS story), or SSE with POST (ui-backend-webview's, two connections). Own stack first: the stack has the server |
 | 6 | The Lisp channel is `ui-wire/ws`, a secondary system of ui-wire | lane | UW decision 15 says the transport's system owns the channel; ws-protocol depending on ui-wire is the wrong way round, and a repository for one class is too much |
-| 7 | No web target | owner, lane's reading | "use webassembly when needed only", "for example when UI is in browser": a browser view is ui-backend-webview's, and Flutter on the web is a second engine in the page |
+| 7 | The web is a target, next to the Windows desktop. The application is built as JavaScript; only Flutter's renderer is WebAssembly | owner for the target ("focus on desktop / web shells first"), lane for the build mode | The lane first read "use webassembly when needed only" as no web target; the owner overruled that. `--wasm` for the application's code stays off until something needs it |
+| 7a | The web shell is served by the Lisp listener on the wire's own origin, asks no other host, and takes a token on its connect screen only | lane | A separate static server (two origins), the CDN defaults (no offline use), a token in the URL or its fragment (UW decision 20) |
 | 8 | Widgets are rebuilt per node from a store keyed by handle; a global key only for run-keyed nodes | lane | Rebuilding the widget tree from the root per frame (simple, loses nothing with keys, but costs the whole tree per `set`), or a global key on every node |
 | 9 | An unknown class with children is a stack, an unknown leaf a placeholder; nothing throws | owner for `constrained`, lane for the rule | "an unaware end shows a stack for `constrained`". One rule serves every class to come |
 | 10 | The mapping is data (`catalog.json`), held against recorded sessions from Lisp | lane | A table in Dart code only. Rules and tables as data (decision 26); the Lisp side can then test a Dart end it cannot run |
@@ -2322,19 +2338,20 @@ Wire values in Dart: a string, an `int` (a `BigInt` for `$int`), a `double`, `tr
 | 12 | One `window` root per Flutter view; its size and state props are ignored where the program cannot size the surface; `resize` reports the surface | lane | Refusing a program with two windows. Stated on ui-protocol as a question ([ui-protocol#49](https://github.com/egao1980/ui-protocol/issues/49)) |
 | 13 | A held value also waits for the end of an IME composition | lane | Writing into a composing field, which loses the composition |
 | 14 | Layout constraints are solved in Lisp and the view is sent rectangles; until that exists `constrained` is a stack | owner, lane's reading | "use full power of Lisp, datalog, sat etc". A Cassowary in Dart would be a second solver that must agree with the first |
-| 15 | The view's identity and outbox are stored on the device from UF4 | lane | A phone ends applications at will; "offline capable" (decision 21) that loses the outbox with the process is not |
+| 15 | The view's identity and outbox are stored on the device from UFL5 | lane | A phone ends applications at will; "offline capable" (decision 21) that loses the outbox with the process is not |
 | 16 | No plugin from pub.dev at 0.1.0: `file-chooser` is a panel with cancel, a link's href is shown and not opened | lane | `file_selector` and `url_launcher` (both flutter.dev). Each is native code per platform; they come with view services |
 | 17 | Material widgets, with the platform's light or dark theme | lane | Cupertino on iOS, or a design of our own. How it looks is the view's; a program can replace catalog entries |
-| 18 | Windows desktop first, Android second, iOS when a Mac builds it | lane | The issue: "mobile targets as far as this machine allows" |
+| 18 | Windows desktop and the web first, Android after those, iOS when a Mac builds it | owner ("focus on desktop / web shells first"; Android "not now") | The issue: "mobile targets as far as this machine allows" |
 
 Open for the owner:
 
-1. **pub.dev.** Publish `ui_wire` and `ui_flutter` there, later or never (decision 3).
-2. **The names**: `ui-flutter`, `ui_wire`, `ui_flutter`; and "UF" for this slice while the roadmap has UF for forms.
-3. **Android.** Its toolchain is several gigabytes, needs the SDK licences accepted by a person, and an emulator needs hardware acceleration switched on. Wanted now (UF4), or after the desktop shell is seen?
-4. **Plugins** (decision 16): allow `url_launcher` and `file_selector`, or keep the degraded forms until view services exist.
-5. **`ui-wire/ws`** inside ui-wire (decision 6), or its own repository.
-6. **The stored outbox** (decision 15): on by default, or only when the shell is asked.
+1. **Plugins** (decision 16): allow `url_launcher` and `file_selector`, or keep the degraded forms until view services exist. Not answered: the degraded forms stand.
+2. **`ui-wire/ws`** inside ui-wire (decision 6), or its own repository. Not answered: inside ui-wire stands.
+3. **The stored outbox** (decision 15): on by default, or only when the shell is asked; and whether a browser stores it at all.
+4. **The web shell** (decisions 7 and 7a): JavaScript for the application's code; served by the Lisp listener; the token typed on the connect screen, or a one-time pairing code so that nobody types a token.
+5. **A browser driver** for an automated run of the built page (chromedriver is a download): wanted, or is a run by hand enough.
+
+Answered by the owner on 2026-12-25: the names ("yes"); pub.dev ("not for pub.dev for now"); the targets ("focus on desktop / web shells first"); Android (not now).
 
 What the others must add (filed; none is worked around):
 
@@ -2342,9 +2359,9 @@ What the others must add (filed; none is worked around):
 - **ui-protocol:** [#49](https://github.com/egao1980/ui-protocol/issues/49): the vocabulary as data, commands that address a view (`focus` first), rectangles per view, a `window` on a device with one surface. [#40](https://github.com/egao1980/ui-protocol/issues/40) already has the reported prop and the rate rule per handler (the catalog stands in for `:reports` until then) and view services.
 - **ui-layout:** [#4](https://github.com/egao1980/ui-layout/issues/4), a session per view and rectangles that reach it.
 
-Not confirmed by the survey: the unpacked size of the SDK and of an Android toolchain; whether the installed Build Tools have "C++ CMake tools for Windows"; whether the Android command-line tools suffice without Android Studio, and which JDK Flutter 3.50's Android build wants; whether `ws-backend-websocket-driver`'s HTTP/1.1 server runs on Windows under SBCL; the state of Flutter's desktop windowing API on the stable channel; whether Android lets a `ws://` connection of `dart:io` through to a host on the local network; exact prop lists and payload shapes of `alert` buttons and `form` submit (the golden sessions pin them); anything about performance. Prior art was taken from [flutter.md](../research/flutter.md) (Flet, A2UI, rfw) and looked at again: rfw is 2.0.0 and unchanged in what it lacks; Flutter's `genui` package is marked discontinued in favour of `a2ui_flutter`. Taken from them: ids on nodes and patches not screens (already the wire), a catalog from a type name to a widget builder that an application extends (Flet, A2UI), and the warning of Flet's undocumented wire.
+Not confirmed by the survey: the unpacked size of the SDK and of an Android toolchain; whether the Android command-line tools suffice without Android Studio, and which JDK Flutter 3.50's Android build wants; whether `ws-backend-websocket-driver`'s HTTP/1.1 server runs on Windows under SBCL; the state of Flutter's desktop windowing API on the stable channel; whether Android lets a `ws://` connection of `dart:io` through to a host on the local network; exact prop lists and payload shapes of `alert` buttons and `form` submit (the golden sessions pin them); anything about performance; whether `--no-web-resources-cdn` and a bundled font leave a web build with no request to another host; whether ws-protocol's server can serve static files beside the upgrade; `flutter test --platform chrome` on this machine. Settled since the survey: `flutter doctor -v` finds nothing missing for Windows desktop, so the CMake question is closed. Prior art was taken from [flutter.md](../research/flutter.md) (Flet, A2UI, rfw) and looked at again: rfw is 2.0.0 and unchanged in what it lacks; Flutter's `genui` package is marked discontinued in favour of `a2ui_flutter`. Taken from them: ids on nodes and patches not screens (already the wire), a catalog from a type name to a widget builder that an application extends (Flet, A2UI), and the warning of Flet's undocumented wire.
 
-### Tests (slice UF)
+### Tests (slice UFL)
 
 Named now, written and sealed when phase 2 starts.
 
@@ -4099,7 +4116,7 @@ Added 2026-12-25 ([cl-stack#1200](https://github.com/egao1980/cl-stack/issues/12
 
 | Slice | Delivers | Needs |
 |-------|----------|-------|
-| **UF (Flutter)** | a Flutter view end over ui-wire: `ui_wire` and `ui_flutter` in Dart, a shell for Windows desktop and Android, the wire conformance scripts replayed in Dart, golden sessions of the gallery ([UF contract](#uf-contract-the-flutter-view-end)). Contract only; nothing is built | new `egao1980/ui-flutter`. UW; `ui-wire/ws` ([ui-wire#3](https://github.com/egao1980/ui-wire/issues/3)); the Flutter SDK. Not the forms slice, which the table above also calls UF |
+| **UFL** | a Flutter view end over ui-wire: `ui_wire` and `ui_flutter` in Dart, a shell for Windows desktop and the web first, Android after, the wire conformance scripts replayed in Dart, golden sessions of the gallery ([UFL contract](#ufl-contract-the-flutter-view-end)). `ui_wire` in Dart is built ([ui-flutter#1](https://github.com/egao1980/ui-flutter/pull/1)); the rest is not | `egao1980/ui-flutter`. UW; `ui-wire/ws` ([ui-wire#3](https://github.com/egao1980/ui-wire/issues/3)); the Flutter SDK. First labelled UF, which is the forms slice's label |
 
 Added 2026-12-25 ([cl-stack#1201](https://github.com/egao1980/cl-stack/issues/1201); contract only, nothing built):
 
