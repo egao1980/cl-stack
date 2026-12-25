@@ -2528,6 +2528,129 @@ Two `state` steps end the session: `{"state":{"commit":N,"link":"connected","mis
 - **Proved in the real shell:** Flutter's `integration_test` on the Windows build against live Lisp runs ([ui-flutter#5](https://github.com/egao1980/ui-flutter/pull/5)): taps and text in Counter and Form and the texts the run sends back. It found the shell's form payload wrong (string names; the run answered `applied` and saw nothing), fixed there. The demo has a video of it ([cl-stack-demos#494](https://github.com/egao1980/cl-stack-demos/pull/494)).
 - **Next (the owner: "pairing"):** the credential model and the one-time pairing code, as wire 1.1 in ui-wire with the attach decision as policy rules ([ui-wire#2](https://github.com/egao1980/ui-wire/issues/2)); its own contract. Not started.
 
+### UFL web shell contract (`serve-shell`, `ui-flutter` 0.2.0)
+
+Slice UFL3, Lisp side: the built web shell and the wire of one endpoint on one origin and one port, the default browser opened on it, and the built page driven from Lisp over CDP. Checked 2026-12-25 on Windows 11 with SBCL 2.6.11, ui-wire 0.2.0, middleware-static 0.1.0, middleware-headers 0.2.0, browser-protocol 0.4.4, Flutter 3.50.4, Chrome and Edge, with a prototype that is not in the repository. Every decision below is the lane's reading; the owner's words are the ones the UFL contract quotes ("focus on desktop / web shells first", "we have CDP browser control protocol", "think of preshared token etc").
+
+**Systems.** `ui-flutter` 0.2.0 adds `ui-wire/ws`, middleware-static 0.1.0, middleware-headers 0.2.0, middleware-protocol 0.4.0 and middleware-backend-clack 0.2.0. `ui-flutter/tests` adds `browser-protocol/launch` (browser-protocol 0.4.4) and io-socket 0.13.0. The three `pubspec.yaml` files go to 0.2.0 with the `.asd`. No file is read, no HTTP is spoken and no CDP message is built by code of `ui-flutter`: files are middleware-static's, the listener is `ui-wire/ws`'s, the browser is browser-protocol's.
+
+**API**
+
+| Name | Contract |
+|------|----------|
+| `*web-build*` | NIL, or the directory of a web build of the shell (a pathname or a string). Initially NIL |
+| `(find-web-build)` | `*web-build*` as a directory pathname when it is not NIL (not checked), else `app/build/web/` of the system when it holds `index.html`, else NIL |
+| `(web-build-problems directory)` | What keeps the build in DIRECTORY from being self-contained, a list of strings, NIL for none: each of `flutter_bootstrap.js`, `main.dart.js`, `canvaskit/canvaskit.wasm` that is no file there, in this order, then `"useLocalCanvasKit"` when `flutter_bootstrap.js` is there and does not contain `"useLocalCanvasKit":true` |
+| `(serve-shell endpoint &key build host port hosts origins on-accept backend)` | Serves BUILD (default `(find-web-build)`) under `/` and the wire of ENDPOINT under `/ws`, on one port, and returns a started `served-shell`. The other keys are `make-wire-listener`'s and are passed as given (HOST `"127.0.0.1"`, PORT 0); `:path` and `:app` are not taken. Checks, in order: the build is a directory with `index.html` (`web-build-not-found`); it is self-contained (`web-build-not-self-contained`); then the listener's own (`wire-listener-open`, the option types), then the bind (`http-server-bind-error`). When a check or the bind does not pass, nothing is left listening |
+| `served-shell` | The class of what `serve-shell` returns |
+| `served-shell-listener`, `served-shell-build` | The `wire-listener`; the directory served, a pathname |
+| `served-shell-url`, `served-shell-wire-url` | `http://HOST:PORT/`, the page; `ws://HOST:PORT/ws`, which is `wire-listener-url`. The same host and port |
+| `(served-shell-running-p served)` | True while it listens |
+| `(stop-served-shell served)` | Stops the listener (each attached view is away). Idempotent. Returns SERVED |
+| `(with-served-shell (var endpoint &rest keys) &body)` | Serve, BODY, stop, also when BODY is left; the values of BODY |
+| `(shell-cache-control name)` | The `Cache-Control` value of the file NAME of a build (root-relative, `/` separators): `"max-age=86400"` for `favicon.png` and names under `icons/`, `"no-cache"` for every other |
+| `*shell-content-security-policy*` | The value of the `Content-Security-Policy` header, a string, read when `serve-shell` is called. Initial value below |
+| `*url-opener*`, `(find-url-opener)` | NIL, or the program that opens a URL in the user's browser (a pathname, a string, or a list of a program and leading arguments). `find-url-opener`: the variable as a list of strings, else by system: Windows `("rundll32.exe" "url.dll,FileProtocolHandler")`, macOS `("open")`, other `("xdg-open")` |
+| `(launch-shell url … :target :web)` | Opens the page URL in the user's browser: starts `PROGRAM… URL`, the URL the only added argument, with its input closed, and returns a `shell` (`shell-url` the URL, `shell-command` the command, `shell-principal` NIL, the process the opener's, which ends by itself; `stop-shell` does not close a browser). `:executable` defaults to `(find-url-opener)`. Checks, in order: TARGET (`:desktop`, `:web`, else `shell-target-not-built`); `:token`, then `:principal`, not NIL (`shell-option-error`; a token function is not called); URL (`shell-url-error`: a string that begins with `http://` or `https://`, has a host, and no `?`, `#`, `@` or control character); the program (`shell-not-found`). `:desktop` is as before |
+
+**What it answers** (`serve-shell` on loopback, read from middleware-static's rules and probed through the listener on a real socket)
+
+| Request | Answer |
+|---------|--------|
+| `/ws` (also spelled `/%77s`: the listener compares the decoded path) | the listener's: the upgrade, 426 for a plain GET, 403 by the origin and host rules, 400, 503. None of the headers below |
+| GET or HEAD `/` | 200, `index.html` |
+| GET or HEAD of a file of the build, any depth; a query is ignored | 200 with the file's octets (HEAD: none), `Content-Type` from mime-protocol (`text/html; charset=utf-8`, `text/javascript; charset=utf-8`, `application/wasm`, `application/json; charset=utf-8`, `image/png`), `Content-Length`, `ETag`, `Last-Modified`, `Accept-Ranges: bytes`. A file over 64 KiB is streamed |
+| the same with `If-None-Match` naming the file's tag | 304, no body, with `ETag`, `Last-Modified`, `Cache-Control` |
+| a directory other than the root, with or without `/` (`/canvaskit`, `/assets/`) | 404: no build directory has an index file, and nothing is listed |
+| a path with `.` or `..` as a segment, raw or encoded (`/../x`, `/%2e%2e/x`, `/.%2e/x`, `/canvaskit/../index.html`), with an encoded or raw separator (`/..%2fx`, `/..%5cx`, `/..\x`), an empty segment (`//x`), a doubly encoded dot (`/%252e%252e/x`: the name `%2e%2e`, which is no file) | 404, no octet of any file, no `ETag`, no `Location` |
+| a name that begins with a dot (`/.hidden`, `/%2ehidden`, Flutter's `.last_build_id`) | 404 |
+| a name the file system folds or opens as another (`/INDEX.HTML`, `/index.html.`, `/index.html%20`, `/index.html::$DATA`, `/C:/…`), a file with a slash after it, a NUL or control character, a bad escape | 404 |
+| an absolute-form target (`http://evil.example/index.html`) | 404 |
+| a file that is not there, `/ws/`, `/ws/x` | 404 |
+| another method (POST, PUT, DELETE) on any path but `/ws` | 405 with `Allow: GET, HEAD`, nothing of a file |
+
+A refused path and a missing file get the same answer. The static app is the listener's inner app and has no app behind it, so there is nobody a refused request's raw path is handed to. `static-request-refused` is signalled (not an error) inside the server's thread and is handled by nobody.
+
+**Headers and caching**
+
+| Header | On | Value | Why |
+|--------|----|-------|-----|
+| `Content-Security-Policy` | every answer of the files side (200, 304, 404, 405) | `*shell-content-security-policy*` | see the directives |
+| `X-Content-Type-Options` | the same | `nosniff` | a file is what its type says; middleware-static sets it on files, middleware-headers on the rest |
+| `Referrer-Policy` | the same | `no-referrer` | a `link` node opens another site: the address of the run's page is not sent along |
+| `Cache-Control` | 200, 304 | `(shell-cache-control name)` | no name of a Flutter build carries a hash of its content. `index.html`, `flutter_bootstrap.js`, `flutter_service_worker.js`, `version.json`, `main.dart.js`, `flutter.js`, `manifest.json`, `canvaskit/*` (it changes with the SDK under the same name, and must match `main.dart.js`), `assets/*` (the icon font is tree-shaken per build) are `no-cache`: kept, and asked for again each time, answered 304. Icons and the favicon do not matter to the program: a day |
+| `ETag` | 200, 304 | weak, `W/"<mtime>-<size>"` (middleware-static's `:etag :stat`) | the default hashes the file for each answer; `main.dart.js` is 2.9 MB and `canvaskit.wasm` 7.3 MB, and every load revalidates them |
+
+The policy, one line: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`
+
+| Directive | Reason | Checked |
+|-----------|--------|---------|
+| `default-src 'self'` | fonts, the manifest, a worker: the origin only | the page ran |
+| `script-src 'self' 'wasm-unsafe-eval'` | the loader, `main.dart.js` and `canvaskit.js` are files of the origin; CanvasKit is WebAssembly, which Chrome compiles only with this keyword. No inline script, no `eval` | without the keyword the page never attached |
+| `style-src 'self' 'unsafe-inline'` | Flutter's engine writes style elements and attributes | without it the page attached and logged two violations |
+| `img-src 'self' data: blob:` | an image decoded from bytes is shown from a `blob:` or `data:` URL where the browser has no `ImageDecoder` | not exercised: Counter and Form show no image |
+| `connect-src 'self'` | `fetch` of the assets and the WebSocket. For a connection `'self'` includes `ws:` (and `wss:` under `https:`) of the same host and port | the WebSocket opened in Chrome and in Edge. Not checked in Firefox or Safari |
+| `object-src 'none'`, `base-uri 'self'`, `form-action 'none'`, `frame-ancestors 'none'` | no plugin, no base moved elsewhere, no HTML form, no other page frames a run's view | the page ran |
+
+**Conditions.** Under `ui-flutter-error`.
+
+| Condition | Readers | When | Restarts |
+|-----------|---------|------|----------|
+| `web-build-error` | `web-build-error-directory` | parent of the next two | |
+| `web-build-not-found` | | BUILD is NIL (none given, none found), no directory, or holds no `index.html`. The reader gives what was given | `use-value`: another directory, checked again |
+| `web-build-not-self-contained` | `web-build-not-self-contained-problems` | `(web-build-problems build)` is not NIL: a build that would ask a CDN, or half a build | `continue`: serve it anyway |
+| `shell-option-error` | `shell-option-error-option` (`:token`, `:principal`), `shell-option-error-target` | `launch-shell :target :web` with a token or a principal. The report does not show the value | `continue`: open the page without it |
+| `wire-listener-open`, `http-server-bind-error`, the listener's `type-error`s | theirs | pass through `serve-shell` unchanged | theirs |
+
+**How the page finds the wire.** Already in the shell and unchanged: on the web `launchConfig` is `LaunchConfig(url: wireUrlOf(Uri.base), connect: true)`, `wireUrlOf` gives `/ws` of the page's origin (`wss` for `https`), and `shell_test.dart` holds it ("a page finds the wire on its own origin"). So a served page says hello with nothing typed. A run with `:authenticate` refuses that hello; the connect screen then shows "Refused: token…" with the address filled in, and the token typed there travels in the next hello. No Dart change in this slice.
+
+**The page run** (`page-test`). For each of Chrome and Edge that browser-protocol's candidate paths find, headless, with a profile of its own: a gallery program on a headless run stepped by the test's thread, `serve-shell` on port 0, `navigate` to `served-shell-url`.
+
+- *Attached* is read from the run: `ui-views` has a view and a `wire-endpoint-connections` entry is `:attached`.
+- *Requests* are CDP's `Network.requestWillBeSent` and `Network.webSocketCreated`; *errors* are `Runtime.consoleAPICalled` of type `error` or `assert`, `Log.entryAdded` of level `error` (a refused request and a policy violation arrive there) and `Runtime.exceptionThrown`.
+- *What the page shows* is read from Flutter's semantics tree, which the engine builds in the DOM once its placeholder is clicked: `document.querySelector('flt-semantics-placeholder').click()`. Text is `flt-semantics-host`'s `textContent`; a control is the node under `[role=button]`, `[role=checkbox]` or `input` whose text or `aria-label` is the label.
+- *A click* is a real mouse event: `Input.dispatchMouseEvent` (moved, pressed, released) at the centre of that node's rectangle. *Typing* is a click on the field, a wait until it has the focus, then `Input.insertText`.
+- Counter and Form hold Latin text only. A text in another script makes Flutter ask `fonts.gstatic.com` (the stated limit); the no-other-host assertion is about these pages.
+
+**Locked decisions** (the lane's reading, each one)
+
+1. **One listener, the static app as its `:app`.** `(make-wire-listener endpoint :app APP …)`, APP being `(static-files-app build :cache-control #'shell-cache-control :etag :stat)` inside a middleware-headers handler for the three headers. One origin, so the page derives the wire and no cross-origin rule exists.
+2. **`/ws` is fixed.** The built page looks for `/ws`; `serve-shell` takes no `:path`. Another path is `make-wire-listener` with one's own app.
+3. **The build is checked before it is served, cheaply.** `index.html` or it is no build; the three files and `"useLocalCanvasKit":true`, which `--no-web-resources-cdn` writes into `flutter_bootstrap.js`, or it would ask a CDN. The loader's code names `https://www.gstatic.com/flutter-canvaskit` in every build and `main.dart.js` names `fonts.gstatic.com`, so "no other host in the files" cannot be the check; the page run's request log is the proof.
+4. **Not self-contained is an error with `continue`.** A page that works at the desk and fails offline is the failure this slice exists to prevent; a default build can still be served on purpose.
+5. **Nearly everything is `no-cache`** with a weak tag. Correct beats fast where names carry no hash: a stale `canvaskit.wasm` beside a new `main.dart.js` breaks the page. Revalidation costs a stat.
+6. **The policy is data in a variable**, set before `serve-shell` by whoever serves another shell; the header is not composed per request, so it names no host and relies on `'self'` covering the WebSocket.
+7. **No `Host` check on the files.** The listener applies its host rule to the wire only. The files of the shell are public and the same for everybody; a page that rebinds a name to the loopback reads them and still cannot dial the wire. Stated on ui-wire as a question (the listener could apply the rule to its app).
+8. **W5 is inherited.** A name off loopback in front of an endpoint without `:authenticate` is `wire-listener-open` from `make-wire-listener`; `serve-shell` adds no rule and handles none.
+9. **`launch-shell :target :web` opens a page URL and carries nothing.** No token and no principal: either would ride in the URL. It is the case the UFL contract names: a loopback run without `:authenticate`. For a run that authenticates the page opens on its connect screen. The browser is the user's: it is not stopped with the handle.
+10. **The opener is the system's program for URLs**, started through process-protocol like the desktop shell. The stack has no "open this URL" call; one is proposed to process-protocol. On Windows `rundll32 url.dll,FileProtocolHandler` takes the URL as one argument with no shell in between.
+11. **The click is a mouse event, the reading is the semantics tree.** The page is one canvas, so the DOM has no button until semantics are on; with them on, the node gives the rectangle and the text, and the event goes the way a user's does.
+12. **Tests that need a build or a browser skip, visibly.** The file rules are tested on any machine against a small build the test writes; the built shell and the page run need `flutter build web --release --no-web-resources-cdn` and Chrome or Edge.
+
+**Not in this slice.** Pairing codes and the credential store (next); `wss` in the listener's own server (W6); Android; offline caching by the service worker (Flutter's is deprecated and is only registered where one already is); fonts for other scripts; `flutter test --platform chrome` (stalls on this machine, as the UFL contract says).
+
+**Changes to the UFL contract.** (a) UFL3's "the built page names no other host (read from the build's files)" is decisions 3 and the request log of the page run. (b) The `:app` is the static app inside a headers handler, not the bare one. (c) `launch-shell :target :web` takes the page's `http` URL, not the wire's. (d) The font "carried as an asset" is held by the test of the built shell (`FontManifest.json` names Roboto, the font file is served), not by `web-build-problems`.
+
+**Tests** (`ui-flutter/tests`, 112: the 87 of 0.1.0 with two changed, and 25 new)
+
+| Suite | Tests | Checks |
+|-------|-------|--------|
+| `serve-test` | 14 | a small build written by the test, real loopback sockets, raw request lines. One port for the page and the wire, the URLs, a Lisp view dialled to the wire URL attaches; each file with its octets and type; the cache rule per name; weak tags and 304; the policy's directives; the three headers on 200, 304, 404 and 405, and the variable read at the call; 34 refused paths answer 404 with no octet of a file beside or hidden in the build; HEAD and other methods; `find-web-build`; `web-build-not-found` and `use-value`; `web-build-problems`, `web-build-not-self-contained` and `continue`; stop, twice, and `with-served-shell`; the listener's options and W5 pass through; the built shell served whole, where it is there |
+| `page-test` | 7 | per installed browser: the page attaches by itself; every request is of its origin and the renderer came from the listener; no console error, no exception; clicks on `+` and `-` change the run's model and the page shows it, a screenshot is written; Form: a name typed, a checkbox, Save, the run's model and the page's status; a run with `:authenticate`: refused, the token typed on the connect screen, attached, the token in no URL and no storage; the browser has ended and the port is closed afterwards |
+| `launch-test` | 20 | `:target :web` against the stand-in: the URL is the only argument and nothing is written; `shell-option-error` and `continue`; URLs that are no page; `find-url-opener` and `*url-opener*`. `shell-target-not-built` is now asked of `:android`, in `targets-that-are-not-built` and in `a-failure-does-not-show-the-token` |
+
+**Shown by the prototype** (2026-12-25, not in the repository). In Chrome and Edge alike: Counter attached with no input; 13 requests and the WebSocket, all of `127.0.0.1:PORT`; one console line (`debug`, the loader's); a click on `+` at (44, 116) made the run's model 1 and the page showed "Count: 1". In Chrome: Form took "Ada", the checkbox and Save, the run's model held `(:name "Ada" … :news "on")` and the page showed "Saved Ada, , on, red"; a run with `:authenticate` showed "Refused: token. token: not accepted", took the typed token and attached as `(:person "Ada")`, with the address unchanged and storage empty. Not shown: `launch-shell :target :web` with the real opener (it would open the owner's browser), Firefox and Safari, a build served off loopback, the policy with an image node.
+
+**As built** (`ui-flutter` 0.2.0, published 2026-12-25; 125 tests after an independent review and a test-first fix pass). Where the code is stricter than the lines above, the code holds:
+
+- **URL rule of `launch-shell`, both targets.** The host is an ASCII name or an address in brackets; after it only RFC 3986 characters without `&` and `'`, and `%` only before two hex digits. A blank, a quote, a backslash, non-ASCII or a blank host is `shell-url-error`: nothing a command line has to quote reaches the opener.
+- **The opener.** A string with no directory part is a name looked up on the `PATH` (web target only; the desktop target needs a file). A pathname is always a file. A relative program is started by its absolute name. `shell-not-found` for an opener names `*url-opener*` and says nothing of building the shell.
+- **`stop-shell` on a page** kills nothing: it waits (5 s by default) and returns the opener's exit code, or NIL while the opener still runs. The opener is started with no process group.
+- **`web-build-problems`** asks for `flutter_bootstrap.js`, `main.dart.js`, `flutter.js` and the four `canvaskit/` files (plain and `chromium/`, `.js` and `.wasm`), then `"useLocalCanvasKit":true` outside comments, then reports a set `canvasKitBaseUrl` and each `http(s)` URL of another host in the build configuration.
+- **A wildcard bind** (`0.0.0.0`, `::`): `served-shell-url` and `served-shell-wire-url` name `127.0.0.1` or `[::1]`; list that name in `:hosts`.
+- **An error of the files app** answers 500, a fixed text, `no-store`, with the three headers (middleware-protocol's `error-handler` inside the headers handler). An error after the head of a streamed file is sent cannot be answered.
+- **Limits.** The real opener of the system is run by no test. A request the policy blocks is never sent and CDP reports none, so the request log cannot show it; the console log does. `:etag :stat` has the file system's time resolution. A taken port is not refused on Windows (http-server-protocol#105). Firefox and Safari are unchecked.
+
 ### `ui-wire/ws` contract (the wire over a WebSocket)
 
 Issue: [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). ui-wire **0.2.0**. Part of slice UFL0. It is the channel the Flutter shells use, and any other view outside the image.
@@ -4177,6 +4300,146 @@ Both packages are published for `windows-amd64` only. Linux and macOS overlays a
   - A package with one overlay could not publish: `download-artifact` unpacks a run's only artifact with no directory of its name ([cl-repository#587](https://github.com/egao1980/cl-repository/issues/587), fixed).
 - **Demo**: [`harness/ui-impeller-frame`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-frame) on the published versions, with `demo-output.txt` and the read-back picture `frame.png` written through image-protocol.
 - **The later slices are queue items**: UI2 [cl-stack#1237](https://github.com/egao1980/cl-stack/issues/1237), UI3 [cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238), UI4 [cl-stack#1239](https://github.com/egao1980/cl-stack/issues/1239), UI5 [cl-stack#1240](https://github.com/egao1980/cl-stack/issues/1240), UI6 [cl-stack#1241](https://github.com/egao1980/cl-stack/issues/1241), UIR [cl-stack#1214](https://github.com/egao1980/cl-stack/issues/1214).
+
+### UI2 contract (canvas-backend-impeller 0.1.0)
+
+Slice UI2 ([cl-stack#1237](https://github.com/egao1980/cl-stack/issues/1237)): canvas-protocol 0.12.0 draw lists drawn with Impeller, text measured on Impeller's paragraphs, images as textures. One system, `canvas-backend-impeller`, one package of the same name; repository [`egao1980/canvas-backend-impeller`](https://github.com/egao1980/canvas-backend-impeller). The sealed tests are the contract where this text and a test differ. Choices marked *lane* are this contract's and not the owner's; everything under "Measured" was read from one machine (Windows 11, SBCL 2.6.11, NVIDIA GeForce RTX 3060, the driver's OpenGL ES 3.2, cl-stack-impeller 1.4.0.0) and nowhere else.
+
+What the owner's words ask of this slice. "Keep native free core in impeller for now but check if it can be reused in IUP - then extract it to ui-backend-rendered": so nothing here knows a node tree, a window or an event; the system takes a draw list and a place to draw, and its errors are canvas-protocol's, so that a core written against canvas-protocol alone can sit on it. "Impeller - there's a new look in canvas - check that or mimic zed": the look is data of canvas-protocol (the theme) and arrives here already resolved into paints and text styles; this system owns no colour and no metric. "steer towards recomposable dynamic applications and AI agent interaction": the unit is a plain list that can be built, compared and replaced at any moment, the unsupported set is data an agent can read before it draws, and every picture can be read back as pixels or as an image-protocol image. "use full power of Lisp, datalog, sat etc": acceptance of a pixel is decided by canvas-protocol's judge (a Datalog program), never by a tolerance written here. "when creating UI demos we need to record them", "as videos": `render-draw-list-image` is the frame source; the frames of a demo come from the renderer's own framebuffer, not from the screen.
+
+**Dependencies.** `canvas-protocol` 0.12.0, `cl-stack-impeller` 1.4.0.0, `image-protocol` 0.4.0, `cffi`, `bordeaux-threads` (the last two are already in the closure). No window library: the caller makes an OpenGL ES context current and hands over a resolver, as `impeller:make-opengl-es-context` takes it. The tests add `cl-stack-sdl3` 3.4.22.0 for a hidden window.
+
+#### Conditions
+
+- `impeller-canvas-error` (a `canvas:canvas-error`): base of what this system signals itself; signalled as it is for a line of more than 100,000 dashes, before anything is drawn. A failed native call stays `impeller:impeller-call-error`; a draw list that is not valid stays `canvas:invalid-draw-list`; an operation that cannot be drawn is `canvas:unsupported-draw-operation`.
+- `impeller-object-released`, reader `impeller-object-released-object`: a renderer, measurer, layout or texture was *used* after its release. *Lane, changed from the coordinator's decision 4:* releasing twice is not an error. Every release function answers true the first time and NIL afterwards, and `canvas:release-text-layout` on a released layout does nothing and answers NIL, as canvas-protocol's fixed measurer does; a core tested on the fixed measurer must not start failing on this one.
+- `impeller-wrong-thread`, readers `impeller-wrong-thread-object`, `-owner`, `-thread`: an entry was called on another thread than the one that made the object. One restart, `continue`: make the call on this thread anyway (the caller vouches that the owner is not running). *Lane:* there is no dispatcher here; marshalling to the UI thread is UI3's.
+
+#### The renderer
+
+- `make-impeller-renderer context resolver &key (paragraph-cache-size 256)` → an `impeller-renderer`, a `canvas:draw-renderer`. CONTEXT is an Impeller context and stays the caller's. A NULL context is a `type-error` when it is first needed (an upload, a framebuffer), not here. RESOLVER maps a GL function name to its address. The calling thread owns the renderer. It makes its own measurer.
+- `release-impeller-renderer renderer` → true, then NIL. Releases its textures, its cached paragraphs, its measurer with every layout still alive, and its framebuffer; not the context. It must run before the Impeller context is released ([cl-stack-impeller#2](https://github.com/egao1980/cl-stack-impeller/issues/2)).
+- `with-impeller-renderer ((variable context resolver &rest options) &body body)`: make, run, release on every way out.
+- `impeller-renderer-context renderer` → the context it was made with.
+- `impeller-renderer-resources renderer` → a plist: `:framebuffers` (0 or 1 alive), `:framebuffers-made` (how many it ever made), `:textures` (textures alive that it owns, the per-rectangle ones below included), `:paragraphs` (paragraphs in its cache), `:layouts` (layouts alive of its measurer).
+- `canvas:renderer-measurer` → the renderer's `impeller-measurer`, the same object on every call. What it measures is what `:text` draws: one paragraph code for both.
+- `canvas:renderer-unsupported-features` → `((:dashes :rect :rounded-rect :oval :path))`: canvas-protocol's own form, the feature and the kinds it is unsupported on. `canvas:resolve-draw-list` takes this renderer as it is. Only features canvas-protocol names can be declared (any other entry is its `canvas-error`), so the image refusal below is not in the list (*lane*).
+- `canvas:render-draw-list renderer draw-list target &key (scale 1) width height` → the draw list as it was drawn (after the restarts below). TARGET is one of:
+  - a display-list builder (a foreign pointer from `ffi:impeller-display-list-builder-new`): the operations are appended between a save and a restore, with SCALE applied; nothing is flushed;
+  - the name of a GL framebuffer (an integer; 0 is the window's) with `:width` and `:height`, its size in pixels (a `type-error` without them): the list is drawn and flushed. Impeller clears the framebuffer to transparent first; what was there is gone (measured). `:width` and `:height` must be its true size and the name must exist; neither is checked. It stays bound; `render-draw-list-pixels` and `-image` leave framebuffer 0 bound.
+- `draw-list-display-list renderer draw-list &key (scale 1)` → an Impeller display list, immutable, the caller's to release (`ffi:impeller-display-list-release`) before the context.
+- `render-draw-list-pixels renderer draw-list width height &key (scale 1)` → an array `(rows columns 4)` of `(unsigned-byte 8)`, rows = `(ceiling (* height scale))`, columns likewise, row 0 the top, red green blue alpha as the framebuffer holds them: **premultiplied**. Where nothing is drawn the pixel is `0 0 0 0`. The renderer keeps one framebuffer, uses it again while the size in pixels is the same and replaces it when the size changes.
+- `render-draw-list-image renderer draw-list width height &key (scale 1)` → the same picture as an image-protocol `:rgba` image, **straight** alpha.
+
+WIDTH, HEIGHT and every coordinate of a draw list are logical units; SCALE is pixels per unit (the display's factor), applied before the list's own transforms.
+
+The draw list is validated and every refusal is signalled **before** anything reaches the target: a refusal nobody answers leaves a builder as it was and the framebuffer untouched. Every refusal goes through `canvas:render-unsupported` (restarts `canvas:skip-operation` and `canvas:use-placeholder`, condition `canvas:unsupported-draw-operation` with the renderer, the operation, an index and the feature); this system writes no restart of its own. There are two refusals:
+
+- `:dashes`, declared: a dashed stroke on `:rect`, `:rounded-rect`, `:oval` or `:path`. Impeller's C interface has no path effect; it draws a dashed *line* only. A dashed `:line` is drawn, with any dash list and offset. These are what `canvas:resolve-draw-list` refuses for this renderer, in the order of the list, each with its index in the list given.
+- `:image-source`, not declared: the source of an `:image` is neither an image-protocol image nor an `impeller-texture`. The renderer calls `canvas:render-unsupported` itself with `:feature :image-source` (the documented use of that function). *Lane:* its index is the operation's index in the list given when no operation before it was replaced; when one was, the index may be the one in the list given or the one in the list after `resolve-draw-list` (an implementation may resolve the dashes first and then look at the images, or do both in one pass). The order between a `:dashes` and an `:image-source` refusal of one list is not specified either. Both follow from the gap written down below; the tests pin only what both readings share.
+
+Everything else of canvas-protocol 0.12.0 is drawn: all 41 conformance cases pass on the prototype, shadows and blurs included.
+
+#### Drawn text
+
+`:text` is drawn with the paragraph the measurer lays out for the same string, style and width, so glyphs are where the measurer's boxes are. canvas-protocol's two text conformance cases ask only where ink is and are passed by a renderer that draws a box in place of the glyphs ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55)), so the sealed tests of this system pin the ink itself, with canvas-protocol's `:ink` rule over boxes the measurer answers:
+
+- **The ink rule** (*lane*; the only margin used): text drawn at a whole point at scale 1 puts its ink inside its layout's box, rounded outward to whole pixels and grown by one pixel (the antialiasing of an edge). It holds for glyphs without overhang: a `j` at the start of a line or an italic `f` puts ink a few pixels outside its box and the layout's (2 to 5 at size 20), so a text is not clipped to its own box without room.
+- Every index of a string that is not white space has ink in the box of its cluster: canvas-protocol's nine measurer samples (Latin, Cyrillic, CJK, Arabic, a ZWJ family, a flag, a skin-tone emoji, an astral character, several lines), with string indices.
+- Glyphs, not a filled box, a frame or a bar: an upright capital has ink in the middle third of its line between its own edges and none in the two rows under the top of the line; a space has none; `HHHH` and `LLLL` in a monospaced font have the same boxes and different pictures, an `L` with nothing in its right third above the foot and an `H` with a stem there.
+- The ink has the style's colour: pixels of exactly that colour, none of another text's.
+
+#### Images
+
+- `image-texture renderer image` → the `impeller-texture` of an image-protocol image: uploaded once, the same object for the same (`eq`) image afterwards. An image in a draw list goes the same way. The image must not be changed afterwards. The renderer holds the image and its texture until the texture or the renderer is released.
+- `adopt-texture renderer handle width height` → an `impeller-texture` around an Impeller texture the caller made (video frames, an atlas). The renderer takes over the caller's reference. WIDTH and HEIGHT are given because Impeller cannot be asked for them.
+- `impeller-texture-width`, `impeller-texture-height` (also after release), `impeller-texture-handle` (signals after release).
+- `release-impeller-texture texture` → true, then NIL. A released texture in a draw list signals `impeller-object-released`.
+- Pixels of an image are straight alpha and are premultiplied on upload. Sampling is linear. With a source rectangle, colour from outside the rectangle does not come in: the texels the rectangle touches become a texture of their own; an image keeps the 32 used last, and all go with the image's texture (*lane*; Impeller has no strict source constraint). An adopted texture has no pixels to cut, so its source rectangle is sampled as Impeller samples it and its border takes up to half a texel from outside.
+
+#### The measurer
+
+- `make-impeller-measurer` → an `impeller-measurer` (a `canvas:text-measurer`) with a typography context of its own. It needs no window, no GL context and no renderer. The calling thread owns it.
+- `release-impeller-measurer measurer` → true, then NIL; releases every layout still alive. `with-impeller-measurer ((variable) &body body)`.
+- `impeller-measurer-layout-count measurer` → layouts alive.
+- `canvas:measurer-capabilities` → `:cluster-boxes :hit-testing :word-ranges :bidi`: Impeller gives all four.
+- `canvas:layout-text` → an `impeller-layout` (a `canvas:text-layout`) that owns a native paragraph until `canvas:release-text-layout`. All queries of canvas-protocol answer in **string indices**; Impeller's UTF-16 offsets never leave this system.
+- `*generic-font-families*`: an alist, generic name → the families tried for it; no families means Impeller's default font. Initially `sans-serif`, `system-ui`, `ui-sans-serif` → the default; `serif`, `ui-serif` → Times New Roman, Georgia; `monospace`, `ui-monospace` → Consolas, Cascadia Mono, Courier New.
+
+Rules of a layout (*lane* where canvas-protocol is silent):
+
+- **Families.** The style's family list is walked from the front; the first family that is installed is used; a generic name stands for its entry of `*generic-font-families*`; nothing installed means the default font. Whether a family is installed is found by measuring (Impeller has no font query).
+- **Weight** goes to the nearest hundred; **slant** `:italic` or `:normal`.
+- **Lines** cover the string: the first starts at 0, each starts where the one before ended, the last ends at the length; a line's `:end` includes its line break. An empty string has one line, 0 to 0, with the font's line height and width 0.
+- **Width** of a layout is its widest line. Unwrapped text that does not start at the left is aligned inside that width rounded up to a whole unit, and the rounded width is then the layout's width.
+- **A box** takes its horizontal extent from the cluster and its vertical extent from the line, so every box lies inside its line. Every index of a cluster answers the cluster's box. The index equal to the length answers a zero-width box where the caret goes after the last character.
+- **`text-index-at`** always answers: the point is clamped to the nearest line, then to its nearest cluster.
+- **`text-word-range`** follows Impeller's word boundaries (UAX #29); a space is a word of its own.
+- **`:ellipsis`** has an effect only with `:max-lines`.
+- `:slant :oblique` is refused by canvas-protocol; `:align :justify` is laid out as `:start`.
+
+The measurer does not call `unicode-protocol` at all: clusters and words come from Impeller.
+
+#### Threading and lifetime
+
+- GL and Impeller calls belong to one thread. Every entry that takes a renderer, a measurer, a layout or a texture checks the calling thread first and signals `impeller-wrong-thread` otherwise. The plain readers do not check.
+- Every entry masks the float traps itself; callers need no `with-impeller-float-traps`.
+- Order of release: layouts and textures (or just their owner), the renderer, display lists the caller holds, the Impeller context, then the GL context. A release in the wrong order is not detected here.
+- A paragraph cache of at most `:paragraph-cache-size` entries (0: none) serves `:text` operations; `:paragraphs` never exceeds it.
+
+#### Measured
+
+- **Fonts.** `ImpellerParagraphStyleSetFontFamily` takes one name. A comma list is not parsed, CSS generic names are not resolved, an unknown family falls back to the default (Segoe UI metrics) with no report. Weight is one of nine. Hence the walk above.
+- **Glyph bounds.** `ImpellerGlyphInfoGetGraphemeClusterBounds` exchanges x and y (as UI1 found); the box's vertical origin is 0.28 above the line and its height 21.28 on a line of 21. Corrected here; nothing was reported upstream.
+- **Empty text.** A paragraph of the empty string has no line, height 21 at size 16, and its longest line reads -3.4e38.
+- **Wrapping narrower than a cluster.** Given less width than one cluster, the paragraph breaks *inside* the cluster (the family emoji into three lines, a flag into its two regional indicators), and half the width can give more lines than a quarter. canvas-protocol 0.12.0 as published does not specify that case and its measurer conformance never wraps narrower than the widest cluster; **the Impeller measurer passes `run-measurer-conformance` with no failure** (the prototype: NIL, on the measurer alone and on a renderer's), and the contract seals exactly that. The tests also seal, at widths that hold the widest cluster, that a cluster is not split and a narrower width gives no fewer lines.
+- **Bidi and clusters.** Arabic answers `:rtl` with x falling; a ZWJ family, a flag and a skin-tone emoji are one cluster each; CJK is one word a character.
+- **Pixels.** A wrapped framebuffer is cleared by Impeller on every draw. Read-back is premultiplied: red at alpha 1/5 reads `51 0 0 51`. Straight texels must be premultiplied before upload: `0 128 0` at alpha 51 over white reads `204 230 204`.
+- **Edges.** An axis-aligned rectangle is not antialiased on this surface: a pixel is drawn when its centre is inside (a rectangle from 4.5 fills column 4; from 4.25 to 10.25 fills row 4 and not row 10). Slanted and curved edges of rectangles, rounded rectangles, ovals, paths and lines are not antialiased either (a black triangle on white at 64 by 64 has two red values, 0 and 255). Glyphs are antialiased in grey, with no colour fringe.
+- **Texture contents** are copied at creation: the buffer can be freed as soon as `ImpellerTextureCreateWithContentsNew` returns (observed, not documented).
+- **GL objects.** Deleted textures leave the context at the next draw, not at release. The glyph atlas adds textures as new glyphs appear.
+- **Time.** 300 frames of 400 by 300 with a rectangle and a changing text, drawn and read back: 0.73 s. 2,000 layouts of a short label: 0.09 s.
+
+#### What UI3 gets
+
+A renderer for a draw list at a scale factor into the window's framebuffer (`render-draw-list` with name 0), a display list to keep between frames, the measurer for layout before drawing, textures for images, pixels and images for tests and for the recorded demos, a resource count to assert on, and conditions that are canvas-protocol's. What it does not get: a frame loop, damage tracking, a dispatcher, or antialiased edges of any shape (lay out on whole pixels).
+
+#### Gaps found in other libraries (not worked around here)
+
+- canvas-protocol ([#57](https://github.com/egao1980/canvas-protocol/issues/57)): a renderer cannot declare a refusal of its own. `renderer-unsupported-features` takes only the feature names canvas-protocol knows (`(canvas:make-recording-renderer :unsupported '(:image-source))` is a `canvas-error`, and so is `resolve-draw-list` on a renderer that answers such a list), and `resolve-draw-list` has no place for a renderer's own test of one operation. So "this image source is not mine" is a second pass outside `resolve-draw-list`, and the index of such a refusal cannot be the given list's once an earlier operation was replaced, short of doing again here what `resolve-draw-list` does. What would close it: a generic the resolver asks for each operation (renderer, operation → a feature or NIL), or leave for a renderer to name features of its own.
+- canvas-protocol: dash geometry (the on pieces of a dashed line from the dash list and the offset) is every renderer's and has no export; this system computes it for `:line`.
+- canvas-protocol: the two text conformance cases are passed by a renderer that draws a box where the text is ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55), known). On this prototype a renderer that draws nothing for text fails them; a filled box, a frame and a bar pass.
+- cl-stack-impeller / Impeller: no font query, one family name, no texture size, no path effect, no strict source rectangle; glyph bounds with x and y exchanged and `save-layer` with NULL bounds a memory fault ([cl-stack-impeller#5](https://github.com/egao1980/cl-stack-impeller/issues/5)).
+- cl-stack-impeller / Impeller / the driver: after a layer Impeller cannot fold away, releasing the Impeller context leaves its offscreen framebuffer alive and destroying the GL context then kills the process, unless five plain frames were drawn in between ([cl-stack-impeller#4](https://github.com/egao1980/cl-stack-impeller/issues/4), open). Not worked around in `src/`; one own test and the demo draw eight plain frames before they close and say why.
+- Impeller: cluster boxes one space off on a mixed-direction wrapped line that ends in a space ([cl-stack-impeller#6](https://github.com/egao1980/cl-stack-impeller/issues/6)); passed on as given.
+- image-protocol 0.4.0: `convert-image` answers wrong data for a depth-16 image ([image-protocol#17](https://github.com/egao1980/image-protocol/issues/17)); this system takes depth 8 only.
+
+Fixed in the published canvas-protocol 0.12.0 and no longer gaps: an unsupported feature on some kinds only; the measurer conformance wrapping narrower than a cluster.
+
+#### The sealed tests
+
+81 cases in seven files, `tests/measurer-test.lisp` (26), `renderer-test.lisp` (20), `conformance-test.lisp` (3), `unsupported-test.lisp` (7), `image-test.lisp` (7), `text-test.lisp` (17, nine of them one case a script) and `chart-test.lisp` (1), with the helpers `tests/support.lisp` and `tests/support-more.lisp`. Rules they follow (*lane*):
+
+- **One thread, one session a case.** GL, SDL and Impeller calls belong to one thread, and a live image evaluates on a different worker thread each time. So every case that draws opens its whole session inside one call, on the thread that runs it: `with-renderer` (`tests/support.lisp`) opens SDL, a hidden window with an OpenGL ES 3.0 context, an Impeller context and a renderer, runs the body, and takes them down in the order renderer, Impeller context, GL context, window, SDL ([cl-stack-impeller#2](https://github.com/egao1980/cl-stack-impeller/issues/2)). There is no session that outlives a case and no thread of the suite's own. The measurer cases open nothing.
+- **Rows.** The first row `glReadPixels` gives is the bottom of the picture; every array and image this system answers has row 0 at the top. A case with a picture that is not symmetric pins it for the pixels and for the image.
+- **Pixels are judged** by exact equality where Impeller is exact (axis-aligned fills on whole pixels, texels at their own size), and otherwise by canvas-protocol's judge alone (`judge-draw-probe`, `run-draw-conformance`). No test holds a tolerance for a pixel. Lengths of a layout are compared within a hundredth of a unit (single floats from Impeller).
+- **Fonts** are what Windows 11 ships, and a case states a rule, not a number of one font: the default font is proportional (`iiii` narrower than `WWWW`); `monospace` resolves to a family in which they are equally wide; Consolas is installed and is not the default; a family that does not exist is passed over; a wrap width is made from a measured word (`hello` and two units), not written down. Named in tests: Consolas, Times New Roman, and whatever the system gives for Cyrillic, CJK, Arabic and emoji.
+- **Resources are asserted two ways**: by `impeller-renderer-resources` and `impeller-measurer-layout-count`, and by asking the GL context which framebuffer and texture names are alive.
+- **Proved before sealing**, in one live image: with the stubs all 81 cases fail, each on the stub's "not implemented" error; on a throwaway prototype (never committed) all 81 pass, twice in a row; and twenty-four deliberately wrong variants of the prototype each fail the cases named for them (rows not flipped, an image handed out premultiplied, straight texels uploaded, UTF-16 offsets as indices, scale ignored, clips ignored, text as nothing, a box, boxes a cluster, a frame, a bar, a source rectangle ignored or bleeding, layouts, textures and framebuffers leaked, a cache without bound or without hits, the thread check missing, dashes skipped silently or drawn solid, exchanged glyph bounds, transforms in the wrong order, colours premultiplied twice).
+
+Measured on one machine and sealed all the same, so another GPU or driver may differ: rectangle edges on whole pixels are exact (no antialiasing); a texel drawn at its own size is its pixel exactly; `51 0 0 51` for red at a fifth; glyph stems at size 64 hold pixels of exactly the text colour; the same text drawn twice gives the same pixels.
+
+### UI2 as built (canvas-backend-impeller 0.1.0, canvas-protocol 0.12.0)
+
+Published 2026-12-25: `canvas-protocol` 0.12.0 (draw lists, text measurement, renderer and measurer conformance: [canvas.md](canvas.md)), `canvas-backend-impeller` 0.1.0, `cl-stack-unicode` 0.1.1 (floors on the fixed break positions). Windows 11 x86-64, SBCL 2.6.11, one GPU (NVIDIA, the driver's OpenGL ES); no CI leg ran, nothing is claimed for Linux or macOS.
+
+- **Tests.** canvas-backend-impeller: 116 cases in a fresh process (81 sealed, 12 of the solver's, 7 and 16 from two reviews). canvas-protocol's draw conformance (41 cases) and measurer conformance pass through the backend with no failure. canvas-protocol: 1016 cases (664 in 0.11.0).
+- **Built as** one prepare step (canvas-protocol's `resolve-draw-list`, then the image-source pass; nothing touches a target before both are through), one emitter that compiles a draw list into an Impeller display list of its own, and targets that only receive it; one paragraph maker for measuring and drawing; one mixin for owner thread and lifetime.
+- **One sealed input was corrected after sealing** (*lane*, for the owner to confirm): the case `line-height-of-the-style` gave `:line-height 40` at size 16, a length, where canvas-protocol 0.12.0 defines a multiple of the size; it now gives `5/2`. Its expectations did not change.
+- **Reviews.** The first found a text draw after the measurer's release corrupting the foreign heap, several wrong-thread signals a release, a dashed line of no length, and a family walk that stopped at an empty generic. The independent one found a hit test far outside answering the wrong cluster, aligned unwrapped text outside its layout, an ellipsis without a line limit collapsing the lines, NULL handles and foreign kinds reaching Impeller, cut-out textures without bound, and a dash count without bound. All fixed test first.
+- **Speed** (800 by 600, 501 operations, 50 of them texts): draw 4.4 ms, draw and read back pixels 10.6 ms, as an image 20 ms; 21,000 to 58,000 layouts of a label a second.
+- **For UI3** ([cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238)): no shape edge is antialiased on this surface (lay out on whole pixels; text is antialiased); a window that closes within five frames of a translucent group dies with the process (cl-stack-impeller#4: fix there before UI3 ships a window); an image keeps at most 32 cut-outs, so an atlas with more sprites a frame uploads again each frame; the straight-alpha image costs as much as the draw, so record from `render-draw-list-pixels` when speed matters; a renderer's own refusals come after the declared ones (canvas-protocol#57).
+- **Demo:** [ui-impeller-canvas](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-canvas), with a 32 s video of eight scenes drawn through the backend.
 
 ### The look and the core's home (2026-12-25)
 

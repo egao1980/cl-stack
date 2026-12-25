@@ -219,6 +219,20 @@ Pure. `parse-command-line` is `(mapcar #'command-line-word-text (command-line-wo
 - Per Lisp: SBCL runtime + core; CCL kernel + heap image; ECL executable (core ignored); ABCL `java` + ABCL jar.
 - `sb-ext:*runtime-pathname*`, `*core-pathname*`, `SBCL_HOME`, `CLASSPATH`, module providers untouched; a contrib provider stays with the caller (cl-repository#577).
 
+### A pid with no handle; keyword check (0.18.0)
+
+[process-protocol#62](https://github.com/egao1980/process-protocol/issues/62), [#63](https://github.com/egao1980/process-protocol/issues/63). Demo: cl-stack-demos `harness/process-pid/`.
+
+```lisp
+(pid-alive-p pid)          ; → T while a process has PID (another user's too)
+(signal-pid pid :term)     ; → T sent, NIL no such process
+(launch '("cat") :stdin :stream)   ; process-error: unknown keyword :STDIN
+```
+
+- `signal-pid pid signal`: `signal` as `signal-number`. Refused → `process-signal-error`; bad pid → `type-error`. Unix kill(2); Windows SBCL `:term` / `:kill` → TerminateProcess (exit code 1), others `process-not-supported`; ABCL JVM `ProcessHandle`, `:term` / `:kill` only.
+- `pid-alive-p`: an unreaped child counts as alive. ECL / Miser give no errno: another user's process reads as NIL there.
+- `run` / `launch` refuse keywords outside their documented options (was: ignored).
+
 ---
 
 ## Non-goals
