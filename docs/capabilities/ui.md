@@ -2230,6 +2230,199 @@ Decision 9. This is the tooling-first goal made concrete. CLOG's `with-clog-debu
 | `systems` | Loaded ASDF systems and their components |
 | `restarts` | The restart window above, run standalone against a scripted condition |
 
+Slice **UT** builds the part of this section that is about a running UI: the restart window and an inspector of a run. The bullets and the table above are the proposal; what is built is the contract below, and [UT contract decisions](#ut-contract-decisions) says what it took, changed and left.
+
+### UT contract
+
+**Contract (slice UT, 2026-12-24; written before the code, sealed when the solve starts).** This subsection and the two after it are the UT contract ([cl-stack#1141](https://github.com/egao1980/cl-stack/issues/1141)): `ui-protocol/debugger`, a debugger and inspector of a running UI written as ui-protocol programs, and the gallery tool windows. It lands as **ui-protocol 0.9.0**, on top of 0.8.0 (UN). It is built on the [Agent access](#agent-access) sections (the agent tree, the access policy, the act log), the [UD contract](#ud-contract) (views, links, event results), the [UR contract](#ur-contract) (the fact base, `ui-explain`, `ui-changes-since`, principals), the [UL contract](#ul-contract) (`collection`, `ui-choices`) and the [UV contract](#uv-contract) (mirrors, roots, transports, `:view-access`). The tests are written against 0.7.0 and use nothing of UN.
+
+Everything is an addition. A run nobody inspects, made without the new options, behaves as in 0.8.0.
+
+**Where it lives.** A new ASDF system `ui-protocol/debugger` in the ui-protocol repository: package `stack-ui-debugger`, nickname `ui-protocol/debugger`, directory `debugger/`. It depends on `ui-protocol` and on policy-protocol, and uses only what they export: it is one more program of the protocol, as `ui-protocol/gallery` is. It names no backend. `ui-protocol` itself does not depend on it.
+
+**How a tool attaches: a second run that reads the first.** An *inspection* is one observer of one run, the *target*. A tool window is an ordinary ui-protocol program whose model is a *snapshot* of the target: plain data, read through the target's public read functions. The tool window runs as its own run, on any backend, so it is listed by `ui-runs` and read and driven by `ui-tree`, `ui-find` and `ui-act` like every other run.
+
+It is **not a view of the target** ([UV](#uv-contract)). A view changes the run it joins: it is in `ui-views` and in the facts `(:view V CLASS)` and `(:link V LINK)`, the program gets a `view-event` message, a `choose` may be decided again, and a pending request waits for it. An inspection adds none of these.
+
+| Function | Does |
+|----------|------|
+| `(ui-inspect target &key agent on-stop (stops 16))` → inspection | Any thread. TARGET is a run or its name. **Attaching is one read**: the action `"read"` with no resource on the target's `:agent-access` policy, as `ui-tree` asks it, with `*ui-agent*` bound to AGENT (a string; default `*ui-agent*`). Anything but a permit: `ui-not-actionable` with the action `:read` and the reason `:denied`, and nothing is attached. STOPS: how many resolved stops the inspection keeps. ON-STOP: below |
+| `(ui-inspection-run inspection)`, `(ui-inspection-live-p inspection)` | the target; true until the inspection is closed |
+| `(ui-inspection-close inspection)` | Any thread. The inspection ends: a pending stop is declined, its debugger function declines from then on, its windows are told. A second call does nothing |
+| `(ui-inspection-windows inspection)` | the live runs of this inspection's tool windows, in start order |
+| `(ui-inspection-snapshot inspection &key (since 0))` → plist | Any thread: the snapshot, below |
+
+**Inspecting does not change what it inspects.** An inspection, a snapshot and a tool window cause in the target: no message to its program, no `ui-update` and no `ui-view` call, no commit, no op, no frame to a view, no fact, no view, no watch. A snapshot is taken by a call on the target's UI thread (`ui-call`): on that thread it runs in place; from another thread it waits for the target's loop. The one way an inspection acts on its target is a restart a person or an agent chooses at a stop.
+
+**The snapshot** is a plist of readable data, in this key order. Every value is what the named public function answers at one moment on the target's UI thread, so the parts agree with each other.
+
+| Key | Value |
+|-----|-------|
+| `:run`, `:state`, `:commit` | `ui-run-name`, `ui-run-state`, `ui-run-commit` |
+| `:since` | the argument |
+| `:stopped` | the id of the pending stop, or NIL |
+| `:tree` | the first value of `(ui-tree :run target)`: the agent tree, with its redaction |
+| `:handles` | an alist `(key-path . handle)` for every node of `:tree`, in tree order (`ui-handle`) |
+| `:facts` | `(ui-facts target)` |
+| `:changes`, `:complete` | the first and third value of `(ui-changes-since since :run target)` |
+| `:views` | for each plist of `(ui-views target)`, that plist and `:principal` (`ui-view-principal`), `:root` (`ui-view-root`), `:transport` (the class name of `ui-view-transport`'s answer, or NIL) |
+| `:view-class`, `:mirrors`, `:view-facts` | `ui-run-view-class`, `ui-run-mirrors`, `(ui-view-facts target)` |
+| `:choices` | `(ui-choices :run target)` |
+| `:results` | an alist `(view-id . explanations)`: for each view, `ui-explain`'s first value for each id of `(ui-view-results target view)` (new, below), in order; views with none are left out |
+| `:acts` | `(ui-act-log :run target)` (new, below) |
+| `:stops` | `(ui-inspection-stops inspection)` |
+
+- A target that has ended gives `:run`, `:state`, `:commit`, `:since` and `:stops` only.
+- While the target is stopped (below) its UI thread waits inside the stop. The snapshot is then the one the stop took, with `:stopped` set, from any thread and without a call into the target.
+- The snapshot holds no model and no raw props. The model is not part of agent access, and a raw prop may hold what the agent tree redacts (`:a11y (:secret t)`).
+
+**Stops: the condition and restart surface.** A *stop* is a condition of the target's batch that the inspection holds while someone chooses a restart. The inspection adds no condition of the run and no restart: it offers what `compute-restarts` gives for the condition (`retry-message`, `skip-message`, `retry-view`, `use-previous-view`, `continue`, `abort-run`, `detach-view`, and whatever else is active), and it never handles the condition itself.
+
+| Name | Does |
+|------|------|
+| `(with-ui-debugger (inspection) &body body)` | BODY with the inspection's handler around it. It is for a batch the caller drives on this thread: `ui-step`, `ui-run-step`, `run-ui` |
+| `(ui-inspection-debugger inspection)` → function | a function of `(condition run)` for the run option `:debugger` and for `(setf ui-run-debugger)` (new, below): the same handler for a run whose loop the caller does not drive |
+| `(ui-inspection-stops inspection)` | the stops, oldest first: the pending one and the last STOPS resolved ones |
+| `(ui-inspection-pending inspection)` | the pending stop, or NIL |
+| `(ui-choose-restart inspection stop index &key arguments agent)` → T | Any thread. Answer the stop with id STOP by the restart at INDEX of its `:restarts`, called with ARGUMENTS (a list). AGENT (a string): the choice is an agent's, and the target's access policy is asked first (below) |
+| `(ui-decline-stop inspection stop)` → T | Any thread. Give the stop up: the condition goes on |
+
+```lisp
+(:id 1 :condition stack-ui:ui-update-error :commit 3
+ :report "ui-protocol: UI-UPDATE of #<TODO {…}> on the message :BOOM failed: …"
+ :restarts ((:index 0 :name stack-ui:retry-message :report "Call UI-UPDATE again with the same model and message.")
+            (:index 1 :name stack-ui:skip-message :report "Keep the model and go on with the next message.")
+            (:index 2 :name stack-ui:abort-run :report "End the run.") …)
+ :outcome nil)
+```
+
+- A stop is a plist: `:id` (from 1, per inspection, never used again), `:condition` (the class name), `:commit` (the target's commit at the stop), `:report` (as `princ` prints the condition), `:restarts` (every restart of `(compute-restarts condition)`, in that order: `:index`, `:name` (a symbol, or NIL), `:report` (as `princ` prints the restart)) and `:outcome`: NIL while it is pending, `(:invoked NAME)`, or `:declined`.
+- **Which conditions.** A `ui-error` that is signalled while `*ui*` is the target, on the target's UI thread: an error in `ui-update` (`ui-update-error`), in `ui-view` (`ui-view-error`), in a backend op, in a transport, in the reconciler. Every other condition, a condition of another run, and a condition after the inspection is closed pass untouched.
+- **What the handler does**, on the target's UI thread, inside the signal:
+  1. It makes the stop and takes the stop's snapshot.
+  2. It tells the inspection's windows. A window whose UI thread is this thread (a headless tool window made on the same thread) is stepped, so it shows the stop before anyone is asked.
+  3. It calls ON-STOP, when the inspection has one, with the inspection and the stop. ON-STOP is how a harness, a test or an agent with no window answers: it may call `ui-choose-restart` or `ui-decline-stop`, drive a window on this thread (`ui-act`, `ui-fire` and `ui-step`), or return.
+  4. Not answered yet: it waits. A window on this thread is stepped while it has messages to handle. A window on another thread is waited for: until an answer, until the inspection is closed, or until no window is live.
+  5. Answered by a restart: the outcome is `(:invoked NAME)`, the windows are told, and the restart is invoked with its arguments (`invoke-restart`), so the run goes on as that restart says. `ui-choose-restart` only records the answer: the restart is invoked here, by the handler, never from inside a window's batch.
+  6. Declined, or nobody is there to answer (no answer from ON-STOP, no window on another thread, and no message left for a window on this one): the outcome is `:declined`, the windows are told, and the handler returns. **The condition is not swallowed**: it goes on to the handlers around the run and to the Lisp debugger, as without an inspection.
+- One stop is pending at a time: the target's UI thread is inside it.
+- The restarts are those that apply to the condition the run signalled. A restart that a program's own `(restart-case (error …) …)` ties to its inner condition does not apply to the `ui-update-error` around it (CLHS 9.1.4.2.4) and is not offered; one made around a call that signals is.
+- `ui-choose-restart` and `ui-decline-stop` on a stop that is not pending (resolved, or an id the inspection never gave) signal `ui-stale-stop`. An INDEX the stop does not have is a `type-error`.
+- **An agent's choice goes through the target's access policy.** With AGENT, `ui-choose-restart` asks the target's `:agent-access` policy for the action `"restart"` on the resource that is the restart's name in lower case (`"skip-message"`; `"nil"` for an unnamed restart), with the context `(run NAME)` and `(condition CLASS-NAME-IN-LOWER-CASE)`. Anything but a permit: `ui-not-actionable` with the action `:restart`, the reason `:denied`, no key path, and the decision; the stop stays pending. The `:read` level refuses it; `:act` permits it. Without AGENT nothing is asked: the caller is the person at the REPL or at the window.
+
+**Conditions.** `ui-stale-stop` (a `ui-error`; readers `ui-error-run` (the target), `ui-stale-stop-id`, `ui-stale-stop-outcome`: the outcome of a resolved stop, NIL for an unknown id), with the restart `use-value` (another stop id, tried again).
+
+**The tool window.** `(make-debugger inspection &key panels (rows 50) (follow 1) value-restarts)` → a program of class `debugger`: run it with `run-ui` or `make-headless-ui` on any backend. An inspection may have several. PANELS: the panel names to show, in order (default `(debugger-panels)`: `(:tree :facts :changes :views :choices :log :stops)`). Its tree, with the keys that are its addresses:
+
+```text
+window "Debugger: todo-1" [debugger]
+  group [debugger bar]
+    text "todo-1: running, commit 3" [debugger bar status]
+    button "Refresh" [debugger bar refresh]
+  group "Stopped: ui-update-error" [debugger stop]          ; only while a stop is pending
+    text "ui-protocol: UI-UPDATE of … failed: …" [debugger stop report]
+    group [debugger stop restarts]
+      button "retry-message: Call UI-UPDATE again with the same model and message." [debugger stop restarts r0]
+      button "skip-message: Keep the model and go on with the next message." [debugger stop restarts r1]
+      …
+    textbox "Value" [debugger stop value]
+    button "Decline" [debugger stop decline]
+    text "denied: …" [debugger stop error]                  ; only after a choice was refused
+  tablist [debugger panels] = "tree"
+    <the active panel, keyed by its name in lower case>
+```
+
+- **Status.** `NAME: STATE, commit N`, the state in lower case; `stopped` in place of the state while a stop is pending. `Refresh` is disabled once the target has ended.
+- **Refresh** takes a new snapshot and never blocks the tool window's UI thread on the target: the snapshot is asked for with `ui-call` on the target and comes back as a message. With one UI thread for both runs (headless) it is there in the same batch. While the target is stopped, a refresh shows the stop's snapshot.
+- **Follow.** FOLLOW is a number of seconds, or NIL. With a number the window subscribes to `(every FOLLOW …)` and refreshes when the target's commit, its state or its pending stop is not the snapshot's. A change that makes no commit (a reported value, a view fact) shows at the next refresh.
+- **The stop card** has one button per restart, keyed `r` and the index, labelled with the restart's name in lower case, a colon and its report (the report alone for an unnamed restart). A click answers the stop with that restart: through `ui-choose-restart`, with `:agent *ui-agent*` when `*ui-event-origin*` is `:agent`. A restart whose name is in VALUE-RESTARTS (default `(use-value store-value)`) is called with one argument: the text of `Value`, read with `*read-eval*` off; with no text there, nothing is invoked and `error` says so. `Decline` declines. A refused choice (`:denied`, a stale stop) shows as the text `error`, the reason first; the card stays while the stop is pending and goes when it is resolved.
+- **Panels** are the tabs: the tab keys are the panel names in lower case, the labels the names through `string-capitalize` (`Tree`, `Ut-Notes`); selecting a tab shows that panel. Only the active panel is mounted. A table's column headers are the names below, capitalised (`Commit`, `Change`).
+
+| Panel | Shows | Addresses under `[debugger panels NAME]` |
+|-------|-------|-------------------------------------------|
+| `:tree` | the agent tree as rows, one per node in tree order, each labelled with its line of `ui-tree-text` without the indentation. A click selects the node: its key path, handle, role, name, class, state and actions, and the facts that name its handle | `rows`: a `collection` named `Nodes`, each row a button keyed by the node's **handle**; `node`: a `kv-list` of the selected node (pairs `path`, `handle`, `role`, `name`, `class`, `actions`, then its state keys in lower case); `node-facts`: a `code-block`, one fact per line |
+| `:facts` | the fact base, all of it or one relation; a pattern typed into `Query` (read with `*read-eval*` off) shows its answers (`ui-query`) as instances of the pattern; an empty `Query` shows the base again. A click on a row says why it holds | `relation`: a `select-input` named `Relation` with the options `all` and the relation names in lower case, sorted; `query`: a `text-input` named `Query`; `rows`: a `collection` named `Facts`, each row a button keyed and labelled by the printed fact; `why`: a `code-block`: the base facts `ui-why` (new, below) gives, one per line; `a base fact` for a fact that is given |
+| `:changes` | `ui-changes-since` from the commit in `Since`; `Mark` sets it to the snapshot's commit | `since`: a `number-input` named `Since`; `mark`: a button; `changes`: a `table` with the columns commit, change, path, prop, by, views; `incomplete`: a text, only when the run no longer keeps the commits asked for |
+| `:views` | the views with their class, link, principal, root and transport; the run's class and mirrors; the results the run remembers for each view's events, with `ui-explain`'s text | `views`: a `table` (id, class, link, principal, root, transport); `run`: a `kv-list` (`view-class`, `mirrors`); `results`: a `table` (view, id, status, reason, text) |
+| `:choices` | each `choose` of the target: its path, the chosen alternative, the alternatives, what the choice depends on and the facts it rests on | `choices`: a `table` (path, view, chosen, alternatives, depends, because) |
+| `:log` | the act log: who did what to which node, and what became of it | `acts`: a `table` (commit, agent, action, path, payload, outcome, reason) |
+| `:stops` | the stops of this inspection and their outcomes | `stops`: a `table` (id, condition, commit, outcome) |
+
+- **Large trees and fact bases go through `collection`.** The rows of `:tree` and `:facts` are a window of at most ROWS rows on the whole list: `:total` is its length, `:offset` the window's start, `:on-range` moves the window (`(ui-act '("debugger" "panels" "tree" "rows") :range :value '(100 50))`). The tool window mounts ROWS rows, not one per node of the target. A row's key is the item's identity, so a row keeps its handle while the window moves and while the target changes around it.
+- **Printing.** A fact, a key path that is not shown as a path string, and every other datum in a label or a cell is printed by `prin1` under `with-standard-io-syntax` with `*package*` the KEYWORD package, so a symbol that is not a keyword shows its package. A key path in a cell is `ui-path-string`'s text. A string that is a name or a text is shown as it is (a node's name, an agent, a view id, a report, an explanation's text), and NIL is an empty cell.
+- **Identity** ([lisp-presentations](https://github.com/egao1980/lisp-workspace/blob/main/skills/lisp-presentations/SKILL.md)). A node row is keyed by its handle, which the run never uses again, not by its label or its path string (two nodes can print alike). A stop is addressed by its id and belongs to one stop of the run: after it is resolved its card is gone, `:stops` shows its outcome, and `ui-choose-restart` on it signals `ui-stale-stop` with that outcome, so a late click says why it does nothing.
+- **Panels are parts.** `(debugger-panel name snapshot state)` is a generic function → the panel's node, from the snapshot and the panel's own state (a plist: the selection, the window's offset, the filter). A program adds a panel with a method on `(eql NAME)` and names it in PANELS; `(debugger-panels)` lists the built-in names. A panel can be shown apart: a debugger made with one panel, or a [subtree view](#uv-contract) of the tool window's run rooted at the panel.
+- The window passes `a11y-violations` with no violation.
+
+**Opening one in a live image.** `(debug-ui target &key backend panels name (agent-access :act) on-stop)` → `(values inspection run)`. Any thread but the target's UI thread. It attaches (`ui-inspect`), sets the target's debugger to the inspection's (`(setf ui-run-debugger)`), and starts the tool window with `run-ui` on a new thread, on BACKEND (default `*ui-backend*`), named NAME (default: `debugger` and the smallest free counter, as every run), with AGENT-ACCESS `:act`: a tool window an agent opened is one it may drive. It returns once the window's run is live. Closing the window closes the inspection and takes the debugger off the target.
+
+**What an agent gets beyond lisp-mcp's `ui-*` tools.**
+
+- Nothing new is needed to read or drive a tool window: it is a run. `ui-list` shows it, `ui-tree` and `ui-find` read the target's tree, facts, changes, views and stops through it, and `ui-act` clicks a restart, under the tool window's own `:agent-access`. The restart itself is judged by the target's policy.
+- An agent in the image also has the functions: `ui-inspection-snapshot` is one consistent read of everything at one commit, which six tool calls are not; `ui-why` answers "why does this fact hold" for any fact; `ui-inspection-pending`, `ui-choose-restart` and `ui-decline-stop` answer a stop without a window.
+- An MCP tool that opens a headless tool window on a run is lisp-mcp's to add, after 0.9.0 is published.
+
+**What ui-protocol adds (0.9.0)**, because the debugger needs them and they were not public. The debugger uses them through the exports, as any other program could.
+
+| Name | Does |
+|------|------|
+| `:debugger` on `make-ui-run`, `run-ui`, `make-headless-ui`; `(ui-run-debugger run)`, `(setf (ui-run-debugger run) function)` | A function of `(condition run)`, or NIL (the default; anything else is a `type-error`). The run calls it for every `ui-error` signalled while it handles a start or a batch, on the UI thread, inside the signal, with the restarts live. It invokes a restart or returns; when it returns the condition goes on. The reader and the writer are for any thread; a new function holds from the next condition. This is the seam for a run whose loop the caller does not drive |
+| `(ui-why run fact &key assume)` → `(values base-facts proof)` | UI thread. Why FACT (a ground atom) holds on the run's base and rules, with the facts ASSUME added: the base facts of logic-protocol's proof (`proof-base-facts`) and the proof. NIL and NIL when it does not hold. A fact that is given is its own base fact |
+| `(ui-view-results run view)` → results | UI thread. The results the run remembers for VIEW's events (UD: at most once), in the order the events were first judged: the plists `ui-deliver` returned. Unknown view: `ui-unknown-view` |
+| `(ui-act-log &key run)` → records; `:act-history` on the run (default 32; `(ui-run-act-history run)`) | Any thread, read access, run designators as `ui-tree`. The last records of the act log, oldest first: one per `ui-act` call that the log-protocol line of [UL](#ul-contract) covers, with the same fields as data: `(:agent "claude" :action :click :path ("main" "add") :payload nil :outcome :performed :commit 4)`, or `:outcome :refused :reason :denied`. A secret payload is `(:redacted)`. 0 keeps none |
+
+**The gallery tool windows.** `ui-protocol/gallery` gets two tool programs, listed by `(gallery-names :tools t)` only: `(gallery-names)` and `(gallery-names :all t)` do not change. The gallery then depends on `ui-protocol/debugger` and on `ui-protocol/headless` (the targets have no display).
+
+| Name | Is |
+|------|----|
+| `:debugger` | the tool window on a live run of the gallery's `:todo` |
+| `:restarts` | the tool window with the panel `:stops` on a run whose update signals on the message `:boom`: the restart window against a scripted condition |
+
+- `(gallery-program NAME)` makes the target (a run on its own thread, on a headless backend, with `:agent-access :act` and the inspection's debugger), the inspection and the program. `(gallery-tool-target program)` → the target run; the caller stops it when it is done.
+- A tool's script has the steps of every script and three more: `(:target-send message)` (a message to the target, `ui-send`), `(:await key-path)` and `(:await-absent key-path)` (batches of the tool window, in real time and for at most ten seconds, until a node is mounted there, or none is). `gallery-agent-script` turns the `:fire` steps into `:act` steps as before and keeps the others.
+
+### UT contract decisions
+
+Decided by the UT contract where the issue and the proposal left it open, or against the proposal where the source showed a better fit; for the owner's review.
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | `ui-protocol/debugger` is an ASDF system in the ui-protocol repository, package `stack-ui-debugger` | No reason for a repository of its own was found: it has no backend and no native code, it must move with the protocol's read functions, and the gallery in the same repository runs it. One repository, one test-op |
+| 2 | A tool window is a second run that reads the target; it is not a view of the target | The issue asked "as a view, on UV". A view is in `ui-views` and the fact base, causes a `view-event` message, can change a `choose` and keeps requests pending: it changes what it inspects. A view also shows the target's tree, and a debugger shows facts about the run |
+| 3 | Attaching is the action `"read"` on the target's `:agent-access`, asked once | One vocabulary with agent access (UA decision 10: read is checked on the root). `:view-access` is about views, and an inspection is none |
+| 4 | The snapshot is plain data from public reads, taken in one call on the target's UI thread | Parts read in separate calls can disagree by a commit. Plain data makes the tool window's update a function of its messages, and gives an agent one consistent read |
+| 5 | No model and no raw props in the snapshot | The agent tree is what the run shows to a reader, with secrets redacted; `ui-resync`'s mount ops would carry the raw values past the redaction. A model inspector is the `inspector` tool of the proposal, with its own access question |
+| 6 | No watch: the window follows by a timer of its own that compares commit numbers | `ui-watch` makes the target compute commit reports (F10 says a run nobody watches computes none), and its calls arrive off the UI thread. A timer is exact on the headless clock |
+| 7 | A stop is a `handler-bind` in the signal's dynamic context; the window offers `compute-restarts`, and the condition goes on when nobody chooses | CLHS 9: the tool is policy, not a handler of last resort. Nothing is caught, wrapped or signalled again |
+| 8 | The handler waits on the target's UI thread; a tool window on the same thread is stepped from inside the stop | The restarts exist only inside the signal. A headless tool window shares the thread, so it cannot be waited for: it is driven. Checked on 0.7.0: a second run can be read and acted on from inside the handler |
+| 9 | Nobody there to answer is a decline, at once | UA decision 12: no debugger and no hang for a question nobody can answer |
+| 10 | `:debugger` on a run takes a function, not T; the debugger system sets no global when it loads | `(run-ui program :debugger t)` needs ui-protocol to know a default debugger, which it must not depend on. `debug-ui` is the one call for the common case |
+| 11 | An agent's restart is the action `"restart"` on the target's policy; a person's is not asked | "An agent can pick one under the access rules". The window's own access decides who may click; the target's decides what an agent may do to it. `:read` (the default) refuses, so an agent that may only read cannot change a run through its debugger |
+| 12 | Restarts are addressed by index; the value restarts are a list on the debugger (`use-value`, `store-value`) | Names repeat (`abort`) and may be NIL. Whether a restart takes arguments cannot be asked portably; the two CLHS names that take one value are the default |
+| 13 | A node row is keyed by its handle, a fact row by its printed form | Handles are never used again in a run (UD decision 5); path strings are not injective (UL decision 2). A fact is its own identity |
+| 14 | Rows of the tree and the facts are a `collection` window of ROWS rows | Open question 10. The tool window's cost is the window, not the target's size |
+| 15 | Panels are methods of one generic function over the snapshot, named in a list | Recomposable (decision 26): a program adds its own panel, shows a subset, or shows one panel elsewhere, without a change of the debugger |
+| 16 | "Why" is `ui-why`, for any fact, in ui-protocol | `ui-explain` covers event results and `ui-choices` covers a `choose`; audience and `:ask` rules, a program's own rules and view rules had no explanation. logic-protocol already gives the proof; only the run can reach its program |
+| 17 | The act log is kept by the run (`ui-act-log`, `:act-history`) | The log-protocol line cannot be read back: a tool would have to replace the image's log backend to see it. The records are the same fields as data |
+| 18 | Event results are listed by the run (`ui-view-results`) | The run remembers them (UD decision 9), but only the sender knew the ids, so `ui-explain` could not be asked about another view's events |
+| 19 | The gallery tools are listed only by `(gallery-names :tools t)`, and their targets are live runs on their own threads | UL decision 13 and UN decision 20: published probes iterate the other two lists, and sealed tests pin them. A stop blocks its run's thread, so a script on one thread could not answer it |
+| 20 | **Deferred**, each to a follow-up ([cl-stack#1149](https://github.com/egao1980/cl-stack/issues/1149)): `*query-io*` as a Gray stream in a window and `ui-ask` (the proposal's second and third bullet); conditions of a `task`; the image tools of the proposal's table (`threads`, `inspector`, `probe`, `systems`), which inspect the image and not a run; `ui-why-not`; a snapshot of another mirror than the run's (UV decision 29); saved queries and findings as rule sets; an MCP tool in lisp-mcp | None changes what is here. The stop card's `Value` field covers the restarts that take one value |
+
+**What UT assumes of UN (0.8.0), and does not.** UT uses no class, prop or function of UN: the tool window is built from the 0.7.0 vocabulary (`window`, `stack`, `card`, `tabs`, `collection`, `button`, `text`, `table`, `kv-list`, `code-block`, `select-input`, `text-input`, `number-input`), so the published backends show it. It takes none of UN's names. The agent tree of a target that uses UN's nodes is shown as `ui-tree` gives it. The contract tests are written on 0.7.0 and moved onto 0.8.0 when it is published; a test that has to change for a seam of UN is changed in its own commit and disclosed.
+
+### Tests (slice UT, headless)
+
+| Suite | Checks |
+|-------|--------|
+| `inspection-test` | attaching and the denied attach; the snapshot's keys and that each part is what the public read answers; views, results, choices; an ended target; that inspecting changes nothing in the target (no message, no view call, no commit, no op, no frame, no fact); closing |
+| `stop-test` | a stop for an error in `ui-update` and in `ui-view`: the plist, the restarts, the stop's snapshot; `retry-message`, `skip-message` and `use-previous-view` chosen through ON-STOP; a decline and no answer: the condition reaches the caller; a stale stop and `use-value`; an agent's choice under `:read` and `:act`; a closed inspection; a condition of another run |
+| `debugger-window-test` | the window's tree and addresses; status, refresh and follow on the virtual clock; the panels and their tabs; node rows keyed by handle, selection, the node's facts; a large target through the collection window and `:range`; facts by relation, a query, why; changes since and mark; views and results; the log; no a11y violation; a program's own panel |
+| `restart-window-test` | the stop card from inside a stop on one thread: the report, a button per restart, a click that invokes; `Value` for `use-value`; `Decline`; a denied agent click and the `error` text; the card goes and `:stops` shows the outcome; two stops that print alike; `debug-ui` with the target on its own thread |
+| `debugger-seam-test` | what 0.9.0 adds to ui-protocol: `:debugger`, `ui-run-debugger` and its `setf`; `ui-why`; `ui-view-results`; `ui-act-log` and `:act-history` |
+| `tool-gallery-test` | `(gallery-names :tools t)` and the two unchanged lists; `:debugger` and `:restarts`: their targets, scripts, agent scripts and checks |
+
+The six suites (65 tests) and the skeleton (the package with its exports, the new exports of `ui-protocol` and of the gallery, the `ui-protocol/debugger` system) are on the branch `agent/ui-ut-3a6f` of ui-protocol, cut from 0.7.0. There the 441 tests of 0.7.0 pass and the 65 fail. The branch is not sealed and has no pull request until 0.8.0 is published.
+
 ---
 
 ## From the Flutter read-through
@@ -2822,7 +3015,7 @@ Added 2026-12-12 (no efforts estimated yet):
 | Slice | Delivers | Needs |
 |-------|----------|-------|
 | **U0.x** | ui-protocol minor: `query`, `notify`, the `redefined` subscription, the new `window` slots | U0 |
-| **UT** | `ui-protocol/debugger` and the gallery tool windows | U0; UA for the agent side |
+| **UT** | `ui-protocol/debugger` and the gallery tool windows: an inspection of a run (a second run that reads the first), the snapshot, stops with the run's restarts, the tool window and its panels, `debug-ui`; in ui-protocol itself `:debugger`, `ui-why`, `ui-view-results`, `ui-act-log`. Contract written ([UT contract](#ut-contract), [cl-stack#1141](https://github.com/egao1980/cl-stack/issues/1141)); built as ui-protocol 0.9.0 after UN's 0.8.0. Left: [cl-stack#1149](https://github.com/egao1980/cl-stack/issues/1149) | U0; UA for the agent side; UD, UR, UL, UV for what it shows |
 | **UV** | several views per run: a mirror per view class in use, a frame per view per commit, per-view echo suppression, subtree views, the end of a run as a last frame, a transport's seam, access per view. Done: ui-protocol 0.7.0 ([UV contract](#uv-contract), [as built](#uv-as-built-070), [cl-stack#1102](https://github.com/egao1980/cl-stack/issues/1102)) | U1 |
 | **UF** | `ui-protocol/forms` | U1; schema-protocol |
 | **UD** | ui-protocol 0.4.0 ([UD contract](#ud-contract)): the async, distributed and offline rules in the run engine: views with ids, classes and link states (`:connected`, `:away`, `:detached`), `view-event`, the outbox contract (`ui-deliver`: event ids, base commits, at most once, a result for every event, the event rules as a logic-protocol rule set), offline rules, numbered commits and `ui-resync`, `:away-timeout` and the cancel forms, the headless views that script it; ui-protocol#14. Before UV, which builds on its view list | U0; logic-protocol, logic-backend-datalog |
