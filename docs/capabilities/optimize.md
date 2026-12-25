@@ -1791,15 +1791,96 @@ The restart `stop-run` is available while `on-improve` runs. `(stop-run)` invoke
 
 The protocol's own tests run the suite on stand-ins written with the public interface (`tests/climber.lisp`): a seeded hill climber with restarts must pass, and six wrong ones must each fail: one that reports a point the problem refuses, one that ignores the seed, one that says `:optimal` without a proof, one that loses its state between advances, one that stops at the first point, one that ignores the hint.
 
-### optimize-backend-local-search 0.1.0 (sketch)
+### optimize-backend-local-search 0.1.0
 
-Its own repository and its own team-solve run, after the protocol is published. What this contract fixes for it:
+Package `optimize-backend-local-search`, its own repository ([egao1980/optimize-backend-local-search](https://github.com/egao1980/optimize-backend-local-search)) and its own team-solve run. Pure Lisp; depends on `optimize-protocol` 0.7.0 only. Three strategies of local search as seeded anytime runs: hill climbing with restarts, simulated annealing, late acceptance. The tests in `optimize-backend-local-search/tests` are the specification where this text is silent.
 
-- Pure Lisp; depends on `optimize-protocol` only. Declares `:linear`, `:integer`, `:black-box`, `:anytime`, `:moves`, `:heuristic`. It declares neither `:exact` nor `:duals`.
-- Hill climbing with restarts, and late acceptance as an option; simulated annealing and tabu search when a consumer needs them. One step is one candidate point evaluated; the first step evaluates the hint; a point is scored by what it breaks, then by its objective; infeasible points are searched through and never reported as incumbents.
-- All randomness from `make-random-source` of the run's seed; all state in the run. So the resume law and the seed law hold by construction.
-- Evaluation through `problem-objective-value`, moves through `propose-move` and `apply-move`: no private evaluator, no private move table.
-- It passes the heuristic suite at the default gap and budget. Its demo is in `cl-stack-demos/harness/optimize`.
+**What the owner said** applies as in the head of this contract (sentences 2 to 4): the backend searches, keeps its best point and says what it found. It has **no tolerance, no gap and no "good enough" option**: whether an answer will do is the caller's acceptance criteria, which are also what stops a run (`:until`, `acceptance-test`, `advance-until-accepted`, with `:bound` from an exact backend for a purpose that needs one).
+
+```lisp
+(make-local-search-backend &key (strategy :hill-climbing) (patience 50) (kick 4)
+                                (temperature 1) (half-life 100) (history 20)) → backend
+(make-instance 'local-search-backend …)             ; the same keys as initargs, the same defaults
+(local-search-strategy b)     → :hill-climbing | :annealing | :late-acceptance
+(local-search-patience b)     → a positive integer | NIL      ; hill climbing
+(local-search-kick b)         → a positive integer            ; hill climbing
+(local-search-temperature b)  → a positive rational           ; annealing
+(local-search-half-life b)    → a positive integer            ; annealing
+(local-search-history b)      → a positive integer            ; late acceptance
+
+(backend-capabilities b) → (:linear :integer :quadratic :nonconvex :black-box :anytime :moves :heuristic)
+
+local-search-run                                    ; class, an anytime-run: what MAKE-RUN returns on this backend
+(local-search-statistics run) → (:steps n :accepted n :improvements n :restarts n)
+```
+
+**Options.** They are read when the backend is made, by the constructor and by `make-instance` alike: a value outside its type is a `type-error` there (a strategy that is not one of the three; a patience that is neither `nil` nor a positive integer; a kick, a half-life or a history that is not a positive integer; a temperature that is not a positive rational, **a float included**). Every option is kept as given and read back by its reader; an option of another strategy than the backend's has no effect on a run. A backend holds no search: one backend serves any number of runs, each with its own state.
+
+**Capabilities.** The list above, fresh at each call, the same for every strategy. `:quadratic` and `:nonconvex` are declared because they are free: the backend evaluates every objective through `problem-objective-value` and never looks at its shape, so a formula that is not convex is searched as a linear one is. It declares none of `:exact`, `:duals`, `:certificate`, `:core`, `:bounds`, `:project`, `:strengths`, `:lex`, `:sessions`. Loading the system does **not** set `*optimize-backend*`: the default backend should be one that proves its answers; this one is named.
+
+**A step is one point looked at**: the backend calls `problem-objective-value` once for it (the protocol calls it once more for a point reported as the incumbent, and for no other). `run-steps` counts the points looked at over all advances. In `run-advance`, per step and in the protocol's order: the budget (`signal-budget-exceeded` with the budget of the advance, `store-value` adds steps), the deadline (`run-deadline-passed-p`), then the step, which is the first of these that applies:
+
+1. **Nothing more to do.** The problem has no objective and the run has an incumbent: the run is finished, no step is taken.
+2. **The start.** The first step of a run looks at the start and the search stands there.
+3. **A restart** (hill climbing only), when the patience has run out; below.
+4. **A move step.** A move is asked for at the point the search stands at; the candidate is the point it leads to, put inside the bounds; it is looked at, and the strategy says whether the search moves to it.
+
+**The start** is, per variable in declaration order, the hint's number when the hint names it, else 0, put inside the bounds. So without a hint each variable starts at the value nearest 0 it may have. A hint need not be a point of the problem; a feasible hint is inside its bounds, so it is looked at as it is and is the incumbent after the first step.
+
+**Inside the bounds.** Bounds are kept, rows are searched through. Every point the search looks at was put inside the bounds first: the value of an `:integer` or `:boolean` variable is rounded to the nearest integer, a half to the even one (`cl:round`), then raised to `(ceiling lower)` when below it, then lowered to `(floor upper)` when above it; the value of a real variable is raised to its lower bound, then lowered to its upper bound. A bound that is absent does nothing. (A range that holds no integer leaves the value at `(floor upper)`, where the lower bound's row is broken: such a problem has no point and is searched like any other.)
+
+**The score** of a point is two exact rationals, compared in this order:
+
+1. **what it breaks**: the sum, over `(problem-rows problem)` (the bound rows are among them), of the amount each row is broken by: `left − right` for `<=`, `right − left` for `>=`, `|left − right|` for `=`, 0 when the row holds; `left` is the row's terms at the point. The amounts are the rows' own: not scaled, not counted, not the worst one;
+2. **its cost**: the objective as `problem-objective-value` gives it, negated under `:maximize`, 0 without an objective.
+
+A point is *better* than another when its score is less in that order, *as good* when the scores are equal, *worse* otherwise, and worse *by* the difference of what they break when that differs, else by the difference of the costs.
+
+**Moves.** The sources are those the run was given (`:moves`, else `(default-moves problem)`). A move is found so: one draw `(random-integer random n)` below the number `n` of sources picks the source asked first, also when `n` is 1; `(propose-move source problem values random)` is asked with the problem, the whole point and the run's generator; a source that answers `nil` passes to the next source in the list, round to the first, without another draw. A source without a move costs no step. **When no source has a move** (also when there is no source: a problem without variables) the run is **finished**: `run-advance` returns `:finished` and that asking was no step. The move is applied with `apply-move`. The conditions of the two (`optimize-syntax-error` for what is no source or no move) pass through from the advance that asks.
+
+**The strategies.** `k` counts the move steps of the run from 0. Every strategy moves to a candidate that is not worse than the point it stands at; they differ in what else they take.
+
+- **`:hill-climbing`** (the default): first improvement. A candidate that is better or as good is taken; a worse one never. The search counts the move steps in a row that took nothing better (a candidate as good counts as nothing better); the count starts at 0 after the start, after a restart and after a better candidate. When `patience` is not `nil` and the count has reached it, the next step is a **restart**: `kick` moves in a row, each found as above at the point the one before led to and put inside the bounds, none of them looked at; the point they end at is looked at, and the search stands there, whatever its score. A restart is one step. With `:patience nil` there is no restart.
+- **`:annealing`**: a worse candidate is taken by an exact chance. The temperature at move step `k` is `T = temperature · half-life / (half-life + k)`, a rational: the first is `temperature`, and after `half-life` move steps it is half that. For a candidate worse by `Δ`, one `(random-fraction random)` is drawn, `u`, after the candidate was looked at, and the candidate is taken exactly when `u · (T + Δ) < T`: with chance `T / (T + Δ)`. Nothing is drawn for a candidate that is not worse. No restarts.
+- **`:late-acceptance`**: a history of `history` scores, all the score of the start after the first step. At move step `k` the slot is `k mod history`; a candidate is taken when it is not worse than the point the search stands at, or its score is not greater than the score in the slot; then the slot gets the score of the point the search stands at now. Nothing is drawn. No restarts. A history of 1 is hill climbing without restarts, step for step.
+
+**Reporting.** After each step, once the whole state of the search is as the step leaves it, the point just looked at is reported, when it is news:
+
+- it breaks nothing and its cost is less than that of every point reported before: `report-incumbent` (exact, no bound, no accuracy). A true value ends the advance: `run-advance` returns `:budget`;
+- else, while nothing was reported as an incumbent, it breaks less than every point reported as the nearest before: `report-nearest`.
+
+So an infeasible point is never an answer; a problem without a point ends as `:budget` with `run-nearest`, the least-violating point the search looked at first and the rows it breaks; a point as good as the incumbent is not reported again; and the backend reports no bound of its own.
+
+**Exact and seeded.** Every number the search compares is an exact rational: values (the hint and every move are read with `rational` by the protocol), what a point breaks, its cost (a float of a black-box function is its exact value, by `problem-objective-value`), the temperature and the chance. No float, no `exp`, no tolerance in any decision. Every random choice is a draw from one `random-source` made from the seed of the run, in the order this text gives: per move, the source, then the source's own draws; for annealing, the fraction. Nothing else is drawn, `cl:random` is not used. All of the search's state is in the run. So the same problem, backend options, seed, hint and moves give the same run on every implementation, and a run stopped after any step and advanced again is the run of one longer advance: the same points, incumbents and statistics.
+
+**Statistics.** `(local-search-statistics run)` is a fresh list of the run as it stands: `:steps`, the steps taken (`run-steps`); `:accepted`, the move steps after which the search stood at the candidate (the start and restarts are not among them); `:improvements`, the incumbents the run has had (`run-improvements`); `:restarts`. All 0 for a run that was not advanced; complete whenever an observer is called. `run` is a run `make-run` made on this backend; anything else is a `type-error`.
+
+**Refused.** By the protocol, by name, with `use-backend`: a soft row (`:strengths`) and a `(:lex …)` objective, since an `:anytime` backend gets no stages; `implied-bounds`, `entails-p` and `project` (`:exact`). An advance without an end is `optimize-unlimited-run` with `store-value`, also through `solve`. Conditions of a black-box objective pass through: `optimize-black-box-error` for a value that is not a real, the function's own condition, `undefined-function`; the answer of the run is as it stood. `solve` on this backend is a run, as on any `:anytime` backend.
+
+**Laws its tests pin**, beside the above: it passes `(run-conformance backend :suite :heuristic)` with the suite's own gap and budget on each strategy; the knapsack of the suite and a landscape with two valleys, on the built-in sources, by seed, to the step (trails of incumbents and statistics for three seeds per strategy); each rule on scripted moves worked by hand; on the two-valley landscape hill climbing without restarts stays in the first valley for every seed tried, restarts and annealing leave it, late acceptance leaves it for some seeds and stays for the others; a knapsack and an assignment judged against the exact optimum of `optimize-backend-simplex` given as `:bound`: accepted by `*bounded-criteria*` under a relative gap, refused under a stricter one with the explanation's text, and accepted again once the same run went on; a round trip of six towns by `:swap` moves with a black-box length, to the shortest by enumeration, every incumbent a permutation; black boxes of integers and of reals stopped by `acceptance-test` and resumed; a clock, a budget with `store-value`, `stop-run`.
+
+**Not in 0.1.0.** Tabu search; strengths, `(:lex …)` and sessions; a bound of its own; a `backend-solve` method, and so `infeasible-core` and `make-session` on this backend (the protocol's "Not in 0.7.0"; what they signal on an `:anytime` backend is the protocol's to say); adaptive step sizes and any other state outside the run; threads; advancing a run again after a condition of its objective passed through is not specified. Its demo is in `cl-stack-demos/harness/optimize`.
+
+**Readings of the lane, for the owner's review.** None of these is the owner's sentence; each is a decision this contract locks and the tests pin.
+
+1. Three strategies behind one class and a `:strategy` option; tabu search is left out of 0.1.0.
+2. The options, their names and defaults: `patience` 50, `kick` 4, `temperature` 1, `half-life` 100, `history` 20; read when the backend is made; a float temperature is a `type-error`.
+3. `:quadratic` and `:nonconvex` are declared, because one evaluator makes them free. `:strengths` and `:lex` are not: the protocol refuses them by name.
+4. One step is one point looked at, one call of the evaluator by the backend; a restart is one step however long its kick; a source without a move costs no step.
+5. Bounds are kept by putting every point inside them (an integer by `round`, a half to the even one); rows are searched through. The start is the hint, the rest at 0, put inside.
+6. What a point breaks is the plain sum over the rows of the amounts, bound rows included; then the cost. No weights.
+7. The source is one draw below the number of sources, also for one source; a source without a move passes to the next round the list; no move at all finishes the run.
+8. Hill climbing takes a candidate as good as where it stands, and counts it as nothing better.
+9. A restart is a walk of `kick` moves from the point the search stands at, taken whatever its score, and not a point drawn inside the bounds: drawing a point would break what the caller's moves keep (a permutation under `:swap`), and a walk needs no bounds.
+10. Annealing's chance is `T / (T + Δ)`, decided by `u · (T + Δ) < T` in rationals, and the temperature falls as `temperature · half-life / (half-life + k)`, not by a constant factor: a factor makes the temperature a fraction whose size grows with every step, this one stays two small integers. `Δ` is in what is broken when that differs, else in the cost.
+11. Late acceptance compares with the slot `k mod history` and then writes the score of where the search stands; the history starts as the start's score.
+12. Restarts are hill climbing's alone: annealing and late acceptance have their own way out, and one way per strategy keeps each rule short.
+13. A problem without an objective is finished at its first point.
+14. Only news is reported: a strictly better point, or a strictly nearer one while there is no incumbent; so the nearest is the first of the least-violating points.
+15. Statistics are the run's, not the backend's: a backend is shared by runs. `solve` gives no run; a caller that wants statistics makes one.
+16. `*optimize-backend*` is not set on load. A `backend-solve` method is left out: the protocol calls it only for `infeasible-core` and for re-solving sessions, where a search that proves nothing would answer "no core" for a problem it merely found no point of.
+
+**Where it departs from the sketch that stood here.** Annealing is in 0.1.0, not "when a consumer needs it"; restarts are walks, where the protocol's stand-in climber draws a point; `:quadratic` and `:nonconvex` are declared.
 
 ### What the neighbours get
 
