@@ -138,12 +138,13 @@ The package nickname is `stack-cli` (system `cli-protocol`).
 ### Generics / DX
 
 ```lisp
-(defgeneric backend-make-command (backend &key name description version
-                                      options subcommands handler))
-(defgeneric backend-make-option (backend &key name short long kind
-                                     default required env help key)
-  (:documentation "LONG = canonical name without -- or / prefix.
-KIND ∈ :flag :string :integer :boolean :enum :list :counter …"))
+(defgeneric backend-native-option (backend option)
+  (:documentation "Native option for a finished CLI-OPTION (key, long name, help filled in)."))
+(defgeneric backend-native-command (backend command)
+  (:documentation "Native command for a finished CLI-COMMAND."))
+(deftype option-kind ()
+  '(member :string :integer :boolean :choice :enum :list
+           :flag :boolean/true :boolean/false :counter))
 
 (defun normalize-argv (argv &key (styles *cli-option-styles*))
   "Dialect → POSIX tokens for backends.")
@@ -164,10 +165,22 @@ KIND ∈ :flag :string :integer :boolean :enum :list :counter …"))
 
 ```lisp
 cli-error
-├── cli-parse-error          ; unknown option, missing required, bad type
-├── cli-usage-error
-└── cli-exit                 ; :code slot
+├── cli-parse-error          ; :cause = the backend condition
+│   ├── cli-missing-option   ; :option
+│   └── cli-invalid-choice   ; :value :choices :option, use-value
+└── cli-usage-error
+    ├── cli-no-backend       ; use-value supplies a backend
+    ├── cli-unknown-style    ; :styles
+    └── cli-no-handler       ; :command
+cli-exit (serious-condition) ; :code; cli-help-requested, cli-version-requested
 ```
+
+### 0.5.0 changes
+
+- `cli-exit` is a `serious-condition`, not an `error`: an `(error …)` clause no longer catches `--help`.
+- `make-option` checks `:kind` (`option-kind`); `option-takes-value-p` / `option-repeatable-p` take an option or a kind.
+- Backends define `backend-native-option` / `backend-native-command` (they replace `backend-make-option` / `backend-make-command`); `format-usage` adds the dialect line. Choice values go through `check-choice`.
+- Removed: `free-args`, the `cli-command` `parse-result` slot; `get-option` reads a plist only.
 
 ### 0.4.0 additions
 
