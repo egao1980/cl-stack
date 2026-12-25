@@ -4,7 +4,7 @@
 **Requested (user, 2026-12-24):** "we have sat / logic solver add linear / quadric programming / optimization to implement layout constraints and other similar problem solving (as protocol with backends)".
 **Builds on:** the [logic family](logic.md) (same conventions: problems as data, cores, certificates, sessions, exact rationals) · [conditions](conditions.md) · [API.md](../API.md)
 **First consumer:** layout constraints in [ui-protocol](ui.md#layout-constraints) (decision 27).
-**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). **OP5a built** (2026-12-24, [cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): `cl-stack-highs` **1.16.1.0** and `optimize-backend-highs` **0.1.0**, linear problems, with the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs). **OP2 built** (2026-12-24, [cl-stack#1111](https://github.com/egao1980/cl-stack/issues/1111)): `optimize-protocol` **0.3.0** (quadratic objectives, squared levels, KKT certificates) and `optimize-backend-qp` **0.1.0**, in the same demo (sections 11 to 15). OP3–OP8, OP5a apart, are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0, OP1, OP2 and OP5a contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
+**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). **OP5a built** (2026-12-24, [cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): `cl-stack-highs` **1.16.1.0** and `optimize-backend-highs` **0.1.0**, linear problems, with the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs). **OP2 built** (2026-12-24, [cl-stack#1111](https://github.com/egao1980/cl-stack/issues/1111)): `optimize-protocol` **0.3.0** (quadratic objectives, squared levels, KKT certificates) and `optimize-backend-qp` **0.1.0**, in the same demo (sections 11 to 15). **OP3 built** (2026-12-25, [cl-stack#1133](https://github.com/egao1980/cl-stack/issues/1133)): `optimize-protocol` **0.5.0** (integer and Boolean variables, the status `:feasible` with a bound and a gap, certificates for integer answers, coarseness relative to an estimate, the bridge `optimize-protocol/sat`) and `optimize-backend-simplex` **0.2.0** (branch and bound), in the same demo (sections 16 to 21). OP4–OP8, OP5a apart, are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0, OP1, OP2, OP3 and OP5a contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
 
 The logic family answers questions over facts (Datalog) and over Booleans (SAT, with pseudo-Boolean objectives). It has no numbers to solve for. This brief adds them: find values for real variables under linear constraints that minimise a linear or convex quadratic objective.
 
@@ -14,8 +14,8 @@ The logic family answers questions over facts (Datalog) and over Booleans (SAT, 
 | `optimize-backend-simplex` | new `egao1980/optimize-backend-simplex` | The default: pure Lisp, exact rational arithmetic, primal and dual simplex, warm starts. Linear problems | **OP0** |
 | `optimize-backend-cassowary` | new `egao1980/optimize-backend-cassowary` | Incremental solving for interactive use: add and remove constraints, suggest values for edit variables, strengths; returns only what changed. The layout backend | **OP1** |
 | `optimize-backend-qp` | `egao1980/optimize-backend-qp` | Convex quadratic objectives and squared levels: a primal active-set method, pure Lisp, exact | **OP2** |
-| integer variables | in `optimize-backend-simplex` | Branch and bound over the simplex; `:integer` and `:boolean` variables | **OP3** |
-| `optimize-protocol/sat` | in `egao1980/optimize-protocol` (separate system) | The bridge to [sat-protocol](logic.md): a 0–1 problem as a pseudo-Boolean `minimize`, and back | **OP3** |
+| integer variables | in `optimize-backend-simplex` | Branch and bound over the simplex; `:integer` and `:boolean` variables. Built: `optimize-backend-simplex` 0.2.0 on `optimize-protocol` 0.5.0 | **OP3** |
+| `optimize-protocol/sat` | in `egao1980/optimize-protocol` (separate system) | The bridge to [sat-protocol](logic.md): a 0–1 problem as a pseudo-Boolean `minimize`, and back. Built: in `optimize-protocol` 0.5.0, the backend `sat-bridge-backend` | **OP3** |
 | `logic-protocol/optimize` | in `egao1980/logic-protocol` (separate system) | The bridge to Datalog: variables, constraints and objective terms derived as facts; the delta of facts becomes add and remove in a session | **OP4** |
 | native backends | a binding and a backend repo per library, see [Native libraries](#native-libraries) | Existing solvers wrapped behind the same protocol (user, 2026-12-24: "wrap existing native optimization libraries too"): HiGHS first, then OSQP; Clarabel, SCIP, Ipopt and NLopt after. Built: `cl-stack-highs` 1.16.1.0 and `optimize-backend-highs` 0.1.0 (OP5a, linear problems) | **OP5a–OP5f** |
 | ui-protocol layout | [ui.md](ui.md#layout-constraints) | Layout constraints as data, solved here | **UY** in ui.md |
@@ -760,6 +760,429 @@ optimize-not-accepted          ; an optimize-error; reader optimize-not-accepted
 - **Where the build departs from or adds to the contract:** only `(:lower x)` and `(:upper x)` are bound rows; a row with another list id, as a session's `(:edit x)`, gives a fact logic-protocol refuses, so judging it is logic-protocol's error ([optimize-protocol#14](https://github.com/egao1980/optimize-protocol/issues/14)).
 - **Found, filed:** the interval ends of a float answer print as very long fractions ([optimize-protocol#13](https://github.com/egao1980/optimize-protocol/issues/13)); the types `solution` and `problem` and `read-backend` are not exported (#14); no arithmetic in rule bodies ([logic-protocol#34](https://github.com/egao1980/logic-protocol/issues/34)); `optimize-backend-highs` 0.1.0 states no accuracy and its `run-conformance` call now defaults to the accepted suite ([optimize-backend-highs#3](https://github.com/egao1980/optimize-backend-highs/issues/3)).
 
+## OP3 contract: optimize-protocol 0.5.0, optimize-backend-simplex 0.2.0
+
+Integer and Boolean variables, an honest status and a bound for an answer that is not proven, certificates for what can be checked of an integer answer, acceptance for the rest, branch and bound on the exact simplex backend, and a bridge to [sat-protocol](logic.md) both ways. Queue item [cl-stack#1133](https://github.com/egao1980/cl-stack/issues/1133). The tests in `optimize-protocol/tests`, `optimize-protocol/conformance` and `optimize-protocol/sat/tests` are the specification where this text is silent.
+
+**What the owner said (2026-12-24), in order:**
+
+1. "On inexact optimization - have logical checker for "good enough""
+2. "That could be simple interval of values as facts etc"
+3. "The goal of optimization could be a datalog query etc, Boolean program"
+4. "Acceptance criteria"
+5. "Usually numerical optimization engines optimise for a specific set of values to be maximum or minimum, they can give suboptimal solution but that solution can be still acceptable for original purpose of optimization"
+
+**The reading this contract builds on** (the lane's and the coordinator's, for the owner's review; only the five sentences above are the owner's):
+
+- A search that stops on a budget returns **its best integer answer with an honest status and a bound**. Whether that answer is good enough is decided by acceptance criteria, as the fifth sentence says, and not by a tolerance inside the solver. There is **no gap tolerance option anywhere** in this slice.
+- So the status `:feasible` and the bound enter the protocol here, not in OP8. OP8 keeps the rest of its list (`solution-proven-p`, anytime runs, seeds, hints).
+- A search tree is not a small certificate. `check-certificate` proves what has a small proof (a point is feasible and integral; a relaxation's optimum that happens to be integral; Farkas on the relaxation). The rest, how far an answer is from proven, is measured facts for acceptance.
+- Every 0.4.0 caller keeps working. Nothing of the 0.4.0 vocabulary is renamed.
+
+### Systems
+
+- `optimize-protocol` 0.5.0: the grammar, the status, the bound, the certificates, stages and sessions. Still no dependencies.
+- `optimize-protocol/acceptance` 0.5.0: four kinds and one default rule.
+- `optimize-protocol/conformance` 0.5.0: the reference backend takes integer variables; integer parts of both suites; two generators.
+- `optimize-protocol/sat` (new, package `optimize-protocol/sat`, `src/sat/`): the bridge. Depends on `optimize-protocol`, `sat-protocol` (0.6.1 or later) and `sat-backend-cdcl` (0.5.0 or later), and uses only what they export. A caller that never uses it loads none of it; loading it never changes `*optimize-backend*`.
+- `optimize-protocol/sat/tests` (new, `tests/sat/`, a package of its own because sat-protocol and optimize-protocol both export `solve`, `minimize` and `use-backend`). `optimize-protocol/tests` depends on it, so one `asdf:test-system "optimize-protocol"` is the verdict over everything.
+- `optimize-backend-simplex` 0.2.0: branch and bound (its own repository; contract below).
+
+### Grammar (0.5.0)
+
+```
+kind ::= :real | :integer | :boolean
+```
+
+- A `:boolean` variable is an integer variable whose bounds are met with `[0, 1]`: `variable-kind` is `:boolean`; `variable-lower` is `(max 0 given)`, 0 when none is given; `variable-upper` is `(min 1 given)`, 1 when none. `(b :kind :boolean :lower 2)` has lower 2 and upper 1: an empty range is not a syntax error, the problem is infeasible.
+- So `problem-rows` has the bound rows `((:lower b) >= ((b . 1)) L)` and `((:upper b) <= ((b . 1)) U)` for every Boolean, and every reader of rows sees a bounded variable.
+- The variable form is kept as given by `problem-variables`, `problem-form` and `read-problem`.
+- `problem-requirements` has `:integer` when any variable is `:integer` or `:boolean`. There is no `:boolean` requirement or capability.
+- `:kind :boolean` is no longer an `optimize-syntax-error`; any other kind still is.
+- **`restrict-problem` keeps the kind.** A Boolean in a restriction is still a Boolean: its range is `[0, 1]` whichever of its bound rows `ids` names, and a bound of its own (`:lower 1`) is kept only when its row id is in `ids`. This amends the 0.1.0 law "the rows are exactly those whose id is in `ids`" for Booleans: the two range rows of each Boolean are there as well. An `:integer` variable is unchanged: without its bound rows it is unbounded. (A core of a problem of Booleans therefore never names a row that only states the range.)
+
+### Surface added to optimize-protocol
+
+```lisp
+(problem-integer-variables problem) → names          ; :integer and :boolean, in declaration order
+(problem-integral-p problem values) → T | NIL, name   ; name: the first integer variable, in declaration
+                                                      ; order, whose value is not an integer
+(make-solution problem status &key values duals multipliers ray (exact-p t) accuracy bound) → solution
+(solution-bound solution) → rational | NIL
+(solution-gap solution)   → rational | NIL
+;; status ::= :optimal | :feasible | :infeasible | :unbounded | :budget
+;; certificate claim:  (:feasible :values ((name . number) …))
+;; check-certificate reason:  :not-integral
+;; change stream:  (:add-variable name kind)   for a variable that is not :real
+```
+
+### Rules
+
+**Integral points.** `problem-integral-p` takes `values` as `problem-satisfied-p` does (every variable, any order; a missing one is an `optimize-error`). A value is integral when `(rational value)` is an integer, so `2.0d0` is. It reads no row and no bound. `problem-satisfied-p` is unchanged: rows and bounds, no integrality.
+
+**`:feasible`.** The solution has values that satisfy every required row, every bound and integrality, the best the backend found, **not proven optimal**. `:optimal` keeps its meaning: proven.
+
+- A `:feasible` solution has values, an objective and violations exactly as an `:optimal` one, and **no duals**. `solution-values`, `solution-value`, `solution-objective` and `solution-violations` are "NIL unless `:optimal` or `:feasible`".
+- `make-solution … :feasible` needs a value for every variable (else `optimize-error`), ignores `:duals`, `:multipliers` and `:ray`, and always builds the certificate `(:feasible :values …)`, for any problem. As for every status, it does not check the answer.
+- Any other status is a `type-error`.
+
+**The bound.** `solution-bound` is the best **proven** bound on the optimal objective, in the problem's own sense (a lower bound under `:minimize`, an upper bound under `:maximize`), constant included, as a rational.
+
+- `:bound` is NIL or a real; a float is read as `(rational x)`; anything else is a `type-error`. Any status may carry one (`:budget` too: the root relaxation's). It is the backend's word and is not checked.
+- For a problem with **no objective, a `:lex` objective or a soft row** the bound is NIL whatever was given.
+- For an `:optimal` answer of a problem with a single objective and no bound given, the bound is the objective (as a rational). Problems of real variables gain this too.
+- `solution-gap` is `|objective − bound|` as a rational, NIL when either is missing (so NIL for `:budget`, `:infeasible`, `:unbounded`). There is no `solution-proven-p` in 0.5.0: the status says it.
+
+**Budget.** The mechanism is unchanged (`signal-budget-exceeded`, `store-value`). New rule: when the budget runs out unhandled and the backend holds an incumbent, the answer is `:feasible` with its bound; with none it is `:budget` as before. A larger budget never gives a worse status (`:budget`, then `:feasible`, then `:optimal`).
+
+**Stages** (strengths, `:lex`) with integer variables are built, through the same stages: each stage is a problem that also requires `:integer` and keeps the caller's variables with their kinds.
+
+- A stage that answers `:feasible` ends the solve. The answer is `:feasible` with that stage's values for the caller's variables (they satisfy the required rows; the stages before it are at their optimum, this one is not proven, later ones were not optimised), its objective and violations computed as for any answer with values, the certificate `(:feasible :values …)`, and `solution-bound` NIL (a stage's bound is not the problem's).
+- A stage that answers `:budget` ends it with `:budget`, as before.
+
+**Sessions** with integer variables are built through the re-solving session, on any backend with `:integer`. `update` treats `:feasible` like `:optimal`: the values become the session's, the delta is computed, and the second value and `session-status` are `:feasible`. A `:sessions` backend without `:integer` is refused as for any capability, at `make-session` and at `add-variable`.
+
+**The change stream** (the first half of [optimize-protocol#5](https://github.com/egao1980/optimize-protocol/issues/5)): `(:add-variable name)` for a `:real` variable, exactly as 0.4.0; `(:add-variable name kind)` for `:integer` and `:boolean`, the kind as declared. The bound rows follow as before, a Boolean's two range rows included. `(:remove-variable name)` carries no kind. **`session-change` must not signal**: a backend records a change it cannot serve and says so from `session-solve`. The second half of #5, the slack of a stage hold on a float backend, is not settled here: exact backends need none.
+
+### Certificates for integer answers
+
+`check-certificate` in 0.5.0, in order:
+
+1. `:malformed`, as before. `(:feasible :values …)` is well formed when `:values` is its only key and names every variable once, with numbers.
+2. A `:feasible` claim, for **any** problem (strengths, `:lex`, quadratic, convex or not): `:infeasible-point` unless the values satisfy every row of `problem-rows`; then `:not-integral` unless every integer variable has an integer; else accepted. It proves that the point is a point of the problem, and nothing about optimality.
+3. `:unsupported` for an `:optimal` or `:unbounded` claim on a problem with a soft row, a `:lex` objective or an objective that is not convex, as before. **A problem that requires `:integer` is no longer `:unsupported`.**
+4. An `:optimal` claim: `:infeasible-point`, then **`:not-integral`**, then `:dual-sign`, `:stationarity`, `:duality-gap` as in 0.1.0/0.3.0, on the relaxation. Accepted, it is a full proof: the relaxation's optimum is an integer point.
+5. An `:infeasible` claim: as before, on the relaxation. Farkas there is a proof for the integer problem too. A relaxation that is feasible has no such certificate.
+6. An `:unbounded` claim: `:infeasible-point`, then **`:not-integral`** (the point; the ray need not be integral, a rational ray scales to one that is), then `:not-a-ray`, `:not-improving`.
+
+`make-solution`:
+
+| Status | Problem | Certificate |
+|---|---|---|
+| `:feasible` | any | `(:feasible :values …)` |
+| `:optimal` | requires `:integer`, no soft row, no `:lex`; `:duals` supplied (NIL included) | `(:optimal :values … :duals …)`, as before |
+| `:optimal` | requires `:integer`, no soft row, no `:lex`; `:duals` not supplied | `(:feasible :values …)`: the checkable part of an optimum proven by search; no duals |
+| `:optimal` | does not require `:integer`, or has a soft row or `:lex` | unchanged |
+| `:infeasible`, `:unbounded`, `:budget` | any | unchanged |
+
+What an integer backend returns: `:optimal` at the root (the relaxation's optimum is integral): duals and the `:optimal` certificate. `:optimal` by search, or `:feasible`: the `:feasible` certificate, no duals. `:infeasible` at the root: Farkas. `:infeasible` by search: **no certificate**. `:unbounded`: the certificate with an integer point. The capabilities `:duals` and `:certificate` promise what they did for problems that require only `:linear` (and `:quadratic`); for integer problems the promise is this list.
+
+`infeasible-core` on an integer problem: the unchanged default method through `backend-solve`; the core is irreducible for the integer problem. No budget.
+
+### Acceptance (optimize-protocol/acceptance 0.5.0)
+
+No relation is added or changed. There are four new **kinds** and one new default rule.
+
+| Fact | When | Meaning |
+|---|---|---|
+| `(:measured :integrality X LO HI)` | values, per integer variable | the interval of the distance of `X`'s value from the nearest integer, from the value's interval `[l, h]`: `LO` is 0 when the interval holds an integer, else the lesser distance of its two ends; `HI` is 1/2 when the interval holds a half-integer, else the greater distance of its two ends |
+| `(:at-most :integrality X 0)` | values, per integer variable | the limit |
+| `(:measured :bound I LO HI)` | `solution-bound` is not NIL; `I` is 0 | the interval of the bound, read with the accuracy used as any number of the answer. **Any status**: a `:budget` answer with a bound has this fact and no other measurement |
+| `(:measured :gap I LO HI)` | a bound and values | the interval of the distance between the objective's interval `[ol, oh]` and the bound's `[bl, bh]`: `LO` is `max(0, ol − bh, bl − oh)`, `HI` is `max(|oh − bl|, |bh − ol|)`. For an `:optimal` answer exactly `[0, 0]` |
+| `(:measured :relative-gap I LO HI)` | a bound and values | the gap over `max(1, |objective|)`: `LO` is the gap's `LO` over `max(1, max(|ol|, |oh|))`, `HI` is the gap's `HI` over `max(1, m)` with `m` the least `|objective|` in `[ol, oh]` (0 when it holds 0). For an `:optimal` answer exactly `[0, 0]` |
+
+- "Values" means the status is `:optimal` or `:feasible`: a `:feasible` answer has every fact an `:optimal` one has.
+- An exact integer measures `[0, 0]`: on its limit, neither outside nor crossing. A float near an integer crosses (good enough unless `(:strict :integrality)`); one that is far is outside, so the answer is contradicted.
+- `:bound`, `:gap` and `:relative-gap` carry **no limit of their own**. The caller's purpose states one: `(:at-most :gap 0 5)`, `(:at-most :relative-gap 0 1/10)`.
+- Default criteria: one rule is added after `(rule (:answered) :- (:status :optimal))`:
+
+  ```lisp
+  (rule (:answered) :- (:status :feasible))
+  ```
+
+  The goal and every other rule are those of 0.4.0. So a `:feasible` answer is accepted by default (there is an answer and nothing required is contradicted), and a purpose that needs more says so: a limit on `:gap` or `:relative-gap`, or the goal atom `(:status :optimal)`.
+- **Caveat:** a limit on a quantity that was not measured contradicts nothing. A `:feasible` answer with no bound passes `(:at-most :gap 0 1)`. A purpose that needs the measurement adds `(:measured :gap 0 ?lo ?hi)` to its goal.
+- **Facts of 0.4.0 answers gain three:** an `:optimal` answer to a problem with one objective and no soft row now has `(:measured :bound 0 …)`, `(:measured :gap 0 0 0)` and `(:measured :relative-gap 0 0 0)`. A caller that compares whole fact sets sees them.
+
+The explanation of an answer that a purpose refuses:
+
+```
+not accepted: status :feasible, accuracy 0
+  held (:answered)
+  failed (not (:contradicted))
+    (:at-most :gap 0 1)
+    (:measured :gap 0 8/3 8/3)
+  held (not (:unsure))
+  held (not (:coarse))
+```
+
+### Accuracy of staged answers and coarseness relative to an estimate (optimize-protocol#15, #16)
+
+Two additions to 0.5.0, made before it is published: [optimize-protocol#15](https://github.com/egao1980/optimize-protocol/issues/15) (a bug) and [optimize-protocol#16](https://github.com/egao1980/optimize-protocol/issues/16) (a design question the owner answered). They amend two sentences above: "No relation is added or changed" and "four kinds and one default rule" hold for the first part of 0.5.0; this subsection adds five relations, one default fact and two default rules. The tests `tests/staged-accuracy.lisp` and `tests/coarseness.lisp` of optimize-protocol are the specification where this text is silent.
+
+**What the owner said (2026-12-25), on #16:** "Criteria for coarseness should be relative to expected estimate".
+
+**The reading this subsection builds on** (the coordinator's and the lane's, for the owner's review; only the sentence above is the owner's):
+
+- No fixed absolute accuracy limit enters the default criteria. Coarseness is judged **per quantity**: the width of its interval compared with an expected estimate of that quantity's size.
+- The estimate is a fact: stated by the caller where they know it, otherwise derived from the problem.
+- The default criteria refuse an answer with an interval that is wide compared with its estimate; the ratio limit is the one stated number.
+- The comparison is computed in Lisp when the facts are made, because logic-protocol has no arithmetic in rule bodies ([logic-protocol#34](https://github.com/egao1980/logic-protocol/issues/34)). The rule stays a plain comparison of facts.
+
+#### A staged solution states the accuracy of its stages (#15)
+
+- A solution the protocol builds by stages (strengths, `:lex`, on a backend that does not declare them) has as `solution-accuracy` the **coarsest** (largest) `solution-accuracy` over the stage answers it was built from, the answer that ended the solve included.
+- If any of those answers was inexact and stated none (NIL), the staged solution states none (NIL): the protocol invents no accuracy. An exact stage answer counts as 0. When every stage answer was exact the solution is exact and its accuracy is 0, as before.
+- This holds for every status a staged solve returns: `:optimal`, `:feasible`, `:infeasible`, `:unbounded`, `:budget`.
+- Nothing else of a staged solution changes. `answer-facts`' fallback to `+default-accuracy+` for an inexact answer that states none is unchanged (0.4.0): so the facts of a staged answer now carry the accuracy its stages stated, `(:accuracy 1/1000)` in the issue's reproduction, where they said `(:accuracy 1/1000000)`.
+
+#### The facts (#16)
+
+Five relations are added to the vocabulary. No 0.4.0 relation or kind changes meaning.
+
+| Fact | When | Meaning |
+|---|---|---|
+| `(:expected KIND SUBJECT E)` | values; per measured quantity of the kinds `:value`, `:row`, `:objective` that has an estimate | `E`, a positive rational: the expected size (magnitude) of the quantity |
+| `(:coarseness KIND SUBJECT R)` | per `:expected` fact of a measured quantity | `R = (HI − LO) / (2·E)`: the half-width of the measured interval `[LO, HI]` over the estimate |
+| `(:no-estimate KIND SUBJECT)` | values; per measured quantity of those three kinds that has no estimate | it is not judged for coarseness |
+| `(:coarseness-limit L)` | a fact of the criteria, or of the caller | a quantity whose coarseness exceeds `L` is wide |
+| `(:wide KIND SUBJECT)` | derived | the coarseness of the quantity exceeds a limit |
+
+"Values" as above: the status is `:optimal` or `:feasible`. An answer without values has none of these facts. The kinds `:integrality`, `:bound`, `:gap` and `:relative-gap` are **not judged for coarseness** in 0.5.0: they have no `:expected`, `:coarseness` or `:no-estimate` fact.
+
+**Derived estimates.** `answer-facts` derives them from the problem, through its public readers only. These three derivations ship:
+
+| Quantity | Estimate | No estimate when |
+|---|---|---|
+| `:value X` | the larger of the absolute values of the two bounds of `X` (a Boolean: 1) | a bound is missing |
+| `:row ID` | the absolute value of the right-hand side of the row as `problem-rows` (required) or `problem-soft-rows` (soft) gives it | never (but see 0) |
+| `:objective I` | the larger absolute end of the range of objective `I` over the box of the bounds, by the interval arithmetic of the measurement (term by term; `x·x` from 0 when the range of `x` holds 0; `x·y` the least and the greatest of the four products). An objective that mentions no variable: the absolute value of its constant | a variable it mentions, in a linear or a quadratic term, has a bound missing |
+
+A derived estimate of **0 is no estimate** (a variable bounded by `[0, 0]`, a row with right-hand side 0, an objective whose range is `[0, 0]`). So every measured quantity of the three kinds has, among the facts of `answer-facts`, either `(:expected …)` with `(:coarseness …)`, or `(:no-estimate …)`. An exact answer is a point: its coarseness is 0 wherever there is an estimate. `answer-facts … :accuracy a` reads the intervals with `a`, and the coarseness follows.
+
+**Stated estimates.** The caller states an estimate as a fact `(:expected KIND SUBJECT E)` among the `:facts` of `judge` / `accept`, or among the facts of the criteria: `(:expected :value x 300)`, `(:expected :objective 0 12)` (a reference answer's optimum is stated this way).
+
+- A stated estimate **replaces the derived one** for that quantity: the judgement's facts do not hold the derived `(:expected KIND SUBJECT …)`, its `(:coarseness …)` or the `(:no-estimate KIND SUBJECT)` of that quantity; they hold the stated fact and, when the quantity was measured and its kind is one of the three, `(:coarseness KIND SUBJECT R)` computed from it. So `judgement-facts` is: the answer's facts less those replaced, the criteria's, `FACTS`, and the coarseness of each stated estimate.
+- **Every stated estimate is applied**: two stated for one quantity (one in the criteria, one from the caller) are both facts, with a coarseness each. As with limits, a fact can only make the judgement stricter.
+- `E` is a positive real; a float is read as `(rational E)` for the ratio. An `E` that is not a positive real (0, negative, not a number) is **refused when the judgement is made**: `judge` and `accept` signal `optimize-syntax-error` with the fact as its form, whatever quantity it names and whatever the status of the answer. `make-criteria` and `extend-criteria` do not check it.
+- An estimate stated for a quantity that was not measured, or for a kind that is not judged for coarseness, is only a fact: it makes no `:coarseness` fact and is not an error.
+
+#### The default criteria (#16)
+
+```lisp
++default-coarseness-limit+ → 1          ; exported from optimize-protocol/acceptance
+
+;; rules: those of the first part of 0.5.0, and two more
+(rule (:wide ?k ?s) :- (:coarseness ?k ?s ?r) (:coarseness-limit ?l) (> ?r ?l)
+                       (:measured ?k ?s ?lo ?hi) (:expected ?k ?s ?e))
+(rule (:coarse)     :- (:wide ?k ?s))
+;; facts
+(:coarseness-limit 1)
+;; goal: unchanged
+(and (:answered) (not (:contradicted)) (not (:unsure)) (not (:coarse)))
+```
+
+- The default limit is 1: an interval whose half-width exceeds the expected size of the quantity says nothing about it. A coarseness **equal** to the limit is not wide.
+- The body of `:wide` carries the interval and the estimate so that the explanation names them; they decide nothing.
+- **Stricter by a fact:** `(:coarseness-limit 1/100)` among the caller's facts or the criteria's. Every limit present is applied, so a looser fact loosens nothing. **Looser needs its own criteria** (`make-criteria` with its own `:coarseness-limit` fact, or none).
+- The 0.4.0 rule `(:coarse) :- (:accuracy ?a) (:accuracy-limit ?l) (> ?a ?l)` and its switch `(:accuracy-limit L)` stay as they are. The accepted conformance suite keeps its stated `(:accuracy-limit 1/1000)`.
+- **No estimate: not judged coarse**, and the judgement says so (the `:no-estimate` facts, `judgement-query`, and the explanation).
+- The verdict is logic-protocol's, as in 0.4.0. Lisp measures, derives the estimates, computes the ratio and prints; nothing in Lisp decides acceptance.
+
+#### The explanation (#16)
+
+Under a failed `(not (:coarse))` the explanation has, as for any failed `(not ATOM)`, the base facts of one proof. For a wide quantity these are four: its coarseness, the limit, its interval and its estimate. Which wide quantity, and the order of the four lines, are not specified; `judgement-query` with `(:wide ?k ?s)` gives them all.
+
+After the result lines, **one more line names the measured quantities that have no estimate**, when there are any, whether the answer is accepted or not:
+
+```
+  no estimate, not judged for coarseness: :value x, :value y, :objective 0
+```
+
+Two spaces, the words `no estimate, not judged for coarseness: `, then `KIND SUBJECT` per quantity, separated by a comma and a space, printed as every term of the explanation is. The order: the values in declaration order, the required rows in the order of `problem-rows`, the soft rows in the order of `problem-soft-rows`, the objectives by number. Nothing is added when every measured quantity has an estimate, and for an answer without values.
+
+The reproduction of #16 (variables `x >= 0`, `y >= 0`, `0 <= z <= 1/2`; `edge: x + 2y <= 4`; `level: x + y + z = 7/2`; a quadratic objective; the answer x = 214/125, y = −293/1000, z = −1577/500 with a stated accuracy of 110000) is **refused by default**. `z` (346940 over 1/2), `edge` (408320 over 4) and `level` (645260 over 7/2) are wide; `x`, `y` and the objective have no estimate. One of its three possible explanations:
+
+```
+not accepted: status :optimal, accuracy 110000
+  held (:answered)
+  held (not (:contradicted))
+  held (not (:unsure))
+  failed (not (:coarse))
+    (:coarseness :row edge 102080)
+    (:coarseness-limit 1)
+    (:expected :row edge 4)
+    (:measured :row edge -204159437/500 204160563/500)
+  no estimate, not judged for coarseness: :value x, :value y, :objective 0
+```
+
+A problem whose values are honestly of size 1e+6 (bounds `[0, 2000000]`, an accuracy of 1/1000000, so absolute errors of 1 and 2) is accepted: its coarseness is about 1e−6.
+
+#### What 0.4.0 keeps, and what changed
+
+- Every relation, kind, rule and switch of 0.4.0 and of the first part of 0.5.0 keeps its meaning. Criteria a caller wrote for 0.4.0 (their own rules and goal) judge as before: the new facts are among the judgement's facts and decide nothing there.
+- `answer-facts`, `judge`, `accept` and `make-criteria` keep their lambda lists. One export is added: `+default-coarseness-limit+`.
+
+| 0.4.0 said (default criteria) | 0.5.0 |
+|---|---|
+| "facts: none" | one fact, `(:coarseness-limit 1)` |
+| eight rules (nine with `:feasible`) | two more: `:wide`, and `(:coarse) :- (:wide ?k ?s)` |
+| "Two switches a caller turns on with a fact … Without those facts the two criteria hold": no answer is coarse unless the caller states `(:accuracy-limit L)` | an answer is also coarse, by default, when a quantity with an estimate has an interval whose half-width exceeds the estimate. `(:accuracy-limit L)` is unchanged |
+| "Widths and slacks in rules need arithmetic in rule bodies …; until it does, vagueness is limited through the accuracy" | the width over the estimate is computed when the facts are made, and compared by a rule |
+| an answer's facts: the status, the accuracy, `(:exact)`, the measurements and the limits | also, per value, row and objective, `(:expected …)` with `(:coarseness …)`, or `(:no-estimate …)`. A caller that compares whole fact sets sees them |
+| `(judgement-facts j)`: the answer's, the criteria's, then `FACTS` | the same, less the derived estimates a stated one replaces, plus the coarseness of each stated estimate |
+| the explanation: a head line and one line per result with its details | the same, and a last line for the quantities without an estimate. The 0.4.0 example above (`not accepted: status :optimal, accuracy 1/100 …`) ends with `  no estimate, not judged for coarseness: :value y, :objective 0` |
+| a staged solution of an inexact backend: `solution-accuracy` NIL, facts read with `+default-accuracy+` | the coarsest accuracy its stages stated (#15) |
+
+**Tests changed by this contract** (each pinned what this subsection changes): the whole fact sets of five answers in `tests/acceptance.lisp` and one in `tests/integer-acceptance.lisp`, which gain the estimate facts; the facts of the default criteria (none, now one) in two tests; `judgement-facts` of an exact answer, which gains the default fact. The list with test names, old and new, is in the contract commit of optimize-protocol.
+
+**Recorded, not solved here:** a derived estimate can be small without the quantity being small (a row `x − y >= 1/1000000`, a variable bounded by `[0, 1/1000000]`): an honest answer is then wide by default, and the caller states an estimate or its own limit. The accepted conformance suite states no estimate of the objective; it may add `(:expected :objective 0 <the reference's optimum>)` where that optimum is not 0, if that changes no verdict.
+
+### Conformance (0.5.0)
+
+- **The reference backend** declares `(:linear :quadratic :integer :exact :duals :certificate)`. It solves the relaxation at the root, then enumerates the integer assignments inside the bounds and solves the rest as before. Every integer variable must be bounded both ways, else an `optimize-error`. One budget counts over the root and the enumeration: an incumbent gives `:feasible` with the root's bound, none gives `:budget`. Exponential in two ways (the relaxation is a vertex enumeration over the bound rows too): about five 0-1 variables is its limit. It is the oracle.
+- **The exact suite** gains, for a backend that declares `:integer` (skipped otherwise; one test checks that such a backend is refused): fixed problems worked by hand (a knapsack whose relaxation is fractional; an integer problem whose relaxation's optimum is integral, with its duals and the `:optimal` certificate; a feasible relaxation with no integer point, no certificate; an infeasible relaxation, Farkas; unbounded with an integer point; Booleans and their bounds; a mixed problem with an exact 1/3; equalities; negative bounds; no objective); generated bounded integer, pure integer and 0-1 problems equal to the reference in status and objective, values feasible and integral, the `:feasible` certificate accepted and a tampered one refused; strengths and `:lex` with integer variables; a session with integer variables; under a budget a `:optimal`, `:feasible` or `:budget` answer whose objective and bound bracket the optimum, and `store-value` reaches `:optimal`. No test of the 0.4.0 exact suite is weakened.
+- For an integer answer the suite asks what can be checked: the point (feasible, integral, its `:feasible` certificate accepted), a certificate when one is given, and `solution-bound` equal to the objective of a proven optimum. It does not ask for duals of an optimum found by search.
+- **The accepted suite** gains integer problems for a backend that declares `:integer`: the status is the reference's, **`:feasible` counting as answered** where the reference proves an optimum; each answer with values is accepted by the suite's criteria (the default ones, which now hold every integer variable to an integer on its interval, and the accuracy limit), with an objective interval that holds the reference's optimum when the status is `:optimal`.
+- The protocol's own tests run it on stand-ins for a float backend that declares `:integer`: one that returns integers with a noise inside its accuracy passes; one that returns 2.4 for 2 fails.
+- **Generators exported** from `optimize-protocol/conformance` for backend tests: `(random-integer-problem seed &key (variables 3) (constraints 3) (reals 1))` (bounded integer and Boolean variables beside real ones) and `(random-zero-one-problem seed &key (variables 4) (constraints 3) lex (integers t))` (0-1 problems with rational coefficients).
+
+### The backend: optimize-backend-simplex 0.2.0
+
+Branch and bound over **LP relaxations in exact rationals**.
+
+- **Capabilities** become `(:linear :integer :exact :duals :certificate)`. A problem with no integer variable behaves exactly as in 0.1.1: same answers, statistics and budget law.
+- **QP nodes are refused.** `optimize-backend-qp` does not declare `:integer`, so a problem that requires `:integer` and `:quadratic` gets `optimize-unsupported` on both backends. The reason: a QP node solve has no warm start ([optimize-backend-qp#2](https://github.com/egao1980/optimize-backend-qp/issues/2)) and the QP backend is not this slice's repository.
+- **Nodes are solved cold**: no dual simplex and no start from a basis yet ([optimize-backend-simplex#3](https://github.com/egao1980/optimize-backend-simplex/issues/3), [#4](https://github.com/egao1980/optimize-backend-simplex/issues/4)).
+- **Node selection:** depth first until the first incumbent (the child on the side nearer the fractional value first; a tie goes down), then best bound first (ties: the deeper node, then the older). A node is solved when it is selected; a node that waits has its parent's relaxation bound. After an infeasible node in the depth-first phase, the newest open node.
+- **Branching:** the integer variable whose value's fractional part is nearest 1/2, ties by declaration order; the children are `x <= floor(v)` and `x >= ceiling(v)`.
+- **Deterministic:** the same problem gives the same tree, statistics and answer on every run.
+- **Pruning is exact:** a node whose relaxation is infeasible, or whose bound is not better than the incumbent's objective. No tolerance.
+- **Budget:** the protocol's `:budget` counts simplex iterations over all nodes (the unit of 0.1.0); `signal-budget-exceeded` with `store-value` resumes the same search. Two options end a search without a condition: `(make-instance 'simplex-backend :node-limit n :time-limit seconds)`, NIL for none, readers `simplex-backend-node-limit` and `simplex-backend-time-limit`. When any of the three ends the search: an incumbent gives `:feasible` with `solution-bound` the best bound over the open nodes (never better than the true optimum, never worse than the root's); none gives `:budget`, with the root's bound, or a tighter proven one, when the root was solved.
+- **Limits:** both limits are checked before a node is solved, the root included, and apply to every solve. `:node-limit n` lets n nodes be solved; `:node-limit 0` and `:time-limit 0` give `:budget` with no bound and no iterations, for continuous problems too. A value that is neither NIL nor a non-negative integer (`:node-limit`) / non-negative real (`:time-limit`) is a `type-error` from `make-instance`.
+- **Answers:** as the list under Certificates. At the root an integral relaxation gives `:optimal` with duals and the `:optimal` certificate.
+- **An unbounded relaxation at the root:** the search goes on over the same rows with no objective. An integer point found gives `:unbounded` with the certificate (that point, the relaxation's ray); none gives `:infeasible`, with no certificate unless the root relaxation itself is infeasible. When the root's own point is an integer point, the answer is `:unbounded` with it, in one node. A `:budget` answer from that search has no bound.
+- **Termination** is guaranteed when every integer variable is bounded. With unbounded integer variables the search may not end (`2x − 2y = 1` over free integers): the budgets are the answer.
+- **Statistics:** `(simplex-backend-nodes b)`: the relaxations solved to an answer in the last solve (0 before any solve, 1 for an answered continuous problem; a node cut short by the budget is not counted). The plist of `simplex-backend-statistics` stays `(:iterations n :pivots n)`, summed over nodes: a 0.1.x test pins its shape.
+- **Its tests:** the protocol's conformance (exact, with the integer tests) on a `simplex-backend`; a knapsack, an assignment, a small set cover and mixed integer problems by hand; equality with the reference on `random-integer-problem` and `random-zero-one-problem`; determinism; the node limit and the budget (`:feasible`, the bound on the right side of the optimum, `store-value` to `:optimal`); statistics.
+
+### The bridge: optimize-protocol/sat
+
+```lisp
+;; package optimize-protocol/sat
+(make-instance 'sat-bridge-backend &key sat-backend strategy)
+(sat-bridge-backend-sat-backend b)      ; default: a fresh sat-backend-cdcl:cdcl-backend per bridge
+(sat-bridge-backend-strategy b)         ; sat-protocol's MINIMIZE strategy; NIL: its default
+(backend-capabilities b) → (:linear :integer :exact :lex :core)
+
+optimize-not-zero-one                   ; an optimize-unsupported (missing: NIL)
+(optimize-not-zero-one-variable c)      ; the first variable, in declaration order, that is not 0-1
+(optimize-not-zero-one-reason c)        ; a string
+
+(problem-pseudo-boolean problem) → pseudo-boolean          ; type PSEUDO-BOOLEAN
+(pseudo-boolean-formula pb)   → a sat-protocol formula
+(pseudo-boolean-named pb)     → ((row-id . formula) …)      ; every row of problem-rows, in row order
+(pseudo-boolean-objective pb) → NIL | ((weight . literal) …) | (:lex part…)
+(pseudo-boolean-values pb model) → ((name . 0|1) …)         ; declaration order
+(pseudo-boolean-cost pb cost) → the problem's objective     ; a list of costs for :lex
+
+(pseudo-boolean-problem formula objective) → problem
+```
+
+**It is a backend.** It takes **0-1 problems**: every variable is `:boolean`, or `:integer` with both bounds inside `[0, 1]`. Rows and objectives are linear with rational coefficients; each row and each objective is scaled by the lcm of its denominators, exactly.
+
+- Anything else signals `optimize-not-zero-one` from `backend-solve` (so after the capability check of `solve`), with the restart `use-backend` (a backend: the problem is solved there with `solve`, same budget), and from `problem-pseudo-boolean`. The reasons: a `:real` variable; an integer with a wider range or none.
+- The bridge declares no `:strengths`: the stages add an error variable per soft row, which is not a 0-1 variable, so a problem with soft rows is refused. It declares `:lex` and gets a `:lex` problem as it is.
+
+**Mapping.** One SAT variable per problem variable, named by the variable's name (`(sat-var name)`), true for 1.
+
+- A row `Σ aᵢxᵢ <= b`: a term with `aᵢ < 0` is rewritten on the negated literal (`a·x = a + |a|·(not x)`), which gives a pseudo-Boolean at-most over literals with positive integer weights (`sat-pb-at-most`). `>=` is the negation, `=` is both. The bound rows are rows like any other.
+- `pseudo-boolean-formula` is true of an assignment exactly when the 0/1 values satisfy the problem; each formula of `pseudo-boolean-named` is true exactly when its row holds. The form of the formulas is not specified (sat-protocol folds trivial ones to constants).
+- The objective is `((weight . literal) …)` with positive integer weights, as `minimize` takes it; `:maximize` is the negation; an offset and a scale are kept so that `pseudo-boolean-cost` maps a SAT cost back to the objective **exactly**; a `:lex` objective maps to `(:lex part…)`. NIL when there is nothing to minimise (no objective, or a constant one): then `(pseudo-boolean-cost pb 0)` is the objective (NIL without one).
+
+**Results back.** A model gives the values 0 and 1, exact.
+
+| sat-protocol | Answer |
+|---|---|
+| a model, `optimal-p` true (or a plain `solve`) | `:optimal`; the `(:feasible :values …)` certificate (none for a `:lex` problem, as `make-solution` has it); no duals; `solution-bound` the objective |
+| an incumbent, `optimal-p` NIL (the anytime answer under a budget) | `:feasible`; the certificate; `solution-bound` the **trivial bound** `(pseudo-boolean-cost pb 0)`: the objective's best value over the box, rows ignored, always finite |
+| UNSAT | `:infeasible`, **no certificate** (a DRAT proof is sat-protocol's, not a Farkas certificate) |
+
+**Cores back.** `backend-infeasible-core` has its own method: sat-protocol's `unsat-core` over `pseudo-boolean-named`, the names back as row ids in row order; `:minimal t` gives an irreducible core. **For problems whose variables are all `:boolean`.** With an `:integer` variable it signals `optimize-not-zero-one` (that variable): the range of an `:integer` variable is two rows a core may need, and sat-protocol cannot leave a range out.
+
+**Budget.** `solve … :budget n` is `minimize`'s `:budget` (SAT decisions: the bridge's step).
+
+- Out of budget, the bridge calls `signal-budget-exceeded` with the budget. Unhandled: `:feasible` when sat-protocol returned an incumbent, `:budget` when it had no answer at all. `store-value n` goes on with `n` more decisions.
+- **Limitation, recorded:** sat-protocol's `minimize` front end offers `continue` (double the budget) and `use-value` on its "no answer at all" condition, and no `store-value`; a run with an incumbent returns and cannot be resumed. So "goes on" may be a new `minimize` with the larger budget and the incumbent as `:hint`: the answer is the same, the work is not shared. The tests ask only for the statuses and that `store-value` reaches the optimum.
+
+**And back.** `(pseudo-boolean-problem formula objective)` is the 0-1 problem of a sat-protocol formula and a `((weight . literal) …)` objective (NIL: none), so a pseudo-Boolean `minimize` can be solved by branch and bound.
+
+- One `:boolean` variable per SAT variable of the formula or of the objective. A SAT variable's name must be a name of the grammar (a symbol), else `optimize-syntax-error`.
+- The formula subset: the constants, a literal, a clause (`:or` of literals, the row `Σ literals >= 1`), an at-most node, cardinality or pseudo-Boolean (the row `Σ wᵢ·literalᵢ <= k`), and a conjunction of those. A negated literal is `1 − x`. Anything else (`:not` of a compound, `:iff`, `:implies`, a clause over compounds) is an `optimize-syntax-error` with the formula's sexp as its form.
+- The objective: weights are positive integers and each term is a literal, else `optimize-syntax-error`. The problem minimises `Σ wᵢ·literalᵢ`, so its objective **is** the SAT cost.
+- The problem is satisfied by 0/1 values exactly when the formula is true of them. The form of its rows is not specified.
+
+### Where 0.5.0 departs from the sketch and the OP3 row
+
+| The sketch or the roadmap said | 0.5.0 | Why |
+|---|---|---|
+| `:feasible` and the bound arrive with OP8 | they arrive here | branch and bound under a budget has an incumbent on the first day; the owner's fifth sentence |
+| a gap tolerance option on the solver | none anywhere; the gap is a measured fact | "good enough" is the caller's purpose, stated as acceptance criteria |
+| certificates for integer optima | `(:feasible :values …)`, and the `:optimal` certificate only when the relaxation's optimum is integral | a search tree is not a small certificate |
+| `check-certificate` answers `:unsupported` for integer problems | it checks them | the relaxation's proofs carry over; a point's feasibility and integrality are checkable |
+| a restriction has exactly the rows named | a Boolean keeps its range | a Boolean without its range is not a Boolean; the bridge and cores need it |
+| the bridge resumes a SAT search under `store-value` | a new `minimize` with a hint | sat-protocol's `minimize` has no `store-value` and cannot resume a run that returned |
+| the bridge finds cores of every 0-1 problem | of problems of `:boolean` variables | the range of an `:integer` variable is rows; SAT cannot drop them |
+| HiGHS solves MIP in this slice | not built; an issue on `optimize-backend-highs` | the binding's safe layer covers LP only. To do there: declare `:integer` through the raw layer (`highs-pass-mip` / `highs-change-col-integrality`); a run stopped by a limit with an incumbent is `:feasible` with HiGHS's dual bound as `solution-bound`; state an accuracy; no duals or certificates for MIP beyond `(:feasible :values …)`; pass the accepted suite's integer tests |
+
+**0.4.0 tests changed by the contract** (each pinned what 0.5.0 accepts or adds): `:kind :boolean` as a syntax error (`make-problem`, and `add-variable` on a session); `(:feasible …)` as a malformed certificate; `:unsupported` for certificates of integer problems (linear and quadratic); the reference backend as a backend without `:integer`; the two whole fact sets of `:optimal` answers, which gain the bound and gap facts. The list with file and test names is in the contract commit of optimize-protocol.
+
+### As built (OP3, 2026-12-25)
+
+- **Published:** `optimize-protocol` 0.5.0 on GHCR, with the systems `optimize-protocol`, `optimize-protocol/acceptance`, `optimize-protocol/conformance` and the new `optimize-protocol/sat` ([optimize-protocol#17](https://github.com/egao1980/optimize-protocol/pull/17), fixes [#15](https://github.com/egao1980/optimize-protocol/issues/15) and [#16](https://github.com/egao1980/optimize-protocol/issues/16)); `optimize-backend-simplex` 0.2.0 ([optimize-backend-simplex#7](https://github.com/egao1980/optimize-backend-simplex/pull/7)). Three team-solve runs, the contract (this section, failing tests and stubs) first each time: two on the protocol (integer variables and the bridge; then staged accuracy and coarseness), one on the backend.
+- **Tests** (SBCL 2.6.11, Windows x86-64, `cl-repo test` in a fresh process): optimize-protocol 1146 own tests (911 at 0.4.0), 574 exact conformance tests (457), 237 accepted conformance tests (164) and 205 tests of the bridge. optimize-backend-simplex: 488 own tests (173 at 0.1.1) and the 574 and 237 conformance tests. The published `optimize-backend-cassowary` 0.1.0, `optimize-backend-qp` 0.1.0, `optimize-backend-highs` 0.1.0 and `optimize-backend-osqp` 0.1.0 pass their own suites on 0.5.0 unchanged: none declares `:integer`, so the integer conformance tests skip for them.
+- **No CI test leg ran**: the test workflows were disabled by the owner. Linux, macOS, and CCL, ECL and ABCL were never run for 0.5.0 or for the simplex backend 0.2.0.
+- **0.4.0 and 0.1.x tests changed in the contract commits:**
+  - `tests/grammar.lisp`: `make-problem-refuses-variables` (the row `:kind :boolean` removed).
+  - `tests/sessions.lisp`: `changes-are-checked-like-the-problem` (that row removed); `make-session-checks-the-backend-as-solve-does` (the backend that lacks `:integer` is now a staging backend with `:linear` only).
+  - `tests/certificate.lisp`: `malformed-certificate` (the `(:feasible …)` row removed); `unsupported-problem`, renamed `an-integer-problem-is-checked` (three `:unsupported` become real verdicts).
+  - `tests/kkt.lisp`: `certificates-of-quadratic-problems-the-checker-does-not-know` (two `:unsupported` become verdicts).
+  - `tests/acceptance.lisp`: whole fact sets gain the `:bound`, `:gap` and `:relative-gap` facts (first run) and the `:expected`, `:coarseness` and `:no-estimate` facts (second run); `the-default-criteria-are-data`, `an-exact-answer-is-accepted` and `extending-criteria` gain the fact `(:coarseness-limit 1)`.
+  - `tests/integer-acceptance.lisp`: `facts-of-an-unproven-integer-answer` gains the estimate facts (second run).
+  - `tests/main.lisp`: the verdict also runs the integer stand-ins and the bridge tests.
+  - optimize-backend-simplex, `tests/simplex.lisp`: `capabilities` (the new list).
+- **The protocol.** Each rule of a variable and of a solution is decided once, in `parse-variable` and in `make-solution`. `check-certificate` is one ordered check: the `:feasible` claim before `:unsupported`, `:not-integral` after `:infeasible-point`. The stages gain one exit, for `:feasible`. The kind enters the change stream in one place.
+- **Acceptance.** Three pure interval functions, the new facts, and the rules as data; the estimates and the ratio are computed when the facts are made. The verdict is logic-protocol's, as in 0.4.0.
+- **The bridge.** Two one-way translations, problem to pseudo-Boolean and formula to problem, with no shared normal form. The budget is a loop of `minimize` calls under a cumulative allowance, the bridge keeping the best model between them and passing it as the hint: sat-protocol's `minimize` cannot resume a run that returned ([sat-protocol#25](https://github.com/egao1980/sat-protocol/issues/25)). Cores are `unsat-core` over the named rows. `use-backend` is a `restart-case` around the refusal. Run on sat-protocol 0.7.1 and sat-backend-cdcl 0.5.1; the declared floors are 0.6.1 and 0.5.0.
+- **The simplex backend.** A node is the caller's rows plus a few branch rows; a new branch replaces the older one on the same variable and side. Each node is solved cold by the simplex of 0.1.x with one iteration counter shared over the search, so `store-value` resumes in place. One agenda list: its head is popped until the first incumbent, then it is scanned for the best bound, then the deeper node, then the older. A continuous problem is one root node. The statistics plist keeps its shape; `simplex-backend-nodes` is added.
+- **Demo:** [`cl-stack-demos/harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize), sections 16 to 21: an integer problem to its proof; a budgeted `:feasible` run judged for a loose and for a strict purpose; the SAT bridge; coarseness; conditions and restarts; times.
+- **Measured** by the demo (SBCL 2.6.11, Windows x86-64, the machine busy with other lanes): branch and bound on the simplex backend, to proof, next to the bridge on the same problem.
+
+  | problem | variables | rows | nodes | iterations | branch and bound | bridge |
+  |---|---|---|---|---|---|---|
+  | knapsack, 10 items | 10 | 21 | 39 | 523 | 0.7 ms | 2.0 ms |
+  | knapsack, 20 items | 20 | 41 | 207 | 7323 | 29 ms | 1.2 s |
+  | knapsack, 30 items | 30 | 61 | 55 | 2649 | 12 ms | not finished: `:feasible`, 636 of 661, under a budget of 100000 decisions, 4.2 s ([optimize-protocol#18](https://github.com/egao1980/optimize-protocol/issues/18)) |
+  | assignment, 4 by 4 with a side row | 16 | 41 | 20 | 481 | 4.0 ms | 1.4 ms |
+  | set cover, 12 by 10 | 10 | 32 | 1 | 19 | 0.1 ms | 0.2 ms |
+  | set cover, 30 by 20 | 20 | 70 | 21 | 3049 | 276 ms | 5.9 ms |
+
+  A 25-item knapsack stopped at 40 nodes answers `:feasible` with the objective 507, the bound 11980/23 and the gap 319/23; run to proof it gives 519 in 483 nodes and 18779 iterations. So neither is ahead on every problem: weighted knapsacks go to branch and bound, the larger set cover to the bridge. No comparison with HiGHS was run: `optimize-backend-highs` does not declare `:integer`.
+- **Where the build departs from or adds to the contract.** Each is the lane's reading, for the owner's review; the subsections above already carry them.
+  - `:feasible`, `solution-bound` and `solution-gap` enter here and not in OP8.
+  - No gap tolerance anywhere: acceptance decides.
+  - An `:optimal` answer gains the gap facts `[0, 0]` (and the bound), so whole fact sets of 0.4.0 grew.
+  - Node and time limits are initargs of the backend, not keys of the protocol.
+  - The certificate of an integer answer is `(:feasible :values …)`, except at the root.
+  - An infeasibility found by search has no certificate.
+  - QP nodes are refused.
+  - The bridge's budget is emulated (the loop above).
+  - The bridge gives cores only when every variable is `:boolean`.
+  - A Boolean keeps `[0, 1]` in `restrict-problem`.
+  - A `:lex` answer of the bridge has no certificate.
+  - The accepted suite does not hold a `:feasible` answer to the reference's optimum.
+  - Coarseness: the default ratio limit is 1; the derivations are three (bounds, right-hand side, objective range); two estimates stated for one quantity both apply; the "no estimate" line appears for accepted answers too; a tiny right-hand side or bound makes an honest answer wide (recorded above, not solved).
+  - Untouched: the second half of [optimize-protocol#5](https://github.com/egao1980/optimize-protocol/issues/5) (the slack of a stage hold on a float backend) and [#11](https://github.com/egao1980/optimize-protocol/issues/11) (certificates for staged answers).
+- **Found, filed:** `minimize` has no `store-value` and cannot resume ([sat-protocol#25](https://github.com/egao1980/sat-protocol/issues/25)); HiGHS should declare `:integer` ([optimize-backend-highs#4](https://github.com/egao1980/optimize-backend-highs/issues/4)); the bridge does not finish a 30-item knapsack ([optimize-protocol#18](https://github.com/egao1980/optimize-protocol/issues/18)); review leftovers ([optimize-protocol#19](https://github.com/egao1980/optimize-protocol/issues/19)).
+- **Open after OP3:** the four above; optimize-protocol [#5](https://github.com/egao1980/optimize-protocol/issues/5) (second half), [#11](https://github.com/egao1980/optimize-protocol/issues/11), [#13](https://github.com/egao1980/optimize-protocol/issues/13), [#14](https://github.com/egao1980/optimize-protocol/issues/14); optimize-backend-simplex [#3](https://github.com/egao1980/optimize-backend-simplex/issues/3), [#4](https://github.com/egao1980/optimize-backend-simplex/issues/4), [#6](https://github.com/egao1980/optimize-backend-simplex/issues/6); [optimize-backend-qp#2](https://github.com/egao1980/optimize-backend-qp/issues/2); [optimize-backend-highs#3](https://github.com/egao1980/optimize-backend-highs/issues/3); [cl-stack#1127](https://github.com/egao1980/cl-stack/issues/1127); [cl-stack#1131](https://github.com/egao1980/cl-stack/issues/1131).
+- **For the next slices.**
+  - **OP4** (`logic-protocol/optimize`): variable facts carry a kind (`:integer`, `:boolean`); a session with integer variables re-solves on the simplex backend; `:feasible` is an answered status for `update`.
+  - **OP7** (`project`, `entails-p`, `implied-bounds`): defined on real variables. With integer variables they hold for the relaxation only, and OP7's contract must say so; `problem-integer-variables` tells.
+  - **OP8:** `:feasible`, `solution-bound`, `solution-gap`, the `(:feasible …)` certificate and the `(:answered)` rule are here. OP8 adds `solution-proven-p`, anytime `:on-improve`, `:seed`, `:hint` and a protocol `:timeout`, and may use acceptance as the stopping rule. A `:feasible` answer with no bound has no gap facts.
+  - **CL3** ([constraint-logic](constraint-logic.md), integer and Boolean variables): can start. `:integer` on the simplex backend, 0-1 problems on the bridge; cores of integer problems are irreducible through the default method, at one search per dropped row.
+  - **OSQP:** nothing is required. Staged answers now carry its stated accuracy (#15); the default criteria now refuse its unconverged answers by coarseness (#16).
+  - **HiGHS:** [optimize-backend-highs#4](https://github.com/egao1980/optimize-backend-highs/issues/4).
+
 ---
 
 ## Backends
@@ -767,7 +1190,8 @@ optimize-not-accepted          ; an optimize-error; reader optimize-not-accepted
 | Backend | Method | Numbers | Has | For |
 |---------|--------|---------|-----|-----|
 | reference (in the protocol's tests) | enumerate the vertices of small problems | exact | everything, slowly | the test oracle, as `reference-backend` is for sat-protocol |
-| `optimize-backend-simplex` | simplex over a condensed dictionary, Bland's rule against cycling; a dual simplex and warm starts with [#3](https://github.com/egao1980/optimize-backend-simplex/issues/3) | exact rationals; a float mode later if measured need | `:linear :exact :duals :certificate`, `:integer` from OP3; strengths, `:lex` and sessions through the protocol | the default; one-shot problems up to about a hundred rows as measured |
+| `optimize-backend-simplex` | simplex over a condensed dictionary, Bland's rule against cycling; a dual simplex and warm starts with [#3](https://github.com/egao1980/optimize-backend-simplex/issues/3) | exact rationals; a float mode later if measured need | `:linear :integer :exact :duals :certificate` (`:integer` by branch and bound, since 0.2.0, OP3); strengths, `:lex` and sessions through the protocol | the default; one-shot problems up to about a hundred rows as measured; integer problems as measured in [OP3 as built](#as-built-op3-2026-12-25) |
+| `sat-bridge-backend` (system `optimize-protocol/sat`, OP3) | a 0–1 problem as a pseudo-Boolean `minimize` of sat-protocol, on `sat-backend-cdcl` by default | exact | `:linear :integer :exact :lex :core`; no strengths, no duals; cores through `unsat-core` when every variable is `:boolean` | 0–1 problems with much Boolean structure; the caller names the backend |
 | `optimize-backend-cassowary` | Cassowary: an incremental dual simplex over a tableau with error variables per strength | exact rationals (doubles only if measured need) | `:linear :exact :strengths :lex :sessions` | layout and anything dragged with a pointer: one `suggest-value` and `update` per frame |
 | `optimize-backend-qp` | primal active-set for convex problems (null-space form, least-index rules, its own phase 1) | exact rationals | `:linear :quadratic :exact :duals :certificate`; strengths, squared levels, `:lex` and sessions through the protocol | squared-error soft constraints, least-squares fits, even spacing; up to about 100 variables as measured |
 | native backends | see [Native libraries](#native-libraries) | doubles | per library | size, speed, and problem classes the Lisp backends do not cover |
@@ -1292,7 +1716,7 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 - any problem with a deadline, where the best answer so far is wanted (an interactive layout, an agent's turn).
 
 **In the protocol** (a minor, OP8):
-- **An honest status.** `:feasible` joins `:optimal`: a solution that satisfies the constraints and is the best found, not proven best. `(solution-proven-p s)`; `(solution-bound s)` is the best proven bound when a backend has one, and `(solution-gap s)` the distance to it.
+- **An honest status.** `:feasible` joins `:optimal`: a solution that satisfies the constraints and is the best found, not proven best. `(solution-proven-p s)`; `(solution-bound s)` is the best proven bound when a backend has one, and `(solution-gap s)` the distance to it. (The status, the bound and the gap entered with OP3, in 0.5.0: see [the OP3 contract](#op3-contract-optimize-protocol-050-optimize-backend-simplex-020). `solution-proven-p` is still OP8's.)
 - **Anytime.** Every heuristic backend keeps an incumbent. `:budget` or `:timeout` running out returns it as `:feasible`, not as a failure. `:on-improve` is called with each better incumbent.
 - **Reproducible.** `:seed` fixes every random choice; the same seed and budget give the same answer. Tests depend on it.
 - **Starts.** `:hint` takes a solution (from an earlier run, an exact backend's relaxation, the last frame's layout).
@@ -1333,13 +1757,13 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 | **OP1** | protocol 0.2.0: strengths and levels, `:lex` objectives, sessions with `update` deltas and edit variables; strengths, `:lex` and sessions on every `:linear` backend through the protocol. `optimize-backend-cassowary` 0.1.0. Demo: a layout session with a scripted sequence of window sizes and a dragged divider | OP0 |
 | **OP2** | protocol 0.3.0: quadratic objectives, `:violation :squared`. `optimize-backend-qp` 0.1.0 | OP0 |
 | **Acceptance** | protocol 0.4.0 ([optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6)): the accuracy of a solution, `optimize-protocol/acceptance` (interval facts, criteria as Datalog rules and a Boolean goal, `judge`, `accept`), the accepted conformance suite for inexact backends. **Built (2026-12-24)** | OP2; logic-protocol |
-| **OP3** | `:integer` and `:boolean` variables by branch and bound; `optimize-protocol/sat` | OP0; sat-protocol |
+| **OP3** | `:integer` and `:boolean` variables by branch and bound; `optimize-protocol/sat`. **Built (2026-12-25):** protocol 0.5.0 (the kinds, the status `:feasible`, `solution-bound` and `solution-gap`, the `(:feasible …)` certificate and `:not-integral`, stages and sessions with integer variables, acceptance facts for integrality, bound and gaps, staged accuracy and coarseness relative to an estimate, the bridge both ways) and `optimize-backend-simplex` 0.2.0 (branch and bound over exact relaxations, node and time limits). Demo sections 16 to 21. Not in it: MIP on HiGHS ([optimize-backend-highs#4](https://github.com/egao1980/optimize-backend-highs/issues/4)), integer variables with quadratic objectives | OP0; sat-protocol |
 | **OP4** | `logic-protocol/optimize`: problems from facts, deltas into sessions, `explain` through a core | OP1; logic-protocol |
 | **OP5a** | `cl-stack-highs` (binding, native overlays) and `optimize-backend-highs`: linear problems first, then integer and quadratic as OP3 and OP2 add them to the protocol; exact repair. **Built (2026-12-24):** `cl-stack-highs` 1.16.1.0 and `optimize-backend-highs` 0.1.0, linear problems, demo `harness/optimize/highs`. Not in it: integer and quadratic problems, exact repair | OP0 |
 | **OP5b** | `cl-stack-osqp` and `optimize-backend-osqp`; sessions through OSQP's updates | OP2; OP1 for sessions |
 | **OP5c–OP5f** | Clarabel (`:conic`), SCIP, Ipopt and NLopt (`:nonlinear`), each with its binding | the protocol minor that adds the capability; a consumer |
 | **OP7** | protocol minor: `project` (eliminate variables), `entails-p`, `implied-bounds`, on the simplex backend. What [constraint-logic](constraint-logic.md) needs | OP0 |
-| **OP8** | protocol minor for [heuristic optimization](#heuristic-optimization): the `:feasible` status, bound and gap, anytime runs, `:seed`, `:on-improve`, black-box objectives, moves. `optimize-backend-local-search` 0.1.0. Then `optimize-backend-evolutionary`, `optimize-backend-direct`, portfolios, non-linear forms | OP0; OP3 for combinatorial variable kinds |
+| **OP8** | protocol minor for [heuristic optimization](#heuristic-optimization): the `:feasible` status, bound and gap, anytime runs, `:seed`, `:on-improve`, black-box objectives, moves. `optimize-backend-local-search` 0.1.0. Then `optimize-backend-evolutionary`, `optimize-backend-direct`, portfolios, non-linear forms. Already there since OP3 (0.5.0): `:feasible`, `solution-bound`, `solution-gap`, the `(:feasible …)` certificate and the `(:answered)` rule for `:feasible`; OP8 adds the rest | OP0; OP3 for combinatorial variable kinds |
 | **OP6** | a Quint model of sessions (add, remove, suggest, update) replayed against the Cassowary backend, as sat-protocol has for its sessions | OP1; spec-protocol |
 
 OP1 is what ui-protocol's layout slice (UY) needs. OP2 and OP3 are independent of it.

@@ -110,7 +110,7 @@ Decided (user, 2026-12-24): heuristic optimization is part of this design too. T
 | **CL0** | `constraint-logic-protocol` 0.1.0 and `constraint-logic-backend-datalog` 0.1.0: `:where`, constrained facts, `query`, `holds-p`, bounds and samples, `explain`, `why-not`, subsumption, the static termination check, the budget. Demo | OP7; logic-protocol |
 | **CL1** | incremental `update` with deltas | CL0; optimize sessions (OP1) |
 | **CL2** | optimisation in queries, strengths | CL0; OP1 |
-| **CL3** | integer and Boolean variables | CL0; OP3 |
+| **CL3** | integer and Boolean variables. OP3 is built (2026-12-25: `optimize-protocol` 0.5.0, `optimize-backend-simplex` 0.2.0): `:integer` and `:boolean` variables by branch and bound on the simplex backend, 0-1 problems on the bridge `optimize-protocol/sat`, the status `:feasible` with a bound for a search stopped early; cores of integer problems are irreducible through the default method, at one search per dropped row. See [optimize.md](optimize.md#as-built-op3-2026-12-25) | CL0; OP3 (built) |
 | **CL4** | widening with the `:approximate` mark; heuristic backends in optimisation queries | CL2; OP8 |
 
 ### Tests (Rove)
