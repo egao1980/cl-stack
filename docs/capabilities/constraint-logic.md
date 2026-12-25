@@ -457,7 +457,7 @@ Queue item [cl-stack#1197](https://github.com/egao1980/cl-stack/issues/1197). **
 
 On 2026-12-25 the owner approved the five changes to sealed CL0 expectations that this slice needs: "Approve all five". They are listed under [Decided by the owner](#open-with-the-owner-cl1).
 
-Everything else in this section is the lane's reading, for the owner's review. One point still waits for the owner: see [Open with the owner](#open-with-the-owner-cl1).
+Everything else in this section is the lane's reading, for the owner's review. Nothing waits for the owner: see [Open with the owner](#open-with-the-owner-cl1).
 
 ### What CL1 adds
 
@@ -546,7 +546,7 @@ No case, fixed or generated, compares strings with `<`, `<=`, `>` or `>=`.
 
 ### Open with the owner (CL1)
 
-Open: whether strings are ordered by the built-ins, pending from before. CL1 builds on neither answer.
+Nothing is open. Whether strings are ordered by the built-ins was pending when the CL1 tests were written, so no sealed CL1 case compares strings. The owner confirmed CL0's corrected sentence on 2026-12-25 ("Confirm it", [cl-stack#1192](https://github.com/egao1980/cl-stack/issues/1192)): `<`, `<=`, `>`, `>=` have logic-protocol's meaning and order two strings as well as two rationals. Cases with string comparisons under updates are added in the review and fix pass of this slice.
 
 Decided by the owner on 2026-12-25 ("Approve all five"): five sealed CL0 expectations change, each in a test-only commit of its own.
 
