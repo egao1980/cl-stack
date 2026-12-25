@@ -93,7 +93,9 @@ The Clack `env` keys remain normative (`:request-method`, `:script-name`, `:path
 (defgeneric stop (server &key soft)
   (:documentation "Stop accepting; SOFT drains when backend supports it."))
 
-(defgeneric running-p (server))
+;; 0.11.0: one flag, the accessor RUNNING-P; backends set it with
+;; (setf (running-p server) t) (no server-running-p / mark-running)
+(running-p server)
 
 ;; Facade helpers (functions)
 (defun serve (app &key (host "127.0.0.1") (port 8080) background
@@ -107,11 +109,15 @@ The Clack `env` keys remain normative (`:request-method`, `:script-name`, `:path
 ### Conditions
 
 ```text
-http-server-error
+http-server-error               ; http-server-error-message, http-server-error-cause
 ├── http-server-bind-error      ; address in use / permission
 ├── http-server-start-error
-└── http-server-not-running
+├── routing-error               ; router: 404 / 405 / 308 / 400 (below)
+├── route-template-error, url-build-error
+└── request-body-error          ; 413 / 400 / 415
 ```
+
+0.11.0: one `cause` slot on the root, read with `http-server-error-cause` (`route-error-cause` and `request-body-cause` are gone). `http-server-not-running` is gone: it was never signalled.
 
 ### Conformance (shared tests)
 
@@ -198,7 +204,7 @@ A router maps URL templates to handlers, and it is itself a Clack app. This is p
 | Mounts | `mount` a router (with a namespace, `url-for "ns:name"`) or a Clack app (`:script-name` / `:path-info`) under a prefix template |
 | Handler env | `:route`, `:route.template`, `:route.params`, `:route.router`, and an `:on-match` hook (e.g. the middleware `:route` property for metrics and rate limits) |
 | Upper layers | The `route-properties` plist, `map-routes` (full template and qualified name), `route-parameters` (name, key, converter) |
-| Errors | The `routing-error` tree, `route-conflict` (restart `replace-route`), `route-template-error`, `url-build-error`. `use-value` is offered on `match-route` / `url-for` |
+| Errors | The `routing-error` tree, `route-conflict` (restart `replace-route`), `route-template-error`, `url-build-error`. `use-value` is offered on `match-route` / `url-for`. `router-app` answers through the generic `routing-error-response (condition env)` (0.11.0, http-server-protocol#84): specialise it for your own response or condition class |
 | Parity | Werkzeug 3.1 gold: 46 matches and 11 builds (`tests/parity/werkzeug_gold.py`) |
 
 ---
