@@ -231,6 +231,22 @@ A router maps URL templates to handlers, and it is itself a Clack app. This is p
 | Condition | `request-body-unsupported-media-type` (a `request-body-error`, status 415): `request-body-expected-media-type`, `request-body-content-type`. Restart `continue` reads the body anyway. `request-body-error-response` builds the 415 reply |
 | Users | rpc-backend-http 0.3.1, rpc-backend-sse 0.3.1, mcp-backend-streamable-http 0.6.0 (415 on any POST that is not `application/json`) |
 
+## Async backend (http-server-backend-async 0.1.0, http-server-protocol#49)
+
+A first-party HTTP/1.1 backend on the stack's own I/O: `(serve app :backend (make-async-backend))`.
+
+| Decision | Choice |
+|----------|--------|
+| API | `make-async-backend (&key ssl-client-ca ssl-client-verify max-workers read-timeout)` → `async-backend`; server class `async-server`. Defaults: 100 workers, 20 s read / write timeout, backlog 128 |
+| I/O | io-socket `socket-listen` / `socket-accept`, one acceptor thread; one libuv loop per server (event-backend-libuv) as its lifetime anchor; each connection is one `event-protocol:submit` task on a concurrency-protocol thread, running its whole keep-alive life with blocking stream I/O |
+| Wire | http-protocol 0.12.0: `read-request-head`, `request-body-framing`, length / chunked body streams, `make-chunked-output-stream`, `write-response-head`. No parser in the backend (one exception: repeated `Content-Length`, until http-protocol#114) |
+| Cap | A semaphore of `max-workers` permits. Over the cap the acceptor waits and new connections queue in the kernel backlog; no 503 |
+| TLS | `cl+ssl` context + `cl-stack-ssl:apply-tls-defaults`; handshake inside the connection task. Missing cert / key files → `http-server-start-error` at `start` |
+| Errors | Head / framing errors → the codec's status (400, 431, 501, 505), `Connection: close`, app not called. App error before the head → 500; after it → no last chunk, connection closed, one log line. Bind → `http-server-bind-error` |
+| Stop | `stop` closes the listener and shuts down every connection; `:soft t` lets busy ones finish their reply first |
+| Gaps | `:remote-addr` / `:remote-port` NIL (io-protocol#82); `:path-info` not decoded (http-server-protocol#98); mutual TLS test and default-backend decision (#99) |
+| Demo | `cl-stack-demos/harness/http-server-async` |
+
 ---
 
 ## Non-goals (this wave)
