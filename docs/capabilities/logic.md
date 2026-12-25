@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **published**: `logic-protocol` **0.8.1** + `logic-backend-datalog` **0.8.1** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.4.1**, `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+**Status:** **published**: `logic-protocol` **0.8.1** + `logic-backend-datalog` **0.8.1** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.8.0** (`policy-relations`), `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 Logic 0.8.1 uses `atomic-protocol` 0.2.0 for the read and write barriers
 that publish both sorted delta lists to concurrent readers. Stratification
@@ -570,8 +570,9 @@ Locked decisions:
 - **Names:** each relation is its NAME (model.lisp: `(string-downcase (string x))`), so `(Mode x)`, `("MODE" y)` and `(:mode z)` all read `"mode"`. Only the relation, never its arguments. A threshold `(>= (in-progress client) 3)` reads its atom's relation, `"in-progress"`; `(< a b)` with plain arguments is an atom and reads `"<"`. Relations under `not`, `and`, `or` count.
 - **Shape:** a fresh list of strings, each once, sorted by `string<`; NIL when no rule has a condition. Action globs, resource patterns, obligations and feedback do not matter. The same policy from DSL, sexp text or JSON gives the same list.
 - No logic backend needed.
+- The code `policy-to-lisp` writes reads only these relations. Since 0.8.0 it also checks its context as `evaluate-policy` does (policy-protocol#26): a fact like `(:mode nil)` signals an `error` (a `simple-error`; the form does not load policy-protocol).
 
-Tests: `tests/relations-test.lisp`.
+Tests: `tests/relations-test.lisp`; `tests/to-lisp-test.lisp` for the generated code.
 
 ## DRed model (logic-backend-datalog 0.4.3)
 
