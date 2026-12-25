@@ -59,7 +59,7 @@ Locale identity shared by i18n (messages), l10n (formatting) and datetime (calen
   (stack-locale:locale-parameter :encoding))                    ; => :SHIFT_JIS, :OVERRIDE
 ```
 
-Names match `make-text-stream`'s keyword arguments; encoding-protocol's `find-encoding` resolves every table value (no dependency). An OS locale carries these overrides, so compare it by `locale-tag`, not `locale=` against a bare tag. Consumers: encoding-protocol#84, cl-stack-pathlib#148, process-protocol#48.
+Names match `make-text-stream`'s keyword arguments; encoding-protocol's `find-encoding` resolves every table value (no dependency). An OS locale carries these overrides, so compare it by `locale-tag`, not `locale=` against a bare tag. Consumers: encoding-protocol#84, cl-stack-pathlib#148, process-protocol#48 (shipped in 0.17.0: `default-external-format`, the text-pipe default; backend half process-backend-uiop#63).
 
 Conditions: `malformed-locale-tag` (string, position), `unknown-locale-parameter`, `missing-locale-parameter`, `unknown-codeset` (name; also `continue`); all offer `use-value`.
 
