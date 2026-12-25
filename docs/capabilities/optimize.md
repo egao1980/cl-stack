@@ -4,7 +4,7 @@
 **Requested (user, 2026-12-24):** "we have sat / logic solver add linear / quadric programming / optimization to implement layout constraints and other similar problem solving (as protocol with backends)".
 **Builds on:** the [logic family](logic.md) (same conventions: problems as data, cores, certificates, sessions, exact rationals) · [conditions](conditions.md) · [API.md](../API.md)
 **First consumer:** layout constraints in [ui-protocol](ui.md#layout-constraints) (decision 27).
-**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). **OP5a built** (2026-12-24, [cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): `cl-stack-highs` **1.16.1.0** and `optimize-backend-highs` **0.1.0**, linear problems, with the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs). **OP2 built** (2026-12-24, [cl-stack#1111](https://github.com/egao1980/cl-stack/issues/1111)): `optimize-protocol` **0.3.0** (quadratic objectives, squared levels, KKT certificates) and `optimize-backend-qp` **0.1.0**, in the same demo (sections 11 to 15). **OP3 built** (2026-12-25, [cl-stack#1133](https://github.com/egao1980/cl-stack/issues/1133)): `optimize-protocol` **0.5.0** (integer and Boolean variables, the status `:feasible` with a bound and a gap, certificates for integer answers, coarseness relative to an estimate, the bridge `optimize-protocol/sat`) and `optimize-backend-simplex` **0.2.0** (branch and bound), in the same demo (sections 16 to 21). OP4–OP8, OP5a apart, are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0, OP1, OP2, OP3 and OP5a contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
+**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). **OP5a built** (2026-12-24, [cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): `cl-stack-highs` **1.16.1.0** and `optimize-backend-highs` **0.1.0**, linear problems, with the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs). **OP2 built** (2026-12-24, [cl-stack#1111](https://github.com/egao1980/cl-stack/issues/1111)): `optimize-protocol` **0.3.0** (quadratic objectives, squared levels, KKT certificates) and `optimize-backend-qp` **0.1.0**, in the same demo (sections 11 to 15). **OP3 built** (2026-12-25, [cl-stack#1133](https://github.com/egao1980/cl-stack/issues/1133)): `optimize-protocol` **0.5.0** (integer and Boolean variables, the status `:feasible` with a bound and a gap, certificates for integer answers, coarseness relative to an estimate, the bridge `optimize-protocol/sat`) and `optimize-backend-simplex` **0.2.0** (branch and bound), in the same demo (sections 16 to 21). **OP4 built** (2026-12-25, [cl-stack#1135](https://github.com/egao1980/cl-stack/issues/1135)): `logic-protocol` **0.9.0** with the system `logic-protocol/optimize` (problems from facts, fact deltas into sessions, `explain-core`), with the demo [`harness/optimize/facts`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/facts). OP6–OP8 are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0, OP1, OP2, OP3, OP4 and OP5 contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
 
 The logic family answers questions over facts (Datalog) and over Booleans (SAT, with pseudo-Boolean objectives). It has no numbers to solve for. This brief adds them: find values for real variables under linear constraints that minimise a linear or convex quadratic objective.
 
@@ -1185,6 +1185,202 @@ optimize-not-zero-one                   ; an optimize-unsupported (missing: NIL)
 
 ---
 
+## OP4 contract: logic-protocol/optimize (logic-protocol 0.9.0)
+
+Problems from facts, fact deltas into sessions, an infeasible core explained back to the rules and facts that produced it. Queue item [cl-stack#1135](https://github.com/egao1980/cl-stack/issues/1135). It adds a system; nothing of logic-protocol 0.8.1 or optimize-protocol 0.5.0 changes. The tests in `logic-protocol/optimize/tests` are the specification where this text is silent. Everything here is a locked decision of this slice.
+
+**What the owner said** (2026-12-24): "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"; asked "can constraints be datalog?", then "yes add as an extension protocol that builds on top of logic and optimization" (that protocol is [constraint-logic](constraint-logic.md); this bridge is the simple half); "we can include optimization based on heuristics too into the design of both protocol"; and on acceptance the sentences quoted in the [acceptance contract](#acceptance-contract-optimize-protocol-040).
+
+**The reading this contract builds on** (the lane's, for the owner's review; only the sentences above are the owner's):
+
+- **The problem is facts.** A fixed vocabulary of three relations in a logic program's model (`:variable`, `:row`, `:term`) is the problem. Rules derive them from the application's facts; nothing else is needed to say which constraints hold now.
+- **Names are two constants.** A rule cannot build a symbol and a constant cannot be a list ([logic-protocol#30](https://github.com/egao1980/logic-protocol/issues/30)), so a variable is named by a pair, *what* and *of whom* (`width sidebar`), and so is a row (`min-width sidebar`). One rule then states a constraint for every panel. The bridge keeps the map between pairs and optimize-protocol's symbols.
+- **No arithmetic in rules** ([logic-protocol#34](https://github.com/egao1980/logic-protocol/issues/34)): a row is a right-hand side and a set of term facts, each a coefficient on one variable. Numbers that need computing are computed in Lisp and stated as facts.
+- **The objective is not a fact.** Stating the objective in logic is the open question [cl-stack#1131](https://github.com/egao1980/cl-stack/issues/1131). Here it is an argument, given once; that argument is the seam. Soft rows (strengths) are facts.
+- **Acceptance is reused, not rebuilt.** `optimize-protocol/acceptance` judges the answer. This bridge adds only the facts that tie its symbols back to the pairs.
+- **Everything is data** an agent can read and produce: the vocabulary, the changes a delta made, the values as facts, the explanation.
+
+### Systems
+
+- `logic-protocol/optimize` (new; package `logic-protocol/optimize`, nickname `stack-logic-optimize`; `src/optimize/`). Depends on `logic-protocol` and `optimize-protocol` (0.5.0 or later) and uses only what they export. No backend of either family is loaded by it: the logic backend is the program's, the optimize backend is `:backend` or `optimize-protocol:*optimize-backend*`. A caller that never uses it loads none of it.
+- `logic-protocol/optimize/tests` (new; `tests/optimize/`). Depends on `logic-backend-datalog`, `optimize-backend-simplex`, `optimize-backend-cassowary` and `optimize-protocol/acceptance`. `logic-protocol/tests` depends on it, so one `asdf:test-system "logic-protocol"` is the verdict.
+- `logic-protocol` itself is unchanged apart from its version, 0.9.0.
+
+### The vocabulary
+
+Facts of a logic program's model, base or derived. The relations are keywords. `N`, `K`, `F` are constants of logic-protocol (symbols, keywords, strings, rationals).
+
+| Fact | Meaning |
+|---|---|
+| `(:variable N K)` | a real variable named by the pair `N K` |
+| `(:variable N K KIND)` | `KIND` is `:real`, `:integer` or `:boolean` |
+| `(:row F K REL RHS)` | a required row named by the pair `F K`: `Σ terms REL RHS`. `REL` is `:<=`, `:>=` or `:=`; `RHS` a rational |
+| `(:row F K REL RHS LEVEL)` | the same with a strength: `LEVEL` is `:required` or a level in force; weight 1 |
+| `(:row F K REL RHS LEVEL WEIGHT)` | `WEIGHT` a positive rational |
+| `(:term F K N J C)` | row `F K` has the term `C` times the variable `N J`; `C` a rational |
+
+- **Variables are free.** There are no bound facts: a bound is a row with one term, so it has a name and appears in a core like any row. A `:boolean` has its range `[0, 1]` from optimize-protocol.
+- **Terms add.** The coefficient of a variable in a row is the sum of `C` over the row's `:term` facts for it. A coefficient of 0 is no term. A row with no terms is the constant row `0 REL RHS`.
+- **One fact per name.** More than one `:variable` fact for a pair `N K` (`(:variable w a)` beside `(:variable w a :real)` included), or more than one `:row` fact for a pair `F K`, is a conflict.
+- `+vocabulary+` is `(:variable :row :term)`. `(problem-facts program)` is the vocabulary facts in the program's model, sorted by `logic-protocol:fact<`.
+
+**Checks**, in this order, each over the whole set of vocabulary facts; the first reason that has offending facts is signalled with all of them:
+
+| Reason | Offending facts |
+|---|---|
+| `:malformed-fact` | a vocabulary fact of another shape: a wrong number of arguments, a `KIND` or `REL` not listed, an `RHS` or `C` that is not a rational, a `LEVEL` that is not a symbol, a `WEIGHT` that is not a positive rational |
+| `:conflicting-variable` | every `:variable` fact of a pair that has more than one |
+| `:conflicting-row` | every `:row` fact of a pair that has more than one |
+| `:unknown-level` | a `:row` fact whose level is neither `:required` nor in force |
+| `:unknown-row` | a `:term` fact whose row has no `:row` fact |
+| `:unknown-variable` | a `:term` fact whose variable has no `:variable` fact |
+
+### Surface
+
+```lisp
++vocabulary+                                   ; (:variable :row :term)
+(problem-facts program) → facts
+
+;; a fact session: a program's vocabulary facts as an optimize-protocol session
+(make-fact-session program &key backend objective levels violation) → fact-session
+(fact-session-program fs) → program
+(fact-session-session fs) → the optimize-protocol session
+(fact-session-problem fs) → problem            ; (optimize-protocol:session-problem (fact-session-session fs))
+(fact-session-facts fs)   → facts              ; the vocabulary facts the session reflects, sorted by fact<
+
+;; names: pairs in logic, symbols in optimize-protocol
+(variable-symbol fs n k) → symbol | NIL        (variable-key fs symbol) → (n k) | NIL
+(row-symbol fs f k)      → symbol | NIL        (row-key fs id)          → (f k) | NIL
+(name-facts fs) → ((:variable-name SYMBOL N K) … (:row-name SYMBOL F K) …)
+
+;; deltas
+(apply-delta fs delta) → changes               ; a logic-protocol delta, as update / add-rules / tick return it
+(synchronize fs) → changes                     ; the same from the program's model, for a caller without the delta
+(update-facts fs &key assert retract budget logic-budget) → value-delta, status, changes
+
+;; values
+(fact-values fs) → ((n k value) …)             (fact-value fs n k) → value, T | NIL, NIL
+(value-facts fs) → ((:value n k value) …)      ; sorted by fact<
+
+;; why not
+(explain-core fs &key (minimal t)) → core-explanation | NIL
+(core-explanation-ids ce)        ; the core as optimize-protocol gave it
+(core-explanation-core ce)       ; the same as vocabulary facts, in that order
+(core-explanation-facts ce)      ; the core facts and the :term facts of their rows, sorted by fact<
+(core-explanation-proofs ce)     ; ((fact . proof) …), one per fact of core-explanation-facts, in that order
+(core-explanation-base-facts ce) ; the base facts under those proofs, each once, sorted by fact<
+(core-explanation-rules ce)      ; the rules those proofs apply, each once (eq)
+(core-explanation-text ce) → string
+
+;; conditions
+logic-optimize-error             ; a logic-protocol:logic-error (logic-error-program: the program)
+   logic-optimize-error-reason (a keyword), logic-optimize-error-facts (the offending facts, sorted by fact<)
+;; restart CONTINUE on the six reasons above: go on without the offending facts
+```
+
+The package uses neither protocol's package: `update`, `explain` and `use-backend` exist in both.
+
+### Rules
+
+**`make-fact-session`** reads `(problem-facts program)`, checks it, builds the problem and calls `optimize-protocol:make-session` with `:backend` as given (NIL: the default backend). It does not solve. optimize-protocol's own conditions (`optimize-no-backend`, `optimize-unsupported` with their restarts) pass through.
+
+- **The problem.** Variables in `fact<` order of their facts, each `SYMBOL` or `(SYMBOL :kind KIND)` for a kind other than `:real`. Then one constraint per `:row` fact in `fact<` order: `(:constraint ID (REL (+ (* C SYMBOL) …) RHS))`, with `:strength LEVEL` or `:strength (LEVEL WEIGHT)` when the row is soft; `REL` is `<=`, `>=` or `=`; the terms in the order of the row's variables in the problem. How the form is spelt beyond its meaning is not contract; `optimize-protocol:problem-rows` and `problem-soft-rows` of it are.
+- **Symbols.** The symbol of a pair is uninterned, its name the two constants printed with `~A` and joined by a dot (`WIDTH.SIDEBAR`). A variable and a row of the same pair have different symbols. A pair keeps its symbol for the life of the fact session, through removal and return. `variable-symbol` and `row-symbol` answer for the variables and rows the session has now, else NIL; `variable-key` and `row-key` are their inverses (`row-key` of any other id is NIL).
+- **`:levels` and `:violation`** are given to `make-problem` as they are. The levels in force are `:levels`, or optimize-protocol's default.
+- **`:objective`** is NIL or an optimize-protocol objective in which a variable is written as its pair, a list `(N K)`: `(:minimize (+ (cost a) (* 2 (cost b))))`. A two-element list whose head is not named `+`, `-`, `*`, `/` or `square` is a variable. A pair with no `:variable` fact is a `logic-optimize-error` with the reason `:unknown-variable` and the pair `(N K)` as its one "fact"; it has no `continue`. The objective is fixed for the life of the session, as in optimize-protocol.
+- **`name-facts`** lists the session's variables, then its rows, each group in the session's order. They are ground atoms over constants: what a caller adds to `optimize-protocol/acceptance:judge … :facts` so that criteria can speak of pairs (`(rule (:too-wide) :- (:variable-name ?x width sidebar) (:measured :value ?x ?lo ?hi) (> ?lo 300))`).
+
+**`apply-delta`** takes the vocabulary facts among `delta-added` and `delta-removed`, and nothing from the program's model: the facts the session reflects become those it reflected, less the removed, plus the added. A removed fact it does not reflect and an added fact it already reflects change nothing. The new set is checked as a whole. Then the optimize session is changed, and the changes made are returned as data, in the order they were made:
+
+```lisp
+(:remove-row F K)             ; every row that goes or changes, in fact< order of the old :row facts
+(:remove-edit-variable N K)   ; before its variable is removed, when the caller made it an edit variable
+(:remove-variable N K)        ; in fact< order
+(:add-variable N K KIND)      ; in fact< order; KIND always given
+(:add-row F K)                ; every row that comes or changed, in fact< order of the new :row facts
+```
+
+- A row **changes** when its `:row` fact or the sum of its terms does, or when one of its variables is removed or changes kind: it is removed and added. A variable whose kind changes is removed and added. A row and a variable that do not change are not touched and not listed.
+- A delta with no vocabulary fact returns NIL and touches nothing.
+- **Atomic.** A `logic-optimize-error` is signalled before the session is touched. Not handled, the fact session is as it was. `continue` goes on without the offending facts, which are then not reflected, and the remaining set is checked again from the first reason. `synchronize` reads the model, so a fact left out is offered again by the next `synchronize` that still finds it wrong. A refusal by optimize-protocol at a delta (`optimize-unsupported`) leaves the fact session as it was too.
+- All `(:remove-edit-variable …)` changes come before the first `(:remove-variable …)`. The weight of a `:required` row is ignored.
+- A variable of the `:objective` that goes, or changes kind, is a `logic-optimize-error` with the reason `:variable-in-use` and its `:variable` fact; no `continue`.
+- `apply-delta` never solves, and never signals because the problem became infeasible.
+- What the caller does to the optimize session directly (edit variables, suggested values) is the caller's. An edit variable is removed with its variable, as above. Constraints the caller adds directly are not this contract's.
+
+**`synchronize`** does the same with `(problem-facts program)` as the new set. After it, and after an `apply-delta` given the delta of the one write since the session last reflected the model, `(fact-session-facts fs)` is `equal` to `(problem-facts program)`, and a fresh `make-fact-session` on the program has the same rows and soft rows up to the symbols.
+
+**`update-facts`** is the whole step: `(logic-protocol:update program :assert … :retract … :budget logic-budget)`, then `apply-delta` with its delta, then `(optimize-protocol:update session :budget budget)`. Values: the delta of values as `((n k old new) …)` in the order optimize-protocol gave it, the status, and the changes. With no facts it solves the problem as it stands. When `apply-delta` signals and nobody handles it, the program has the write and the session does not: `synchronize` catches up once the facts are right.
+
+**Statuses** are optimize-protocol's. `:optimal` and `:feasible` give values; after `:infeasible`, `:unbounded` or `:budget` the last values stay. **`fact-values`** is `session-values` with pairs, in the session's order, NIL before the first answer; **`value-facts`** the same as ground atoms, for a caller that asserts the answer into a program (this one or another; the bridge never does).
+
+**Integer and Boolean variables** need a backend with `:integer` (the simplex backend re-solving; the Cassowary backend refuses them, at `make-fact-session` or at the delta that brings one).
+
+**`explain-core`** is NIL when `(optimize-protocol:session-infeasible-core session :minimal minimal)` says the required rows can hold. Otherwise a `core-explanation`:
+
+- `core-explanation-core`: per id of the core, the `:row` fact of that row (the `:variable` fact for a bound id of a variable).
+- `core-explanation-facts`: those and the `:term` facts of those rows.
+- `core-explanation-proofs`: `(logic-protocol:explain program fact)` for each. The program must still hold the facts the session reflects; a fact that is no longer in the model is a `logic-optimize-error` with the reason `:not-in-model`.
+- `core-explanation-base-facts`: `proof-base-facts` of all the proofs together: the application's facts behind the conflict. `core-explanation-rules`: `proof-rules` of all, in order of first use.
+- With `:minimal t` the core is irreducible, as optimize-protocol promises: a program holding only the core's facts is infeasible, and feasible without any one of its rows.
+
+**The text.** Symbols are printed by name in lower case, without a package, keywords with their colon, numbers as rationals, strings in double quotes.
+
+```
+infeasible: 2 rows cannot hold together
+  (:row fits window :<= 500)
+    (panel editor)
+    (panel sidebar)
+    (window-width 500)
+  (:row min-width sidebar :>= 600)
+    (min-width sidebar 600)
+    (panel sidebar)
+```
+
+The example shows the format (with free widths those two rows alone can hold; a real panel program has a third row, a lower bound, in its core). The text has no trailing newline. The head line counts the ids of the core (`1 row cannot hold`, `N rows cannot hold together`). Then each fact of `core-explanation-core`, two spaces in, and under it, four spaces in, the base facts under its own proof and the proofs of its row's `:term` facts, each once, sorted by `fact<`, the fact itself left out.
+
+### What the neighbours get
+
+- **UY** (layout constraints): the seam for rules that produce constraints. A layout's variables are pairs (`width sidebar`), its constraints rows; view facts and rules decide which hold; `update-facts` is one step of facts in, moved values out; an impossible layout is explained down to view facts. Edit variables stay on the optimize session, by `variable-symbol`.
+- **OP7** (`project`, `entails-p`, `implied-bounds`): `fact-session-problem` is an ordinary problem; `variable-symbol` and `row-key` translate what those functions take and return.
+- **CL3 / constraint-logic**: nothing is taken from it. This bridge states which constraints exist; it does not reason about ranges.
+- **cl-stack#1131** (the goal in logic): the `:objective` argument is the seam. A later vocabulary for objective terms fills it and needs sessions whose objective can change, which optimize-protocol does not have.
+- **Heuristic backends (OP8)**: nothing here depends on the backend; `:feasible` is an answer.
+
+### Not in 0.9.0
+
+Objective terms as facts; bounds as facts; names of more or fewer than two constants (waits for logic-protocol#30); the answer asserted back into the program by the bridge; a session shared between threads.
+
+### As built (OP4, 2026-12-25)
+
+- **Published:** `logic-protocol` 0.9.0 on GHCR, providing `logic-protocol`, `logic-protocol/optimize` and `logic-protocol/conformance` ([logic-protocol#35](https://github.com/egao1980/logic-protocol/pull/35)). One team-solve run: this section, stubs and 153 failing tests first (checked against a throwaway prototype, and against seven deliberately wrong prototypes, each of which failed between 3 and 43 tests), then plan, two proposals, the implementation, review, verify; then an independent code review and a fix pass with 9 more tests.
+- **Tests** (SBCL 2.6.11, Windows x86-64, `cl-repo.cmd test` in a fresh process): 291 tests of logic-protocol (unchanged) and 162 of `logic-protocol/optimize`. Published dependents run against the branch with the totals they have on 0.8.1: optimize-protocol 0.5.0 (1146 own, 574 and 237 conformance, 205 bridge), policy-protocol 0.6.1 (161), ui-protocol 0.9.0 (651).
+- **No CI test leg ran**: the test workflows were disabled by the owner (the checks on the PR show as skipped). Linux, macOS, and CCL, ECL and ABCL were never run for 0.9.0.
+- **A sealed test was fixed in shape** (its own test-only commit, approved by the run's coordinator): the helper that records whether `continue` is offered counted the `continue` restart `sbcl --eval` puts around a whole run, so three tests that expect none failed in a fresh process on a correct implementation. What the tests expect did not change.
+- **Design chosen.** The fact session keeps the checked set of facts it reflects and a normal form derived from it; check, derive and diff are pure, and one pipeline serves `apply-delta` and `synchronize`. Every `logic-optimize-error` is signalled before the optimize session is touched, and the reflected set is assigned once, after the last change. Before a delta that can raise the problem's requirements (a variable that is not `:real`, a soft row) the target problem is tried on a scratch session of the same backend, so optimize-protocol's own refusal comes before the first removal.
+- **Where the build adds to or departs from the contract** (each the lane's reading, for the owner's review):
+  - A variable that a constraint the caller added directly still mentions cannot go or change kind: `:variable-in-use` with its `:variable` fact, before anything changes (from the review; the contract had left such constraints outside). A caller's constraint whose terms on the variable cancel to zero is not seen ([optimize-protocol#20](https://github.com/egao1980/optimize-protocol/issues/20)).
+  - "The same rows and soft rows up to the symbols" holds up to order: a session appends what is added, a fresh one sorts.
+  - A row is compared by its `:row` fact as written, so adding an explicit `:required` is a remove and an add.
+  - Variables and constraints the caller added directly are not in `name-facts`, `fact-values` or the value delta.
+  - The report of `logic-optimize-error` is a sentence per reason, then the facts, one per line, printed as the core text prints them.
+  - The range of a Boolean never appears in a core (optimize-protocol keeps it in a restriction), so "a program holding only the core's facts is infeasible" holds with the `:variable` facts kept.
+  - The `:feasible` test asserts the status, the shape and the feasibility of the incumbent, not which incumbent.
+- **Measured** by the demo (same machine, busy with other lanes, one run each) on N panels with rules deriving the layout, Cassowary backend:
+
+  | panels | vocabulary facts | `make-fact-session` | first `update-facts` | a one-fact delta, solved | `explain-core :minimal nil` | `explain-core` |
+  |---|---|---|---|---|---|---|
+  | 10 | 61 | 0.2 ms | 0.1 ms | 0.2 ms | 0.4 ms | 0.7 ms |
+  | 100 | 601 | 1.7 ms | 2.7 ms | 1.2 ms | 4.4 ms | 119 ms |
+  | 500 | 3001 | 9.6 ms | 70 ms | 11.5 ms | 31 ms | 11.2 s |
+
+  The delta at 500 panels removes a variable and two rows and rebuilds a 499-term row. The irreducible core is the cost of `session-infeasible-core :minimal t` on the Cassowary backend ([optimize-backend-cassowary#2](https://github.com/egao1980/optimize-backend-cassowary/issues/2)), not of the bridge: the proofs of every fact take 3 to 12 ms.
+- **Demo:** [`cl-stack-demos/harness/optimize/facts`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/facts) ([cl-stack-demos#435](https://github.com/egao1980/cl-stack-demos/pull/435)), run in a fresh process on the published versions, 90 checks: a layout as rules; a fact session and its names; four deltas with their changes and moved values; an impossible window explained down to 10 of 17 application facts and 5 of 8 rules, then recovery; a 0-1 choice with an objective on the simplex backend and the Cassowary backend's refusal; `judge` with `name-facts`; `logic-optimize-error` with `continue` and the answer as facts in a second program; times.
+- **Found, filed:** sessions cannot be asked whether they would take a change, nor changed as a whole ([optimize-protocol#20](https://github.com/egao1980/optimize-protocol/issues/20)); facts left out by `continue` are forgotten by later deltas, and `continue` on a conflict drops the variable that was there ([logic-protocol#36](https://github.com/egao1980/logic-protocol/issues/36)); a session's answer is not a solution, so it is judged by solving again ([optimize-protocol#21](https://github.com/egao1980/optimize-protocol/issues/21)); `make-session` was seen to refuse without `use-backend` ([optimize-protocol#22](https://github.com/egao1980/optimize-protocol/issues/22), to confirm). Not filed: `deftest-parametrize` evaluates `:ids` in one mode and not the other (egao1980/rove has issues disabled).
+- **Open after OP4:** the four above; logic-protocol [#30](https://github.com/egao1980/logic-protocol/issues/30) (names would be one list) and [#34](https://github.com/egao1980/logic-protocol/issues/34) (coefficients would be computed in rules); [optimize-protocol#4](https://github.com/egao1980/optimize-protocol/issues/4) (O(size) per session change, which a delta pays per change); [cl-stack#1131](https://github.com/egao1980/cl-stack/issues/1131).
+
+---
+
 ## Backends
 
 | Backend | Method | Numbers | Has | For |
@@ -1758,7 +1954,7 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 | **OP2** | protocol 0.3.0: quadratic objectives, `:violation :squared`. `optimize-backend-qp` 0.1.0 | OP0 |
 | **Acceptance** | protocol 0.4.0 ([optimize-protocol#6](https://github.com/egao1980/optimize-protocol/issues/6)): the accuracy of a solution, `optimize-protocol/acceptance` (interval facts, criteria as Datalog rules and a Boolean goal, `judge`, `accept`), the accepted conformance suite for inexact backends. **Built (2026-12-24)** | OP2; logic-protocol |
 | **OP3** | `:integer` and `:boolean` variables by branch and bound; `optimize-protocol/sat`. **Built (2026-12-25):** protocol 0.5.0 (the kinds, the status `:feasible`, `solution-bound` and `solution-gap`, the `(:feasible …)` certificate and `:not-integral`, stages and sessions with integer variables, acceptance facts for integrality, bound and gaps, staged accuracy and coarseness relative to an estimate, the bridge both ways) and `optimize-backend-simplex` 0.2.0 (branch and bound over exact relaxations, node and time limits). Demo sections 16 to 21. Not in it: MIP on HiGHS ([optimize-backend-highs#4](https://github.com/egao1980/optimize-backend-highs/issues/4)), integer variables with quadratic objectives | OP0; sat-protocol |
-| **OP4** | `logic-protocol/optimize`: problems from facts, deltas into sessions, `explain` through a core | OP1; logic-protocol |
+| **OP4** | `logic-protocol/optimize`: problems from facts, deltas into sessions, `explain` through a core. **Built (2026-12-25):** `logic-protocol` 0.9.0; demo `harness/optimize/facts`. Not in it: the objective as facts ([cl-stack#1131](https://github.com/egao1980/cl-stack/issues/1131)), bounds as facts, names of other than two constants | OP1; logic-protocol |
 | **OP5a** | `cl-stack-highs` (binding, native overlays) and `optimize-backend-highs`: linear problems first, then integer and quadratic as OP3 and OP2 add them to the protocol; exact repair. **Built (2026-12-24):** `cl-stack-highs` 1.16.1.0 and `optimize-backend-highs` 0.1.0, linear problems, demo `harness/optimize/highs`. Not in it: integer and quadratic problems, exact repair | OP0 |
 | **OP5b** | `cl-stack-osqp` and `optimize-backend-osqp`; sessions through OSQP's updates | OP2; OP1 for sessions |
 | **OP5c–OP5f** | Clarabel (`:conic`), SCIP, Ipopt and NLopt (`:nonlinear`), each with its binding | the protocol minor that adds the capability; a consumer |
