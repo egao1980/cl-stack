@@ -305,7 +305,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `middleware-token-gate` | **0.1.0** | one-time bootstrap token exchanged for an HttpOnly session cookie, decided on policy-protocol · [middleware](capabilities/middleware.md) |
 | `session-protocol` | **0.2.3** | server-side sessions for Clack apps: store over cache-protocol, cookie policy · [session](capabilities/session.md) |
 | `cli-protocol` | **0.4.1** | CLI parse/run + Windows dialects; `emit-completion` for bash / zsh / fish / pwsh (Click bash 23/23) ([cookbook](cookbooks/cli.md)) |
-| `cli-backend-clingon` | **0.4.0** | default CLI backend |
+| `cli-backend-clingon` | **0.4.1** | default CLI backend |
 | `cli-backend-adopt` | **0.3.0** | alternate CLI backend |
 | `serdes-protocol` | **0.6.0** | format encode/decode + Gray/JSONL/events + media types · [cookbook](cookbooks/serdes.md) |
 | `sexp-protocol` | **0.9.0** | Safe S-expression reading with `:max-digits`, `:max-length`, `:eof-error-p` and `:eof-value`. Use `:preserve-whitespace t` to return at the closing delimiter on a live stream. |
