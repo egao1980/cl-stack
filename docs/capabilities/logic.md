@@ -552,6 +552,27 @@ Locked decisions:
 
 Tests: `tests/to-lisp-test.lisp` (oracle `evaluate-policy` over every subset of a small fact universe per policy, literal rows, form shape, print / read, determinism, no backend, refusals).
 
+0.7.1 ([policy-protocol#24](https://github.com/egao1980/policy-protocol/issues/24)): every string in the form is a `(simple-array character (*))`, so a form printed on SBCL has no `#A` base-strings and reads on CCL and ABCL.
+
+## Relations a policy reads (policy-protocol 0.8.0)
+
+A caller that keeps a decision asks again only when a fact it depends on changes ([policy-protocol#21](https://github.com/egao1980/policy-protocol/issues/21); first user command-protocol's `command-dependencies`, ui.md decision 23). It needs the context relations a policy's rule conditions read, without its own copy of the condition grammar.
+
+```lisp
+(policy-relations 'limits)              ; → ("in-progress" "mode" "risk")
+(policy-rule-relations rule)            ; → ("mode" "risk")
+```
+
+Locked decisions:
+
+- **`policy-relations policy`** → the relation names the conditions of POLICY's rules read. POLICY: a policy, a layered policy (every layer) or a `defpolicy` name, as `policy-to-lisp` takes. An undefined name or any other object signals `policy-error`.
+- **`policy-rule-relations rule`** → the same for one `policy-rule`; a named or action-scoped default reads nothing (NIL). Not a `policy-rule`: `type-error`.
+- **Names:** each relation is its NAME (model.lisp: `(string-downcase (string x))`), so `(Mode x)`, `("MODE" y)` and `(:mode z)` all read `"mode"`. Only the relation, never its arguments. A threshold `(>= (in-progress client) 3)` reads its atom's relation, `"in-progress"`; `(< a b)` with plain arguments is an atom and reads `"<"`. Relations under `not`, `and`, `or` count.
+- **Shape:** a fresh list of strings, each once, sorted by `string<`; NIL when no rule has a condition. Action globs, resource patterns, obligations and feedback do not matter. The same policy from DSL, sexp text or JSON gives the same list.
+- No logic backend needed.
+
+Tests: `tests/relations-test.lisp`.
+
 ## DRed model (logic-backend-datalog 0.4.3)
 
 A Quint model of the incremental maintenance, replayed against the backend ([logic-backend-datalog#10](https://github.com/egao1980/logic-backend-datalog/issues/10), epic [#615](https://github.com/egao1980/cl-stack/issues/615), layer B). The model is a `defspec` in `tests/spec/dred.lisp` (system `logic-backend-datalog/spec`), emitted to `tests/spec/Dred.qnt`.
