@@ -480,6 +480,8 @@ The chart tests are structural: the list is valid and `equal` on every call, wha
 
 **Not in 0.12.0:** animation; hit testing of shapes; a retained scene graph; re-expressing canvas-backend-svg through draw lists; any pixel renderer (the Impeller one is the next slice); ellipsis and decoration geometry in the fixed measurer; bidirectional text in it.
 
+**As built (0.12.0, published 2026-12-25).** 1016 tests (664 before): 268 sealed for the draw lists and 84 after an independent review (`tests/draw-review-test.lisp`), which led to the per-kind unsupported entries, the wrap floor of the measurer conformance, the `:four-bytes` refusal, the copies and the refusals stated above. Floors: cl-stack-unicode 0.1.1 (break positions as string indices), logic-protocol 0.9.0 and logic-backend-datalog 0.8.1 (what the judge was tested on), datetime-protocol 0.1.3. Open: the text cases pass a renderer that draws a box for text ([#55](https://github.com/egao1980/canvas-protocol/issues/55): the sealed tests pin the probes, so it is the owner's to decide); a renderer cannot declare a refusal of its own ([#57](https://github.com/egao1980/canvas-protocol/issues/57)); canvas-backend-svg still defines the eight tick and format functions ([canvas-backend-svg#8](https://github.com/egao1980/canvas-backend-svg/issues/8)). SBCL on Windows only; no CI leg ran. First renderer: canvas-backend-impeller 0.1.0 ([ui.md, UI2](ui.md)); demo: [ui-impeller-canvas](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-canvas).
+
 ## H4h-0b — theme (locked; contract when the run starts)
 
 | Decision | Choice |
