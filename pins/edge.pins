@@ -326,7 +326,7 @@
   ;; Logic / policy / SAT
   ("logic-protocol" "0.8.1")
   ("logic-backend-datalog" "0.8.1")
-  ("policy-protocol" "0.8.0")
+  ("policy-protocol" "0.8.1")
   ("sat-protocol" "0.7.1")
   ("sat-backend-dpll" "0.2.0")
   ("sat-backend-cdcl" "0.5.0")
