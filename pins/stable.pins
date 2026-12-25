@@ -298,7 +298,7 @@
   ("repl-backend-wasm" "0.4.0")
   ("lisp-mcp" "0.32.0")
   ("agent-tools" "0.6.0")
-  ("collab-protocol" "0.2.0")
+  ("collab-protocol" "0.4.0")
   ("collab-backend-sql" "0.1.0")
   ("collab-mcp" "0.4.0")
   ("cl-stack-code" "0.21.0")

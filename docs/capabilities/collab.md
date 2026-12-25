@@ -23,7 +23,7 @@ Several coding agents on one or more hosts need to know who works where, which v
 
 ## collab-protocol
 
-**Repo:** [egao1980/collab-protocol](https://github.com/egao1980/collab-protocol) · **Status:** 0.2.0, alpha
+**Repo:** [egao1980/collab-protocol](https://github.com/egao1980/collab-protocol) · **Status:** 0.4.0, alpha
 
 ```lisp
 (let ((store (collab-protocol:make-memory-store)))
@@ -45,9 +45,10 @@ Several coding agents on one or more hosts need to know who works where, which v
 | store | `collab-store` · `memory-store` · `(make-memory-store &key clock lease)` · `store-now` · `store-lease` |
 | hosts | `(register-host store id &key os arch offers)` · `find-host` · `list-hosts` |
 | presence | `(announce store lane host &key repo path item branch pids state ttl)` · `(heartbeat store lane &key state pids)` · `release-lane` · `find-announcement` · `(list-announcements store &key host repo)` · `(who store &key host pid path repo)` |
-| versions | `(reserve-version store repo version lane &key ttl)` · `release-version` · `list-reservations` · `(mark-published store repo version &key lane host)` (again: posts nothing, → the first message) · `version-published-p` · `mark-repo-created` · `(next-version "0.4.0")` → `"0.5.0"` |
+| versions | `(reserve-version store repo version lane &key ttl)` · `release-version` · `list-reservations` · `(mark-published store repo version &key lane host)` (again: posts nothing, → the first message, or NIL once it was deleted) · `version-published-p` · `mark-repo-created` · `(next-version "0.4.0")` → `"0.5.0"` |
 | board | topics `:everyone` `(:repo r)` `(:lane l)` `(:host h)` · kinds `:notice :question :warning` · `post-message` · `(read-messages store &key after topics limit)` · `wait-messages` (long-poll, `:timeout`) · `board-cursor` |
 | work queue | `(post-task store what asker &key host item needs data)` · `(take-task store lane &key host offers id)` (oldest open task whose needs fit) · `(report-result store id lane outcome &key log ref)` · `release-task` · `find-task` · `list-tasks` · `(fits-p needs offers)` |
+| deletes (0.4.0) | `(delete-message store cursor)` · `(delete-task store id)` (any state) · `(delete-reservation store repo version)` (whoever holds it). → T when a record was removed, else NIL; a bad argument is a `type-error`. Cursors and task ids are never reused; a deleted publish notice keeps the published mark. By id only, no authority check yet. |
 | records | `host`, `announcement`, `reservation`, `message`, `task` with exported readers. A list read from a record is the caller's own copy. |
 
 ### Conditions and restarts
@@ -59,7 +60,7 @@ Several coding agents on one or more hosts need to know who works where, which v
 
 ### Conformance suite
 
-System `collab-protocol/conformance`. A backend's test-op calls `(collab-protocol/conformance:run-conformance factory)`, where `factory` is `(&key clock lease)` → a fresh empty store. 76 cases on `memory-store` (0.2.0).
+System `collab-protocol/conformance`. A backend's test-op calls `(collab-protocol/conformance:run-conformance factory)`, where `factory` is `(&key clock lease)` → a fresh empty store. 76 cases on `memory-store` (0.2.0). 0.4.0 adds 11 delete cases (`delete-test.lisp`); `collab-backend-sql` methods follow.
 
 Helpers for backends (0.2.0), so every store keeps the same rules: `version-string-p` (type `version-string`), `version<`, `same-path-p`, `path-inside-p`.
 
