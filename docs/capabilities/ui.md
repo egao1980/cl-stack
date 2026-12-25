@@ -8,7 +8,7 @@
 **Research (open-source libraries):** [ui-oss-libraries.md](../research/ui-oss-libraries.md): what live frameworks, native toolkits, component and accessibility libraries, app shells and agent UI protocols offer that this brief lacks; proposals O1–O27; all accepted (decision 24)
 **Research (concurrent modification):** [ui-concurrent-modification.md](../research/ui-concurrent-modification.md): sync engines, presence, locks, conflicts, suggestions; proposals X1–X14; all accepted (decision 25), built as decision 26 directs
 **Builds on:** [canvas](canvas.md) (canvas-protocol 0.3.0 component classes) · [tui](tui.md) (the init / update / view shape) · [event-protocol](event-protocol.md) 0.2.2 (`submit`, `wake-call`, `sleep*`) · [http-server](http-server.md) and rpc-backend-htmx (U1 only)
-**Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. U0 is published (0.2.2). Slice **UA** (agent access) is published as **0.3.0**: its sections below are the sealed contract, with the choices it made listed in [UA contract decisions](#ua-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-agent`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-agent). Slice **UD** (async, distributed and offline rules in the run engine) is published as **0.4.0**: [UD contract](#ud-contract) is the sealed contract, with its choices in [UD contract decisions](#ud-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-offline`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-offline). Slice **UL** (windowed collections, `choose`, restoration records and the hand-off, re-parenting by run key, a linear reconciler) is published as **0.6.0**: [UL contract](#ul-contract) is the contract, with its choices in [UL contract decisions](#ul-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-collections`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-collections). Slice **U1** is published as **ui-backend-webview 0.1.0** on **cl-stack-webview 0.12.0.1** ([binding brief](cl-stack-webview.md)), complete on Windows (WebView2): [U1 contract](#u1-contract-ui-backend-webview-010) is the sealed contract, with its choices in [U1 contract decisions](#u1-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-webview`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-webview).
+**Status:** brief **draft** (2026-11-28), for review. Nothing here is locked or sealed. U0 is published (0.2.2). Slice **UA** (agent access) is published as **0.3.0**: its sections below are the sealed contract, with the choices it made listed in [UA contract decisions](#ua-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-agent`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-agent). Slice **UD** (async, distributed and offline rules in the run engine) is published as **0.4.0**: [UD contract](#ud-contract) is the sealed contract, with its choices in [UD contract decisions](#ud-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-offline`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-offline). Slice **UL** (windowed collections, `choose`, restoration records and the hand-off, re-parenting by run key, a linear reconciler) is published as **0.6.0**: [UL contract](#ul-contract) is the contract, with its choices in [UL contract decisions](#ul-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-collections`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-collections). Slice **U1** is published as **ui-backend-webview 0.1.0** on **cl-stack-webview 0.12.0.1** ([binding brief](cl-stack-webview.md)), complete on Windows (WebView2): [U1 contract](#u1-contract-ui-backend-webview-010) is the sealed contract, with its choices in [U1 contract decisions](#u1-contract-decisions) for review. Demo: cl-stack-demos [`harness/ui-webview`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-webview). Slice **UW** (the wire, version 1.0, with its conformance suite) has its contract written: [UW contract](#uw-contract), in its own repository [`egao1980/ui-wire`](https://github.com/egao1980/ui-wire); it is not built and not published.
 
 A CLOS protocol for desktop windows driven from a Lisp image. A program is a model with `ui-update` and `ui-view`, the Elm shape tui-protocol already uses. `ui-view` returns a declarative tree of canvas-protocol components plus window-level nodes. A reconciler in the protocol diffs successive trees into five operations (create, set, insert, remove, destroy). Backends implement only those operations and report native events, which the protocol turns into messages.
 
@@ -1739,6 +1739,337 @@ Published as `ui-protocol` 0.7.0 on 2026-12-24 ([ui-protocol#38](https://github.
 - **Cost** (headless, SBCL 2.6.11, a two-node window): a batch with no view 44.5 µs, with three views 64.8 µs. Not compared with 0.6.0 by measurement.
 - **Not run:** the published `ui-backend-webview`, `ui-backend-tui`, `ui-backend-iup` and `ui-spec` were not run on 0.7.0; only SBCL on Windows ran the suite; no CI test leg ran.
 
+### UW contract
+
+**Contract (slice UW, ui-wire 0.1.0, wire version 1.0, 2026-12-25; written before the code).** This subsection and the two after it are the UW contract ([cl-stack#1104](https://github.com/egao1980/cl-stack/issues/1104)): the wire between a run and a view that is not Lisp or not in the same image, as a written, versioned specification with a conformance suite that any implementation of either end runs. It is a layer of its own, in its own repository [`egao1980/ui-wire`](https://github.com/egao1980/ui-wire) (open question 20), built on what ui-protocol 0.7.0 exports: the [UD contract](#ud-contract) (event ids, results, links), the [UR contract](#ur-contract) (`:queued`, `ui-explain`), the [UL contract](#ul-contract) (restoration records, view facts) and the [UV contract](#uv-contract) (transports, frames, the offline table, access per view). What it decided is in [UW contract decisions](#uw-contract-decisions), with what it leaves for a later minor and what the other repositories must add.
+
+The specification has two forms that say the same thing: this section, and the data files of the conformance suite (`tests/conformance/` in ui-wire). Where an implementation in another language needs a ruling, the data files rule.
+
+**Systems** (one `.asd`, version 0.1.0).
+
+| System | Package | Holds | Depends on |
+|--------|---------|-------|------------|
+| `ui-wire` | `ui-wire` (nickname `stack-ui-wire`) | values and messages, the version rule, the admission rules, channels, the run end, the view end, conditions | ui-protocol 0.7.0, json-protocol 0.17.0, logic-protocol and logic-backend-datalog 0.8.1, bordeaux-threads |
+| `ui-wire/conformance` | `ui-wire.conformance` | the conformance program, the script runner for both ends, the harness protocol, the data files as static files | `ui-wire`, `ui-protocol/headless`, json-protocol |
+| `ui-wire/tests` | `ui-wire/tests` | the Rove tests | both, `ui-protocol/gallery`, Rove 0.15.1, rove-fixtures 0.1.2 |
+
+Text goes through `json-protocol:encode` and `json-protocol:decode` only, on whatever JSON backend the image has (the built-in one when none is loaded). `ui-wire/conformance` uses only what `ui-wire` exports.
+
+**The channel.** A channel carries whole messages, each one JSON document as a string, in order, with no duplication while it is open. The wire needs nothing else of it.
+
+| Name | Does |
+|------|------|
+| `wire-channel` | the class a channel inherits from |
+| `(channel-send channel text)` | generic function, any thread. A closed channel signals `wire-channel-closed` |
+| `(channel-receive channel &key timeout)` | generic function → the next text; NIL when nothing came within TIMEOUT seconds (default 0); `:eof` when the channel is closed and drained |
+| `(channel-close channel)` | generic function, idempotent. The peer still reads what was sent, then `:eof` |
+| `(channel-open-p channel)` | generic function |
+| `(make-memory-channel-pair)` | → two ends as two values, thread-safe, in one image |
+| `(make-stream-channel input output)` | one JSON document per line (JSON Lines) over character streams. End of file on INPUT is `:eof` |
+
+A socket, a WebSocket, an SSE stream with POST: each is a `wire-channel` subclass in the system that owns that transport.
+
+**Wire values.** A message is a JSON object. A field whose position fixes its type is plain JSON: message types, op kinds, prop names, event names, statuses, reasons, link states, offline rules, view classes and restoration state names are the **wire name** of a keyword, as a string; handles, commits and event ids are numbers. Every other datum (prop values, payloads, handlers, keys and key paths, restoration and fact values, fact names, view ids) is a **wire value**:
+
+| Lisp | JSON |
+|------|------|
+| string | string |
+| integer with magnitude below 2^53 | number |
+| other integer | `{"$int":"<decimal>"}` |
+| float | number, in the shortest decimal that reads back (`0.1`, `1.0e10`); decodes as a double-float. NaN and infinity have no wire form |
+| ratio | `{"$ratio":[numerator, denominator]}`, each an integer wire value |
+| `T` | `true` |
+| `NIL` (false, the empty list) | `null`; `false` also decodes to NIL |
+| keyword | `{"$kw":"<name>"}` |
+| other symbol | `{"$sym":"<package>:<name>"}`; uninterned: `{"$sym":"#:<name>"}` (decodes to a fresh uninterned symbol) |
+| character | `{"$char":"<the character>"}` |
+| proper list, not empty | array of wire values |
+| dotted pair or improper list | `{"$cons":[car, cdr]}` |
+| vector that is not a string | `{"$vec":[…]}` |
+| anything else (a function, a hash table, an instance) | no wire form: `wire-encode-error`, reason `:no-wire-form`, restart `use-value` (another datum is encoded in its place) |
+
+- **Names.** The wire name of a symbol, keyword or package is its name in lower case when the name has no lower-case character and does not start with `|`; else `|` followed by the exact name (`:value` is `"value"`, `:|Foo|` is `"|Foo"`). Decoding reverses it. `(wire-name keyword)` → the string; `(wire-keyword string)` → the keyword.
+- **Decoding symbols.** A keyword is interned. Any other symbol must exist already, in a package that exists: a peer cannot make symbols or packages. One that does not exist is a `wire-decode-error`, reason `:unknown-symbol`, `wire-error-source` the `"package:name"` string, restart `use-value`.
+- A JSON object that is none of the tagged forms, where a wire value is expected, is a `wire-decode-error`, reason `:malformed`.
+- `(wire-value datum)` → a json-protocol tree; `(wire-datum tree)` → the datum. `(equal (wire-datum (wire-value x)) x)` holds for readable data built from the rows above (floats by `=`, an uninterned symbol by name).
+
+**Ops** are arrays, one to one with the ops of ui-protocol and in the order the run made them:
+
+```json
+["create", 5, "ui-protocol:text", ["string", "0", "enabled", true, "visible", true, "a11y", null]]
+["set", 4, "string", "1"]
+["insert", 1, 5, 0]
+["remove", 1, 5]
+["destroy", 5]
+```
+
+The class of a `create` is the wire name of the class symbol with its package. Its props are a flat array of name and wire value, in the op's order. `(wire-op op)` → the tree; `(wire-op-datum tree)` → the op. Every op of every gallery program round-trips. A prop value with no wire form is the program's error: `wire-encode-error` from the code that committed, with `use-value`.
+
+**Messages (wire version 1.0).** In Lisp a message is a plist `(:type TYPE key value …)` with keyword keys. `(encode-message plist)` → the text, with `type` first, then the required keys, then the optional keys, each group in the order of the tables below. `(decode-message text)` → the plist in that order whatever the text's order. `(wire-message-types)` → the table as data, `((TYPE :direction :to-run | :to-view | :both :required (keys) :optional (keys)) …)`, in the order of `protocol.json`. `(wire-reserved-types)` → `(:call :reply :cancel :module :bulk)`.
+
+- An optional key is written only when it is there and not NIL. Three optional keys mean something by being there and are written also when null or empty: `rules` of a frame, `saw` of an event, `current` of a result.
+- On decode an optional key that is null reads as absent, except those three; `queued` reads as absent when false. A key the type does not have is dropped.
+- A text that is no JSON object, has no `type`, lacks a required key of its type, or has a value that does not decode is a `wire-decode-error` with reason `:malformed` (the source is the text). The closed sets are checked: a frame's `kind`, a link's `link`. Reasons and statuses are open sets: a name the receiver does not know decodes to its keyword.
+- A type this version does not have (a reserved one too) decodes to `(:type "name")`, the type as a string and no other key. The caller answers it as the admission rules say.
+- `encode-message` of a plist with no type or a type that is none of the table is a `wire-encode-error`. Keys that are not of the type are not written.
+
+*View to run.*
+
+| Type | Keys | Meaning |
+|------|------|---------|
+| `hello` | `versions` (the majors the view speaks); optional `view` (wire value: the id it wants or had), `class` (name), `root` (key path), `principal` (`[kind, name]` or a name string), `commit` (the commit the view has), `run` (the run id it last saw), `token` (string), `capabilities` (an object; an open set: `services`, `module`, `catalog`) | the first message on every channel |
+| `events` | `events`: array of `{"id", "commit", "handle", "event", "payload", "queued", "saw"}`; `id`, `handle` and `event` are required, `payload` is an array of wire values | `ui-deliver`. Ids are positive integers that grow per view in the order of first sending; a retry keeps its id |
+| `ack` | optional `commit`, `results` | the view has applied every frame up to `commit` and holds the result of every event with id up to `results` |
+| `resync` | optional `commit` | the view asks for the frame from that commit; without it, for the tree |
+| `facts` | `facts`: array of `[name, value]`, wire values; a null value retracts | `ui-set-view-fact` for each, in order |
+| `bye` | | closed on purpose: `ui-detach-view` |
+
+*Run to view.*
+
+| Type | Keys | Meaning |
+|------|------|---------|
+| `welcome` | `version` (`[major, minor]`), `run` (the run id, a string), `view` (the id), `class`, `commit` (the run's commit); optional `root` | the answer to an accepted `hello` |
+| `refused` | `reason`; optional `versions` (the majors the run speaks), `text` | the answer to a refused `hello`, or to anything sent before one. The run end closes the channel after it. Reasons in 1.0: `version`, `denied`, `token`, `ended`, `malformed`, `not-attached` |
+| `frame` | `kind` (`tree`, `ops`, `end`), `commit`, `ops`, `seen`; optional `from`, `keys`, `rules` | one frame of UV. `from`: the commit the ops start after, absent for `tree`. `seen`: the highest event id of this view that the run had judged when it handed the frame over, 0 for none. `keys`: `[[handle, key], …]`, one pair for each `create` of the frame, in order. `rules`: the offline table (below), in every `tree` frame and in an `ops` frame when the table differs from the last one this view was sent |
+| `results` | `results`: array of `{"id", "status", "reason", "text", "current"}`; `id` and `status` are required | one per event of an `events` message, in order. `text` and `current` are `ui-explain`'s for a refused event |
+| `link` | `link` (`detached`); optional `reason` (`closed`, `ended`) | the run gave the view up. The run end closes the channel after it |
+
+*Both ways.*
+
+| Type | Keys | Meaning |
+|------|------|---------|
+| `restoration` | `entries`: array of `[key-path, [name, value, …]]`; optional `replace` | view to run: `ui-report-restoration`. Run to view: the record the run holds for the view id. In Lisp an entry is `(key-path . plist)`, the shape of `ui-restoration` |
+| `ping`, `pong` | optional `n` | liveness. A `pong` echoes the `n` of its `ping` |
+| `error` | `reason` (`unknown-message`, `malformed`); optional `of` (the type named), `text` | a notice. The connection goes on |
+
+Example, the first frame of the conformance program (props shortened):
+
+```json
+{"type":"frame","kind":"tree","commit":1,
+ "ops":[["create",1,"ui-protocol:window",["title","Conformance", …]],
+        ["create",2,"ui-protocol:text-input",["name","name", …,"on-change",[{"$kw":"name"}], …]],
+        ["insert",1,2,0], …, ["insert",0,1,0]],
+ "seen":0,
+ "keys":[[1,"w"],[2,"name"],[3,"save"],[4,"count"],[5,"ask"]],
+ "rules":[{"handle":2,"event":"change","offline":"queue"},
+          {"handle":3,"event":"click","offline":"block"},
+          {"handle":5,"event":"click","offline":"queue"}]}
+```
+
+**The rules table** of a frame is `(ui-view-offline-rules run view)` as an array of objects `{"handle", "event", "offline"}`, in the table's order. It is the offline rule table for a view that cannot run Datalog. A later minor adds keys to the objects; a 1.0 view ignores them.
+
+**Version rule.** A version is `major.minor`; this is 1.0. `(wire-versions)` → `((1 0))`.
+
+- `hello` lists the majors the view speaks. The run picks the highest it speaks too and answers `welcome` with its own `[major, minor]`. With none in common it answers `refused`, reason `version`, with `versions`.
+- Within a major a later minor only adds: optional keys, message types, reasons. A receiver ignores a key it does not know and answers a type it does not know with `error unknown-message` (`of` the type) and goes on. A change that a 1.0 end could not ignore is a new major.
+- `make-wire-endpoint` and `make-wire-view` take `:versions` (majors, default `(1)`).
+
+**Admission: which message, when.** What an end does with an inbound message depends on its state and the message's type. That table is a logic-protocol rule set, data as ui-protocol's event rules are, evaluated on `logic-protocol:*logic-backend*`. `(wire-admission-rules)` → a fresh list of `(logic-protocol:rule HEAD :- BODY …)` forms; `make-wire-endpoint` and `make-wire-view` take `:admission-rules`.
+
+- Facts per message: `(:end :run | :view)`, `(:state STATE)`, `(:message TYPE)` for a type of the table, `(:known TYPE)` for each type that travels towards this end, `(:malformed)` when the text did not decode. A type the table lacks gives no `:message` fact.
+- The rules derive `(:verdict RANK ACTION REASON)`; the lowest rank wins. Actions: `:handle`; `:notice` (send `error` with REASON, go on); `:refuse` (send `refused` with REASON and close); `:drop`. The reason of `:handle` and `:drop` is `:none`. The default rules use ranks 10 to 50; a program's rule with a lower rank overrides them.
+- States. Run end: `:handshake` (before an accepted hello), `:attached`, `:closed`. View end: `:connecting` (hello sent), `:connected`, `:away`, `:detached`.
+- `(wire-admission-table &optional rules)` → the resolved table, `((END STATE WHAT ACTION REASON) …)`: for each end, each of its states in the order above, each type in the order of the message table and then `:unknown` and `:malformed`; REASON is NIL for `:none`. 119 rows. It is the `admission` member of `protocol.json`.
+
+| End, state | Message | Verdict |
+|------------|---------|---------|
+| run, `:handshake` | `hello` | handle |
+| run, `:handshake` | malformed | refuse `malformed` |
+| run, `:handshake` | anything else, known or not | refuse `not-attached` |
+| run, `:attached` | a type that travels to the run, but `hello` | handle |
+| run, `:attached` | `hello` (a second one on a channel) | notice `malformed` |
+| run, `:attached` | a type that travels to the view only, or unknown | notice `unknown-message` |
+| run, `:attached` | malformed | notice `malformed` |
+| view, `:connecting` | `welcome`, `refused` | handle |
+| view, `:connecting` | anything else | drop |
+| view, `:connected` | a type that travels to the view, but `welcome` and `refused` | handle |
+| view, `:connected` | `welcome`, `refused` | notice `malformed` |
+| view, `:connected` | a type that travels to the run only, or unknown | notice `unknown-message` |
+| view, `:connected` | malformed | notice `malformed` |
+| run `:closed`; view `:away`, `:detached` | anything | drop |
+
+A peer's bad message is never a condition on the UI thread. It is answered as data.
+
+**The run end.**
+
+| Name | Does |
+|------|------|
+| `(make-wire-endpoint run &key run-id authenticate versions admission-rules)` | → a `wire-endpoint` for RUN |
+| `(wire-endpoint-run endpoint)`, `(wire-endpoint-run-id endpoint)` | the run; the run id, a string. The default differs between runs, also of one name. It is no secret |
+| `(wire-accept endpoint channel)` | any thread → a `wire-connection` in state `:handshake` |
+| `(wire-pump connection)` | UI thread → the number of messages handled: writes what is queued, handles every message now readable, writes again |
+| `(wire-serve connection)` | → the connection. Starts a reader thread that hands each message to the run with `ui-run-enqueue-call`; frames the connection owes are written when they are made. For a run with a loop |
+| `(wire-connection-state connection)` | `:handshake`, `:attached` or `:closed` |
+| `(wire-connection-view connection)` | the view id, or NIL before the attach |
+| `(wire-connection-capabilities connection)` | the hello's `capabilities` as a plist with keyword keys in name order, values wire values |
+| `(wire-endpoint-connections endpoint)` | the connections not closed |
+| `(wire-view-acked endpoint view)` | → the commit and the result id the view acknowledged last, as two values: NIL and 0 before any ack, NIL and NIL for a view the endpoint did not attach. Neither goes back |
+| `wire-transport` | the `ui-transport` subclass. One per view id, kept across channels |
+
+- **Attach.** An accepted `hello` goes through these steps in order.
+  1. `authenticate`, a function of the hello plist, returns a principal `(kind name)`, a name string (the person of that name), `T` (accepted with no principal: the view gets the run's default, and the hello's own claim is not taken) or NIL: `refused token`. What the function returns wins over the hello's `principal`. Without the function the hello's `principal` is taken as it is, and the run's default when it has none. The token travels in `hello` only: never in a URL, a log, a `text` or a condition's report. An endpoint that faces a network must be given `authenticate`; without it every claim is trusted, which is right for a channel in one process or on loopback.
+  2. The run has ended: `refused ended`.
+  3. `view` names a view this endpoint attached, the run has not given it up, and `run` is absent or is this endpoint's run id: a **return**. It is allowed only when the principal equals `(ui-view-principal run id)`, else `refused denied`. A view id of the run that this endpoint did not attach (a headless view, a backend's page) is `refused denied`. The old channel of the view, if any, is closed with no message; a view that was still connected is away first (`ui-view-away`), so a second channel takes a view over. Then `(ui-view-back run id :commit N)` with the hello's commit, or without it the commit the view acknowledged last. The view keeps its class, root and transport; the hello's are ignored.
+  4. Else a **new view**: `ui-attach-view` with the hello's `view`, `class`, `root`, the principal and a new `wire-transport`. A hello whose `run` is another run's id is always a new view, with an id of the run's choosing when the run has the one it names. `ui-view-denied` is `refused denied`; an id the run gave up is `refused denied` with a text that says the id is not used again.
+  5. `welcome` is written before the frame that the attach or the return pushes. After that frame comes `restoration`, when the run holds a record for the id that is not empty. What the view noted while it was away reaches the run after that.
+- **Frames.** `transport-frame` never blocks: the frame is encoded and queued, and written in order. `from` is the commit of the last frame handed to this view. An `:end` frame is `frame end`, then `link detached` with reason `ended`, then the channel is closed.
+- **Link.** `transport-link :detached` (the program closed the view, the away timeout passed): `link detached` with reason `closed`, then the channel is closed. `:away` and `:connected` send nothing. A channel that reads `:eof` without a `bye`: `ui-view-away`. `bye`: `ui-detach-view`, and no `link` message follows it.
+- **Events.** `events` → `ui-deliver` with the keys each event has, then `results`, with `ui-explain`'s `:text` and `:current` on each refusal. The `results` message is written before any frame made after the delivery: a view has the result of event N no later than the first frame whose `seen` is N or more.
+- **Acks, the cap on remembered results** (UD decision 9). `ack results N`: the endpoint keeps N per view as a watermark. An event with an id at or below it is not delivered again; its answer is `{"id": …, "status": "refused", "reason": "acked"}`. At most once holds without the run remembering. `ack commit N` is kept for a return without a commit.
+- **Resync.** `resync` → the frame that `(ui-resync run commit :view view)` answers, with `from` the commit asked when its kind is `ops`.
+- **Restoration and facts.** `restoration` → `ui-report-restoration`; `facts` → `ui-set-view-fact` for each pair. An entry the run rejects is answered `error malformed`, and the run goes on.
+- **Access.** The run's `:view-access` decides, as for any view: a read-only view's events are refused `denied`; `:none` is `refused denied` at the attach.
+- **Errors.** Nothing a peer sends signals out of `wire-pump`. A `channel-send` that fails closes the connection and leaves the view away.
+- A connection still in `:handshake` when the run ends is refused `ended` at its next pump.
+
+**The view end.** `wire-view` is the reference view: what a view in another language implements, written once in Lisp. It uses the wire only, with no call into the run, and is the peer of the run end's tests.
+
+| Name | Does |
+|------|------|
+| `(make-wire-view &key id class root principal token versions capabilities reports admission-rules)` | → a `wire-view`, link `:away`. CLASS defaults to `:full`. REPORTS: an alist of event and the prop it reports, as `((:change . :value))`; default none |
+| `(wire-view-connect view channel)` | sends `hello`, with the view's id, commit and run id when it has them; link `:connecting` |
+| `(wire-view-pump view)` | → the number of messages handled: everything now readable. A pump that applied a frame or took a result ends with one `ack` |
+| `(wire-view-id view)`, `(wire-view-link view)`, `(wire-view-commit view)`, `(wire-view-run-id view)`, `(wire-view-version view)` | the id, the link, the commit, the run id and the version `(major minor)` of the last `welcome`; NIL before one |
+| `(wire-view-tree view)` | the view's own tree, in the shape of `stack-ui-headless:ui-snapshot`: `((class key props children) …)` |
+| `(wire-view-frames view &key clear)` | the frames applied, `(kind ops commit)` each, the ops as Lisp ops |
+| `(wire-view-rules view)` | the offline table, `((handle event rule) …)` |
+| `(wire-view-fire view key-path event &rest payload)` | the user acts on a node → a plist (rule 3) |
+| `(wire-view-outbox view)`, `(wire-view-results view &key clear)`, `(wire-view-resend view id)` | the events that wait for the link; the results taken, as plists; an event sent again under its id |
+| `(wire-view-note view key-path state)`, `(wire-view-restoration view)` | notes restoration state for a node (a plist; sent as `restoration`); the record the run sent last |
+| `(wire-view-set-fact view name value)` | sent as `facts` |
+| `(wire-view-close view)` | `bye`; link `:detached` |
+| `(wire-view-refusal view)` | the last `refused` message as a plist, or NIL |
+
+The rules a view follows. Each is a line of the specification, with a test or a script.
+
+1. **Frames.** A `tree` frame replaces the tree. An `ops` frame is applied when its `from` is the view's commit. One whose `commit` is at or below the view's is dropped. Any other is dropped and the view sends `resync` with its commit, once until a frame applies. After a frame the view's commit is the frame's. `end`: applied; link `:detached`.
+2. **No echo.** Applying an op never makes an event.
+3. **Fire.** Connected: the next id, the view's commit, sent at once → `(:id N :status :sent)`. When REPORTS names a prop for the event, the view's tree takes the first payload value for it. Away: the offline table decides for (handle, event): `queue` → the outbox, `(:id N :status :queued)`; `drop` → `(:status :dropped)`; `block` → `(:status :blocked)`; no row: queue. A connected view that finds its channel closed when it fires is away first. No node at the key path: `wire-error`, reason `:missing`. A detached view: `wire-error`, reason `:detached`.
+4. **Ops wait behind unacknowledged input** (O11). While an event that reported a prop of a node has no result, a value for that prop from a frame whose `seen` is below the event's id (a `set`, or the `create` of a tree frame) is recorded and not shown: `wire-view-tree` keeps the view's own value. A result `applied` drops what was recorded. A refusal shows it. A frame whose `seen` is at or above the id applies as usual.
+5. **Link.** `:eof` on the channel, or a send that fails: link `:away`; the tree stays. `wire-view-connect` with a new channel says `hello` with `view`, `commit` and `run`.
+6. **On return**, after `welcome` and its frame: `facts` (the last value per name) and `restoration` (the last state per key path) noted while away; then one `events` message with the events that were sent and have no result, under their ids, followed by the outbox in order with `queued` true.
+7. **A new run** (O17). A `welcome` with a run id other than the one the view had: handles and commits of the old run mean nothing. The view takes the tree. Each event without a result gets the local result `(:id N :status :refused :reason :gone)`. Each outbox event is addressed again by the key path its node had in the old tree: a node of the same class at that key path in the new tree gets the event under its new handle, with no commit; else the event gets the local result `:gone`. Nothing is dropped without a result.
+8. **Refusal.** `refused` signals `wire-refused` from `wire-view-pump`, with the restarts `continue` (the view stays `:detached`; `wire-view-refusal` has the message) and `use-value` (a new list of majors: the view says `hello` again at once when the channel is open).
+9. **Acks.** One `ack` after the messages a view handled together, when a frame was applied or a result taken. `commit` is the view's commit; `results` is the highest id N such that the view holds a result for every id up to N, 0 for none. Both keys are always written.
+10. **`link detached`** is final: link `:detached`. A view never sends `saw` in 1.0.
+
+**Conditions.**
+
+| Condition | Readers | Restarts |
+|-----------|---------|----------|
+| `wire-error` (an `error`) | `wire-error-reason`, `wire-error-text` | |
+| `wire-encode-error` | `wire-error-datum` | `use-value` |
+| `wire-decode-error` | `wire-error-source` | `use-value` for an unknown symbol |
+| `wire-channel-closed` | `wire-error-channel` | |
+| `wire-refused` (the view end) | `wire-error-versions` | `continue`, `use-value` |
+
+Inside the run end a refusal is data.
+
+**The conformance program** (`conformance-program`, in `ui-wire/conformance`). A run end in another language implements the same program to run the run scripts.
+
+- Model: a name (a string, empty at first), a count (0), whether it is asking, whether the save handler is swapped.
+- View: a `window` keyed `"w"`, title `"Conformance"`, with these children in order: a `text-input` keyed `"name"` (name `"name"`, the value the model's name, `:on-change (:name)`); a `button` keyed `"save"` (label `"Save"`, `:on-click :save`, or `:save-again` when swapped; enabled when the name is not empty); a `text` keyed `"count"` showing the count in decimal; a `button` keyed `"ask"` (label `"Ask"`, `:on-click :ask`); and, while asking, an `alert` keyed `"alert"` (text `"Sure?"`, `:on-close (:answered)`). Handles: window 1, name 2, save 3, count 4, ask 5, alert 6.
+- Messages: `(:name S)` and `(:rename S)` set the name; `:save`, `:save-again` and `(:bump)` add 1 to the count; `(:swap)` swaps the save handler; `:ask` starts asking; `(:answered …)` stops it; `:quit` ends the run.
+- Offline rules: `:block` for `:click` on `("w" "save")`.
+- `(make-conformance-run &rest options &key run-id authenticate versions admission-rules &allow-other-keys)` → a headless run of the program and its endpoint, as two values. The other keys are `make-headless-ui`'s.
+
+**The conformance suite.** Data files under `tests/conformance/`, JSON with LF line ends, static files of `ui-wire/conformance`.
+
+- `protocol.json`: `wire`, `version`, `messages` (the message table), `reserved`, `reasons`, `admission` (the resolved table). A test holds it equal to what the functions return.
+- `run/*.json`: 25 scripts for an implementation of the run end; the suite plays the view. `view/*.json`: 15 scripts for an implementation of the view end; the suite plays the run.
+
+A script is `{"name", "end": "run" | "view", "about", "setup", "steps"}`. `setup` (optional) says how the end is made: for a run `view-access`, `token` (the run accepts only a hello with this token), `away-timeout`, `commit-history`; for a view `id`, `class`, `principal`, `token`, `versions`, `reports` (`[[event, prop], …]`). A step is one of:
+
+| Step | Means |
+|------|-------|
+| `{"send": MESSAGE}` | the suite sends the message to the end under test. A JSON string is sent as it is |
+| `{"expect": PATTERN}` | the next message from the end under test matches |
+| `{"expect-none": true}` | nothing is waiting |
+| `{"expect-closed": true}` | the end under test closed the channel |
+| `{"do": OP, …}` | the harness does something outside the wire. Run: `message` (`message`, a wire value for the program), `advance` (`seconds`), `quit`. View: `fire` (`path`, `event`, `payload`), `resend` (`id`), `note` (`path`, `data`), `fact` (`name`, `value`), `close`. Both: `break` (the channel drops), `connect` (a new channel) |
+| `{"state": {…}}` | the harness reports its state and the keys named match: `link`, `commit`, `run`, `view`, `outbox` (ids), `results`, `rules`, `values` (`[key-path, prop, value]` each), `missing` (key paths with no node) |
+
+In a pattern `{"$any": true}` matches anything; `{"$bind": "x"}` matches and remembers; `{"$ref": "x"}` is the remembered value, also in `send`; `null` also matches a key that is not there; an array matches in full; keys the pattern leaves out are not compared.
+
+| Name | Does |
+|------|------|
+| `(conformance-scripts &key end)` | → the pathnames of the scripts, of one end (`:run`, `:view`) or of both |
+| `(run-conformance-script script &key harness)` | plays one script (a pathname, or a decoded script) → a report. Without HARNESS the reference end of this image is under test. The runner stops at the first step that fails |
+| `(conformance-report-passed-p report)`, `(conformance-report-failures report)`, `(conformance-report-script report)` | whether it passed; the failures, `(:step N :expected … :got …)` each, steps counted from 0; the script's name |
+| `(conformance-connect harness)` | generic function → the suite's end of a new channel to the end under test |
+| `(conformance-break harness)` | generic function: the channel drops |
+| `(conformance-do harness op step)` | generic function: a `do` step; OP is its name, a string, STEP the decoded step |
+| `(conformance-state harness)` | generic function → the state, as a JSON object |
+| `(conformance-settle harness)` | generic function: the end under test handles what it has been sent |
+| `(conformance-close harness)` | generic function, called when the script is over. The default does nothing; the reference run harness stops its run |
+
+The scripts. Run end: `attach-tree`, `events-results`, `at-most-once`, `ack-watermark`, `ops-frames`, `empty-frame`, `resync`, `break-return`, `queued-stale`, `end-frame`, `version-refused`, `not-attached`, `unknown-message`, `malformed`, `second-hello`, `denied`, `denied-attach`, `token`, `restoration`, `facts`, `bye`, `away-timeout`, `other-run`, `return-principal`, `take-over`. View end: `hello`, `tree-then-ops`, `gap-resync`, `fire-ack`, `away-outbox`, `return-replay`, `new-run`, `held-set`, `no-echo`, `end`, `refused-version`, `unknown-message`, `connecting-drop`, `link-detached`, `reports`.
+
+**The differential test.** A wire view over a memory channel and a headless view of the same class on the same run: after every step of a session (events from each, program messages, a drop and a return of both) their trees are equal, and the same event gets the same result. The headless view is the reference.
+
+**Relation to ui-spec.** ui-spec 0.1.0's own suite was run on ui-protocol 0.7.0 with spec-protocol 0.2.1 (2026-12-25): 29 tests passed, every frozen trace conforms, and the fresh-simulation test was skipped because quint was not installed. No `spec-test` is part of this contract all the same. ui-spec exports its driver (`make-headless-driver`, `driver-run`, `driver-view`, `driver-stop`) and no way to replay the traces through another kind of view: the step mapping, the desk program and the attach are internal and call the headless view. A wire driver would be a private copy of them. The differential test carries the weight until ui-spec has that seam.
+
+### UW contract decisions
+
+| # | Decision | Instead of / why |
+|---|----------|------------------|
+| 1 | The wire is a layer of its own, in its own repository `egao1980/ui-wire`, on ui-protocol's exported names only (open question 20) | A part of ui-protocol. The run engine does not need JSON, channels or a second implementation of a view; a backend and a view in another language need exactly these. The public interface was enough for all of 1.0 but what is listed under "must add" |
+| 2 | JSON, through json-protocol only, on any backend | A private encoder, or a pin on jzon. ui-wire depends on json-protocol and not on a backend system: the built-in backend writes the same text, and a program that loads jzon gets jzon |
+| 3 | One value table, with tagged objects (`$kw`, `$sym`, `$int`, `$ratio`, `$char`, `$cons`, `$vec`) | Printed Lisp in strings. A view in another language reads values without a Lisp reader; a string stays a string |
+| 4 | Fixed positions are plain names; everything else is a wire value | Tagging every keyword. `"kind":"tree"` is what a non-Lisp view expects; a handler or a payload keeps its exact Lisp value |
+| 5 | A peer cannot make symbols or packages; keywords are interned | Interning what arrives. A symbol table that grows with input is a leak and a way into the image |
+| 6 | Ops are arrays, one to one with ui-protocol's, props as a flat array | Objects per op. The order of props is kept and the frame is short |
+| 7 | Node keys travel in the frame's `keys`, a pair per `create` | Keys inside the `create` op, as the draft's example had. ui-protocol's `create` has no key; keeping the ops one to one keeps `wire-op` a mapping, and a view needs the keys for O17 and for restoration |
+| 8 | The message set of 1.0: fifteen types; `call`, `reply`, `cancel`, `module`, `bulk` reserved | Fewer with flags. Each type has one meaning and one direction, but `restoration`, `ping`, `pong`, `error` |
+| 9 | A message is written with `type`, the required keys, then the optional keys, in the table's order | The order of the plist. The conformance scripts compare decoded messages, and the Rove tests compare exact text: one order makes both possible |
+| 10 | `restoration` is one type both ways, with `entries` | Two shapes (`entries` up, `record` down). One encoder, one table row |
+| 11 | An optional key is absent, not null; `rules`, `saw` and `current` are the exceptions | Null and absent as two meanings everywhere. An empty offline table, a value seen as NIL and a current value of NIL are real values |
+| 12 | An unknown type decodes to `(:type "name")`; reasons and statuses are open sets; a frame's kind and a link's state are closed | An error for an unknown type. A later minor's message must reach the admission rules, which answer it; and a name from a peer is not interned as a type |
+| 13 | Version: majors in `hello`, the highest in common, minors only add | A single number compared for equality. A 1.0 view keeps working on a 1.3 run |
+| 14 | Admission is logic-protocol rules, data, with a resolved table of 119 rows in `protocol.json` | A `cond` over states and types (rule **rules-and-logic**). A program can change a verdict with a rule; a view in another language reads the table |
+| 15 | The channel is a seam of four generic functions; a memory pair and JSON Lines over streams are built in | A socket in ui-wire. Each transport's system owns its channel class; the wire is the same over all of them |
+| 16 | One `wire-transport` per view id, kept across channels | One per connection. `ui-view-back` keeps the view's transport, so a returning view is the same view to the run |
+| 17 | A frame carries `from` and `seen` | The commit alone. `from` lets a view see a gap without counting; `seen` is what O11 needs |
+| 18 | Acks are a watermark at the endpoint: an id at or below it is answered `acked` and not delivered | Forgetting the results inside the run, which ui-protocol does not export. The watermark is exact and needs nothing of the run; the run's memory still grows until it can forget |
+| 19 | A return is for a view this endpoint attached, with the same principal, on the same run | Any id the run has. A page must not take over a headless view or another person's view; a hello that names another run's id is a new view (O17) |
+| 20 | `authenticate` takes the hello and returns a principal, a name, `T` or NIL; the token is in `hello` only ([ui-backend-webview#1](https://github.com/egao1980/ui-backend-webview/issues/1)) | A token in the URL. A URL is logged and shared. Without `authenticate` the claim is trusted: stated, and right only off the network |
+| 21 | The offline rules are objects `{"handle", "event", "offline"}` | Triples. A later minor adds the target prop and a rate rule as keys |
+| 22 | Of [cl-stack#1132](https://github.com/egao1980/cl-stack/issues/1132) the wire takes restoration both ways and fact reports | The hand-off push. A record given to a view by a hand-off reaches the backend only (`backend-view-restoration`), not a transport: the view gets it at its next return |
+| 23 | On a return the run sends the record it held when the view came back; what the view noted while away arrives after | Merging first. The run's record is what the hand-off left; the view's own notes are newer and it has them |
+| 24 | O11 is in: a value is held behind an event without a result, dropped when the event is applied, shown when it is refused | The draft's rule (shown when a frame with `seen` at or above the id arrives). After `applied` the view's value is the run's; showing the held one would put back an older value |
+| 25 | A view names the prop an event reports with `:reports` | Reading it from the offline table, which does not have it. A 1.0 view therefore never sends `saw` and does not coalesce queued value changes |
+| 26 | O17 is in: the run id in `welcome` and `hello`; a new run re-addresses the outbox by key path and class | Dropping the outbox. Every event gets a result, some of them local (`gone`) |
+| 27 | A gap is answered with one `resync`; a frame at or below the view's commit is dropped | A resync per frame. Frames already on the way would each start another |
+| 28 | `link detached` has the reasons `ended` and `closed`; no `link` after a `bye` | A `timeout` reason. `transport-link` does not say why a view was given up |
+| 29 | A refusal is a condition at the view end (`wire-refused`, with `continue` and `use-value`) and data at the run end | A condition on the UI thread for a peer's message |
+| 30 | `wire-serve` hands messages to the run with `ui-run-enqueue-call` from one reader thread | A lock around the run. The run's own thread rule stays the only one |
+| 31 | The conformance suite is JSON scripts with a small step language, a harness protocol of six generic functions, and one specified program | Tests in Lisp only. The issue asks for a suite any implementation runs; the Lisp ends pass the same files |
+| 32 | No trace replay from ui-spec in this slice | A private copy of ui-spec's driver (see Relation to ui-spec) |
+| 33 | **Deferred, with the reason.** O12 (rate rules), `saw` and coalescing of queued changes: the offline table lacks the target prop and the rate rule. View services (F14), O15 and `query`: ui-protocol has no call that waits for a view's answer. The module (UE) and the bulk channel: no need stated. The hand-off push: decision 22. Each has a reserved type or an optional key ready | None changes a 1.0 message |
+
+What ui-protocol, the backends and ui-spec must add (issues to file; none is worked around in ui-wire):
+
+- **ui-protocol:** the prop an event reports and a rate rule per handler, in `ui-view-offline-rules` or beside it (for `saw`, coalescing, O12; it replaces `:reports`); a way to forget the remembered results of a view's events up to an id (the cap of UD decision 9); a transport call when a hand-off gives a view a restoration record; a hook for the end of a run that does not need a view ([ui-protocol#37](https://github.com/egao1980/ui-protocol/issues/37)); view services and `query` (F14).
+- **ui-backend-webview** ([#4](https://github.com/egao1980/ui-backend-webview/issues/4)): its page protocol as a `wire-channel` (SSE out, POST in) that speaks these messages, and the page as a view that passes `view/*.json`.
+- **ui-spec** ([#2](https://github.com/egao1980/ui-spec/issues/2)): the wire in the model (acks and the watermark, `from` and `seen`, the run id); and a replay driver that is generic in how a view is attached and driven, so the frozen traces run over the wire.
+- **The owners of transports** (ws-protocol, http): a `wire-channel` subclass each.
+
+### Tests (slice UW)
+
+113 tests in one package, `ui-wire/tests`. They use exported names only.
+
+| Suite | Checks |
+|-------|--------|
+| `value-test` | each row of the value table both ways; names; floats; uninterned symbols; the round trip; what has no wire form and `use-value`; objects that are no tagged form; symbols and packages that do not exist; each op as its array; ops that are none; the ops of every gallery program |
+| `message-test` | each message type as its exact text and back; the table as data; key order; unknown keys; null and absent; capabilities; an unknown type; what is no message; open reasons; encode errors |
+| `admission-test` | the rules as data; the resolved table against the table above; rows by hand; a program's rule; an endpoint and a view that follow rules they were given |
+| `channel-test` | a memory pair: order, both ways, close and `:eof`, a closed send, the timeout, two threads; a stream channel as JSON Lines |
+| `endpoint-test` | the run id; attach, with id, class and root; `welcome` before the tree; `keys` and `rules`; `from` and `seen`; results with explanations; at most once; the watermark; resync; away on `:eof`; return with and without a commit; a return's class and root; the principal check; a view the wire did not attach; take-over; `authenticate` and the token; `:view-access`; versions; restoration and facts; `bye`; a view the program closes; the end, also for a pending handshake; nothing signals from the pump; a failed send; a prop with no wire form; `wire-serve` from a thread |
+| `view-test` | each rule of the view end against a scripted peer: hello, welcome and tree, frames that fit and do not, no echo, fire, `:reports`, results and acks, resend, O11, away and the offline table, a closed channel, the return, a new run, `end`, `link detached`, refusal and its restarts, admission, notes and facts, close, no `saw` |
+| `session-test` | a wire view against an endpoint: attach and follow; the offline story of the UD brief end to end; a queued event made stale by someone else; at most once across a broken link; a view that outlives its run; the end; a refused view; the differential test |
+| `conformance-test` | the script files and their shape; every run script and every view script against the reference ends; the report; no run left behind; a harness that never answers and a wrong expectation, each named by its step; patterns; `protocol.json` against the functions; the conformance program; the options of the conformance run |
+| `condition-test` | the types, the readers, the report; what the wire signals with which reason and restart; a refusal at the run end is a message |
+
 ## Webview backend rules (U1)
 
 From the CLOG read-through (decision 12):
@@ -3020,7 +3351,7 @@ Added 2026-12-12 (no efforts estimated yet):
 | **UF** | `ui-protocol/forms` | U1; schema-protocol |
 | **UD** | ui-protocol 0.4.0 ([UD contract](#ud-contract)): the async, distributed and offline rules in the run engine: views with ids, classes and link states (`:connected`, `:away`, `:detached`), `view-event`, the outbox contract (`ui-deliver`: event ids, base commits, at most once, a result for every event, the event rules as a logic-protocol rule set), offline rules, numbered commits and `ui-resync`, `:away-timeout` and the cancel forms, the headless views that script it; ui-protocol#14. Before UV, which builds on its view list | U0; logic-protocol, logic-backend-datalog |
 | **UC** | First part (= command.md K0, [cl-stack#1095](https://github.com/egao1980/cl-stack/issues/1095)): `command-protocol` 0.1.0: declarations, groups, enabling, parse and unparse, pending-argument state. Second part (the ui half of command.md K3): `:command` on `menu-item` and `button`, the command palette, and command actions in the agent tree | First part: schema-protocol, policy-protocol; no ui-protocol. Second part: the first part and U0. Before UT, which uses it |
-| **UW** | the wire contract (F15) as a written, versioned spec with a conformance suite any view implementation runs; view services (F14) | UD |
+| **UW** | the wire contract (F15) as a written, versioned spec with a conformance suite any view implementation runs. Contract written, not built: wire 1.0 in [`egao1980/ui-wire`](https://github.com/egao1980/ui-wire) ([UW contract](#uw-contract), [cl-stack#1104](https://github.com/egao1980/cl-stack/issues/1104)), with acknowledgements, O11 and O17. View services (F14), O12 and O15 follow in a later minor of the wire ([UW contract decisions](#uw-contract-decisions) 33) | UD, UV |
 | **UL** | ui-protocol 0.6.0 ([UL contract](#ul-contract)): re-parenting by run key (`run-key`, F1), a reconciler that is linear in the siblings, restoration records with `ui-hand-off` and `backend-view-restoration` (F5), the windowed `collection` with the `:range` event, `ui-row` and `:outside-window` (F11), `choose` with view facts, view rules and choose rules as logic-protocol rules, and `ui-choices` (F12), the `:catalog` gallery program; ui-protocol#29, ui-protocol#32. **UL.2** ([cl-stack#1132](https://github.com/egao1980/cl-stack/issues/1132)), on UV: the per-view parts (a choice per view, a window per view, an echo per view for rows) | UD, UR; logic-protocol. UL.2: UV |
 | **UX** | A2UI bridge (F16); MCP Apps out and in (O27) | UW; ag-ui-protocol, schema-protocol-json; lisp-mcp |
 
@@ -3093,7 +3424,7 @@ From [§8](../research/native-ui.md#8-risks), plus what this design adds:
 17. **`query` with several views:** is "the view that caused the message, else the first attached" the right default, or should a program name the view? **Proposed by the [UV contract](#uv-contract) (decisions 23, 24):** both: a program may name the view; else the view that caused the message, when it shows the node; else the display; else the first attached. The order is a rule set a program can change (`ui-request-view`).
 18. **Outbox cap:** should a program be able to cap a view's outbox (count or age)? Uncapped by default.
 19. *(closed: local state is held by a local model; views need no rule evaluator of their own. Since decision 26 the local model's program may, when needed, be a WebAssembly module a browser view is handed: [View-side logic in WebAssembly](#view-side-logic-in-webassembly).)*
-20. **Wire contract (F15):** part of ui-protocol, or a layer of its own between the protocol and the backends?
+20. **Wire contract (F15):** part of ui-protocol, or a layer of its own between the protocol and the backends? **Answered by the [UW contract](#uw-contract) (decision 1):** a layer of its own, [`egao1980/ui-wire`](https://github.com/egao1980/ui-wire), on what ui-protocol exports. What the wire could not do through the public interface is listed there as additions for ui-protocol.
 21. **A2UI bridge (F16):** which direction first: our tree out to A2UI renderers, or agent-made A2UI surfaces in as UI parts?
 22. **Left open by the open-source library check** (O1–O27 themselves are decision 24):
     - **Order:** which UN nodes come before U1: all, or the ones the gallery tool windows need (`tree`, `scroll`, `split`, `progress`, `image`)?
