@@ -16,7 +16,7 @@
 Brief: [logging.md](../capabilities/logging.md).
 
 ```lisp
-(cl-repo:load-system "log-backend-log4cl" :version "0.1.1")
+(cl-repo:load-system "log-backend-log4cl" :version "0.2.0")
 (cl-repo:load-system "sexp-protocol" :version "0.2.2")  ; for structured :sexp
 ```
 
@@ -31,6 +31,8 @@ Brief: [logging.md](../capabilities/logging.md).
 (stack-log:info "boot" :version "0.1.0")
 ;; 2026-08-05T18:00:00Z INFO COMMON-LISP-USER - boot version=0.1.0
 ```
+
+With no `:stream` or `:file`, records go to **standard error** (the current `*error-output*` at each write), with every backend. Standard output is the wire of a stdio JSON-RPC / MCP server; to log there, pass `:stream *standard-output*`.
 
 ---
 
