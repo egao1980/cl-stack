@@ -604,7 +604,7 @@ The sealed bound of [constraint-logic-backend-datalog#2](https://github.com/egao
 
 **What the owner said.** On the extension (2026-12-24): "3. yes add as an extension protocol that builds on top of logic and optimization" and "we can include optimization based on heuristics too into the design of both protocol". On a search stopped early: "On inexact optimization - have logical checker for "good enough"", "That could be simple interval of values as facts etc", "Acceptance criteria". On a proven solution: "Leave proven alone". On the four comparisons ordering two strings as well: "Confirm it". The owner also said that sealed tests stay as they are, and approved replacing the version pin `the-systems-are-0-2-0` by the pin of the new version in a test-only commit of its own.
 
-Everything else in this section is the lane's reading, for the owner's review. Three decisions the coordinator gave the contract author could not be sealed as written; they are under [Open with the owner](#open-with-the-owner-cl3) with what was sealed instead.
+Everything else in this section is the lane's reading, for the owner's review. Three of the lane's first decisions did not survive the prototype and were decided again by the lane before the seal; they are listed under [Open with the owner](#open-with-the-owner-cl3) so that the review sees them.
 
 ### What CL3 adds
 
@@ -618,6 +618,7 @@ A variable of a rule or a fact may be declared an integer or a Boolean. The decl
 (store-zero-one-backend store) → an optimize-protocol backend | NIL
 (store-optimize store constraints sense expression &key budget) → optimize-protocol solution
 (fact-optimum fact sense expression &key store budget) → optimize-protocol solution
+                                                 ; over the variables x, y for ?x, ?y (item 31)
 ```
 
 and the feature `:integer-elimination` of `constraint-logic-unsupported`. `sense` is `:minimize` or `:maximize`; anything else is a `type-error`. No export of 0.2.0 changes its lambda list or its values.
@@ -634,7 +635,7 @@ and the feature `:integer-elimination` of `constraint-logic-unsupported`. `sense
 ### The canonical form (D3)
 
 7. A fact with no integer variable, after declarations over constants are decided, takes exactly the CL0 path and asks the store exactly what 0.2.0 asks.
-8. **Which variables are integers.** Those declared, and those an equality makes integers: in an equality that, scaled to coprime integer coefficients, has an integer right-hand side and exactly one variable that is not an integer variable, with coefficient 1 or -1, that variable is an integer variable too; repeated until nothing changes. So `y = x + 1` with `x` an integer makes `y` one, and `2y = 2x + 1` does not. (Added to the decision as given: see [Open with the owner](#open-with-the-owner-cl3), item 1.)
+8. **Which variables are integers.** Those declared, and those an equality makes integers: in an equality that, scaled to coprime integer coefficients, has an integer right-hand side and exactly one variable that is not an integer variable, with coefficient 1 or -1, that variable is an integer variable too; repeated until nothing changes. So `y = x + 1` with `x` an integer makes `y` one, and `2y = 2x + 1` does not. (Added to the lane's first decision, which named the unit rule alone: see [Open with the owner](#open-with-the-owner-cl3), item 1.)
 9. **Variables that are not in the pattern are eliminated exactly, or the fact is refused.** Real variables first, by projection of the rows that mention them. Then each integer variable, the first in first-occurrence order that passes one of these: it has one value by its own rows and is substituted; an equality over integer variables only, with an integer right-hand side after scaling and coefficient 1 or -1 on it, defines it, and it is substituted; the **unit rule**: every row that mentions it mentions integer variables only and, scaled to coprime integer coefficients with the right-hand side rounded to the integer the row then means, has coefficient 1 or -1 on it, and it is projected. When none passes: `constraint-logic-unsupported` with the feature `:integer-elimination` and the constraints as given as the form. No approximation and no enumeration in this slice. Why: the projection of the integer points of a set is not the set of integer points of its projection (`x = 2y`: `x` is even), and the store has no congruences. `store-project` has the same law and the same refusal.
 10. **Emptiness is decided over the integer points**, before anything is eliminated. A set that has points and no integer point is `:infeasible`: such a fact is never derived, never a base fact (`:infeasible-fact`), never an answer.
 11. **The two bounds of an integer variable of the pattern are the least and the greatest value it takes**, found by exact search over the constraints as given, and they are always written, also when other rows imply them. A real variable of a fact with integer variables gets the bounds it takes over the integer points, written as CL0 writes bounds. A variable with one value becomes that number in the pattern. An integer and a real variable that are always equal are one integer variable.
@@ -652,7 +653,7 @@ and the feature `:integer-elimination` of `constraint-logic-unsupported`. `sense
     - `store-subsumes-p`: D5 below.
     - `store-bounds`: bounds over the integer points; `:bounds` only when both sides are proven, NIL on a side with no bound; `:infeasible`; otherwise `:budget`.
     - `store-sample`: an integer point, also from a stopped search.
-    - `store-core`: rows that cannot hold together over the integer points; it returns under the store's budget (see Open with the owner, item 2). It is asked of the exact backend.
+    - `store-core`: rows that cannot hold together over the integer points, by `optimize-protocol:infeasible-core` with its `:budget`, the store's budget, handed to each of its searches. It returns under any finite budget. A row is left out only when the rest is proven empty within the budget, so a core may keep a row that a search without a budget would drop; when every search ends, the core is irreducible. When the constraints cannot be proven empty within the budget the values are NIL, NIL (budget 0: always). It is asked of the exact backend. The protocol has no loop of its own over `store-satisfiable-p` for this: `infeasible-core :budget` is optimize-protocol's, and the protocol requires the optimize-protocol release that has it (0.8.0).
     - `store-project`: item 9; the declarations of the variables kept come first.
 18. **Undecided goes where it went in CL0 and CL1:** the status `:budget` or `decided-p` NIL from the store, the `:store` signal in evaluation and in writes, `store-value n` asks again with the budget `n`; unhandled, an evaluation stops and a write of a base fact signals `constraint-logic-undecided`. The budget is handed to each optimize-protocol operation as it is.
 19. **Integer variables with no bound.** Every store question returns under a finite store budget, decided or undecided. With an integer variable that the constraints do not bound, a search may not end on its own (`2x - 2y = 1`); the budget stops it and the answer is undecided.
@@ -679,9 +680,9 @@ and the feature `:integer-elimination` of `constraint-logic-unsupported`. `sense
 ### A search stopped early (D8)
 
 30. Inside the store a stopped search is a witness or nothing (item 17). There is no tolerance anywhere.
-31. `store-optimize` and `fact-optimum` give the caller the answer of the search itself: the solution object the optimize-protocol backend returned, untouched. `:optimal` is proven. `:feasible` has `solution-bound` and `solution-gap` when the search was stopped with a point. Then `:infeasible`, `:unbounded`, `:budget`. "Leave proven alone": nothing is rounded, and a `:feasible` solution is never made `:optimal`. A declaration over a constant that does not hold gives `:infeasible`. Without kinds it is the linear program.
+31. `store-optimize` and `fact-optimum` give the caller the answer of the search itself: the solution object the optimize-protocol backend returned, untouched. `:optimal` is proven. `:feasible` has `solution-bound` and `solution-gap` when the search was stopped with a point. Then `:infeasible`, `:unbounded`, `:budget`. "Leave proven alone": nothing is rounded, and a `:feasible` solution is never made `:optimal`. A declaration over a constant that does not hold gives `:infeasible`. Without kinds it is the linear program. **The variables of the problem solved are not logic variables:** for each variable `?name` of the constraints and the expression, in the order of first occurrence, the problem's variable is the symbol `name`, the name without the question mark, interned in the variable's package. So `solution-value` and `solution-values` are asked and answered with `x` for `?x`. Why: acceptance reads a solution into logic-protocol facts, and its contract says that a name logic-protocol reads as a logic variable cannot be a constant.
 32. `fact-optimum` checks the fact and the expression as `fact-bounds` does (a variable that is not the fact's is `:non-linear`). `fact-bounds` stays exact.
-33. Whether a `:feasible` answer is good enough is the caller's, by acceptance criteria over the status, the bound and the gap. The protocol does not depend on `optimize-protocol/acceptance`, and no sealed case calls it: see Open with the owner, item 3.
+33. Whether a `:feasible` answer is good enough is the caller's, by `optimize-protocol/acceptance:judge` and its own criteria. The protocol does not depend on the acceptance system; its tests do. Sealed: a search stopped at a gap of 1 is accepted by the default criteria, by `*bounded-criteria*`, and by the purposes `(:at-most :gap 0 2)` and `(:at-most :gap 0 1)`; it is refused by `(:at-most :gap 0 1/2)` and by criteria whose goal is `(:status :optimal)`; a proven optimum is accepted by all of these. A stopped search with no bound is an answer and is not accepted by `*bounded-criteria*`. A point the backend gave that is none of the problem's is refused by the criteria, not by the store.
 34. CL3 adds no objective to `query`.
 
 ### constraint-logic-backend-datalog 0.3.0
@@ -703,7 +704,7 @@ As far as can be said before the protocol is built. The conformance additions we
 - Generated: 12 programs against the oracle, 8 programs compared between the two stores.
 - Writes: the CL1 oracle (every write compared with a program made from nothing) on integer points of intervals, 16 generated sequences on programs with kinds and 8 on the schedule.
 
-The whole suite, 433 cases, takes about 15 s on backend 0.2.0 with the prototype, on the lane's machine; the protocol's own 417 cases about 1 s.
+The whole suite, 433 cases, takes about 15 s on backend 0.2.0 with the prototype, on the lane's machine; the protocol's own 420 cases about 1 s.
 
 ### Where we follow or differ (D10)
 
@@ -718,15 +719,17 @@ No source was opened in this lane. Each paragraph is from what the author knows 
 
 - `(:minimize e)` in a query is `fact-optimum` over an answer. The seam is the solution object: status, bound and gap are what acceptance criteria read.
 - An objective over a fact that needed `:integer-elimination` cannot be asked, because the fact is not made. Enumeration or congruences are a follow-up, not CL2's.
-- Acceptance needs [the gap below](#open-with-the-owner-cl3) closed first: `judge` cannot read a solution over logic variables.
+- Acceptance reads the solution as it is (item 31): an objective in a query hands the caller a solution that `judge` takes.
 
 ### Open with the owner (CL3)
 
-No sealed CL0 or CL1 expectation changes beyond the approved version pin; `the-systems-are-0-2-0` in `tests/review2.lisp` is now `the-systems-are-0-3-0`, in a test-only commit of its own. Three of the coordinator's decisions were sealed in another form than given, and are the owner's to confirm:
+Nothing waits for the owner. No sealed CL0 or CL1 expectation changes beyond the approved version pin; `the-systems-are-0-2-0` in `tests/review2.lisp` is now `the-systems-are-0-3-0`, in a test-only commit of its own.
 
-1. **Integers by equality, and elimination by a defining equality** (items 8 and 9). The decision named the unit rule alone. The sealed CL0 conformance helper that replays a proof step ties a premise's variables to the rule's by equalities such as `?a = ?premise-1`, with the rule's variable undeclared; under the unit rule alone such a step is refused, and CL0's law that every proof replays could not hold on a program with kinds. Both additions are exact.
-2. **`store-core` under a budget** (item 17). The decision asked for cores irreducible over the integer problem through optimize-protocol's `infeasible-core`. That function takes no budget, and on an integer problem with `:minimal t` its searches may not end: five rows over two integer variables exhaust the heap ([optimize-protocol#24](https://github.com/egao1980/optimize-protocol/issues/24)). Sealed instead: `store-core` returns under the store's budget; a core is proven empty; a row is left out only when the rest is proven empty within the budget, so a core may keep a row that an unbounded search would drop; with the budget 0 nothing is shown. When every search ends, the core is irreducible as decided.
-3. **Acceptance** (item 33). The decision asked for cases that judge a `:feasible` answer with `optimize-protocol/acceptance:judge`. `judge` refuses a solution whose variables are logic variables ("a fact is a ground atom"), and every variable of a fact is one. Sealed instead: the status, objective, bound and gap of the solution returned, and that it is the backend's object. Cases with `judge` are added when optimize-protocol reads such solutions.
+Three of the lane's first decisions were changed by the lane when the prototype showed they could not hold as written. None was the owner's sentence. They are listed for the review:
+
+1. **Integers by equality, and elimination by a defining equality** (items 8 and 9). The first decision named the unit rule alone. The sealed CL0 conformance helper that replays a proof step ties a premise's variables to the rule's by equalities such as `?a = ?premise-1`, with the rule's variable undeclared; under the unit rule alone such a step is refused, and CL0's law that every proof replays could not hold on a program with kinds. Both additions are exact.
+2. **`store-core` under a budget** (item 17). The first decision asked for cores through optimize-protocol's `infeasible-core`, which in 0.7.1 takes no budget; on an integer problem its searches may then not end (five rows over two integer variables exhaust the heap). That is a gap of optimize-protocol and is closed there: `infeasible-core` gets `:budget`, handed to each solve, and drops a row only when the rest is proven infeasible within it. `store-core` is that function with the store's budget, and the protocol requires the release that has it (0.8.0).
+3. **Acceptance reads the solution** (items 31 and 33). `judge` refuses a solution whose variables are logic variables, as its contract says. So `store-optimize` and `fact-optimum` solve over the names without the question mark, and the sealed cases judge their answers.
 
 ## Slices
 
