@@ -188,6 +188,21 @@ Pure. `parse-command-line` is `(mapcar #'command-line-word-text (command-line-wo
 - UIOP backend (0.5.0): Unix SBCL, ECL and CCL deliver the signal to the direct child with `kill(2)`; SBCL with `:tree t` sends to the group with `killpg(2)`, also after the leader exited, using the same group-lifetime check as tree kill. Signaling a child already reaped does nothing and returns T. Windows: UIOP / SBCL cannot yet launch a child in a new console process group, so delivery signals `process-not-supported`; targeted Ctrl+Break as `:signal :break :tree t` waits for that group. Ctrl+C cannot be targeted.
 - Tests (`process-protocol/tests/tree-test.lisp`: numeric and named signals, force precedence, restart reuse, zero kills on unsupported delivery; `process-backend-uiop/tests/signal-test.lisp`: direct delivery, ignored signal stays alive, grandchild isolation, group delivery live and after leader exit, missing-group continue, signal after reap, Windows unsupported).
 
+### Own environment list, inherited stdio (0.15.0)
+
+[process-protocol#47](https://github.com/egao1980/process-protocol/issues/47), [#15](https://github.com/egao1980/process-protocol/issues/15).
+
+```lisp
+(environment)                         ; → ("PATH=/usr/bin:…" "HOME=…" …), fresh list
+(run cmd :env (cons "TOKEN=x" (environment)) :env-mode :replace)  ; exactly this list
+(run '("vi" "notes.txt") :input :inherit :output :inherit :error-output :inherit)
+(supports-p :inherit-stdio)           ; T where the backend passes the parent's fds through
+```
+
+- `environment`: this process's `NAME=VALUE` strings, the `:base` that `merge-environment` takes. SBCL `sb-ext:posix-environ`, CCL the C `environ`, ECL `ext:environ`, ABCL `System.getenv()`, Miser `miser-sys:environment`; elsewhere `environment-unsupported-error` (operation `:read`, no name).
+- `:inherit` for `:input` / `:output` / `:error-output` (`run`, `launch`): the child gets this process's own stream, a terminal stays a terminal; nothing is captured (`nil` for that stream). Only with `backend-supports-p :inherit-stdio`; `normalize-capture` refuses `:inherit`, so an older backend fails instead of capturing. Backend half: process-backend-uiop#62.
+- Exit hooks are safe from several threads (a concurrency-protocol lock, #26). process-protocol now depends on `uiop` and `concurrency-protocol`.
+
 ---
 
 ## Non-goals
