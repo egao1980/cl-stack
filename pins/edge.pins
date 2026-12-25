@@ -46,7 +46,7 @@
   ("cl-stack-config" "0.3.2")
   ;; CLI / logging / serdes
   ("cli-protocol" "0.4.1")
-  ("cli-backend-clingon" "0.4.0")
+  ("cli-backend-clingon" "0.4.1")
   ("cli-backend-adopt" "0.3.0")
   ("clingon" "0.7.0")
   ("adopt" "1.3.0")
