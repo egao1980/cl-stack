@@ -203,6 +203,22 @@ Pure. `parse-command-line` is `(mapcar #'command-line-word-text (command-line-wo
 - `:inherit` for `:input` / `:output` / `:error-output` (`run`, `launch`): the child gets this process's own stream, a terminal stays a terminal; nothing is captured (`nil` for that stream). Only with `backend-supports-p :inherit-stdio`; `normalize-capture` refuses `:inherit`, so an older backend fails instead of capturing. Backend half: process-backend-uiop#62.
 - Exit hooks are safe from several threads (a concurrency-protocol lock, #26). process-protocol now depends on `uiop` and `concurrency-protocol`.
 
+### Explicit runtime, core and home (0.16.0)
+
+[process-protocol#50](https://github.com/egao1980/process-protocol/issues/50). In a saved SBCL executable runtime and core are the image file: `fresh-image-command` and `lisp-home` give NIL.
+
+```lisp
+(use-lisp-runtime :runtime #p"/opt/sbcl/bin/sbcl" :core #p"/opt/sbcl/lib/sbcl/sbcl.core"
+                  :home "/opt/sbcl/lib/sbcl")   ; → T
+(lisp-runtime)       ; → (:runtime #p"…" :core #p"…" :home #p"/opt/sbcl/lib/sbcl/")
+(use-lisp-runtime)   ; no keys: back to discovery
+```
+
+- Process-wide; each call replaces all three. Values: NIL, a physical pathname or a native namestring, absolute, not wild; else `process-error`, nothing changes. Existence checked at use.
+- `fresh-image-command` / `lisp-home` take no arguments and read these. An explicit part replaces the discovered one; a missing explicit file gives NIL, no fallback. SBCL without an explicit home: beside the effective core, then the runtime.
+- Per Lisp: SBCL runtime + core; CCL kernel + heap image; ECL executable (core ignored); ABCL `java` + ABCL jar.
+- `sb-ext:*runtime-pathname*`, `*core-pathname*`, `SBCL_HOME`, `CLASSPATH`, module providers untouched; a contrib provider stays with the caller (cl-repository#577).
+
 ---
 
 ## Non-goals
