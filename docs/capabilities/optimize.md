@@ -1588,6 +1588,276 @@ None of these is the owner's sentence; each is a decision this contract locks an
 
 ---
 
+## OP8 contract: optimize-protocol 0.7.0, optimize-backend-local-search 0.1.0
+
+Heuristic optimization in the protocol: a search that can be watched, stopped and resumed (a **run**), objectives that are Lisp functions (a **black box**), seeds, hints, moves as data, a "good enough" that needs a bound, and a conformance suite for backends that search without proving. Queue item [cl-stack#1156](https://github.com/egao1980/cl-stack/issues/1156). Nothing exported at 0.6.0 is renamed, no lambda list loses a parameter, and no 0.6.0 test changes its expectation. The tests in `optimize-protocol/tests` and `optimize-protocol/conformance` are the specification where this text is silent.
+
+**What the owner said** (2026-12-24):
+
+1. "we can include optimization based on heuristics too into the design of both protocol"
+2. "Usually numerical optimization engines optimise for a specific set of values to be maximum or minimum, they can give suboptimal solution but that solution can be still acceptable for original purpose of optimization"
+3. "On inexact optimization - have logical checker for "good enough""; "That could be simple interval of values as facts etc"; "The goal of optimization could be a datalog query etc, Boolean program", which the owner then named: "Acceptance criteria"
+4. "Criteria for coarseness should be relative to expected estimate"
+5. "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"
+
+**The reading this contract builds on** (the lane's, for the owner's review; only the sentences above are the owner's):
+
+- **A run is an object, on every backend.** Sentence 5 asks for applications and agents that take part in a search. So the search is not hidden inside `solve`: `make-run` gives an object, `advance` continues it, an observer sees each better answer and may stop it through a restart, and the same calls work on an exact backend, where the run is one solve. `solve` is a run advanced once.
+- **An answer says no more than was shown** (sentence 2). A run of a heuristic backend answers `:feasible`, a point of the problem checked exactly by the protocol, or `:budget` when it found none. It never answers `:optimal`, `:infeasible` or `:unbounded`: it has no proof. Whether a `:feasible` answer is acceptable is the caller's purpose, not the backend's claim.
+- **Good enough is the acceptance checker, used as the test that stops a run** (sentence 3). The criteria are the Datalog rules and the Boolean goal of 0.4.0, over interval facts. "How far from the optimum" is a fact only when there is a bound, so there are criteria that require one (`*bounded-criteria*`), and the limit itself is the caller's fact, relative to the objective (`:relative-gap`, sentence 4). The default criteria are not changed.
+- **The full power of Lisp** (sentence 5): an objective may be any function. The protocol evaluates it in one place, reads the value exactly, and says what it can no longer check.
+- **Everything random comes from a seed**, through one generator whose numbers this contract pins, so that a run can be repeated on any implementation and a test can state what a backend drew.
+- **Moves are data**, and a source of moves is a keyword, a function or an object. A problem stays a form that can be printed and read; its neighbourhood is passed to the run, not stored in it.
+
+### Systems
+
+- `optimize-protocol` 0.7.0: `src/random.lisp`, `src/moves.lisp`, `src/run.lisp`; changes in `problem.lisp`, `solution.lisp`, `certificate.lisp`, `solve.lisp`, `conditions.lisp`. Still no dependencies.
+- `optimize-protocol/acceptance` 0.7.0: `src/acceptance/anytime.lisp`, and the facts of a black-box objective. It uses only what `logic-protocol` 0.9.0 and `logic-backend-datalog` export.
+- `optimize-protocol/conformance` 0.7.0: `tests/conformance/heuristic.lisp`, the suite `:heuristic`.
+- `optimize-protocol/sat` and the test systems: unchanged apart from the version.
+- `optimize-backend-local-search` 0.1.0 (its own repository; sketch below, its contract is its own team-solve run).
+
+### Grammar added in 0.7.0
+
+```
+objective ::= …
+            | (:minimize (:function f (name…)))
+            | (:maximize (:function f (name…)))
+f         ::= a symbol that is not NIL and not a keyword | a function object
+
+move      ::= (:set name number) | (:step name number) | (:swap name name) | (:moves move…)
+source    ::= :flip | :step | :swap | :nudge | a function of (problem values random) | an object with a PROPOSE-MOVE method
+hint      ::= NIL | a solution | ((name . number)…)
+reason    ::= :finished | :accepted | :timeout | :stopped | :budget
+```
+
+### Surface added in 0.7.0
+
+```lisp
+;; solutions and objectives
+(solution-proven-p solution) → T | NIL
+(solution-with-bound solution bound) → solution
+(problem-objective-value problem values) → rational | (rational…) | NIL
+(problem-objective-function problem) → f, names | NIL, NIL
+
+;; the seeded generator (SplitMix64)
+(make-random-source seed) → random-source          ; type RANDOM-SOURCE
+(random-integer source n) → integer in [0, n)
+(random-fraction source) → rational in [0, 1)
+(copy-random-source source) → random-source
+
+;; moves
+(apply-move problem values move) → values
+(propose-move source problem values random) → move | NIL        ; generic function
+(default-moves problem) → (source…)
+
+;; runs, the caller's side
+(make-run problem &key backend seed hint bound moves on-improve until) → run
+(advance run &key budget timeout until) → solution, reason
+(run-solution run) → solution
+(run-reason run) → reason | NIL
+(run-steps run) → integer                                       ; generic function
+(run-improvements run) → integer
+(run-problem run)  (run-backend run)  (run-seed run)  (run-bound run)
+(run-nearest run) → values, row-ids | NIL, NIL
+(stop-run &optional condition)                                  ; invokes the restart STOP-RUN
+*run-clock*                                                     ; a function of no arguments → seconds
+
+(solve problem &key backend budget
+                    timeout seed hint bound moves on-improve until) → solution
+
+;; runs, the backend's side
+anytime-run                                                     ; class
+(backend-run backend problem &key seed hint moves) → run        ; generic function
+(run-advance run &key budget) → :finished | :budget             ; generic function
+(report-incumbent run values &key bound (exact-p t) accuracy) → stop-p
+(report-nearest run values) → NIL
+(run-deadline-passed-p run) → boolean
+
+;; conditions
+optimize-black-box-error   ; an optimize-error; readers -form, -value
+optimize-unlimited-run     ; an optimize-error; reader -run; restart STORE-VALUE
+
+;; capabilities:  :black-box  :anytime  :moves  :heuristic
+
+;; optimize-protocol/acceptance
+(acceptance-test &key (criteria *default-criteria*) accuracy facts) → function of a solution
+(advance-until-accepted run &key (criteria *default-criteria*) accuracy facts budget timeout)
+  → solution, judgement, reason
+*bounded-criteria*
+
+;; optimize-protocol/conformance
+(run-conformance backend &key suite relative-gap budget)        ; suite may be :HEURISTIC
+*heuristic-relative-gap*   ; 1/10
+*heuristic-budget*         ; 2000
+```
+
+### Rules
+
+**Proven.** `(solution-proven-p s)` is `t` for `:optimal`, `:infeasible` and `:unbounded` and `nil` for `:feasible` and `:budget`; anything that is not a solution is a `type-error`. `(solution-with-bound s bound)` is for an answer that is not proven, of a problem with one objective and no soft row: a fresh solution equal to `s` (status, values, exactness, accuracy, certificate) whose bound is `bound` read with `rational`, replacing the one there was; `nil` removes it; the gap follows. A proven solution, and a solution of a problem with no objective, a `(:lex …)` objective or a soft row, is returned as it is (`eq`). `bound` that is neither `nil` nor a real is a `type-error`.
+
+**Black-box objectives.** `(:function f (name…))` is the whole objective: it does not nest in an expression and is not a stage of `(:lex …)`. Each name is a declared variable, at most once; the list may be empty or name only some variables; an undeclared name is an `optimize-syntax-error` whose form is the name. A problem with a black-box objective and a soft constraint is an `optimize-syntax-error`: stages are not made for a black box. A constraint is never a black box. A symbol is not resolved when the problem is made; a function object is kept as given (`eq`), so `problem-form` round-trips by `equal`, and through text when `f` is a symbol.
+
+- `problem-requirements` ends in `:black-box`. Every backend of 0.6.0 is refused such a problem by `solve`, `make-run` and `make-session` with `optimize-unsupported` naming `(:black-box)`, before it runs.
+- `problem-objective-terms` returns the sense, the form `(:function f (name…))` in place of the terms, and 0. `problem-objective-stages` is `((sense (:function f (name…))))`. A list headed by a keyword is not a list of terms: a backend that declares `:black-box` must look. `problem-objective-function` returns `f` and a fresh list of the names, and `nil`, `nil` for any other problem.
+- **Evaluation.** `(problem-objective-value problem values)` is the one evaluator of every objective: `nil` without one, the number for a linear or quadratic one, the list of numbers for `(:lex …)`, and for a black box `f` applied once to the values of its names in their order, read with `rational`, so a float is its exact value. `values` names every variable. It is what `solution-objective` reports.
+- **Errors.** A value of `f` that is not a real number is an `optimize-black-box-error` with the function form and the value. A condition `f` signals, and `undefined-function` for a symbol that names none, pass through unchanged.
+- **Certificates.** A point is a point: `(:feasible :values …)` is checked as for any problem. Optimality of a black box has no certificate: `make-solution … :optimal` is allowed (a backend may enumerate), ignores `:duals` and carries the certificate `(:feasible :values …)`; `check-certificate` answers `nil`, `:unsupported` to an `(:optimal …)` or `(:unbounded …)` claim that is well formed. `(:infeasible :multipliers …)` is about the rows and is checked as ever.
+- **Facts.** `answer-facts` gives `(:measured :objective 0 lo hi)`, the interval of the number the function gave at the accuracy the answer is read with (as a value is read), and `(:no-estimate :objective 0)`: the problem says nothing about the size of a black box, so it is not judged for coarseness unless the caller states `(:expected :objective 0 e)`. Bound, gap and relative gap are measured as for any objective.
+- `problem-convex-p` of a black-box problem is not specified.
+
+**The generator.** `(make-random-source seed)`: `seed` is a non-negative integer, read modulo 2^64. The source is SplitMix64: the state starts at the seed; each word adds `#x9E3779B97F4A7C15` to the state modulo 2^64, then `z = state`, `z = (z xor (z >> 30)) * #xBF58476D1CE4E5B9`, `z = (z xor (z >> 27)) * #x94D049BB133111EB`, both modulo 2^64, and the word is `z xor (z >> 31)`. The first words of seed 0 are 16294208416658607535 and 7960286522194355700. `(random-integer source n)` with `n` up to 2^64 draws one word `w` and returns `floor(w·n / 2^64)`; with a larger `n` it draws `k = ceiling(integer-length(n − 1) / 64)` words, the first the most significant, and returns `floor(w·n / 2^(64k))`. `(random-fraction source)` is one word over 2^64, an exact rational. `(copy-random-source source)` continues from the same state independently. No floats, no `cl:random`. A backend draws from a source made from the seed of its run and from nothing else.
+
+**Moves.** `(apply-move problem values move)` returns a fresh point, in declaration order, with the move applied: `:set` gives the variable the number, `:step` adds it (both read with `rational`, the value stepped from included), `:swap` exchanges two values, `(:moves …)` applies its moves from left to right, and `(:moves)` changes nothing. A value no move touches is kept as it is. The move is checked, the point is not: bounds, rows and kinds are not looked at, since a search may pass through points the problem refuses. Something that is not a move (an undeclared name, a missing or extra argument, a number that is not real) is an `optimize-syntax-error` whose form is that move, the inner one in a composition. `values` names every variable.
+
+`(propose-move source problem values random)` returns a move or `nil` and changes nothing. The built-in sources are stateless, and their draws are pinned:
+
+| Source | Draws, in order | Move |
+|---|---|---|
+| `:flip` | one over the Boolean variables, in declaration order | `(:set b 0)` when its value is 1, else `(:set b 1)` |
+| `:step` | one over the `:integer` variables; then `(random-integer random 2)` | `(:step n 1)` for 0, `(:step n -1)` for 1 |
+| `:swap` | `i` below `n` over the integer and Boolean variables in declaration order; `j` below `n − 1` over the others | `(:swap vi vj)` |
+| `:nudge` | one over the real variables; `k` below 12; a sign below 2 | `(:step x ±span/2^k)`, plus for 0; `span` is upper − lower when the variable has both and they differ, else 1 |
+
+A source with nothing to move (no Boolean, fewer than two for a swap, …) returns `nil` and draws nothing. Any other symbol is an `optimize-syntax-error` whose form is the symbol. A function is called with `(problem values random)` and its value is the move. An application gives its own neighbourhood as a function or as an object with a `propose-move` method. `(default-moves problem)` is a fresh list of `:flip`, `:step`, `:nudge`, each when the problem has a variable of its kind.
+
+**Making a run.** `make-run` searches nothing. It reads its arguments first: `seed` is `nil` (the seed 0) or a non-negative integer; `bound` is `nil` or a real, read with `rational`, a bound on the objective the caller knows (from an exact relaxation, from `implied-bounds`); `on-improve` and `until` are `nil` or functions; `moves` is a list; anything else is a `type-error`. A hint is a start, not a constraint: `nil`, a solution (its values; none when it has none) or pairs over some or all variables, each at most once, with real numbers, which need not be a point of the problem. An undeclared name is an `optimize-syntax-error` whose form is the name. Then the backend is chosen and checked as `solve` does, with the same conditions and `use-backend`, and two additions:
+
+- a backend that declares `:anytime` must itself declare everything the problem requires, `:strengths` and `:lex` included: the protocol does not solve by stages inside its run;
+- `moves` that are not `nil` need a backend that declares `:moves`; one that does not is refused with `optimize-unsupported` naming `:moves` after what the problem requires.
+
+The other keys are never refused. A backend without `:anytime` gets the **one-shot run**, in which seed, hint and moves have no effect.
+
+**The backend's side.** A backend that declares `:anytime` has a `backend-run` method that returns an instance of its own subclass of `anytime-run`; something else is a `type-error`. It is given the seed as an integer, the hint normalised (declaration order, rationals, only what was named; `nil` for none) and the sources of moves: the caller's list as given, or `(default-moves problem)`. The protocol fills in its own part of the run. `(run-advance run :budget b)` continues the search and returns `:finished` when it has nothing more to do, else `:budget`. One step of a backend counts one unit of budget; `run-steps` is the backend's count over all advances. In each step, in this order: when the steps of this advance are used up, `signal-budget-exceeded` as in `backend-solve` (more steps through `store-value`, or return `:budget`); then `(run-deadline-passed-p run)`, and return `:budget` when it is true; then the step. A backend keeps the whole state of its search in the run and has its state complete before it reports, so that it can be stopped after any step.
+
+**Incumbents.** `(report-incumbent run values)` is how a point becomes an answer.
+
+- The protocol checks it exactly: a point that breaks a row or a bound, or has a fraction where an integer must be, is an `optimize-error` and nothing is recorded. With `:exact-p nil` (a float backend's point, with its `:accuracy`) it is not checked and the solution says it is inexact.
+- `:bound` is a proven bound of the backend's own. The bound of a run only tightens: it is the tightest of the caller's and those reported so far, whether or not the point that came with one became the incumbent, and it is the bound of the run's answer.
+- A point whose objective is not strictly better, in the problem's sense, than the incumbent's is ignored and the value is `nil`. Without an objective only the first point counts.
+- Otherwise it is the incumbent: `run-solution` is the `:feasible` solution of it, `run-improvements` grows by one, `on-improve` is called with that solution while the restart `stop-run` is available, and then, unless the run was stopped, the `until` in force is asked about it. The value is true when the backend must stop now.
+- An error of `on-improve` passes through, after the incumbent was recorded, and the run stays usable.
+
+`(report-nearest run values)` records, while there is no incumbent, the point the search is at. `(run-nearest run)` returns the last one and the ids of the rows it breaks, in row order, and `nil`, `nil` once there is an incumbent. This is how a run that found no point says where it got to: its answer is `:budget`, never an infeasible point as a solution.
+
+**Advancing.** `(advance run &key budget timeout until)` returns the answer as it stands and the reason, which `run-reason` keeps. `budget` is `nil` or a non-negative integer, `timeout` `nil` or a non-negative real, in seconds; `until`, when the key is given (`nil` included), replaces the run's for this advance. In order:
+
+1. A finished run returns `:finished` at once, whatever the keys, and its backend is not called again.
+2. When there is an incumbent and the `until` in force holds for it: `:accepted`, no step.
+3. A timeout of 0: `:timeout`, no step, the clock is not read.
+4. A run of an `:anytime` backend with no budget, no timeout, no `until` in force and no `on-improve` has no end: `optimize-unlimited-run`, with the restart `store-value` (a budget).
+5. The backend searches. The reason is then, first that applies: `:stopped` (the restart `stop-run` was invoked), `:accepted` (`until` held), `:timeout`, else what the backend returned, `:finished` or `:budget`.
+
+`*run-clock*` is read once when an advance with a timeout that is not 0 starts, and once by each `run-deadline-passed-p` of that advance; the deadline has passed when the clock reads the start plus the timeout, or more. Without a timeout the clock is not read. Tests bind it to a clock of their own; there are no sleeps.
+
+`run-solution`: with an incumbent, the `:feasible` solution, the same object from call to call (and the one `on-improve` saw) until the incumbent or the bound changes; with none, a `:budget` solution with the bound of the run.
+
+**The one-shot run** is the run of a backend without `:anytime`. Its step is one solve: `backend-solve` with the budget of the advance, or the staged solve of `solve` when the problem needs stages. A `:budget` answer leaves the run unfinished, with reason `:budget`, and the next advance solves again. Any other answer finishes the run; with values it is the one incumbent: `on-improve` once, then `until`. The reason of that advance is `:stopped`, `:accepted` or `:finished`; every later one is `:finished`. `run-solution` is the backend's own object, unless the caller's bound is tighter than the bound of an answer that is not proven: then `solution-with-bound` of it. A timeout is honoured before the solve only (0); the solve is not interrupted. `run-steps` counts the solves.
+
+**`solve`** is `make-run`, one `advance` with the budget and the timeout, and `run-solution`: one value. With none of the new keys given, or all of them `nil`, on a backend without `:anytime` it is the `solve` of 0.6.0: the same single call of `backend-solve` (or the same staged calls) and its value as it is. The restart `use-value` for a non-convex problem stays `solve`'s. On an `:anytime` backend `solve` needs an end like any advance.
+
+**What a heuristic backend is refused.** It does not declare `:exact`, so `implied-bounds`, `entails-p` and `project` refuse it by name, as they refuse a float backend. A proof needs a prover.
+
+### Conditions and restarts
+
+| Condition | When | Restarts |
+|---|---|---|
+| `optimize-black-box-error` (an `optimize-error`; `-form`, `-value`) | the function of a black-box objective returned something that is not a real | none |
+| `optimize-unlimited-run` (an `optimize-error`; `-run`) | an advance of an `:anytime` run that nothing would end | `store-value` (a budget, a positive integer) |
+| `optimize-unsupported` | as before; also `:black-box`, `:moves`, and what an `:anytime` backend must declare itself | `use-backend` |
+| `optimize-budget-exceeded` | as before, from `run-advance` | `store-value` |
+| `optimize-error` | a reported incumbent is not a point of the problem | none |
+
+The restart `stop-run` is available while `on-improve` runs. `(stop-run)` invokes it and returns `nil` when there is none, as `cl:continue` does.
+
+### Acceptance
+
+- **The default criteria are unchanged.** They accept a `:feasible` answer without a bound, also under a limit on the gap: a limit on a quantity that is not measured contradicts nothing.
+- **`*bounded-criteria*`** is the default criteria with the rule `(:bounded) :- (:measured :gap 0 ?lo ?hi)` and the goal `(and (:answered) (not (:contradicted)) (not (:unsure)) (not (:coarse)) (:bounded))`. An answer without a bound fails it, and the explanation says `failed (:bounded)` and `no (:measured :gap 0 ?lo ?hi)`. Any bound is a bound; how near is the caller's fact, relative to the objective: `(:at-most :relative-gap 0 1/10)`.
+- **`(acceptance-test …)`** is a function of a solution that is `t` exactly when `judge` with the same keys accepts it: the `until` of a run. Criteria that are not criteria are a `type-error` when the test is made.
+- **`(advance-until-accepted run …)`** advances with that test and returns the answer, its judgement by the same criteria and facts, and the reason. A judgement that does not accept, with reason `:finished`, `:budget` or `:timeout`, says in its explanation what was missing.
+
+### Conformance: the heuristic suite
+
+`(run-conformance backend :suite :heuristic)`; the default suite for a backend that declares `:heuristic`. It needs `:linear` and `:integer`. It does not ask for the optimum. It asks, on fixed problems worked by hand (a knapsack, a cover whose all-zero point is infeasible, a small integer problem, a box of reals, a problem with no point, a black-box bowl) and on generated ones against the reference backend:
+
+- **honest answers**: values are a point of the problem; the objective is the problem's at that point; a status that says proven is the reference's, with its optimum; no incumbent for a problem without a point; no point better than the optimum; a bound not on the wrong side; the same after 0, 1, 2 and 5 steps;
+- **good enough**: with the exact optimum as `:bound`, the answer after `*heuristic-budget*` steps is accepted by `*bounded-criteria*` under `(:at-most :relative-gap 0 *heuristic-relative-gap*)`, for three seeds;
+- **seeds**: the same seed gives the same incumbents in the same order and the same answer; no seed is the seed 0;
+- **a larger budget is never worse**;
+- for `:anytime`: going on equals one longer advance (split budgets); incumbents strictly improve and each is feasible; a run proves nothing; `until` and `stop-run` stop at the first incumbent and the run goes on; the budget is the steps, and `store-value` extends it; a timeout of 0 takes no step; with a clock that ticks once a reading and a timeout of 3 a run takes 2 steps; **a feasible hint is the incumbent after the first step** and the answer is never worse; an infeasible hint is a start;
+- for `:black-box`: the function is called, and the answer's objective is its value;
+- for `:moves`: a source that is a function is asked, with the problem and a whole point.
+
+The protocol's own tests run the suite on stand-ins written with the public interface (`tests/climber.lisp`): a seeded hill climber with restarts must pass, and six wrong ones must each fail: one that reports a point the problem refuses, one that ignores the seed, one that says `:optimal` without a proof, one that loses its state between advances, one that stops at the first point, one that ignores the hint.
+
+### optimize-backend-local-search 0.1.0 (sketch)
+
+Its own repository and its own team-solve run, after the protocol is published. What this contract fixes for it:
+
+- Pure Lisp; depends on `optimize-protocol` only. Declares `:linear`, `:integer`, `:black-box`, `:anytime`, `:moves`, `:heuristic`. It declares neither `:exact` nor `:duals`.
+- Hill climbing with restarts, and late acceptance as an option; simulated annealing and tabu search when a consumer needs them. One step is one candidate point evaluated; the first step evaluates the hint; a point is scored by what it breaks, then by its objective; infeasible points are searched through and never reported as incumbents.
+- All randomness from `make-random-source` of the run's seed; all state in the run. So the resume law and the seed law hold by construction.
+- Evaluation through `problem-objective-value`, moves through `propose-move` and `apply-move`: no private evaluator, no private move table.
+- It passes the heuristic suite at the default gap and budget. Its demo is in `cl-stack-demos/harness/optimize`.
+
+### What the neighbours get
+
+- **[constraint-logic](constraint-logic.md)** (CL3, CL4): an optimisation query may be answered by a heuristic backend as `:feasible`, with a gap when the store's exact relaxation gives the `:bound`; the query's "good enough" is criteria, which are Datalog. Entailment and projection stay exact: a heuristic backend is refused them by name. A rule engine's turn is `advance` with a budget; the run is resumed next turn.
+- **UY** (layout): one run per layout, `:hint` the last frame, `:timeout` the frame's time, `on-improve` to paint; aesthetic costs as a black-box objective over the same constraints. The same calls on Cassowary are a one-shot run, so the layout code does not depend on which family answers.
+- **`logic-protocol/optimize`** (OP4): `fact-session-problem` is a problem, so it takes `make-run`; hints and reported values go through `variable-symbol`; an agent watches through `on-improve`, stops through `stop-run`, and states its purpose as facts for `advance-until-accepted`.
+
+### Not in 0.7.0
+
+Black-box constraints; `:nonlinear` forms; `:permutation` and `:subset` variable kinds; portfolios; `optimize-backend-evolutionary` and `optimize-backend-direct`; a proof from an `:anytime` run (`:optimal`, `:infeasible`); soft rows and `(:lex …)` in an `:anytime` run unless the backend declares them (`report-incumbent` is not defined for such a problem); `infeasible-core` on an `:anytime` backend; runs of sessions; a bound found for the caller (give `:bound`); threads: a run is advanced by its caller, a timeout is cooperative and a one-shot solve is not interrupted; saving a run.
+
+### Where 0.7.0 departs from the sketch and the OP8 row
+
+| The sketch or the row said | 0.7.0 does | Why |
+|---|---|---|
+| keys of `solve` (`:seed`, `:on-improve`, `:hint`) | a run object, `make-run` and `advance`; `solve` takes the keys and is one advance | sentence 5: an application or an agent watches, stops and resumes |
+| a class named `run` (the lane's first design) | `anytime-run` | `run` is exported by Rove, which every test package uses together with the protocol |
+| `:black-box`: "an objective or constraint" | objectives only | a black-box constraint has no rows: no exact feasibility check, no violation to report |
+| `:nonlinear`, `:permutation`, `:subset` | not in 0.7.0 | no consumer yet; each is its own minor |
+| "a problem may name its own moves through a generic function" | `propose-move` is generic over sources, passed with `:moves` | a problem stays data that prints and reads back |
+| "step a real" | `:nudge`, a random scale of the variable's span, stateless | an adaptive step would be state outside the run: the resume law |
+| "swap two positions" | `:swap` exchanges the values of two integer or Boolean variables | there is no permutation kind yet |
+| "returns the least-violating point with its violations" | a `:budget` answer and `run-nearest`: the point and the ids of the rows it breaks | an infeasible point is never a solution; the amounts are a subtraction away, the ids are what an explanation names |
+| "`:budget` or `:timeout` running out returns it as `:feasible`" | as said; and the reason is a second value | |
+| nothing about a run with no end | `optimize-unlimited-run` | an unbounded loop must be asked for |
+| nothing about a criterion that needs a bound | `*bounded-criteria*`, beside the unchanged default | published tests pin that the default accepts an unbounded `:feasible` |
+| "Branch and bound (OP3) uses rounding and diving" | corrected below: it does not | OP3 as built |
+
+### Readings of the lane, for the owner's review
+
+None of these is the owner's sentence; each is a decision this contract locks and the tests pin.
+
+1. A run is an object on every backend, and `solve` is one advance of it; with no new key `solve` is unchanged, to the number of `backend-solve` calls.
+2. A run of an `:anytime` backend never answers `:optimal`, `:infeasible` or `:unbounded`, also when its backend says it has finished.
+3. The protocol checks every reported incumbent exactly; `:exact-p nil` is the way out for a float backend, and such an answer says it is inexact.
+4. Only a strictly better point is an incumbent; `on-improve` first, then `until`; a stopped incumbent is not also asked of `until`.
+5. The bound of a run only tightens and is carried on every answer; `solution-with-bound`.
+6. An advance with no end is a condition, `optimize-unlimited-run`; an `on-improve` counts as an end because it can stop the run.
+7. Order in a backend's step: budget, deadline, step. The clock is a special variable, read once at the start and once a step.
+8. The reasons and their priority: stopped, accepted, timeout, then the backend's.
+9. A one-shot run finishes on any answer but `:budget`, a `:feasible` one included.
+10. An `:anytime` backend gets no stages: it declares `:strengths` and `:lex` itself or is refused.
+11. `:moves` need the capability; seed and hint are never refused.
+12. A hint may be partial and need not be feasible; a feasible hint is the incumbent after the first step (a law of the suite, so of every heuristic backend).
+13. A black box is an objective only, the whole of it, and excludes soft rows; its shapes in `problem-objective-terms` and `problem-objective-stages`; `problem-objective-function`.
+14. One evaluator, `problem-objective-value`; values read with `rational`; a non-real is `optimize-black-box-error`; other conditions pass through.
+15. `make-solution … :optimal` on a black box is allowed and carries a `(:feasible …)` certificate; `check-certificate` answers `:unsupported` to an optimality claim.
+16. A black-box objective has no estimate, so the default criteria do not judge its coarseness.
+17. SplitMix64, and `random-integer` by multiplying and shifting, pinned to the number.
+18. The four built-in sources, their draws and their order; `default-moves` leaves `:swap` out.
+19. `apply-move` checks the move and not the point.
+20. `run-nearest` gives the ids of the broken rows, not the amounts, and nothing once there is an incumbent.
+21. `*bounded-criteria*` and its one rule; `advance-until-accepted` defaults to the default criteria, which take the first answer.
+22. The suite `:heuristic`, its fixed problems, the default gap of 1/10 and budget of 2000, and that quality is asked on the fixed problems only.
+23. `backend-run` is also the name of a function of `process-protocol`; a package that uses both must shadow one.
+
+---
+
 ## Backends
 
 | Backend | Method | Numbers | Has | For |
@@ -2118,14 +2388,15 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 - combinatorial problems too large to search exactly;
 - any problem with a deadline, where the best answer so far is wanted (an interactive layout, an agent's turn).
 
-**In the protocol** (a minor, OP8):
+**In the protocol** (a minor, OP8). [The OP8 contract](#op8-contract-optimize-protocol-070-optimize-backend-local-search-010) settles this list for 0.7.0; where a bullet says more than the contract, the rest is a later minor, and the notes in brackets say which.
 - **An honest status.** `:feasible` joins `:optimal`: a solution that satisfies the constraints and is the best found, not proven best. `(solution-proven-p s)`; `(solution-bound s)` is the best proven bound when a backend has one, and `(solution-gap s)` the distance to it. (The status, the bound and the gap entered with OP3, in 0.5.0: see [the OP3 contract](#op3-contract-optimize-protocol-050-optimize-backend-simplex-020). `solution-proven-p` is still OP8's.)
-- **Anytime.** Every heuristic backend keeps an incumbent. `:budget` or `:timeout` running out returns it as `:feasible`, not as a failure. `:on-improve` is called with each better incumbent.
-- **Reproducible.** `:seed` fixes every random choice; the same seed and budget give the same answer. Tests depend on it.
-- **Starts.** `:hint` takes a solution (from an earlier run, an exact backend's relaxation, the last frame's layout).
-- **More problems as data.** Behind capabilities, refused by backends that lack them: `:black-box` (an objective or constraint given as `(:function f variables)`), `:nonlinear` (non-linear expressions as forms), `:permutation` and `:subset` variable kinds for ordering and selection problems.
-- **Moves.** A local-search backend needs neighbours of a solution. Defaults exist per variable kind (step a real, flip a Boolean, swap two positions); a problem may name its own moves through a generic function.
-- **Checked all the same.** A heuristic answer has no optimality certificate, but its feasibility is checked exactly by `check-certificate` against the problem. Infeasible answers are never returned as solutions; a run that found none says so and returns the least-violating point with its violations.
+- **Anytime.** Every heuristic backend keeps an incumbent. `:budget` or `:timeout` running out returns it as `:feasible`, not as a failure. `:on-improve` is called with each better incumbent. (0.7.0: the search is an object, a run, made by `make-run` and continued by `advance`, which also says why it stopped; `solve` with these keys is one advance. An observer stops a run through the restart `stop-run`, a test through `:until`.)
+- **Reproducible.** `:seed` fixes every random choice; the same seed and budget give the same answer. Tests depend on it. (0.7.0: one generator in the protocol, SplitMix64, with its numbers pinned.)
+- **Starts.** `:hint` takes a solution (from an earlier run, an exact backend's relaxation, the last frame's layout). (0.7.0: or values for some of the variables; it need not be feasible.)
+- **More problems as data.** Behind capabilities, refused by backends that lack them: `:black-box` (an objective or constraint given as `(:function f variables)`), `:nonlinear` (non-linear expressions as forms), `:permutation` and `:subset` variable kinds for ordering and selection problems. (0.7.0: black-box objectives only. Black-box constraints, `:nonlinear`, `:permutation` and `:subset` are later minors.)
+- **Moves.** A local-search backend needs neighbours of a solution. Defaults exist per variable kind (step a real, flip a Boolean, swap two positions); a problem may name its own moves through a generic function. (0.7.0: moves are data, `(:set …)`, `(:step …)`, `(:swap …)`; the sources `:flip`, `:step`, `:swap`, `:nudge`; an application's own source is a function or an object with a `propose-move` method, given to the run with `:moves`, not stored in the problem.)
+- **Checked all the same.** A heuristic answer has no optimality certificate, but its feasibility is checked exactly by `check-certificate` against the problem. Infeasible answers are never returned as solutions; a run that found none says so and returns the least-violating point with its violations. (0.7.0: the protocol checks each incumbent before it becomes an answer. A run that found none answers `:budget`, and `run-nearest` gives the point it got to and the ids of the rows that point breaks.)
+- **Good enough.** (0.7.0) The acceptance criteria are the test that stops a run: `acceptance-test`, `advance-until-accepted`, and `*bounded-criteria*` for a purpose that needs a bound.
 
 **Backends**, pure Lisp first:
 
@@ -2136,7 +2407,7 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 | `optimize-backend-direct` | Nelder–Mead and pattern search | small continuous problems with no derivatives |
 | NLopt, Ipopt (native, OP5e and OP5f) | many derivative-free and gradient methods | the same classes at size |
 
-**Heuristics inside the exact backends.** Branch and bound (OP3) uses rounding and diving to find incumbents early; the simplex backend's pivoting rule is a heuristic choice that does not change the answer. These are options of those backends, not statuses.
+**Heuristics inside the exact backends.** Branch and bound as built in OP3 (`optimize-backend-simplex` 0.2.0) searches depth first until it has a first incumbent and best bound first after that; it has no rounding and no diving heuristic. Those would be options of that backend, as the simplex pivoting rule is a heuristic choice that does not change the answer: options, not statuses. Since 0.7.0 a hint or a bound from a heuristic run can be handed to an exact backend by the caller; a backend that uses them is a later slice (portfolios).
 
 **Portfolios.** `(solve p :backend (portfolio :first heuristic :then exact))` runs a heuristic for an incumbent and hands it to an exact backend as a hint and a cut-off; the answer is `:optimal` if the exact backend finishes within the budget and `:feasible` with a gap if not. A relaxation solved exactly gives the bound for a heuristic's gap. This is how the two families are meant to be used together.
 
@@ -2166,7 +2437,7 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 | **OP5b** | `cl-stack-osqp` and `optimize-backend-osqp`; sessions through OSQP's updates | OP2; OP1 for sessions |
 | **OP5c–OP5f** | Clarabel (`:conic`), SCIP, Ipopt and NLopt (`:nonlinear`), each with its binding | the protocol minor that adds the capability; a consumer |
 | **OP7** | protocol minor: `project` (eliminate variables), `entails-p`, `implied-bounds`, on the simplex backend. What [constraint-logic](constraint-logic.md) needs. **Built (2026-12-25):** protocol 0.6.0 (the three operations for every `:linear` `:exact` backend through default methods, evidence and `check-entailment`, the canonical form of a projection, `problem-region`, the capabilities `:bounds` and `:project`) and `optimize-backend-simplex` 0.3.0 (own bounds and entailment). Demo sections 22 to 27 and facts section 9. Not in it: an accepted variant for inexact backends, integer-exact answers, strict inequalities, a session form | OP0 |
-| **OP8** | protocol minor for [heuristic optimization](#heuristic-optimization): the `:feasible` status, bound and gap, anytime runs, `:seed`, `:on-improve`, black-box objectives, moves. `optimize-backend-local-search` 0.1.0. Then `optimize-backend-evolutionary`, `optimize-backend-direct`, portfolios, non-linear forms. Already there since OP3 (0.5.0): `:feasible`, `solution-bound`, `solution-gap`, the `(:feasible …)` certificate and the `(:answered)` rule for `:feasible`; OP8 adds the rest | OP0; OP3 for combinatorial variable kinds |
+| **OP8** | protocol minor for [heuristic optimization](#heuristic-optimization): the `:feasible` status, bound and gap, anytime runs, `:seed`, `:on-improve`, black-box objectives, moves. `optimize-backend-local-search` 0.1.0. Then `optimize-backend-evolutionary`, `optimize-backend-direct`, portfolios, non-linear forms. Already there since OP3 (0.5.0): `:feasible`, `solution-bound`, `solution-gap`, the `(:feasible …)` certificate and the `(:answered)` rule for `:feasible`; OP8 adds the rest. **Contract ([OP8](#op8-contract-optimize-protocol-070-optimize-backend-local-search-010)):** protocol 0.7.0: runs as objects on every backend (`make-run`, `advance`, reasons, `:until`, `stop-run`, `:timeout`), `solve` as one advance, `solution-proven-p`, black-box objectives with one evaluator, the seeded generator, moves and their sources, `:hint` and `:bound`, `*bounded-criteria*` and `advance-until-accepted`, the heuristic conformance suite. Not in it: black-box constraints, `:nonlinear`, `:permutation` and `:subset`, portfolios, the evolutionary and direct backends | OP0; OP3 for combinatorial variable kinds |
 | **OP6** | a Quint model of sessions (add, remove, suggest, update) replayed against the Cassowary backend, as sat-protocol has for its sessions | OP1; spec-protocol |
 
 OP1 is what ui-protocol's layout slice (UY) needs. OP2 and OP3 are independent of it.
