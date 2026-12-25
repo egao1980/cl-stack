@@ -337,6 +337,149 @@ Names are the keywords in lower case. Values by kind: a colour `{"hex","alpha"}`
 
 **As built (0.11.0, published 2026-12-25).** 664 tests (607 before). The look: the test replaces each new `var()` by its token's text and gets the 0.10.0 rules character for character; a browser comparison of every computed property of 162 elements (the gallery plus one of each styled element), the 0.10.0 sheet against the new one, light and dark, found no difference in 311,040 values per scheme. The published suites of ui-protocol 0.9.1, ui-backend-webview 0.1.0, ui-backend-tui 0.1.0 and ui-backend-iup 0.1.2 pass against it. An independent review after the sealed tests passed led to the refusals and the immutability stated above (tests in `tests/theme-review-test.lisp`). SBCL on Windows only; no CI leg ran. Demo: [canvas, section 9](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas).
 
+### canvas-protocol 0.12.0 — draw lists (canvas-protocol#40)
+
+**Why.** A backend that draws its own widgets, charts and diagrams ([ui.md, UI2](ui.md)) needs one description of a picture that every renderer reads the same way, a way to measure text without naming a text engine, and a way to say that a renderer draws it right. 0.12.0 adds the three. The owner's direction for the design: "use full power of Lisp, datalog, sat etc", and "steer towards recomposable dynamic applications and AI agent interaction". So a picture is plain data a program or an agent can build, print, compare and send; and whether a renderer is right is decided by stated rules over simple facts. On inexact comparison the owner asked that acceptance be decided by a stated logical "good enough" rule over simple facts (intervals), not by an ad-hoc number: that is the judge below.
+
+**Not changed:** everything 0.11.0 exports, the HTML of every component, the chart model. The release adds exports and files `src/draw-*.lisp` to the one system and package `canvas-protocol` (nickname `canvas`) (*lane*). It adds one dependency, `datetime-protocol` (a cl-stack core protocol; the time ticks need it) (*lane*), and no third-party one.
+
+Every choice below is the lane's reading of the issue (*lane*) unless it says "issue". The sealed tests are `tests/draw-*-test.lisp` with the reference rasteriser `tests/draw-oracle.lisp`. Where this text and a sealed test differ, the test is the contract.
+
+**Numbers.** Coordinates and sizes are reals in one unit, the logical pixel; x grows to the right and y down. The constructors keep a number as given (`1/2` stays `1/2`): they do not round and do not make floats. A size (width, height, radius, stroke width, blur) is not negative. Angles are degrees; 0 points along +x and a positive angle turns towards +y, clockwise on screen.
+
+**Colours and paints.** Everything is a list that starts with a keyword and is compared with `equal`.
+
+| Export | Result |
+|--------|--------|
+| `(make-draw-color red green blue &optional (alpha 1))` | `(:rgba r g b a)`: sRGB channels, integers 0–255; alpha a real 0–1, not premultiplied |
+| `(ensure-draw-color designator)` | the colour of a draw colour or a `theme-color` |
+| `(make-linear-gradient x0 y0 x1 y1 stops)` | `(:linear-gradient x0 y0 x1 y1 ((offset colour) …))` |
+| `(make-radial-gradient cx cy radius stops)` | `(:radial-gradient cx cy radius ((offset colour) …))` |
+| `(make-fill-paint source &key (blur 0))` | `(:fill SOURCE :blur 0)`; SOURCE a colour or a gradient |
+| `(make-stroke-paint source &key (width 1) (cap :butt) (join :miter) (miter-limit 4) dashes (dash-offset 0) (blur 0))` | `(:stroke SOURCE :width 1 :cap :butt :join :miter :miter-limit 4 :dashes nil :dash-offset 0 :blur 0)`, keys always in this order |
+| `(ensure-paint designator)` | a paint as is; a colour or a gradient becomes a fill |
+
+A gradient has at least two stops, offsets 0–1 that never decrease. Before the first stop and after the last the gradient has that stop's colour. Gradient points are in the coordinates of the operation that uses the paint. Caps: `:butt :round :square`. Joins: `:miter :round :bevel`; a miter longer than `miter-limit` times half the width is a bevel. `dashes` is NIL or an even number of positive reals (on, off, …). `blur` is the standard deviation of a Gaussian, 0 for none. Colours are mixed on the encoded sRGB values, as CSS and SVG do (*lane*): black at one half over white is 127.5 a channel, not 188.
+
+**Text style.** `(make-text-style &key (families '("sans-serif")) (size 13) (weight 400) (slant :normal) (color black) decoration (align :start) (direction :ltr) max-lines ellipsis locale line-height)` → a property list with exactly these twelve keys in this order. `families`: a string or a list of strings, stored as a list. `weight`: an integer 1–1000. `slant`: `:normal :italic :oblique`. `decoration`: NIL, a keyword or a list of `:underline :overline :line-through`, stored in that order without repeats. `align`: `:start :center :end :left :right`. `direction`: `:ltr :rtl`. `max-lines`: NIL or a positive integer. `ellipsis`: NIL or a string. `locale`: NIL or a string. `line-height`: NIL or a positive real that replaces the measurer's line height. `(validate-text-style style)` → STYLE, or `invalid-draw-list`. A changed copy needs no extra function: `(apply #'make-text-style :size 20 style)`.
+
+**Path segments.** `(path-move x y)` → `(:move x y)`; `(path-line x y)`; `(path-quad cx cy x y)`; `(path-cubic c1x c1y c2x c2y x y)`; `(path-arc x y width height start sweep)` → `(:arc …)`: the part of the oval inscribed in the box from angle START through SWEEP degrees, joined to the current point by a line; `(path-close)` → `(:close)`. A path is a list of segments and starts with a move.
+
+**Operations.** One constructor an operation; each answers a fresh list.
+
+| Constructor | Operation |
+|-------------|-----------|
+| `(draw-rect x y width height paint)` | `(:rect x y w h PAINT)` |
+| `(draw-rounded-rect x y width height radii paint)` | `(:rounded-rect x y w h (tl tr br bl) PAINT)`; RADII one real or four, clockwise from the top left |
+| `(draw-oval x y width height paint)` | `(:oval x y w h PAINT)`, the oval inscribed in the box |
+| `(draw-line x0 y0 x1 y1 paint)` | `(:line x0 y0 x1 y1 STROKE)`; a colour is a stroke of width 1; a fill is refused |
+| `(draw-path segments paint &key (fill-rule :nonzero))` | `(:path SEGMENTS RULE PAINT)`; rule `:nonzero` or `:evenodd`; a fill closes every open part |
+| `(draw-text string x y style &key width)` | `(:text string x y STYLE width)`; (x, y) is the top left of the layout box; WIDTH the wrap width or NIL |
+| `(draw-image source x y width height &key source-rect)` | `(:image SOURCE x y w h SOURCE-RECT)`; SOURCE is the renderer's own object, compared with `equal` like the rest; SOURCE-RECT `(x y w h)` in the source's pixels or NIL for all of it |
+| `(draw-shadow shape color &key (blur 0) (dx 0) (dy 0))` | `(:shadow SHAPE COLOR blur dx dy)`; SHAPE a rect, rounded-rect, oval or path operation, stored without its paint: the shape filled with COLOR, blurred, moved by (dx, dy) |
+| `(draw-save)` `(draw-restore)` | `(:save)` `(:restore)`: the transform and the clip |
+| `(draw-translate dx dy)` `(draw-scale sx &optional (sy sx))` `(draw-rotate degrees)` | `(:translate dx dy)` `(:scale sx sy)` `(:rotate degrees)` |
+| `(draw-transform a b c d e f)` | `(:transform a b c d e f)`: x' = a·x + c·y + e, y' = b·x + d·y + f |
+| `(draw-clip-rect x y width height)` `(draw-clip-rounded-rect x y width height radii)` `(draw-clip-path segments &key (fill-rule :nonzero))` | `(:clip-rect …)` `(:clip-rounded-rect …)` `(:clip-path SEGMENTS RULE)`: the clip becomes its intersection with the shape, taken in the coordinates of that moment |
+| `(draw-layer opacity)` | `(:layer opacity)`: what follows, up to the matching `(:restore)`, is drawn as one picture and then put down at OPACITY. It also saves the transform and the clip. |
+
+A transform operation applies to what follows it and is applied first to a point: after `(draw-translate 16 16) (draw-scale 2)` the point (1, 1) is drawn at (18, 18). Later operations paint over earlier ones.
+
+**Draw lists.** A draw list is a list of operations. `(make-draw-list &rest items)` takes operations and lists of them, nested to any depth, drops NIL, and answers one validated flat list. `(validate-draw-list draw-list)` → the list, or `invalid-draw-list`. A list is valid when every operation is `equal` to what its constructor builds from the same parts (so the canonical form is the only form), and saves, layers and restores balance: a restore with nothing open is refused at its index, an open save or layer at the index of the last one opened. `invalid-draw-list` is a `canvas-error` with readers `invalid-draw-list-index` (the position in the list; NIL from a constructor and for something that is not a list), `invalid-draw-list-operation` (the offending value) and `invalid-draw-list-reason` (a string). Every constructor signals it for a bad argument.
+
+Three functions read one operation:
+
+- `(draw-operation-bounds operation &key (measurer (make-fixed-measurer)))` → `(x y w h)` in the operation's own coordinates, or NIL for a state operation. Geometry only: no stroke width and no blur. A path's box holds its points, control points and the whole oval of an arc. A text's box is the measurer's layout at its point, as wide as the wrap width when it has one. A shadow's box is the shape's, moved by its offset.
+- `(draw-operation-placeholder operation &key measurer)` → a draw list that stands for it: the outline of its bounds, stroked 1 wide in the operation's first colour (an image: grey `(:rgba 128 128 128 1)`). A layer's placeholder is `((:save))`, so that its restore still matches; other state operations have none (NIL).
+- `(draw-operation-features operation)` → the kind followed by those of `:linear-gradient :radial-gradient :dashes :blur` it uses: `(:rect :linear-gradient)`.
+
+**Text measurement.** A measurer answers what text will occupy; the core lays out widgets with it and never draws to find out.
+
+- Class `text-measurer`. `(measurer-capabilities measurer)` → a list of `:cluster-boxes` (`text-index-box`), `:hit-testing` (`text-index-at`), `:word-ranges` (`text-word-range`), `:bidi` (right-to-left runs); the default is NIL. `(measurer-supports-p measurer capability)`.
+- `(layout-text measurer string style width)` → a `text-layout`. WIDTH is the wrap width, a positive real, or NIL for no wrapping. The protocol checks the arguments before any method runs: a STRING that is not a string or a bad WIDTH is a `type-error`; a bad STYLE is `invalid-draw-list`.
+- Class `text-layout` with initargs `:measurer :string :style :wrap-width` and readers `text-layout-measurer`, `text-layout-string`, `text-layout-style`, `text-layout-wrap-width`.
+- `(text-layout-width layout)`, `(text-layout-height layout)`, `(text-layout-baseline layout)` (of the first line, from the top), `(text-layout-lines layout)` → one property list a line, `(:start :end :x :y :width :height :baseline)`; START and END are string indices, each line starts where the one before ended, the first at 0 and the last ends at the length.
+- `(text-index-box layout index)` → `(values (x y w h) direction)`: the box of the cluster that holds INDEX and `:ltr` or `:rtl`. INDEX runs from 0 to the length; the length answers the caret box at the end (width 0). Anything else is an error.
+- `(text-index-at layout x y)` → `(values index second-half-p)`: the first index of the cluster at the point, and whether the point is in its far half (a caret goes after it).
+- `(text-word-range layout index)` → `(values start end)` with start ≤ index < end.
+- The default methods of the last three signal `text-measurement-unsupported` (a `canvas-error`; readers `text-measurement-unsupported-capability`, `text-measurement-unsupported-measurer`).
+- `(release-text-layout layout)` frees what a native layout holds; the default does nothing and answers NIL. `(with-text-layout (var measurer string style &optional width) &body body)` lays out, runs BODY and releases, also on a non-local exit.
+
+**Indices are Lisp string indices.** Every index above counts characters of the Lisp string, never UTF-16 code units. A measurer that sits on a UTF-16 engine converts with `(string-index-utf-16-offset string index)` and `(utf-16-offset-string-index string offset)`: a character above U+FFFF is two units; an offset between the two units of a pair answers that character's index; an index or offset out of range is a `type-error`. encoding-protocol 0.21.0 has no such conversion, so the two functions live here until it does (*lane*).
+
+**The fixed measurer.** `(make-fixed-measurer &key (advance 1/2) (line-height 3/2) (ascent 1))` → a `fixed-measurer` (readers `fixed-measurer-advance`, `-line-height`, `-ascent`); the three are exact rationals, multiples of the font size (a float is a `type-error`). It needs no font, answers exact rationals and is the same on every machine: tests and headless layout use it. It declares `(:cluster-boxes :hit-testing :word-ranges)`. Its rules:
+
+1. The unit is the grapheme cluster, from the stack's Unicode library (`cl-stack-unicode`), never a private table. Every cluster is ADVANCE × size wide, whatever it is: a letter, a CJK character, a family emoji, a flag.
+2. A cluster that holds a Newline ends its line and has no width. A text that ends with one, and the empty string, have an empty last line.
+3. A word is a run of clusters that are neither a space (U+0020) nor a line end. With a wrap width, a line holds max(1, floor(width / advance width)) clusters. A word that does not fit on a line that already has one moves to the next line. A word longer than a line is cut between clusters. Spaces at the end of a line stay on it, are never moved down and add no width.
+4. A line's width runs to its last word cluster. The layout's width is the widest line's; its height is the number of lines times the line height (the style's `:line-height` when given, else LINE-HEIGHT × size); a line's baseline is ASCENT × size below its top.
+5. `:align` `:center`, `:end` and `:right` move a line inside the wrap width, or inside the widest line when there is none. `:max-lines` cuts the lines after that many.
+6. `:direction :rtl` signals `text-measurement-unsupported` with `:bidi`. Families, weight, slant, decoration, ellipsis and locale change nothing.
+
+Worked example: `"hello big world"` at size 10 and width 40 (advance 5, 8 clusters a line) is three lines with `(start end width)` `(0 6 25) (6 10 15) (10 15 25)`, y 0, 15, 30, baselines 10, 25, 40; width 25, height 45; index 6 has the box `(0 15 5 15)`; the point (12, 20) is index 8; the word at 7 is 6–9.
+
+**Rendering.** A renderer draws a draw list onto a target of its own kind.
+
+- Class `draw-renderer`. `(render-draw-list renderer draw-list target &key &allow-other-keys)` is the one drawing entry. `(renderer-measurer renderer)` → the measurer whose layouts match what the renderer draws. `(renderer-unsupported-features renderer)` → the kinds and paint features it cannot draw; default NIL.
+- `(render-unsupported renderer operation index &key feature)` is the one place that refuses an operation: every backend calls it and none writes its own restarts. It signals `unsupported-draw-operation` (a `canvas-error`; readers `unsupported-draw-operation-operation`, `-index`, `-renderer`, `-feature`; FEATURE defaults to the operation's kind) with two restarts and answers the draw list to draw instead: `skip-operation` → nothing (a layer: `((:save))`); `use-placeholder` → `draw-operation-placeholder` measured with the renderer's measurer. The first restart is named `skip-operation`, not `skip` (*lane*): Rove exports `skip`, and a test package uses both.
+- `(resolve-draw-list renderer draw-list)` validates the list and answers it with every operation that has one of the renderer's unsupported features replaced through `render-unsupported`. A backend may call it first and then draw only what it knows.
+- The recording renderer draws nothing and remembers: `(make-recording-renderer &key (measurer (make-fixed-measurer)) unsupported)` → a `recording-renderer`; `render-draw-list` on it resolves the list, records and answers what it would have drawn; `(recording-renderer-calls r)` → `((target draw-list) …)` as given, oldest first; `(recording-renderer-operations r)` → one flat list of what was drawn; `(reset-recording-renderer r)` → R, empty. An invalid list signals and is not recorded.
+
+**Conformance of a renderer: data and a judge.** No test framework is involved, so a backend runs it from its own tests, a demo or a REPL, on any target that can give pixels back.
+
+- `(draw-conformance-cases &key (measurer (make-fixed-measurer)) (image #'identity))` → a list of cases, each `(:name keyword :width w :height h :draw-list … :probes …)`. There are 41 (the names are in `tests/draw-conformance-test.lisp`): shapes, strokes (caps, joins, dashes), paths (both fill rules, every segment kind), every transform and their order, save and restore, every clip and their intersection, a layer, alpha, gradients (two and three stops, the ends, radial), shadow, blur, text, images. Every case first fills its picture with opaque white, so every pixel is opaque. MEASURER is the renderer's: the two text cases put their probes where it says the text is. IMAGE turns the description of a source image, `(:width 4 :height 4 :pixels ((r g b a) …))` with rows from the top, into the renderer's own source.
+- `(run-draw-conformance render &key measurer image cases)` calls `(funcall render draw-list width height)` once a case; RENDER answers a function of a pixel's x and y that returns its red, green, blue and alpha as integers 0–255, row 0 the top. The result is the list of failures, each `(:case name :probe probe :refusals (…))`; NIL means the renderer conforms.
+- A probe states what is measured and which rule judges it. No solid or mixed probe lies within 2 pixels of an edge, so antialiasing never decides (the reference picture is uniform that far around each).
+
+The judge has five rules. Each turns a probe and the pixels into measured values and, for each value, an allowed interval with its reason:
+
+| Rule | Probe | Allowed |
+|------|-------|---------|
+| `:solid` | `(:rule :solid :at (x y) :color (r g b))` | each channel within 1 of the colour (`:rounding`: an 8-bit value converted twice may be off by one) |
+| `:mix` | `(:rule :mix :at (x y) :from (r g b) :to (r g b) :amount a)` | each channel from floor(e) − 1 to ceiling(e) + 1, e = from + a·(to − from) exactly (`:rounding`) |
+| `:between` | `(:rule :between :at (x y) :from (r g b) :to (r g b))` | each channel from the smaller − 1 to the larger + 1 (`:between-stops`): a gradient may interpolate as it likes, but not leave its stops |
+| `:ordered` | `(:rule :ordered :points ((x y) …) :channel :red :direction :increasing)` | each point not more than 1 back from the one before (`:not-before-previous`), and the last differs from the first by 3 or more (`:changes-more-than-rounding`) |
+| `:ink` | `(:rule :ink :rect (x y w h) :background (r g b) :expect :some)` | the number of pixels in the rectangle that differ from the background by more than 1 in a channel: 1 or more for `:some`, 0 for `:none` (`:ink`). Text is judged this way: glyph shapes differ between engines, where the ink is does not. |
+
+Solid, mixed and between probes also require alpha 254–255 (`:opaque`).
+
+The rules are a logic program, not code: `(draw-probe-facts probe pixels &key (id 0))` → facts `(:probe id)`, `(:value id sample channel value)`, `(:allowed id sample channel low high why)`; `(draw-judge-program)` → a `logic-protocol` program (built once, Datalog backend) that derives `(:refused probe sample channel value low high why)` when a value lies outside an interval, `(:failed probe)`, and `(:accepted probe)` for a probe with no refusal. `(judge-draw-probe probe pixels)` → `(values accepted-p refusals)`, each refusal `(:sample s :channel c :value v :low l :high h :why w)`. Because a verdict is a derivation, `logic-protocol:explain` answers why a probe was refused, and a later rule (a wider interval for a named backend, say) is one more rule and not a changed number.
+
+The tests prove the judge without a GPU: the reference rasteriser passes every case, also one unit off in every channel; twenty-four deliberately wrong ones (ignores clips, swaps red and blue, flips the rows, ignores the transform, opacity on each operation of a layer and not on the whole, no dashes, wrong caps and joins, …) each fail the cases named for them.
+
+**Conformance of a measurer.** `(measurer-conformance-samples)` → an alist of nine fixed strings: `:latin`, `:cyrillic`, `:cjk`, `:arabic`, `:emoji-family` (a ZWJ family between two letters), `:emoji-flag`, `:emoji-skin-tone`, `:astral` (a character above U+FFFF), `:multiline`. `(run-measurer-conformance measurer &key (style (make-text-style)) samples)` → failures `(:sample name :property keyword :detail string)`, NIL when the measurer conforms. It checks only what the measurer declares:
+
+| Property | Statement | Needs |
+|----------|-----------|-------|
+| `:positive-size` | a non-empty text has a positive width and height | — |
+| `:lines-partition` | unwrapped, at half and at a quarter of the unwrapped width, the lines cover the string in order without gap or overlap | — |
+| `:narrower-not-fewer` | a narrower width never gives fewer lines | — |
+| `:boxes-inside` | the box of every index that is not white space lies inside the layout | `:cluster-boxes` |
+| `:cluster-atomic` | every index inside one emoji cluster answers one box, and its neighbours another | `:cluster-boxes` |
+| `:lisp-indices` | around an astral character the indices are string indices: boxes advance index by index, the length answers a box, the length + 1 is an error | `:cluster-boxes` |
+| `:hit-round-trip` | the centre of an index's box hits an index with the same box | `:hit-testing` |
+| `:word-range` | the word of every index contains it and lies in the string | `:word-ranges` |
+| `:direction` | index 0 of the Arabic sample is `:rtl`, of the others `:ltr` | `:bidi` for Arabic |
+
+The fixed measurer passes; the tests hold a measurer with each defect (UTF-16 offsets, boxes outside, split clusters, lines with gaps, fewer lines when narrower) to the property that catches it.
+
+**Charts as draw lists.** `(chart-draw-list chart &key (measurer (make-fixed-measurer)) (theme *default-theme*) (scheme :light))` → the draw list of a chart of the existing model, for `:line`, `:bar`, `:scatter` and `:histogram` charts and the series marks `:line :scatter :step :area`. `(chart-draw-parts chart &key measurer theme scheme)` → the same picture in parts: `(:size (w h) :plot (x y w h) :title ops :x-axis ops :y-axis ops :series (ops …) :legend ops :x-ticks … :y-ticks …)`, one draw list a series, ticks as `(value label position)`. The draw list is the title, the x axis, the y axis, each series in order and the legend. A renderer that wants hit testing or animation of a series uses the parts.
+
+- Domains, ticks, bands, bins and marks follow the rules canvas-backend-svg 0.2.0 documents, with one difference: **nothing is rounded**. Every coordinate is a rational (on a log axis the double is converted with `rational`), so two series or two renderers agree exactly.
+- Layout: left margin 56 (72 with a y label), right 16, bottom 40 (56 with an x label); top 16, 40 with a legend, lower by 8 plus the title's measured height when there is a title. The plot is at least 1 by 1.
+- Title: centred on the width, 8 below the top; the theme's `:font`, `:text`, `:weight-bold`, `:fg`. Tick labels: `:font`, `:text-s`, `:muted`. Axis labels and legend names: `:text-s`, `:fg`. Axis lines and tick marks: stroke 1 in `:line`.
+- X axis: the line along the bottom of the plot; a tick: a mark 6 long below it and its label centred under it, 8 below the axis; the axis label centred under the plot, its bottom 4 above the chart's. Y axis: the line at the left; a tick: a mark 6 long to the left and its label ending 9 left of the axis, centred on the tick; the label turned a quarter (`save`, `translate 16 middle`, `rotate -90`, text centred on the origin, `restore`).
+- Marks: a line is one stroked path, width 2, round caps and joins, then, with markers, an oval of radius 3 a point; one point has no line and always its marker. A step holds each value until the next x. An area is first a closed path down to the base in the series colour at alpha 1/4, then its line. Scatter: an oval of radius 4 a point. Bars and bins: rects from the base.
+- Legend (the model's rule: `T`, or `:auto` with more than one series): from the plot's left edge, per series a 10 by 10 swatch in its colour centred on the name's line, the name 4 right of it, the next entry 16 after the name; the row starts 6 below the top (below the title).
+- Series colours: `*chart-palette*` in series order, round again after eight; in the dark scheme the palette's black is `#E6EDF3`. A series' own colour must be `#rrggbb`; anything else (a CSS colour name) is `invalid-chart` with field `:series`: a draw colour is numbers (*lane*).
+- `nice-ticks`, `log-ticks`, `time-ticks`, `format-number`, `format-tick`, `format-log-tick`, `format-time-tick` and `format-time` **move here from canvas-backend-svg**, with the same names, lambda lists and answers; its tick and scale tests are ported (`tests/draw-ticks-test.lisp`, `tests/draw-scale-test.lisp`). canvas-backend-svg re-exports them in its next release (filed there).
+
+The chart tests are structural: the list is valid and `equal` on every call, what is drawn where and in which colour, every mark inside the plot, bar heights in the exact ratio of their values, tick labels equal to `format-tick` of `nice-ticks`. There is no golden picture.
+
+**Needs from the stack.** The fixed measurer's clusters need `unicode-protocol` break positions that are string indices. `unicode-protocol` 0.2.1 answers UTF-16 offsets and stops at the string's length, so the text after an astral character is lost (`"a😀bc"` gives `(0 1) (1 3) (3 4)`). That is fixed in cl-stack-unicode and the floor raised; canvas-protocol does not carry a conversion around it.
+
+**Not in 0.12.0:** animation; hit testing of shapes; a retained scene graph; re-expressing canvas-backend-svg through draw lists; any pixel renderer (the Impeller one is the next slice); ellipsis and decoration geometry in the fixed measurer; bidirectional text in it.
+
 ## H4h-0b — theme (locked; contract when the run starts)
 
 | Decision | Choice |
