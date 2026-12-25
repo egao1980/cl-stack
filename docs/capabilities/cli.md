@@ -175,6 +175,25 @@ cli-error
 cli-exit (serious-condition) ; :code; cli-help-requested, cli-version-requested
 ```
 
+### 0.6.0 dynamic completion (#17)
+
+Values computed at TAB time, as Click's `shell_complete`.
+
+```lisp
+(make-option :name "branch" :long "branch"
+             :complete (lambda (incomplete) (list "main" '("dev" . "work branch"))))
+(complete-words app '("app" "--branch" "ma"))   ; → ((:plain "main" nil))
+(emit-completion app :bash :dynamic t)          ; script calls the program back
+```
+
+- `complete-words (command words)`: WORDS = Click's COMP_WORDS (program name first, word being completed last). Items `(kind value help)`, kind `:plain` / `:file` / `:dir`. Click 8.5 parity: 23 of 23.
+- Callbacks: option `:complete`, command `:arguments`: a function of the incomplete word → strings or `(value . help)`; prefix-filtered, callback order kept.
+- Callback error → `cli-completion-error` (a `cli-error`, `cli-completion-error-cause`) with a `continue` restart that drops that source. 0.6.1: that `continue` comes before any the callback's own error offers (#39).
+- `run` answers `_<PROG>_COMPLETE=<shell>` + `COMP_WORDS` + `COMP_CWORD`: `KIND<TAB>VALUE<TAB>HELP` lines, handler not called, `cli-completion-requested` (a `cli-exit`, code 0).
+- `emit-completion … :dynamic t`: call-back scripts for bash, zsh, fish, PowerShell. Static scripts unchanged.
+- Later: callback context (parsed options so far).
+- Demo: [cl-stack-demos `harness/cli-completion/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/cli-completion) (bash calling the program back on each TAB).
+
 ### 0.5.0 changes
 
 - `cli-exit` is a `serious-condition`, not an `error`: an `(error …)` clause no longer catches `--help`.
