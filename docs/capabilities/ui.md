@@ -3955,7 +3955,7 @@ CI test legs are disabled by the owner: until they return, every claim above is 
 
 ### Slices
 
-Each slice is a queue item of its own with its contract tests written first (team-solve). UI1 is phase 2 of [cl-stack#1201](https://github.com/egao1980/cl-stack/issues/1201); the later ones are filed when UI1 has shown that Impeller draws on Windows.
+Each slice is a queue item of its own with its contract tests written first (team-solve). UI1 is phase 2 of [cl-stack#1201](https://github.com/egao1980/cl-stack/issues/1201); the later ones were filed when UI1 had shown that Impeller draws on Windows (the items are listed under [UI1 as built](#ui1-as-built-cl-stack-sdl3-34220-cl-stack-impeller-1400)).
 
 | Slice | Delivers | Acceptance (Rove; Windows x86-64, SBCL) |
 |-------|----------|------------------------------------------|
@@ -4023,6 +4023,23 @@ After the owner approved the two downloads ("Download both": the Impeller SDK fo
   - the same list draws to the window's framebuffer and swaps; a Vulkan context is created too.
 - So decision 7 holds here without ANGLE, and question 2 stays open only for machines whose driver has no ES profile. Not tried: another GPU vendor, a machine with no GPU, a visible window, Linux, macOS.
 - **Repositories** created the same day: [`egao1980/cl-stack-impeller`](https://github.com/egao1980/cl-stack-impeller) (the fetch script with its pins, the vendored header, the probe) and [`egao1980/cl-stack-sdl3`](https://github.com/egao1980/cl-stack-sdl3) (the build script, the 75 headers of the build, the licence texts). Each has an `.asd` that loads the native library and nothing else: no binding, no test, nothing published.
+
+### UI1 as built (cl-stack-sdl3 3.4.22.0, cl-stack-impeller 1.4.0.0)
+
+Both packages are published for `windows-amd64` only. Linux and macOS overlays are not built (UI6). Checked on one machine: Windows 11, SBCL, NVIDIA GeForce RTX 3060, the driver's own OpenGL ES profile. No CI test leg ran (test workflows are off); each verdict is a local `cl-repo.cmd test`.
+
+- **`cl-stack-sdl3`**: `cl-stack-sdl3.ffi` is generated from 19 of SDL's headers by `cl-stack-sdl3/generator` (no compiler, no network): 281 functions, 851 constants, 46 structs and unions; variadic and `va_list` prototypes are skipped by rule, and a test proves the committed file equals the generator's output. Hand-written: `load-sdl3-library` and `check-sdl3-version`, `sdl3-library-not-found` with `use-value`, `retry` and `continue`, `sdl3-version-mismatch`, `sdl3-call-error`; `open-sdl3` / `close-sdl3`; `with-sdl3-float-traps`; `sdl3-main-thread-p`; `poll-event`, `wait-event` and `push-user-event`, with events as plists (`:quit`, `:user`, `:window`, keys, pointer, wheel, `:text-input`). 46 tests.
+- **`cl-stack-impeller`**: `cl-stack-impeller.ffi` is generated from `impeller.h` the same way: 176 functions, 89 constants, 14 structs. Hand-written: loading and the version check (all 32 bits of the packed version), `impeller-library-not-found`, `impeller-version-mismatch`, `impeller-call-error`, `impeller-framebuffer-destroyed`; `with-impeller-handles` (a `let*` whose values are released in reverse order on any exit); `make-opengl-es-context` over a resolver function; `make-framebuffer`, `read-framebuffer` (an array `(height width 4)`, row 0 the top, RGBA; it sets and restores the pixel-pack state and reports a failed read), `bind-framebuffer`, `destroy-framebuffer`; `with-impeller-float-traps`. 45 tests.
+- **The frame, from Lisp**: the acceptance row above holds as written. The rectangle's centre reads `217 25 25 255`, the corners white, 10,000 red pixels all inside the rectangle; the first frame is read back 85 ms after the test begins. Which graphics interface worked: the driver's ES profile ("OpenGL ES 3.2 NVIDIA 610.88"); ANGLE was not needed and not tried; a Vulkan context is created and released, nothing is drawn with it. The library is 6,887,424 bytes and has nothing to strip.
+- **The licence texts travel with the DLLs**: each package's source paths hold `LICENSE`, `NOTICE` and `LICENSES/`.
+- **Each run was team-solve**: contract and failing tests sealed first and checked against deliberately wrong prototypes, fresh step agents, verify, then an independent review and a test-first fix pass (SDL3: 3 defects; Impeller: 3 defects and 4 risks; each reproduced by a failing test before its fix).
+- **Found on the way**:
+  - `ImpellerGlyphInfoGetGraphemeClusterBounds` answers its rectangle with the x and y origins exchanged in 1.4.0. The tests assert what the library does; UI2's measurer corrects it. Not reported upstream: that is the owner's decision.
+  - An Impeller context that outlives its OpenGL context kills the process some seconds later, with no condition ([cl-stack-impeller#2](https://github.com/egao1980/cl-stack-impeller/issues/2)). `with-impeller-handles` inside the GL context's extent avoids it.
+  - Text input needs `SDL_StepUTF8`, which the fix pass calls outside the generated binding ([cl-stack-sdl3#2](https://github.com/egao1980/cl-stack-sdl3/issues/2)).
+  - A package with one overlay could not publish: `download-artifact` unpacks a run's only artifact with no directory of its name ([cl-repository#587](https://github.com/egao1980/cl-repository/issues/587), fixed).
+- **Demo**: [`harness/ui-impeller-frame`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-frame) on the published versions, with `demo-output.txt` and the read-back picture `frame.png` written through image-protocol.
+- **The later slices are queue items**: UI2 [cl-stack#1237](https://github.com/egao1980/cl-stack/issues/1237), UI3 [cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238), UI4 [cl-stack#1239](https://github.com/egao1980/cl-stack/issues/1239), UI5 [cl-stack#1240](https://github.com/egao1980/cl-stack/issues/1240), UI6 [cl-stack#1241](https://github.com/egao1980/cl-stack/issues/1241), UIR [cl-stack#1214](https://github.com/egao1980/cl-stack/issues/1214).
 
 ### The look and the core's home (2026-12-25)
 
@@ -4271,7 +4288,7 @@ Added 2026-12-25 ([cl-stack#1200](https://github.com/egao1980/cl-stack/issues/12
 |-------|----------|-------|
 | **UFL** | a Flutter view end over ui-wire: `ui_wire` and `ui_flutter` in Dart, a shell for Windows desktop and the web first, Android after, the wire conformance scripts replayed in Dart, golden sessions of the gallery ([UFL contract](#ufl-contract-the-flutter-view-end)). `ui_wire` in Dart is built ([ui-flutter#1](https://github.com/egao1980/ui-flutter/pull/1)); the rest is not | `egao1980/ui-flutter`. UW; `ui-wire/ws` ([ui-wire#3](https://github.com/egao1980/ui-wire/issues/3)); the Flutter SDK. First labelled UF, which is the forms slice's label |
 
-Added 2026-12-25 ([cl-stack#1201](https://github.com/egao1980/cl-stack/issues/1201); contract only, nothing built):
+Added 2026-12-25 ([cl-stack#1201](https://github.com/egao1980/cl-stack/issues/1201)). UI1 is built and published ([UI1 as built](#ui1-as-built-cl-stack-sdl3-34220-cl-stack-impeller-1400)); the rest is contract only:
 
 | Slice | Delivers | Needs |
 |-------|----------|-------|
