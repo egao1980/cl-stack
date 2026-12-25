@@ -2528,6 +2528,119 @@ Two `state` steps end the session: `{"state":{"commit":N,"link":"connected","mis
 - **Proved in the real shell:** Flutter's `integration_test` on the Windows build against live Lisp runs ([ui-flutter#5](https://github.com/egao1980/ui-flutter/pull/5)): taps and text in Counter and Form and the texts the run sends back. It found the shell's form payload wrong (string names; the run answered `applied` and saw nothing), fixed there. The demo has a video of it ([cl-stack-demos#494](https://github.com/egao1980/cl-stack-demos/pull/494)).
 - **Next (the owner: "pairing"):** the credential model and the one-time pairing code, as wire 1.1 in ui-wire with the attach decision as policy rules ([ui-wire#2](https://github.com/egao1980/ui-wire/issues/2)); its own contract. Not started.
 
+### UFL web shell contract (`serve-shell`, `ui-flutter` 0.2.0)
+
+Slice UFL3, Lisp side: the built web shell and the wire of one endpoint on one origin and one port, the default browser opened on it, and the built page driven from Lisp over CDP. Checked 2026-12-25 on Windows 11 with SBCL 2.6.11, ui-wire 0.2.0, middleware-static 0.1.0, middleware-headers 0.2.0, browser-protocol 0.4.4, Flutter 3.50.4, Chrome and Edge, with a prototype that is not in the repository. Every decision below is the lane's reading; the owner's words are the ones the UFL contract quotes ("focus on desktop / web shells first", "we have CDP browser control protocol", "think of preshared token etc").
+
+**Systems.** `ui-flutter` 0.2.0 adds `ui-wire/ws`, middleware-static 0.1.0, middleware-headers 0.2.0, middleware-protocol 0.4.0 and middleware-backend-clack 0.2.0. `ui-flutter/tests` adds `browser-protocol/launch` (browser-protocol 0.4.4) and io-socket 0.13.0. The three `pubspec.yaml` files go to 0.2.0 with the `.asd`. No file is read, no HTTP is spoken and no CDP message is built by code of `ui-flutter`: files are middleware-static's, the listener is `ui-wire/ws`'s, the browser is browser-protocol's.
+
+**API**
+
+| Name | Contract |
+|------|----------|
+| `*web-build*` | NIL, or the directory of a web build of the shell (a pathname or a string). Initially NIL |
+| `(find-web-build)` | `*web-build*` as a directory pathname when it is not NIL (not checked), else `app/build/web/` of the system when it holds `index.html`, else NIL |
+| `(web-build-problems directory)` | What keeps the build in DIRECTORY from being self-contained, a list of strings, NIL for none: each of `flutter_bootstrap.js`, `main.dart.js`, `canvaskit/canvaskit.wasm` that is no file there, in this order, then `"useLocalCanvasKit"` when `flutter_bootstrap.js` is there and does not contain `"useLocalCanvasKit":true` |
+| `(serve-shell endpoint &key build host port hosts origins on-accept backend)` | Serves BUILD (default `(find-web-build)`) under `/` and the wire of ENDPOINT under `/ws`, on one port, and returns a started `served-shell`. The other keys are `make-wire-listener`'s and are passed as given (HOST `"127.0.0.1"`, PORT 0); `:path` and `:app` are not taken. Checks, in order: the build is a directory with `index.html` (`web-build-not-found`); it is self-contained (`web-build-not-self-contained`); then the listener's own (`wire-listener-open`, the option types), then the bind (`http-server-bind-error`). When a check or the bind does not pass, nothing is left listening |
+| `served-shell` | The class of what `serve-shell` returns |
+| `served-shell-listener`, `served-shell-build` | The `wire-listener`; the directory served, a pathname |
+| `served-shell-url`, `served-shell-wire-url` | `http://HOST:PORT/`, the page; `ws://HOST:PORT/ws`, which is `wire-listener-url`. The same host and port |
+| `(served-shell-running-p served)` | True while it listens |
+| `(stop-served-shell served)` | Stops the listener (each attached view is away). Idempotent. Returns SERVED |
+| `(with-served-shell (var endpoint &rest keys) &body)` | Serve, BODY, stop, also when BODY is left; the values of BODY |
+| `(shell-cache-control name)` | The `Cache-Control` value of the file NAME of a build (root-relative, `/` separators): `"max-age=86400"` for `favicon.png` and names under `icons/`, `"no-cache"` for every other |
+| `*shell-content-security-policy*` | The value of the `Content-Security-Policy` header, a string, read when `serve-shell` is called. Initial value below |
+| `*url-opener*`, `(find-url-opener)` | NIL, or the program that opens a URL in the user's browser (a pathname, a string, or a list of a program and leading arguments). `find-url-opener`: the variable as a list of strings, else by system: Windows `("rundll32.exe" "url.dll,FileProtocolHandler")`, macOS `("open")`, other `("xdg-open")` |
+| `(launch-shell url … :target :web)` | Opens the page URL in the user's browser: starts `PROGRAM… URL`, the URL the only added argument, with its input closed, and returns a `shell` (`shell-url` the URL, `shell-command` the command, `shell-principal` NIL, the process the opener's, which ends by itself; `stop-shell` does not close a browser). `:executable` defaults to `(find-url-opener)`. Checks, in order: TARGET (`:desktop`, `:web`, else `shell-target-not-built`); `:token`, then `:principal`, not NIL (`shell-option-error`; a token function is not called); URL (`shell-url-error`: a string that begins with `http://` or `https://`, has a host, and no `?`, `#`, `@` or control character); the program (`shell-not-found`). `:desktop` is as before |
+
+**What it answers** (`serve-shell` on loopback, read from middleware-static's rules and probed through the listener on a real socket)
+
+| Request | Answer |
+|---------|--------|
+| `/ws` (also spelled `/%77s`: the listener compares the decoded path) | the listener's: the upgrade, 426 for a plain GET, 403 by the origin and host rules, 400, 503. None of the headers below |
+| GET or HEAD `/` | 200, `index.html` |
+| GET or HEAD of a file of the build, any depth; a query is ignored | 200 with the file's octets (HEAD: none), `Content-Type` from mime-protocol (`text/html; charset=utf-8`, `text/javascript; charset=utf-8`, `application/wasm`, `application/json; charset=utf-8`, `image/png`), `Content-Length`, `ETag`, `Last-Modified`, `Accept-Ranges: bytes`. A file over 64 KiB is streamed |
+| the same with `If-None-Match` naming the file's tag | 304, no body, with `ETag`, `Last-Modified`, `Cache-Control` |
+| a directory other than the root, with or without `/` (`/canvaskit`, `/assets/`) | 404: no build directory has an index file, and nothing is listed |
+| a path with `.` or `..` as a segment, raw or encoded (`/../x`, `/%2e%2e/x`, `/.%2e/x`, `/canvaskit/../index.html`), with an encoded or raw separator (`/..%2fx`, `/..%5cx`, `/..\x`), an empty segment (`//x`), a doubly encoded dot (`/%252e%252e/x`: the name `%2e%2e`, which is no file) | 404, no octet of any file, no `ETag`, no `Location` |
+| a name that begins with a dot (`/.hidden`, `/%2ehidden`, Flutter's `.last_build_id`) | 404 |
+| a name the file system folds or opens as another (`/INDEX.HTML`, `/index.html.`, `/index.html%20`, `/index.html::$DATA`, `/C:/…`), a file with a slash after it, a NUL or control character, a bad escape | 404 |
+| an absolute-form target (`http://evil.example/index.html`) | 404 |
+| a file that is not there, `/ws/`, `/ws/x` | 404 |
+| another method (POST, PUT, DELETE) on any path but `/ws` | 405 with `Allow: GET, HEAD`, nothing of a file |
+
+A refused path and a missing file get the same answer. The static app is the listener's inner app and has no app behind it, so there is nobody a refused request's raw path is handed to. `static-request-refused` is signalled (not an error) inside the server's thread and is handled by nobody.
+
+**Headers and caching**
+
+| Header | On | Value | Why |
+|--------|----|-------|-----|
+| `Content-Security-Policy` | every answer of the files side (200, 304, 404, 405) | `*shell-content-security-policy*` | see the directives |
+| `X-Content-Type-Options` | the same | `nosniff` | a file is what its type says; middleware-static sets it on files, middleware-headers on the rest |
+| `Referrer-Policy` | the same | `no-referrer` | a `link` node opens another site: the address of the run's page is not sent along |
+| `Cache-Control` | 200, 304 | `(shell-cache-control name)` | no name of a Flutter build carries a hash of its content. `index.html`, `flutter_bootstrap.js`, `flutter_service_worker.js`, `version.json`, `main.dart.js`, `flutter.js`, `manifest.json`, `canvaskit/*` (it changes with the SDK under the same name, and must match `main.dart.js`), `assets/*` (the icon font is tree-shaken per build) are `no-cache`: kept, and asked for again each time, answered 304. Icons and the favicon do not matter to the program: a day |
+| `ETag` | 200, 304 | weak, `W/"<mtime>-<size>"` (middleware-static's `:etag :stat`) | the default hashes the file for each answer; `main.dart.js` is 2.9 MB and `canvaskit.wasm` 7.3 MB, and every load revalidates them |
+
+The policy, one line: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`
+
+| Directive | Reason | Checked |
+|-----------|--------|---------|
+| `default-src 'self'` | fonts, the manifest, a worker: the origin only | the page ran |
+| `script-src 'self' 'wasm-unsafe-eval'` | the loader, `main.dart.js` and `canvaskit.js` are files of the origin; CanvasKit is WebAssembly, which Chrome compiles only with this keyword. No inline script, no `eval` | without the keyword the page never attached |
+| `style-src 'self' 'unsafe-inline'` | Flutter's engine writes style elements and attributes | without it the page attached and logged two violations |
+| `img-src 'self' data: blob:` | an image decoded from bytes is shown from a `blob:` or `data:` URL where the browser has no `ImageDecoder` | not exercised: Counter and Form show no image |
+| `connect-src 'self'` | `fetch` of the assets and the WebSocket. For a connection `'self'` includes `ws:` (and `wss:` under `https:`) of the same host and port | the WebSocket opened in Chrome and in Edge. Not checked in Firefox or Safari |
+| `object-src 'none'`, `base-uri 'self'`, `form-action 'none'`, `frame-ancestors 'none'` | no plugin, no base moved elsewhere, no HTML form, no other page frames a run's view | the page ran |
+
+**Conditions.** Under `ui-flutter-error`.
+
+| Condition | Readers | When | Restarts |
+|-----------|---------|------|----------|
+| `web-build-error` | `web-build-error-directory` | parent of the next two | |
+| `web-build-not-found` | | BUILD is NIL (none given, none found), no directory, or holds no `index.html`. The reader gives what was given | `use-value`: another directory, checked again |
+| `web-build-not-self-contained` | `web-build-not-self-contained-problems` | `(web-build-problems build)` is not NIL: a build that would ask a CDN, or half a build | `continue`: serve it anyway |
+| `shell-option-error` | `shell-option-error-option` (`:token`, `:principal`), `shell-option-error-target` | `launch-shell :target :web` with a token or a principal. The report does not show the value | `continue`: open the page without it |
+| `wire-listener-open`, `http-server-bind-error`, the listener's `type-error`s | theirs | pass through `serve-shell` unchanged | theirs |
+
+**How the page finds the wire.** Already in the shell and unchanged: on the web `launchConfig` is `LaunchConfig(url: wireUrlOf(Uri.base), connect: true)`, `wireUrlOf` gives `/ws` of the page's origin (`wss` for `https`), and `shell_test.dart` holds it ("a page finds the wire on its own origin"). So a served page says hello with nothing typed. A run with `:authenticate` refuses that hello; the connect screen then shows "Refused: token…" with the address filled in, and the token typed there travels in the next hello. No Dart change in this slice.
+
+**The page run** (`page-test`). For each of Chrome and Edge that browser-protocol's candidate paths find, headless, with a profile of its own: a gallery program on a headless run stepped by the test's thread, `serve-shell` on port 0, `navigate` to `served-shell-url`.
+
+- *Attached* is read from the run: `ui-views` has a view and a `wire-endpoint-connections` entry is `:attached`.
+- *Requests* are CDP's `Network.requestWillBeSent` and `Network.webSocketCreated`; *errors* are `Runtime.consoleAPICalled` of type `error` or `assert`, `Log.entryAdded` of level `error` (a refused request and a policy violation arrive there) and `Runtime.exceptionThrown`.
+- *What the page shows* is read from Flutter's semantics tree, which the engine builds in the DOM once its placeholder is clicked: `document.querySelector('flt-semantics-placeholder').click()`. Text is `flt-semantics-host`'s `textContent`; a control is the node under `[role=button]`, `[role=checkbox]` or `input` whose text or `aria-label` is the label.
+- *A click* is a real mouse event: `Input.dispatchMouseEvent` (moved, pressed, released) at the centre of that node's rectangle. *Typing* is a click on the field, a wait until it has the focus, then `Input.insertText`.
+- Counter and Form hold Latin text only. A text in another script makes Flutter ask `fonts.gstatic.com` (the stated limit); the no-other-host assertion is about these pages.
+
+**Locked decisions** (the lane's reading, each one)
+
+1. **One listener, the static app as its `:app`.** `(make-wire-listener endpoint :app APP …)`, APP being `(static-files-app build :cache-control #'shell-cache-control :etag :stat)` inside a middleware-headers handler for the three headers. One origin, so the page derives the wire and no cross-origin rule exists.
+2. **`/ws` is fixed.** The built page looks for `/ws`; `serve-shell` takes no `:path`. Another path is `make-wire-listener` with one's own app.
+3. **The build is checked before it is served, cheaply.** `index.html` or it is no build; the three files and `"useLocalCanvasKit":true`, which `--no-web-resources-cdn` writes into `flutter_bootstrap.js`, or it would ask a CDN. The loader's code names `https://www.gstatic.com/flutter-canvaskit` in every build and `main.dart.js` names `fonts.gstatic.com`, so "no other host in the files" cannot be the check; the page run's request log is the proof.
+4. **Not self-contained is an error with `continue`.** A page that works at the desk and fails offline is the failure this slice exists to prevent; a default build can still be served on purpose.
+5. **Nearly everything is `no-cache`** with a weak tag. Correct beats fast where names carry no hash: a stale `canvaskit.wasm` beside a new `main.dart.js` breaks the page. Revalidation costs a stat.
+6. **The policy is data in a variable**, set before `serve-shell` by whoever serves another shell; the header is not composed per request, so it names no host and relies on `'self'` covering the WebSocket.
+7. **No `Host` check on the files.** The listener applies its host rule to the wire only. The files of the shell are public and the same for everybody; a page that rebinds a name to the loopback reads them and still cannot dial the wire. Stated on ui-wire as a question (the listener could apply the rule to its app).
+8. **W5 is inherited.** A name off loopback in front of an endpoint without `:authenticate` is `wire-listener-open` from `make-wire-listener`; `serve-shell` adds no rule and handles none.
+9. **`launch-shell :target :web` opens a page URL and carries nothing.** No token and no principal: either would ride in the URL. It is the case the UFL contract names: a loopback run without `:authenticate`. For a run that authenticates the page opens on its connect screen. The browser is the user's: it is not stopped with the handle.
+10. **The opener is the system's program for URLs**, started through process-protocol like the desktop shell. The stack has no "open this URL" call; one is proposed to process-protocol. On Windows `rundll32 url.dll,FileProtocolHandler` takes the URL as one argument with no shell in between.
+11. **The click is a mouse event, the reading is the semantics tree.** The page is one canvas, so the DOM has no button until semantics are on; with them on, the node gives the rectangle and the text, and the event goes the way a user's does.
+12. **Tests that need a build or a browser skip, visibly.** The file rules are tested on any machine against a small build the test writes; the built shell and the page run need `flutter build web --release --no-web-resources-cdn` and Chrome or Edge.
+
+**Not in this slice.** Pairing codes and the credential store (next); `wss` in the listener's own server (W6); Android; offline caching by the service worker (Flutter's is deprecated and is only registered where one already is); fonts for other scripts; `flutter test --platform chrome` (stalls on this machine, as the UFL contract says).
+
+**Changes to the UFL contract.** (a) UFL3's "the built page names no other host (read from the build's files)" is decisions 3 and the request log of the page run. (b) The `:app` is the static app inside a headers handler, not the bare one. (c) `launch-shell :target :web` takes the page's `http` URL, not the wire's. (d) The font "carried as an asset" is held by the test of the built shell (`FontManifest.json` names Roboto, the font file is served), not by `web-build-problems`.
+
+**Tests** (`ui-flutter/tests`, 112: the 87 of 0.1.0 with two changed, and 25 new)
+
+| Suite | Tests | Checks |
+|-------|-------|--------|
+| `serve-test` | 14 | a small build written by the test, real loopback sockets, raw request lines. One port for the page and the wire, the URLs, a Lisp view dialled to the wire URL attaches; each file with its octets and type; the cache rule per name; weak tags and 304; the policy's directives; the three headers on 200, 304, 404 and 405, and the variable read at the call; 34 refused paths answer 404 with no octet of a file beside or hidden in the build; HEAD and other methods; `find-web-build`; `web-build-not-found` and `use-value`; `web-build-problems`, `web-build-not-self-contained` and `continue`; stop, twice, and `with-served-shell`; the listener's options and W5 pass through; the built shell served whole, where it is there |
+| `page-test` | 7 | per installed browser: the page attaches by itself; every request is of its origin and the renderer came from the listener; no console error, no exception; clicks on `+` and `-` change the run's model and the page shows it, a screenshot is written; Form: a name typed, a checkbox, Save, the run's model and the page's status; a run with `:authenticate`: refused, the token typed on the connect screen, attached, the token in no URL and no storage; the browser has ended and the port is closed afterwards |
+| `launch-test` | 20 | `:target :web` against the stand-in: the URL is the only argument and nothing is written; `shell-option-error` and `continue`; URLs that are no page; `find-url-opener` and `*url-opener*`. `shell-target-not-built` is now asked of `:android`, in `targets-that-are-not-built` and in `a-failure-does-not-show-the-token` |
+
+**Shown by the prototype** (2026-12-25, not in the repository). In Chrome and Edge alike: Counter attached with no input; 13 requests and the WebSocket, all of `127.0.0.1:PORT`; one console line (`debug`, the loader's); a click on `+` at (44, 116) made the run's model 1 and the page showed "Count: 1". In Chrome: Form took "Ada", the checkbox and Save, the run's model held `(:name "Ada" … :news "on")` and the page showed "Saved Ada, , on, red"; a run with `:authenticate` showed "Refused: token. token: not accepted", took the typed token and attached as `(:person "Ada")`, with the address unchanged and storage empty. Not shown: `launch-shell :target :web` with the real opener (it would open the owner's browser), Firefox and Safari, a build served off loopback, the policy with an image node.
+
 ### `ui-wire/ws` contract (the wire over a WebSocket)
 
 Issue: [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). ui-wire **0.2.0**. Part of slice UFL0. It is the channel the Flutter shells use, and any other view outside the image.
