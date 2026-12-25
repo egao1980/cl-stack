@@ -2428,17 +2428,23 @@ Issue: [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). ui-wire **0.2.
 
 | Request | Answer |
 |---------|--------|
-| the wire path, a WebSocket upgrade, origin allowed | the upgrade, selecting `ui-wire.1` when offered; then `(wire-accept endpoint channel)` and ON-ACCEPT of the new `wire-connection`. ON-ACCEPT defaults to `wire:wire-serve` (a run with a loop); a test or a hand-stepped run passes a function that keeps the connection and pumps it |
+| the wire path, a WebSocket upgrade, origin allowed | the upgrade, selecting `ui-wire.1` when offered; `(wire-accept endpoint channel)` and ON-ACCEPT of the new `wire-connection` run before the handshake answer is written. ON-ACCEPT defaults to `wire:wire-serve` (a run with a loop); a test or a hand-stepped run passes a function that keeps the connection and pumps it |
 | the wire path, a WebSocket upgrade, origin refused | 403, no upgrade, nothing reaches the endpoint |
+| the wire path, a `Host` that names none of HOSTS | 403, before anything else and whatever the origin (as built after review) |
+| the wire path, an upgrade that offers only other subprotocols | 400 |
+| the wire path, ON-ACCEPT signals | that channel is closed, the HTTP server answers 500, the listener serves on |
+| the wire path, the listener is stopped (a mounted app) | 503 |
 | the wire path, not an upgrade | 426 with `Upgrade: websocket` |
 | any other path | what APP answers; without APP, 404 |
 
 **Origins.** A browser sends `Origin` with every WebSocket handshake and applies no same-origin rule to it, so any page the user has open can dial a listener on loopback. The listener decides, by a policy (policy-protocol), in this order:
 
 1. no `Origin` header: allow (not a browser);
-2. `Origin` equal to the request's own origin, `http://` or `https://` plus its `Host` header: allow (the page this listener served);
+2. `Origin` equal to the request's own origin, `http://` or `https://` plus its `Host` header, and that `Host` names one of HOSTS: allow (the page this listener served). Without the host condition a page that rebinds its DNS name to 127.0.0.1 would pass (ui-wire#6);
 3. `Origin` in ORIGINS, a list of origin strings, or ORIGINS is `:any`: allow;
 4. otherwise: deny.
+
+**Hosts (added after the independent review).** `make-wire-listener` takes `:hosts`, the names the listener is known by (no port, no brackets, case ignored), or `:any`; reader `wire-listener-hosts`. Default: the loopback names when HOST is loopback, else HOST itself; a wildcard bind knows no name until `:hosts` is given, and a given list is the whole list. A listed origin or `:any` origins do not excuse a foreign `Host`. `wire-listener-open` (reader `wire-listener-open-hosts`) is decided at make time from HOST and HOSTS. `:origins`, `:path` and `:hosts` are checked at make time (a `type-error` with `store-value`). A failed bind is http-server-protocol's `http-server-bind-error` and leaves the listener stopped and startable. `stop-wire-listener` closes every channel even when one close fails and forgets the server only once it stopped. Known limit: a default loopback listener mounted with `wire-listener-app` in a server bound off loopback cannot see that bind; give it `:hosts` and an endpoint that authenticates. An app beside a loopback listener checks `Host` itself.
 
 A message that is not text (a binary frame) is not a wire message: the channel closes the connection (status 1003) and reads `:eof`.
 
@@ -2447,10 +2453,10 @@ A message that is not text (a binary frame) is not a wire message: the channel c
 | # | Decision | Why |
 |---|----------|-----|
 | W1 | The server is http-server-protocol's, the upgrade `ws:upgrade`; no `ws:make-server` | One listener for the wire and for the page (`:app`), and the stack's own HTTP server rather than a second one |
-| W2 | The subprotocol is `ui-wire.1`; offering none is accepted | A browser needs an answer to what it offered; a tool needs no ceremony |
+| W2 | The subprotocol is `ui-wire.1`; offering none is accepted, offering only others is refused | A browser needs an answer to what it offered; a tool needs no ceremony |
 | W3 | The token stays in `hello` (UW decision 20). The listener reads no header, cookie or query for it | One place for it on every transport |
 | W4 | Origin check as above, on by default | Cross-site WebSocket hijacking of a loopback listener is the default failure of such servers |
-| W5 | A listener off loopback in front of an endpoint without `:authenticate` is an error with `continue` | UW says the hello's claim is "never on a network"; the listener is where a network starts |
+| W5 | A listener bound to or known by a host off loopback, in front of an endpoint without `:authenticate` is an error with `continue` | UW says the hello's claim is "never on a network"; the listener is where a network starts |
 | W6 | `wss` is the mounting server's: `wire-listener-app` under a TLS server. The listener's own server is cleartext | cl-stack-ssl on the server side is not checked on Windows yet; no half-tested TLS |
 | W7 | No reconnect in `wire-dial`. A `wire-view` is connected again by its owner, as over any channel | UW: the view keeps its state, the channel is replaceable |
 
@@ -2460,6 +2466,7 @@ A message that is not text (a binary frame) is not a wire message: the channel c
 |-------|--------|
 | `ws-channel-test` | the channel rules over a socket, both ends: order both ways, text outside ASCII, close then `:eof` after what was sent, send on a closed channel, the receive timeout, a binary message, the subprotocol on both ends; `wire-dial` to nothing and to a server that selects no subprotocol |
 | `ws-listener-test` | port 0 and the URL; start twice, stop twice; the answers of the app (403, 426, 404, APP); the four origin rules; `wire-listener-open` and its restart; `wire-endpoint-authenticated-p`; stop makes the view away |
+| `ws-review-test` | what the independent review asked to pin: the hosts and the `Host` rule, stop and start on failure paths, argument validation, the 400, 500 and 503 answers, origin edge cases |
 | `ws-session-test` | check 5 of "What a Lisp-side test checks": a `wire-view` over `wire-dial` against a headless run behind a listener attaches and follows, the offline story with a real broken socket, at most once across it, a refused view, the end, and the differential test against a headless view |
 
 ## Webview backend rules (U1)
