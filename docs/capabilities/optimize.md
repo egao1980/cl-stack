@@ -4,7 +4,7 @@
 **Requested (user, 2026-12-24):** "we have sat / logic solver add linear / quadric programming / optimization to implement layout constraints and other similar problem solving (as protocol with backends)".
 **Builds on:** the [logic family](logic.md) (same conventions: problems as data, cores, certificates, sessions, exact rationals) · [conditions](conditions.md) · [API.md](../API.md)
 **First consumer:** layout constraints in [ui-protocol](ui.md#layout-constraints) (decision 27).
-**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). **OP5a built** (2026-12-24, [cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): `cl-stack-highs` **1.16.1.0** and `optimize-backend-highs` **0.1.0**, linear problems, with the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs). **OP2 built** (2026-12-24, [cl-stack#1111](https://github.com/egao1980/cl-stack/issues/1111)): `optimize-protocol` **0.3.0** (quadratic objectives, squared levels, KKT certificates) and `optimize-backend-qp` **0.1.0**, in the same demo (sections 11 to 15). **OP3 built** (2026-12-25, [cl-stack#1133](https://github.com/egao1980/cl-stack/issues/1133)): `optimize-protocol` **0.5.0** (integer and Boolean variables, the status `:feasible` with a bound and a gap, certificates for integer answers, coarseness relative to an estimate, the bridge `optimize-protocol/sat`) and `optimize-backend-simplex` **0.2.0** (branch and bound), in the same demo (sections 16 to 21). **OP4 built** (2026-12-25, [cl-stack#1135](https://github.com/egao1980/cl-stack/issues/1135)): `logic-protocol` **0.9.0** with the system `logic-protocol/optimize` (problems from facts, fact deltas into sessions, `explain-core`), with the demo [`harness/optimize/facts`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/facts). OP6–OP8 are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0, OP1, OP2, OP3, OP4 and OP5 contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
+**Status:** **OP0 and OP1 built** (2026-12-24, [cl-stack#1065](https://github.com/egao1980/cl-stack/issues/1065), [cl-stack#1081](https://github.com/egao1980/cl-stack/issues/1081)): `optimize-protocol` **0.2.0**, `optimize-backend-simplex` **0.1.1** and `optimize-backend-cassowary` **0.1.0**, with the demo [`harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize). **OP5a built** (2026-12-24, [cl-stack#1068](https://github.com/egao1980/cl-stack/issues/1068)): `cl-stack-highs` **1.16.1.0** and `optimize-backend-highs` **0.1.0**, linear problems, with the demo [`harness/optimize/highs`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/highs). **OP2 built** (2026-12-24, [cl-stack#1111](https://github.com/egao1980/cl-stack/issues/1111)): `optimize-protocol` **0.3.0** (quadratic objectives, squared levels, KKT certificates) and `optimize-backend-qp` **0.1.0**, in the same demo (sections 11 to 15). **OP3 built** (2026-12-25, [cl-stack#1133](https://github.com/egao1980/cl-stack/issues/1133)): `optimize-protocol` **0.5.0** (integer and Boolean variables, the status `:feasible` with a bound and a gap, certificates for integer answers, coarseness relative to an estimate, the bridge `optimize-protocol/sat`) and `optimize-backend-simplex` **0.2.0** (branch and bound), in the same demo (sections 16 to 21). **OP4 built** (2026-12-25, [cl-stack#1135](https://github.com/egao1980/cl-stack/issues/1135)): `logic-protocol` **0.9.0** with the system `logic-protocol/optimize` (problems from facts, fact deltas into sessions, `explain-core`), with the demo [`harness/optimize/facts`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/facts). **OP7 built** (2026-12-25, [cl-stack#1143](https://github.com/egao1980/cl-stack/issues/1143)): `optimize-protocol` **0.6.0** (`implied-bounds`, `entails-p` with evidence and `check-entailment`, `project` in a canonical form, `problem-region`, on every `:linear` `:exact` backend) and `optimize-backend-simplex` **0.3.0** (its own bounds and entailment, `:bounds`), in the same demos (sections 22 to 27, and section 9 of the facts demo). OP6 and OP8 are a **draft**, for review: everything below the request line is this brief's proposal, except the OP0, OP1, OP2, OP3, OP4, OP5 and OP7 contract sections, which are what was built. Each slice is a **team-solve** run from this brief, in its own repository.
 
 The logic family answers questions over facts (Datalog) and over Booleans (SAT, with pseudo-Boolean objectives). It has no numbers to solve for. This brief adds them: find values for real variables under linear constraints that minimise a linear or convex quadratic objective.
 
@@ -1381,6 +1381,213 @@ Objective terms as facts; bounds as facts; names of more or fewer than two const
 
 ---
 
+## OP7 contract: optimize-protocol 0.6.0, optimize-backend-simplex 0.3.0
+
+Three questions about the region of a problem, the set of points its required rows allow: which values an expression takes there (`implied-bounds`), whether a constraint holds everywhere on it (`entails-p`, with evidence a checker reads), and what it says about some of its variables alone (`project`, as one canonical problem). Queue item [cl-stack#1143](https://github.com/egao1980/cl-stack/issues/1143). It is what [constraint-logic](constraint-logic.md) needs from this protocol. Nothing of 0.5.0 is renamed or changes its answers. The tests in `optimize-protocol/tests` and `optimize-protocol/conformance` are the specification where this text is silent.
+
+**What the owner said** (2026-12-24): "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"; "we have sat / logic solver add linear / quadric programming / optimization to implement layout constraints and other similar problem solving (as protocol with backends)"; constraints in rules are "an extension protocol that builds on top of logic and optimization"; and "On inexact optimization - have logical checker for "good enough"".
+
+**The reading this contract builds on** (the lane's, for the owner's review; only the sentences above are the owner's):
+
+- **Exact or not at all.** A wrong "entailed" makes a rule engine derive a false fact, and a projection that is nearly right is another set. Acceptance decides about inexact *answers* to an optimisation; there is no criterion that makes an inexact entailment true. So the three operations need a backend that declares `:exact`, and there is **no tolerance anywhere** in this slice. A float backend is refused, by name of what it lacks.
+- **The questions are asked of the protocol, not of one backend.** The slice row says "on the simplex backend". Here every backend that declares `:linear` and `:exact` answers all three through default methods of the protocol, built on `backend-solve`; a backend may answer faster with methods of its own. That is "as protocol with backends".
+- **Answers are data that can be checked and compared.** An entailment comes with multipliers over the problem's row ids, or a point; `check-entailment` reads them with rational sums and no solver, so an agent or a rule engine need not trust the backend. A projection is an ordinary problem in one canonical form: two problems have the same projection exactly when `problem-form` of the two results is `equal`. That is what a store of constraints needs to tell whether it has seen an answer before.
+- **Real variables.** The region reads every variable as real. With integer or Boolean variables the three operations answer about the relaxation, as the OP3 section said they would; what that means for each is stated below.
+
+### Systems
+
+- `optimize-protocol` 0.6.0: `src/region.lisp`. Still no dependencies.
+- `optimize-protocol/conformance` 0.6.0: `tests/conformance/region.lisp`, part of the exact suite, so `run-conformance` runs it for a backend that declares `:exact`. The reference backend passes it through the default methods.
+- `optimize-protocol/acceptance`, `optimize-protocol/sat` and their test systems: unchanged apart from the version.
+- `optimize-backend-simplex` 0.3.0 (its own repository; contract below).
+
+### The region
+
+The **region** of a problem is the set of points, over all its variables read as real, that satisfy every row of `problem-rows`: the required constraints and the bounds. The objective, the levels and the soft rows have no part in it. There are no strict inequalities. A quadratic objective does not matter; a problem's rows are always linear.
+
+```lisp
+(problem-region problem) → problem
+```
+
+- Its variables are those of `problem`, in order. A `:real` variable keeps its form as given. Any other variable is its name alone when it has no bound, else `(name :lower L :upper U)` with the bounds it has, as rationals: a Boolean `b` is `(b :lower 0 :upper 1)`, and an empty range is kept (`(x :lower 2 :upper 1)`).
+- Its constraints are the required constraints of `problem` with their ids, in order. A soft constraint is not there, and the positional ids of the others do not move: in `(c0 soft c2)` the region has the ids 0 and 2.
+- No `:levels`, no objective. `(problem-rows (problem-region p))` is `equal` to `(problem-rows p)`. `problem-requirements` of a region is `(:linear)`. The region of a region is `equal` to it by `problem-form`.
+- A `problem` that is not a problem is a `type-error`, as for `solve`.
+
+**With integer or Boolean variables** the region is the relaxation, and it contains every integer point of the problem. So: bounds are outer bounds (the integer points may leave a smaller range); an entailment that is true holds for every integer point, and one that is false may still hold for all of them (the counterexample need not be integral); a projection contains the projection of the integer points and may be larger. `problem-integer-variables` tells a caller which case it is in. Nothing in this slice enumerates integer points.
+
+### Surface added in 0.6.0
+
+```lisp
+(problem-region problem) → problem
+
+(implied-bounds problem expression &key backend budget) → lower, upper, status
+;; status ::= :bounds | :infeasible | :budget
+
+(entails-p problem constraint &key backend budget) → entailed-p, evidence, decided-p
+
+(check-entailment problem constraint evidence) → T
+                                               → NIL, reason
+
+(project problem variables &key backend budget) → problem, status
+;; status ::= :projected | :infeasible | :budget
+
+;; the backend side: generic functions with default methods in the protocol
+(backend-implied-bounds backend region expression &key budget) → lower, upper, status
+(backend-entails-p      backend region relation   &key budget) → entailed-p, evidence, decided-p
+(backend-project        backend region variables  &key budget) → problem, status
+
+;; capabilities:  :bounds   the backend has its own backend-implied-bounds and backend-entails-p
+;;                :project  the backend has its own backend-project
+```
+
+### Rules
+
+**The backend.** The three operations first read their arguments (so a syntax error comes before any backend is looked for), then choose the backend as `solve` does: `:backend`, else `*optimize-backend*`, else `optimize-no-backend` with the restart `use-backend`. The backend must declare `:linear` and `:exact`; what it lacks is an `optimize-unsupported` naming the backend and the missing capabilities (`(:exact)` for a float backend), with the restart `use-backend`, and the backend given there is checked again. `:integer` is not needed, whatever the kinds of the variables: the backend is only ever given regions. `:duals` and `:certificate` are needed for evidence only. `budget` is `nil` or a non-negative integer.
+
+**Bounds.** `(implied-bounds problem expression)` returns the least and the greatest value `expression` takes on the region, as rationals, with `:bounds`. `expression` is a linear expression over the problem's variables, as `linear-form` reads it; its constant is part of the bounds. A side on which the expression is not bounded is `nil`. A variable no row mentions is free: `nil`, `nil`, `:bounds`. A constant has itself as both bounds. On an empty region there are no bounds: `nil`, `nil`, `:infeasible`. When the budget runs out: `nil`, `nil`, `:budget`. An undeclared name is an `optimize-syntax-error` whose form is the name, also when it cancels (`(- q q)`); an expression that is not linear is refused as `linear-form` refuses it.
+
+**Entailment.** `(entails-p problem constraint)` is true when every point of the region satisfies `constraint`. An empty region entails everything. `constraint` is a relation of the grammar (`<=`, `>=`, `=`, linear on both sides) or `(:constraint id relation)`, whose id must be an id of the grammar and has no other effect. Nothing may follow the relation: `(:constraint id relation :strength …)`, `:required` included, is an `optimize-syntax-error` whose form is the constraint, because a soft constraint is not something a region entails. The third value says whether the question was decided: `t` with either answer; when the budget runs out the three values are `nil`, `nil`, `nil`.
+
+**Evidence** is the second value. It is given when the backend declares both `:duals` and `:certificate`, and is `nil` otherwise (the answer is as good; it is not checkable). `M` below is `((row-id . number) …)` over ids of `problem-rows`, each at most once, in any order; a row left out has the multiplier 0.
+
+| Answer | Evidence | What it claims |
+|---|---|---|
+| true, `(<= a b)` | `(:entailed :at-most M)` | the rows, each times its multiplier, add up to an inequality with the constraint's coefficients and a right-hand side at least as tight: the constraint is a consequence of the rows |
+| true, `(>= a b)` | `(:entailed :at-least M)` | the same for `>=` |
+| true, `(= a b)` | `(:entailed :at-most M :at-least M')` | both |
+| true, the region is empty | `(:infeasible :multipliers M)` | the rows contradict each other. It is the certificate `solve` gives for an infeasible problem and `check-certificate` accepts it too |
+| false | `(:not-entailed :values ((name . number) …))` | a point of the region, every variable once, at which the constraint does not hold |
+
+Signs, in the convention of 0.1.0 duals. For `:at-most` (a consequence of the form `… <= …`): a multiplier is `>= 0` on a `<=` row, `<= 0` on a `>=` row, of either sign on an `=` row. For `:at-least` the signs are the opposite. For `:infeasible`, as for `:at-most`, and the sum is `0 <= c` with `c < 0`. With the constraint written `Σ a·x REL b` (variables on the left, the constant on the right, as `problem-rows` writes a row): `Σ y·row` must have exactly the coefficients `a`, and its right-hand side must be `<= b` for `:at-most`, `>= b` for `:at-least`.
+
+The default method gives, for `:at-most`, `solution-duals` of the maximisation of the constraint's left side minus its right side over the region (for `:at-least`, of the minimisation): row order, zeros left out. When that solve is unbounded, the point is the certificate's point moved along its ray until the constraint fails. A backend's own method may give any evidence the checker accepts; tests of a backend check evidence with `check-entailment`, not with `equal`.
+
+**The checker.** `(check-entailment problem constraint evidence)` returns `t`, or `nil` and the first reason in this order. It uses `problem-rows` only: no backend, no solver, rational sums. Numbers are read with `rational`. A syntax error in `constraint` is signalled as by `entails-p`. It does not look at kinds: evidence is about the region.
+
+| Evidence | Reason | When |
+|---|---|---|
+| any | `:malformed` | not a list starting with `:entailed`, `:infeasible` or `:not-entailed`; keys other than exactly those the relation needs, each once (`:at-most` for `<=`, `:at-least` for `>=`, both for `=`; `:multipliers`; `:values`); multipliers that are not a list of `(id . real)` over row ids, each at most once (an id of a soft row is not a row id); `:values` that does not name every variable exactly once with a real number |
+| `(:infeasible …)` | `:dual-sign` | a multiplier of the wrong sign |
+| | `:not-a-contradiction` | the sum has a coefficient left, or its right-hand side is not negative |
+| `(:entailed …)` | `:dual-sign` | a multiplier of the wrong sign |
+| | `:not-a-combination` | the sum does not have the coefficients of the constraint |
+| | `:too-weak` | its right-hand side is on the wrong side of the constraint's |
+| `(:not-entailed …)` | `:infeasible-point` | the point breaks a row |
+| | `:not-violated` | the constraint holds at the point |
+
+For an equality `:at-most` is checked through first, then `:at-least`. `(:infeasible …)` is accepted for any constraint. Evidence for one constraint is not evidence for another, nor for another problem: the checker says which reason.
+
+**Projection.** `(project problem variables)` returns a problem over `variables` whose region is exactly the set of values of those variables for which the other variables have values that make a point of the region of `problem`. `variables` is a list of declared names, in any order; a name that is not declared, a name given twice or something that is not a name is an `optimize-syntax-error` whose form is that element (the whole argument when it is not a proper list). The empty list is allowed. The result has the kept variables in the declaration order of `problem`, each with its kind, and no objective. The other variables are eliminated as real variables.
+
+**The canonical form** of the result, status `:projected`:
+
+1. **The affine hull first.** Every equality that holds on the projection, written or not (two opposite inequalities, a cycle `x <= y <= z <= x`, bounds that meet), is found and written as equalities in reduced row echelon form over the kept variables in declaration order: each has a pivot, its earliest variable, with coefficient 1; a pivot is in no other row of the result. An equality is `(= (+ (* 1 xp) (* c xj) …) f)` with rational `c` and `f`. A pivot alone, `xp = f`, is not a constraint: the variable is fixed, `(xp :lower f :upper f)`.
+2. **Then the inequalities**, with the pivots substituted out, so they are over the free variables only: exactly the rows that are needed (none follows from the others), each once, each scaled by the positive factor that makes its coefficients and its right-hand side coprime integers, written `(<= (+ (* c v) …) b)`, in ascending order of their coefficient vectors over the kept variables in declaration order (a variable not in the row counts 0; vectors are compared element by element from the first).
+3. **A row with one variable is a bound**, not a constraint: `:lower` or `:upper` of that variable, as a rational. A pivot has no bounds of its own; its range is said through the free variables.
+4. **Constraints** are bare relations, the equalities in pivot order and then the inequalities; their ids are positional. Terms are in declaration order and every term is `(* c v)`, a coefficient of 1 included.
+5. **A variable** is its name, or `(name [:lower L] [:upper U] [:kind K])` with the keys it needs in that order; `:kind` only when it is not `:real`.
+6. **An empty region** has one projection, status `:infeasible`: the kept variables with no bounds (`name` or `(name :kind K)`) and the one constraint `(<= 0 -1)`. A region with a point, projected onto no variable, is the problem with no variable and no constraint.
+
+This is unique: reduced row echelon form is unique for a given order of variables, and after the substitution the set is full-dimensional in the free variables, where the rows that are needed are determined up to a positive factor, which the scaling fixes. So `equal` on `problem-form` (or on `problem-rows`) of two results decides whether two problems with the same variables in the same order have the same projection. Projecting a result onto its own variables returns it; projecting in two steps is projecting in one. The declaration order is part of the form: the same set with the variables declared in another order is another form.
+
+A Boolean that is kept has the bounds the projection needs written like any variable's (`(b :lower 1/3 :upper 1 :kind :boolean)`); read back as a problem its kind adds the range `[0, 1]` again, which holds on the projection and changes no point of it.
+
+There is no provenance in a projection. Why a row of the result holds is a question for `entails-p` on the original problem with that row: its evidence has the multipliers over the original ids.
+
+**Budget.** `budget` bounds the work as it does for `solve`, and there is one way to run out: `optimize-budget-exceeded` is signalled with the caller's budget and the restart `store-value` (more steps); unhandled, the operation returns its `:budget` answer. It is not an error. Two things count:
+
+- **Each solve the operation runs is given `budget` as it is**, as the stages of `solve-by-stages` are. A solve that answers `:budget` ends the operation with `:budget`. A solve that answers `:feasible` has decided nothing: the operation returns its `:budget` answer and nothing is signalled (added after the review; the lane's reading). One allowance shared by all the solves of an operation is not possible until a sub-solve can run under its caller's budget ([optimize-protocol#9](https://github.com/egao1980/optimize-protocol/issues/9)).
+- **The default elimination counts, in one count over the operation, each row it makes by pairing** a row that bounds the eliminated variable from below with one that bounds it from above (a variable with p such rows below and q above counts p·q). A variable taken out through an equality counts nothing; a variable bounded on one side only makes no row. Before the row that would pass the budget, it signals; `(store-value n)` allows n more rows. So, given a budget, a projection whose intermediate rows multiply stops instead of filling memory. With no budget nothing stops it. The budget bounds the rows made and each solve separately, not the number of solves.
+
+Every operation runs at least one solve, so with `:budget 0` on a backend that counts steps every operation runs out. What the tests pin of the row count: a variable between p lower and q upper rows needs a budget of p·q; one less signals once, before the last row; from 0 with one more row each time there are p·q signals. The count on other problems (the order of elimination, which duplicates are dropped before pairing, which redundant rows are removed between eliminations) is the implementation's.
+
+**The backend side.** The three generic functions are called by the three operations after the checks, and by nothing else in the protocol except as said here. They are given the **region** (`problem-region`: real variables, no objective, no soft rows), so a backend never sees a kind. `backend-implied-bounds` gets the expression as written. `backend-entails-p` gets the relation, without the `(:constraint id …)` wrapper. `backend-project` gets the kept names in declaration order and returns the canonical problem of the region and `:projected`, or `:infeasible`, or `:budget` (its first value is then not used); `project` gives the kinds back and makes the canonical empty problem. Default methods, for any backend:
+
+- `backend-implied-bounds`: a minimisation and a maximisation by `backend-solve`.
+- `backend-entails-p`: one such solve for `<=` or `>=`, two for `=`, by `backend-solve`, which is where the duals come from.
+- `backend-project`: elimination in the protocol, in exact rationals. Every question it has for a solver (is there a point, is this inequality an equality, is this row needed) it asks through `backend-implied-bounds`, never through `backend-solve` directly, so a backend with `:bounds` serves projection with its own method.
+
+A backend declares `:bounds` or `:project` when it has methods of its own; the capabilities are information for a caller choosing a backend and are not required by any operation.
+
+### Conditions
+
+None is new. `optimize-syntax-error` (the offending form), `optimize-no-backend` and `optimize-unsupported` (both with `use-backend`), `optimize-budget-exceeded` (with `store-value`), and `type-error` for an argument that is not a problem.
+
+### Conformance (0.6.0)
+
+In the exact suite (`run-conformance` on a backend that declares `:exact`; the tests skip otherwise): bounds `equal` to hand-worked values on fixed problems (bounded, unbounded, empty, with integer variables) and to the reference backend's on generated problems, soft and integer ones included; entailment answers equal to the reference's, and evidence, which a backend with `:duals` and `:certificate` must give, of the right kind and accepted by `check-entailment`; projections `equal` by `problem-form` to hand-worked forms and to the reference's; with `:budget 0` each operation signals at least once with the caller's budget and returns its `:budget` answer, `store-value` goes on to the answer without a budget, and a budget that is enough is never reported. A backend that does not declare `:exact` is refused the three operations with `optimize-unsupported` and `use-backend`: the protocol's own tests show it on a stand-in, and the exact suite has the test for when it is run on such a backend (`:suite :exact`); the accepted suite has nothing about regions.
+
+The backend's own row count is not in the suite: a backend with its own `backend-project` counts its own work.
+
+### optimize-backend-simplex 0.3.0
+
+Its own repository, after the protocol is published. Contract:
+
+- It declares `:bounds` and has its own `backend-implied-bounds` and `backend-entails-p`: feasibility is reached once, and the minimum and the maximum are found from the same dictionary, instead of two solves from nothing. Evidence comes from its duals as in the default method.
+- It does **not** declare `:project`. Projection is the protocol's elimination asking this backend for bounds; a private elimination in a backend is what [cl-stack#1127](https://github.com/egao1980/cl-stack/issues/1127) rules out.
+- `backend-statistics`, where it reports them, cover an operation as they cover a solve.
+- The laws its tests pin (the lane's readings, for the owner's review): `:bounds` is appended to the 0.2.0 capability list. The second optimisation starts from the dictionary at which the first became feasible; the feasibility pivots are counted once. `:iterations` and `:pivots` are summed over the operation, each optimisation ending with one answering pass; `simplex-backend-nodes` is 1 after an operation that answered and 0 otherwise; after `project` the statistics are those of its last question. Its own methods count `budget` once over the operation (the shared feasibility phase and both optimisations), and `store-value` resumes in place: this departs from "each solve is given `budget` as it is" above, which describes the default methods, so a budget that is just enough for each of the two cold solves is not enough for the one operation here (the review's example: bounds answered from a budget of 3 through the default methods and from 6 through the backend's own), and a projection's per-question allowance shrinks likewise. Evidence is the same multipliers as the default method's, in the dictionary's order, not row order: compare evidence with `check-entailment`, never with `equal`. The two methods trust their arguments, which the three operations have read before calling them; a direct call with an undeclared name or a malformed relation is not refused as the default methods refuse it ([optimize-backend-simplex#8](https://github.com/egao1980/optimize-backend-simplex/issues/8)). `:node-limit 0` and `:time-limit 0` give the `:budget` answer without a step; other values do not stop an operation. The backend always gives evidence.
+- It passes the 0.6.0 conformance suite, exact and accepted, and its own 0.2.0 tests unchanged.
+
+### What the neighbours get
+
+- **[constraint-logic](constraint-logic.md)** (CL0): a store's satisfiability is `implied-bounds` of a constant (or `solve`); `store-entails-p` is `entails-p`; answers are compared and tabled through `project` onto the variables of the head, by `equal`; evidence is what an explanation of a derived constraint shows.
+- **OP4** (`logic-protocol/optimize`): `fact-session-problem` is an ordinary problem, so the three operations take it; `variable-symbol` and `row-key` translate names and the ids in evidence.
+- **UY** (layout): the range a width can take under the current constraints is `implied-bounds`; "can this panel ever be wider than that" is `entails-p`.
+
+### Where 0.6.0 departs from the sketch and the OP7 row
+
+| The row or an earlier section said | 0.6.0 does | Why |
+|---|---|---|
+| "on the simplex backend" | the three operations are in the protocol for every backend with `:linear` and `:exact`; the simplex backend adds its own bounds and entailment and no projection | one elimination, not one per backend (cl-stack#1127); the reference backend and any future exact backend get them for nothing |
+| `entails-p`, a predicate | three values: the answer, evidence, and whether it was decided | a `nil` that means "ran out of budget" must not read as "not entailed"; evidence makes the answer checkable |
+| nothing about checking | `check-entailment`, `problem-region` | "logical checker"; the region is what the backend methods receive and what the integer caveat is about |
+| nothing about the form of a projection | one canonical form | a consumer compares projections |
+| one budget for an operation (the lane's first design) | `budget` per solve, and one count of elimination rows | optimize-protocol#9: a sub-solve cannot run under its caller's budget |
+| OP3: "defined on real variables … OP7's contract must say so" | said, per operation | |
+
+### Readings of the lane, for the owner's review
+
+None of these is the owner's sentence; each is a decision this contract locks and the tests pin.
+
+1. A backend without `:exact` is refused; there is no inexact or "accepted" variant of the three operations.
+2. The region ignores soft rows, levels and the objective, and reads integer and Boolean variables as real; the operations answer about the relaxation and say so.
+3. `problem-region` is exported and its variable forms are as written above.
+4. `entails-p` takes one constraint, bare or `(:constraint id relation)`, and refuses any key after the relation; it returns three values; an empty region entails everything.
+5. The evidence shapes, the keys `:at-most` and `:at-least`, the sign convention, and that `(:infeasible :multipliers …)` is the solve certificate.
+6. Evidence is given only by a backend with `:duals` and `:certificate`, and is `nil` otherwise rather than an error.
+7. The reasons of `check-entailment` and their order.
+8. The canonical form of a projection in all its parts: reduced row echelon form with pivot coefficient 1 and rational coefficients for equalities; coprime integers and the lexicographic order for inequalities; single-variable rows as bounds; fixed variables as two equal bounds; every term written `(* c v)`; the one empty problem `(<= 0 -1)`; kinds kept; declaration order.
+9. A projection carries no provenance.
+10. The budget: per solve, plus the count of rows made by pairing, signalled before the row that would pass it.
+11. Arguments are read before the backend is looked for.
+12. The backend generic functions receive the region; `backend-project` returns the canonical problem and `project` restores kinds; the default projection asks only `backend-implied-bounds`.
+13. The capabilities `:bounds` and `:project` are information and are required by nothing.
+14. The simplex backend gets its own bounds and entailment and no projection of its own.
+15. No strict inequalities, no disequalities, no projection of integer points, no session form of the three operations (a session's problem can be asked) in this slice.
+
+### As built (OP7, 2026-12-25)
+
+- **Published:** `optimize-protocol` 0.6.0 ([optimize-protocol#23](https://github.com/egao1980/optimize-protocol/pull/23)) and `optimize-backend-simplex` 0.3.0 ([optimize-backend-simplex#9](https://github.com/egao1980/optimize-backend-simplex/pull/9)) on GHCR. Two team-solve runs, the contract first each time (this section, failing tests, stubs), then an independent code review of each and a test-first fix pass on the protocol.
+- **Tests** (SBCL 2.6.11, Windows x86-64, `cl-repo test` in a fresh process): optimize-protocol 1671 own tests (1146 at 0.5.0), 666 exact conformance tests (574), 237 accepted, 205 of the bridge. optimize-backend-simplex 855 own tests (488 at 0.2.0) and the 666 and 237. No 0.5.0 test of the protocol changed. One 0.2.0 test of the backend changed, in its own commit: `capabilities` (the list gains `:bounds`).
+- **Dependents on 0.6.0, run before the publish** (each one's own test-op from its published source, the protocol from the branch): `optimize-backend-simplex` 0.2.0, `optimize-backend-cassowary` 0.1.0 and `optimize-backend-qp` 0.1.0 pass their suites and the new region conformance tests through the default methods, unchanged; `optimize-backend-highs` 0.1.0 and `optimize-backend-osqp` 0.1.0 pass theirs and are refused the three operations (`:exact`), checked by hand; `logic-protocol` 0.9.0 passes (`logic-protocol/optimize`: 162 tests).
+- **No CI test leg ran**: the test workflows are disabled by the owner. Linux, macOS, CCL, ECL and ABCL were never run for 0.6.0 or 0.3.0.
+- **The protocol.** One file, `src/region.lisp`. The backend check is the existing one with one more required capability. Bounds and entailment are `backend-solve` on the region with an objective, so duals are about the caller's row ids. Projection: feasibility first; written equalities by Gaussian substitution (no count); Fourier-Motzkin pairing under the one row count; an exact tidy with no solver (coprime scaling, one row per coefficient vector); then one bounds question per remaining row about the others, which both finds an implicit equality and drops a row that is not needed; then the canonical writer. Rows are sparse terms hashed over every term.
+- **What the review found, and the fix pass** (no wrong answer in about 1000 projections against a membership oracle, 4000 entailments and 360 generated problems): rows multiplied unchecked between eliminations (8 variables by 8 dense rows onto 2 exhausted the heap; 7 by 7 took 283 s). Redundant rows are now removed between eliminations whenever a pairing leaves more rows than it found: 7 by 7 takes 4 ms (61 rows made, 154 solves; before 14639 and 26158), 8 by 8 answers in 26 ms. Sparse problems cost about n⁴ through hash collisions of coefficient lists and re-sorting: 200 boxed variables under one sum row went from 2.6 s to 7 ms. An impossible answer of a backend's bounds method is now an `optimize-error`. 1504 projections are `equal` before and after the pass.
+- **The simplex backend.** Feasibility is reached on the region with a zero objective row; each optimisation is that dictionary (a copy for the second) with its objective installed by substitution. The 0.2.0 solve path is untouched. Its review (about 60 thousand differential cases against the default methods, plain solves and a membership oracle; every budget from 0 to the full count on 500 operations) found no wrong answer; what it found is recorded in the contract subsection above (the budget counted once, evidence order, trusted arguments).
+- **Measured** (SBCL 2.6.11, Windows x86-64, a shared machine, single runs). The demo, on the published versions, a layout of n panels: `implied-bounds` 4.7 ms at 100 panels (201 rows; 203 iterations against 403 for two solves, 9.6 ms), `entails-p` 4.6 ms, `project` 8.8 ms. Dense n by n problems with two variables kept, `project`: 7 by 7 about 11 ms, 10 by 10 about 0.2 s; the growth is steep, so give a projection a budget. Own bounds cost about 0.55 of two cold solves where feasibility takes work (60 by 80: 46 s against 80 s, which is [optimize-backend-simplex#3](https://github.com/egao1980/optimize-backend-simplex/issues/3) showing through) and the same where the origin is feasible; on dense projections the backend's own methods save 3 to 28%.
+- **Demo:** [`cl-stack-demos/harness/optimize`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize), sections 22 to 27 (bounds of a layout; entailment with evidence, refused and tampered evidence, a counterexample; projections, equal forms, the integer caveat; why a row of a projection holds; conditions and restarts; times), and [`harness/optimize/facts`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/optimize/facts) section 9 (the region of a problem built from facts, an entailment explained down to the application facts).
+- **Where the build departs from or adds to the lane's first design.** The budget is per solve plus one count of paired rows, not one allowance (optimize-protocol#9). The backend generic functions receive the region. `problem-region` is exported. A solve that answers `:feasible` gives the `:budget` answer. Between eliminations the default projection removes redundant rows (added by the fix pass). The simplex backend counts its budget once over an operation.
+- **Not taken into this release:** [optimize-protocol#20](https://github.com/egao1980/optimize-protocol/issues/20), [#21](https://github.com/egao1980/optimize-protocol/issues/21), [#22](https://github.com/egao1980/optimize-protocol/issues/22) (sessions; they would widen the slice), [#18](https://github.com/egao1980/optimize-protocol/issues/18), [#19](https://github.com/egao1980/optimize-protocol/issues/19).
+- **Found, filed:** [optimize-protocol#24](https://github.com/egao1980/optimize-protocol/issues/24) (a checked reader for backends, `:feasible` on a region, a budget over an operation, projection cost, the test stand-in), [optimize-backend-simplex#8](https://github.com/egao1980/optimize-backend-simplex/issues/8) (direct calls with malformed arguments), [logic-protocol#37](https://github.com/egao1980/logic-protocol/issues/37) (explain entailment evidence back to rules and facts; region questions on a fact session).
+- **For the next slices.**
+  - **OP8** (heuristics, `optimize-backend-local-search`): can start. Nothing in 0.6.0 changes `solve`, statuses, certificates or acceptance. A heuristic backend does not declare `:exact`, so it is refused the three operations by name; exact outer bounds of a variable or of the objective for a heuristic's gap or its moves are `implied-bounds` on an exact backend. If OP8 lets a region solve answer `:feasible`, the three operations read it as undecided (optimize-protocol#24, item 2).
+  - **CL0** ([constraint-logic](constraint-logic.md)): `store-entails-p` is `entails-p`, `store-project` is `project` (tabling by `equal` on `problem-form`), bounds are `implied-bounds`, explanations read the evidence's row ids. **CL3:** all three answer about the relaxation; an entailment answered true stays true for the integer points.
+  - **UY** (layout): the range a size can take under the required constraints is `(implied-bounds (session-problem s) 'width)`; "can this ever exceed that" is `entails-p`, with the rows that prove it. Soft constraints and the objective play no part in either. Cassowary gets both through the default methods (no evidence: it declares no duals).
+
+---
+
 ## Backends
 
 | Backend | Method | Numbers | Has | For |
@@ -1958,7 +2165,7 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 | **OP5a** | `cl-stack-highs` (binding, native overlays) and `optimize-backend-highs`: linear problems first, then integer and quadratic as OP3 and OP2 add them to the protocol; exact repair. **Built (2026-12-24):** `cl-stack-highs` 1.16.1.0 and `optimize-backend-highs` 0.1.0, linear problems, demo `harness/optimize/highs`. Not in it: integer and quadratic problems, exact repair | OP0 |
 | **OP5b** | `cl-stack-osqp` and `optimize-backend-osqp`; sessions through OSQP's updates | OP2; OP1 for sessions |
 | **OP5c–OP5f** | Clarabel (`:conic`), SCIP, Ipopt and NLopt (`:nonlinear`), each with its binding | the protocol minor that adds the capability; a consumer |
-| **OP7** | protocol minor: `project` (eliminate variables), `entails-p`, `implied-bounds`, on the simplex backend. What [constraint-logic](constraint-logic.md) needs | OP0 |
+| **OP7** | protocol minor: `project` (eliminate variables), `entails-p`, `implied-bounds`, on the simplex backend. What [constraint-logic](constraint-logic.md) needs. **Built (2026-12-25):** protocol 0.6.0 (the three operations for every `:linear` `:exact` backend through default methods, evidence and `check-entailment`, the canonical form of a projection, `problem-region`, the capabilities `:bounds` and `:project`) and `optimize-backend-simplex` 0.3.0 (own bounds and entailment). Demo sections 22 to 27 and facts section 9. Not in it: an accepted variant for inexact backends, integer-exact answers, strict inequalities, a session form | OP0 |
 | **OP8** | protocol minor for [heuristic optimization](#heuristic-optimization): the `:feasible` status, bound and gap, anytime runs, `:seed`, `:on-improve`, black-box objectives, moves. `optimize-backend-local-search` 0.1.0. Then `optimize-backend-evolutionary`, `optimize-backend-direct`, portfolios, non-linear forms. Already there since OP3 (0.5.0): `:feasible`, `solution-bound`, `solution-gap`, the `(:feasible …)` certificate and the `(:answered)` rule for `:feasible`; OP8 adds the rest | OP0; OP3 for combinatorial variable kinds |
 | **OP6** | a Quint model of sessions (add, remove, suggest, update) replayed against the Cassowary backend, as sat-protocol has for its sessions | OP1; spec-protocol |
 
