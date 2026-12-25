@@ -2641,6 +2641,16 @@ The policy, one line: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval';
 
 **Shown by the prototype** (2026-12-25, not in the repository). In Chrome and Edge alike: Counter attached with no input; 13 requests and the WebSocket, all of `127.0.0.1:PORT`; one console line (`debug`, the loader's); a click on `+` at (44, 116) made the run's model 1 and the page showed "Count: 1". In Chrome: Form took "Ada", the checkbox and Save, the run's model held `(:name "Ada" … :news "on")` and the page showed "Saved Ada, , on, red"; a run with `:authenticate` showed "Refused: token. token: not accepted", took the typed token and attached as `(:person "Ada")`, with the address unchanged and storage empty. Not shown: `launch-shell :target :web` with the real opener (it would open the owner's browser), Firefox and Safari, a build served off loopback, the policy with an image node.
 
+**As built** (`ui-flutter` 0.2.0, published 2026-12-25; 125 tests after an independent review and a test-first fix pass). Where the code is stricter than the lines above, the code holds:
+
+- **URL rule of `launch-shell`, both targets.** The host is an ASCII name or an address in brackets; after it only RFC 3986 characters without `&` and `'`, and `%` only before two hex digits. A blank, a quote, a backslash, non-ASCII or a blank host is `shell-url-error`: nothing a command line has to quote reaches the opener.
+- **The opener.** A string with no directory part is a name looked up on the `PATH` (web target only; the desktop target needs a file). A pathname is always a file. A relative program is started by its absolute name. `shell-not-found` for an opener names `*url-opener*` and says nothing of building the shell.
+- **`stop-shell` on a page** kills nothing: it waits (5 s by default) and returns the opener's exit code, or NIL while the opener still runs. The opener is started with no process group.
+- **`web-build-problems`** asks for `flutter_bootstrap.js`, `main.dart.js`, `flutter.js` and the four `canvaskit/` files (plain and `chromium/`, `.js` and `.wasm`), then `"useLocalCanvasKit":true` outside comments, then reports a set `canvasKitBaseUrl` and each `http(s)` URL of another host in the build configuration.
+- **A wildcard bind** (`0.0.0.0`, `::`): `served-shell-url` and `served-shell-wire-url` name `127.0.0.1` or `[::1]`; list that name in `:hosts`.
+- **An error of the files app** answers 500, a fixed text, `no-store`, with the three headers (middleware-protocol's `error-handler` inside the headers handler). An error after the head of a streamed file is sent cannot be answered.
+- **Limits.** The real opener of the system is run by no test. A request the policy blocks is never sent and CDP reports none, so the request log cannot show it; the console log does. `:etag :stat` has the file system's time resolution. A taken port is not refused on Windows (http-server-protocol#105). Firefox and Safari are unchecked.
+
 ### `ui-wire/ws` contract (the wire over a WebSocket)
 
 Issue: [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). ui-wire **0.2.0**. Part of slice UFL0. It is the channel the Flutter shells use, and any other view outside the image.
