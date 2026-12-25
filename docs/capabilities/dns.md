@@ -144,7 +144,7 @@ dns-protocol **0.11.0**: RFC 9462. Ask the plain resolver, known by IP, for `_dn
 - Records → designations: alpn `dot` → DoT, `h2` / `http/1.1` → DoH; `h3` / `doq` give none (no QUIC). Skip reasons: `:alias-mode`, `:bad-target`, `:unknown-mandatory`, `:no-alpn`, `:no-dohpath`, `:unsupported-alpn`. Order: SvcPriority, answer order, alpn order.
 - Mode through `*dns-privacy-policy*`, action `"unverified-designation"`: `:opportunistic` only under `:privacy :opportunistic` and a private / ULA / link-local ADDRESS (loopback is not local); connects to ADDRESS only. Else `:verified`: hints, then glue; the backend checks the name and that the certificate lists ADDRESS.
 - No backend loaded: `dns-designation-unsupported`. `ddr-resolver` with no usable designation: `dns-no-designation`, restart `use-plain-resolver`. Its lock is not recursive (dns-protocol#40).
-- Backends: dns-backend-doh#7, dns-backend-dot#11 (IP check: cl-stack-ssl#72). Not yet: AliasMode chains, resolvers known by name (§5), DNR, re-discovery on network change.
+- Backends: dns-backend-doh 0.3.0 (#7), dns-backend-dot 0.4.0 (#11); the IP check is `cl-stack-ssl:certificate-names-host-p` / `ssl-verify-peer` (cl-stack-ssl#72). Demos: `harness/dns` section 19 (DoT), `harness/private-dns` section 13 (DoH). Not yet: AliasMode chains, resolvers known by name (§5), DNR, re-discovery on network change.
 - Demo: `cl-stack-demos/harness/dns`, section 18.
 
 ## OS resolver (dns-protocol#2)
@@ -178,6 +178,6 @@ dns-protocol **0.11.0**: RFC 9462. Ask the plain resolver, known by IP, for `_dn
 
 ## Not yet
 
-- DNS over QUIC (dns-protocol#6), Oblivious DoH (#7). DDR backends (dns-backend-doh#7, dns-backend-dot#11). Serve-stale timers and EDE code 3 (RFC 8767, beyond #27).
+- DNS over QUIC (dns-protocol#6), Oblivious DoH (#7). Serve-stale timers and EDE code 3 (RFC 8767, beyond #27).
 - DNSSEC validation, more typed records (CAA, NAPTR, TLSA). SVCB presentation parsing.
 - Windows: per-adapter servers and the search list from the registry.
