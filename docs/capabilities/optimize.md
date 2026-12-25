@@ -1302,8 +1302,9 @@ The package uses neither protocol's package: `update`, `explain` and `use-backen
 
 - A row **changes** when its `:row` fact or the sum of its terms does, or when one of its variables is removed or changes kind: it is removed and added. A variable whose kind changes is removed and added. A row and a variable that do not change are not touched and not listed.
 - A delta with no vocabulary fact returns NIL and touches nothing.
-- **Atomic.** A `logic-optimize-error` is signalled before the session is touched. Not handled, the fact session is as it was. `continue` goes on without the offending facts, which are then not reflected, and the remaining set is checked again from the first reason. Every call checks the whole set, so a fact left out is offered again by the next call that still finds it wrong.
-- A variable of the `:objective` that goes is a `logic-optimize-error` with the reason `:variable-in-use` and its `:variable` fact; no `continue`.
+- **Atomic.** A `logic-optimize-error` is signalled before the session is touched. Not handled, the fact session is as it was. `continue` goes on without the offending facts, which are then not reflected, and the remaining set is checked again from the first reason. `synchronize` reads the model, so a fact left out is offered again by the next `synchronize` that still finds it wrong. A refusal by optimize-protocol at a delta (`optimize-unsupported`) leaves the fact session as it was too.
+- All `(:remove-edit-variable …)` changes come before the first `(:remove-variable …)`. The weight of a `:required` row is ignored.
+- A variable of the `:objective` that goes, or changes kind, is a `logic-optimize-error` with the reason `:variable-in-use` and its `:variable` fact; no `continue`.
 - `apply-delta` never solves, and never signals because the problem became infeasible.
 - What the caller does to the optimize session directly (edit variables, suggested values) is the caller's. An edit variable is removed with its variable, as above. Constraints the caller adds directly are not this contract's.
 
@@ -1336,7 +1337,7 @@ infeasible: 2 rows cannot hold together
     (panel sidebar)
 ```
 
-The head line counts the core (`1 row cannot hold`, `N rows cannot hold together`). Then each fact of `core-explanation-core`, two spaces in, and under it, four spaces in, the base facts under its own proof and the proofs of its row's `:term` facts, each once, sorted by `fact<`, the fact itself left out.
+The example shows the format (with free widths those two rows alone can hold; a real panel program has a third row, a lower bound, in its core). The text has no trailing newline. The head line counts the ids of the core (`1 row cannot hold`, `N rows cannot hold together`). Then each fact of `core-explanation-core`, two spaces in, and under it, four spaces in, the base facts under its own proof and the proofs of its row's `:term` facts, each once, sorted by `fact<`, the fact itself left out.
 
 ### What the neighbours get
 
