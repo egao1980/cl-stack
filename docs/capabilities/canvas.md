@@ -264,6 +264,17 @@ This is slice S1 of [session.md](session.md#s1-rpc-backend-htmx-050-rpc-backend-
 | **CSRF** | With sessions on, an unsafe request from another origin is a 403 (`htmx-cross-origin`), checked with Sec-Fetch-Site and then Origin against Host (Go's `CrossOriginProtection`). htmx requests are same-origin (`selfRequestsOnly`), so canvases are unaffected |
 | **Request context** | `htmx-message-client-address` (`:trusted-proxies`, the right-most untrusted `X-Forwarded-For` hop) and `:last-event-id` in the metadata for a reconnecting `:call-stream` |
 
+### rpc-backend-htmx 0.8.0: per-app context (implemented)
+
+[rpc-backend-htmx#35](https://github.com/egao1980/rpc-backend-htmx/issues/35). Handler entries are global symbols, and a `:call-stream` writer runs after the app returned, so a binding around the app cannot carry per-app state.
+
+| Decision | Choice |
+|----------|--------|
+| **Option** | `:context` on `htmx-app` and on `jsonrpc-handler`: any object, default NIL, never checked or copied (the same `eq` object on every request) |
+| **Reader** | `(htmx-context)`, or `htmx-message-context` of `*htmx-request*`. NIL outside a request or when the app has none |
+| **Scope** | The context belongs to the app, not the transport or the table: two apps over one transport and one table each see their own. It travels on the message, so every mode reads it: `:call-response`, `:notify`, a plain GET, function handlers, the `:call-stream` writer and JSON-RPC. Behind the token gate and sessions too |
+| **Demo** | [`harness/htmx-context`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/htmx-context) |
+
 ## H4h-2 — harness server (later, cl-stack-code with H8d-1)
 
 What the harness server does:
