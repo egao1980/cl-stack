@@ -2,7 +2,7 @@
 
 **Decided (user, 2026-12-24):** linear constraints inside rule bodies (constraint Datalog) are added "as an extension protocol that builds on top of logic and optimization".
 **Builds on:** [logic-protocol](logic.md) (terms, rules, facts, `update`, `explain`) · [optimize-protocol](optimize.md) (linear expressions, constraints, exact solving, cores, certificates)
-**Status:** **CL0 is built and published:** `constraint-logic-protocol` 0.1.1 and `constraint-logic-backend-datalog` 0.1.0, see [As built](#as-built). CL1 to CL4 are not built. Everything below the decision line is this brief's proposal, and the readings in the CL0 contract are the lane's, for review. Built with **team-solve**, in its own repositories.
+**Status:** **CL0 is built and published:** `constraint-logic-protocol` 0.1.1 and `constraint-logic-backend-datalog` 0.1.0, see [As built](#as-built). **CL1: contract sealed, not built** ([CL1 contract](#cl1-contract-constraint-logic-protocol-020-constraint-logic-backend-datalog-020)). CL2 to CL4 are not built. Everything below the decision line is this brief's proposal, and the readings in the CL0 contract are the lane's, for review. Built with **team-solve**, in its own repositories.
 
 Datalog derives facts about known values. optimize-protocol finds values for unknown numbers. Neither can state a relation that holds for a *range* of numbers and reason with it. This protocol can:
 
@@ -25,7 +25,7 @@ Datalog derives facts about known values. optimize-protocol finds values for unk
 | `constraint-logic-protocol` (nick `stack-clp`) | [`egao1980/constraint-logic-protocol`](https://github.com/egao1980/constraint-logic-protocol) | Rules with `:where` constraint literals; constrained facts (a fact pattern plus a constraint set); queries whose answers are constraint sets; `explain`; conditions. The constraint-store generic functions. No backend inside | **CL0** |
 | `constraint-logic-backend-datalog` | [`egao1980/constraint-logic-backend-datalog`](https://github.com/egao1980/constraint-logic-backend-datalog) | Bottom-up evaluation over constrained facts, on logic-protocol's terms and stratification and on an optimize-protocol backend for the constraint store | **CL0** |
 | optimize-protocol minor | [`egao1980/optimize-protocol`](https://github.com/egao1980/optimize-protocol) | What the store needs and OP0 lacks: `project` (eliminate variables), `entails-p`, `implied-bounds` | **OP7** in [optimize.md](optimize.md) |
-| incremental evaluation | the backend | `update` with deltas of constrained facts | **CL1** |
+| incremental evaluation | the protocol and backend | `update` with deltas of constrained facts. Contract sealed, not built | **CL1** |
 | optimisation in queries | the protocol and backend | `(:minimize e)` / `(:maximize e)` over an answer's constraint set; strengths | **CL2** |
 | integer and Boolean variables | the backend | Through optimize-protocol's integer support and the SAT bridge | **CL3** |
 
@@ -449,13 +449,110 @@ What grows badly: the store calls of the interval closure, about 14 times per do
 - `proof-bindings` through a repeated variable of a premise is not pinned (question Q4 of the backend's independent review). (egao1980/constraint-logic-protocol#3)
 - The backend keeps a private `match-head` and a private evaluator of the built-ins, because no export covers them (logic-protocol exports no evaluator of its built-ins). (egao1980/constraint-logic-protocol#3, egao1980/logic-protocol#38)
 
+## CL1 contract: constraint-logic-protocol 0.2.0, constraint-logic-backend-datalog 0.2.0
+
+Queue item [cl-stack#1197](https://github.com/egao1980/cl-stack/issues/1197). **Sealed, not built.** This section adds to the CL0 contract and changes none of its sentences. The tests in `tests/update.lisp` and `tests/conformance/update.lisp` of the protocol and in `tests/update.lisp` of the backend are the specification where this text is silent.
+
+**What the owner said** (2026-12-24): "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"; on the extension: "add as an extension protocol that builds on top of logic and optimization"; "we can include optimization based on heuristics too into the design of both protocol". The order of the slices is the owner's: CL0, CL1, then "CL3 first" ([cl-stack#1195](https://github.com/egao1980/cl-stack/issues/1195)), then CL2 ([cl-stack#1210](https://github.com/egao1980/cl-stack/issues/1210)).
+
+Everything else in this section is the lane's reading, for the owner's review. Six points wait for the owner: see [Open with the owner](#open-with-the-owner-cl1).
+
+### What CL1 adds
+
+One write that removes and adds base facts, evaluated once, and the delta of the model it caused. A backend that lists `:incremental` is given the change and the model before it instead of the whole program.
+
+`constraint-logic-protocol` 0.2.0, new exports:
+
+```
+(update program &key assert retract budget) → delta, complete-p
+(program-delta program) → delta                  ; of the last write that returned
+(make-delta &key added removed) → delta          ; sorted copies of the two lists
+(delta-added delta) (delta-removed delta) → constrained facts, sorted
+(delta-empty-p delta) → boolean
+(apply-delta facts delta) → constrained facts, sorted
+(constrained-fact-form fact) → a form :facts takes
+(delta-form delta) → (:added (form…) :removed (form…))
+(backend-update backend model rules base-facts store
+                &key asserted retracted budget budgeted) → model, complete-p, steps, delta | NIL
+```
+
+and the capability `:incremental`.
+
+- `update` removes the base facts `retract`, then adds the base facts `assert`, and evaluates once. Each is a list of fact forms as `:facts` of `make-program` takes them. A fact in both lists is a base fact afterwards. Its values are the delta and `program-complete-p`.
+- The checks of `assert-fact` apply to every element, with the element as the form of the condition; a fact to retract that cannot hold is no error, as in `retract-fact`. A list that is no proper list is `:malformed` with the list as the form. When several elements are wrong, which one is reported is not pinned. Nothing is evaluated and nothing changes when a check refuses.
+- The new base facts are the old ones without those retracted, then those asserted that were not there, in their order. Equality is `constrained-fact=`.
+- A write that changes no base fact evaluates nothing: steps and completeness stay, and `program-delta` is an empty delta.
+- `assert-fact` and `retract-fact` are such writes of one fact. They keep their values and the forms of their conditions from 0.1.1, and leave their delta in `program-delta`.
+- `program-delta` after `make-program` has the whole model as added.
+- `apply-delta` removes the removed facts, adds the added ones that are not there, and sorts: `(apply-delta before delta)` is the model after.
+- `constrained-fact-form` and `delta-form` are plain lists; a fact form read back through `:facts` or `update` is the same fact.
+
+### Readings of the lane (CL1)
+
+None of these is the owner's sentence.
+
+1. **One write.** `update` is one evaluation and one delta, whatever the number of facts. It is atomic as writes are in CL0: an error, a refused check, a signal left unanswered by a non-local exit, each leaves the program as it was, its delta included.
+2. **The delta is the difference of the two models, always.** `delta-removed` are the facts of the model before that are not in the model after, `delta-added` the reverse, compared with `constrained-fact=`, both sorted. This holds for a program that is not complete and for a write that stopped at its budget. A fact that widens is one removed and one added. Base facts are facts of the model and appear in the delta.
+3. **The result is the model from nothing.** After a complete write the program has the facts, the answers of `query` and `holds-p`, and the reasons of `why-not` that `make-program` gives on the same rules and base facts. This is well defined because the complete model does not depend on the order of evaluation: it is the set of maximal facts, under covering, of everything derivable, and negation reads only relations of lower strata, which are complete. So "incremental" has one right answer, and the conformance suite compares every write with a program made from nothing.
+4. **The budget of a write bounds that write's work.** `:budget` and the default are for this write. A backend that evaluates the change is charged for the facts this write keeps, and `program-steps` is then the steps of this write; a backend that evaluates from nothing is charged as in CL0. Both are right, so one program can be complete on one backend and stopped on another under the same budget. A program that is not complete is evaluated from nothing on its next write, as in CL0.
+5. **Whole-program checks stay in the protocol, on every write.** Reading, the canonical form, stratification, the static termination check and `:termination :static` run on the new program before any backend function is called.
+6. **The backend side.** The protocol calls `backend-update` when the backend lists `:incremental` and the program is complete, and `backend-evaluate` otherwise. `model` is the model before; `base-facts` are all base facts after the write; `asserted` and `retracted` are the base facts actually added and removed; `budgeted` are the budgeted relations of the new program. The backend must not change the model it was given: the program keeps it when the write does not return, and it stays a valid ground for another write. The fourth value is the delta, or NIL, and then the protocol takes the difference of the two models. Proofs follow the write: after it, every proof replays and every leaf is a base fact of the program, so a fact that lost one derivation and kept another has a proof that does not rest on a retracted fact.
+7. **Data for agents.** A delta is two sorted lists of facts and has a plain form that reads back. CL1 does not put the store on an optimize-protocol session: the store's questions stay stateless, and the slice needs no session.
+8. **Heuristics change the time, never the answer.** A backend may evaluate a write from the change or from nothing, by any rule of its own (size of the change, size of the model). The model, the delta and the proofs are the same either way, and its statistics say which it took. logic-backend-datalog does the same for a fresh load.
+
+### constraint-logic-backend-datalog 0.2.0
+
+9. Capabilities `(:negation :builtins :explain :incremental)`.
+10. Assertions are evaluated semi-naive from the model before: a rule fires only for choices that use a new fact. A retraction removes what rested on the retracted facts and derives again what has another derivation, including the facts a removed fact had covered. Strata above a changed relation that negate it are evaluated again as far as the change reaches.
+11. Statistics. `datalog-backend-statistics` keeps its four keys and counts the work of the last evaluation, so after an incremental update the counts are of that update. A second reader, `(datalog-backend-update-statistics b)` → `(:mode m :retracted n)`: `:mode` is `:incremental` or `:from-nothing`; `:retracted` is the number of facts of the model before that an incremental update removed, 0 from nothing.
+12. Cost laws, in the backend's `tests/update.lisp`. The numbers were counted on 0.1.0, which evaluates every write from nothing.
+
+    | Write | From nothing (0.1.0) | Sealed for 0.2.0 |
+    |---|---|---|
+    | chain of 12 edges, one more edge at the end | 91 derived | `:incremental`, 13 derived, 13 kept, store not asked |
+    | then one more | 105 derived | 14 derived, 14 kept |
+    | chain of 12 edges, two facts no rule reads | 78 derived | `:incremental`, 0 derived, 0 kept, store not asked |
+    | panels, one more slot | 39 derived, 56 store calls | `:incremental`, 2 kept, at most 23 derived, fewer than 56 store calls |
+    | a wide interval over two base facts and what they derived | | `:incremental`, `:retracted` 4, 1 kept |
+    | counting to 5 took 5 steps; counting to 2 beside it, budget 3 | stops at 3 of 7 | complete, 2 steps, no signal |
+    | chain of 12 and a component of 2 edges, one of the 2 retracted | 79 derived | `:incremental`: `:retracted` 3, at most 6 derived. Or `:from-nothing`: 79 derived, 79 kept (open point 2) |
+    | a write on a program that is not complete | | `:from-nothing` |
+
+13. [constraint-logic-backend-datalog#2](https://github.com/egao1980/constraint-logic-backend-datalog/issues/2). CL1 takes the pre-filter of covering and seals one bound: the transitive closure over 32 edges between intervals asks the store at most 20000 times. Measured in this lane on 0.1.0: 1620 / 20808 / 296208 store calls at 8 / 16 / 32 edges, as the issue says. With a throwaway pre-filter (a fact cannot cover another when a constant differs or a bound of a position lies outside): 304 / 2208 / 16960 / 133248 at 8 / 16 / 32 / 64 edges, about 7.7 times per doubling, 0.58 s at 32 edges against 5.2 s; the 19 own cases and the conformance suite pass with it. What is left is one question for each pair of a path and an edge, which is the join. The index on joins and the compaction of dead entries are the solver's to do or to leave; either is taken only with a measurement before and after on the issue's program, and neither has a sealed bound.
+14. Follow-ups of [constraint-logic-protocol#3](https://github.com/egao1980/constraint-logic-protocol/issues/3): CL1 takes none. Each would change an expectation the CL0 tests seal or add an export CL1 does not need. [logic-protocol#38](https://github.com/egao1980/logic-protocol/issues/38) is not needed either: the backend keeps its private evaluator of the built-ins.
+
+### Conformance (CL1)
+
+`tests/conformance/update.lisp`, 241 cases beside the 122 of CL0. After every write the program is compared with one made from nothing on the same rules and base facts: base facts, model, completeness, order, no fact covers another, the delta law, `program-delta`, every proof, `holds-p` on points in and just outside every fact, `why-not`, `query` of every relation.
+
+- Fixed cases, 21: an update and its delta; a retracted fact that covered others brings them back; a fact with another derivation stays and its proof rests on no retracted fact; a fact that widens; an empty delta; a write below a negation; retract and assert again; one update is one write; a ground program never asks the store; a write stopped at its step budget; `store-value` continues a write; what a write is charged; store budgets 0, 1, 2, 3 and 5 answered; a store question left open; a write left at a step signal and at a store signal; the model before a write stays as it was.
+- Generated, 220 sequences of 6 writes each: plain programs 40, the panels 30, intervals 40, reaching under a deadline 20, paths over interval links 20, a relation that widens 30, writes below negation 40.
+
+No case, fixed or generated, compares strings with `<`, `<=`, `>` or `>=`.
+
+### For the next slices (CL1)
+
+- **CL3** (integer and Boolean variables): the delta law and the oracle do not depend on the store, so the conformance cases for updates run unchanged on a store with kinds. "The result is the model from nothing" needs covering to be decided the same way in both evaluations; where a store with kinds leaves a covering question open, the write stops as an evaluation does.
+- **CL2** (optimisation in queries): a delta carries facts, not optima. An objective over an answer is asked again after a write; `delta-added` and `delta-removed` say whether the relation it reads changed.
+
+### Open with the owner (CL1)
+
+The first five are sealed CL0 expectations that the design above cannot meet as they stand. The lane edited none of them.
+
+1. Backend, `datalog-backend-capabilities` expects the capabilities to be exactly `(:negation :builtins :explain)`. Item 9 adds `:incremental`, and the new case `datalog-backend-is-incremental` asks for it. Both cannot pass. Either the sealed list is amended, or the protocol finds an incremental backend another way than by capability.
+2. Backend, `statistics-are-of-the-last-evaluation` expects `:kept` 3 and `:derived` 3 after a retraction on a chain of three edges, the counts of an evaluation from nothing. A retraction evaluated from the change counts nothing there. Until this is decided the new case `statistics-of-a-retraction` accepts both modes, so no test forces a retraction to be incremental.
+3. Backend, `statistics-are-a-plist-of-counts` fixes the four keys. The lane kept them and added the second reader of item 11.
+4. Protocol, `the-systems-are-0-1-1` expects the version "0.1.1" of the three systems. It fails at the bump to 0.2.0.
+5. Backend, `the-backend-needs-the-protocol-0-1-1` expects the dependency `(:version "constraint-logic-protocol" "0.1.1")`. It fails when the floor becomes 0.2.0.
+6. Pending from before: whether strings are ordered by the built-ins. CL1 builds on neither answer.
+
 ## Slices
 
 | Slice | Delivers | Needs |
 |-------|----------|-------|
 | **OP7** | optimize-protocol minor: `project`, `entails-p`, `implied-bounds`; on the simplex backend. **Built (2026-12-25):** `optimize-protocol` 0.6.0 and `optimize-backend-simplex` 0.3.0. For CL0: `store-entails-p` is `entails-p` (its evidence names the row ids, for `explain`); `store-project` is `project`, whose result is canonical, so two answers are the same exactly when their `problem-form`s are `equal` (subsumption of one by another is `entails-p` per row); `fact-bounds` is `implied-bounds`; give projections a `:budget`. With integer variables all three answer about the relaxation (CL3). See [optimize.md](optimize.md#op7-contract-optimize-protocol-060-optimize-backend-simplex-030) | OP0 |
 | **CL0** | **Shipped:** `constraint-logic-protocol` 0.1.1 (after 0.1.0) and `constraint-logic-backend-datalog` 0.1.0: `:where`, constrained facts, `query`, `holds-p`, bounds and samples, `explain`, `why-not`, subsumption, the static termination check, the step budget and the size limit. Demo. See [As built](#as-built) | OP7; logic-protocol |
-| **CL1** | incremental `update` with deltas | CL0; optimize sessions (OP1) |
+| **CL1** | incremental `update` with deltas. **Contract sealed, not built:** `constraint-logic-protocol` 0.2.0 and `constraint-logic-backend-datalog` 0.2.0, see the [CL1 contract](#cl1-contract-constraint-logic-protocol-020-constraint-logic-backend-datalog-020). It needs no optimize session | CL0 |
 | **CL2** | optimisation in queries, strengths | CL0; OP1 |
 | **CL3** | integer and Boolean variables. OP3 is built (2026-12-25: `optimize-protocol` 0.5.0, `optimize-backend-simplex` 0.2.0): `:integer` and `:boolean` variables by branch and bound on the simplex backend, 0-1 problems on the bridge `optimize-protocol/sat`, the status `:feasible` with a bound for a search stopped early; cores of integer problems are irreducible through the default method, at one search per dropped row. See [optimize.md](optimize.md#as-built-op3-2026-12-25). For a store too large to search exactly, a point may come from a heuristic run (OP8, built): `:feasible` or `:budget`, never "no solution" | CL0; OP3 (built) |
 | **CL4** | widening with the `:approximate` mark; heuristic backends in optimisation queries | CL2; OP8 (built) |
