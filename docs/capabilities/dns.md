@@ -158,7 +158,21 @@ dns-protocol **0.13.0**: the inverse of `rdata-text` / `record-text`, for every 
 - Text is one line: no parentheses, `;` comments, `$ORIGIN`, `@` or TTL units; names absolute, the final dot optional. A type with no layout takes only `\# LENGTH HEX`.
 - Bad text: `dns-syntax-error`. Bad RDATA: `dns-format-error` with offsets from the RDATA start; a compression pointer is refused. `:text`, `:rdata` and field initargs exclude each other.
 - Round trip on all 85 gold records (text and wire). Used by dns-backend-system 0.2.0 on ABCL (JNDI text or `byte[]`).
-- A type with its own `rdata-text` method does not read back yet (dns-protocol#44). Demo: `cl-stack-demos/harness/dns`, section 21 (7 of 7 agree with dnspython's `from_text().to_wire()`).
+- Demo: `cl-stack-demos/harness/dns`, section 21 (7 of 7 agree with dnspython's `from_text().to_wire()`).
+
+### One string to the end of RDATA (dns-protocol#44)
+
+dns-protocol **0.14.0**: field kind `:string-rest` for `define-record-type` (URI target, RFC 7553). Brief: `dns-protocol/docs/brief-string-rest.md`.
+
+```lisp
+(dns-protocol:define-record-type uri-record 256
+  (priority :u16) (weight :u16) (target :string-rest))
+(dns-protocol:make-record 256 "_http._tcp.example.com" :text "10 1 \"https://example.com/\"")
+```
+
+- Wire: the rest of the RDATA, no length octet, no 255-octet limit; empty allowed. Value: octets (`make-record` takes a string or octets).
+- Text: one quoted string with `:strings` escapes; reads quoted or bare. None, two, a bad quote or escape: `dns-syntax-error`. Last field only.
+- `parse-record-text (record-text r)` keeps class, text and wire. Demo: `cl-stack-demos/harness/dns`, section 22 (3 of 3 agree with dnspython).
 
 ## Designated resolvers, DDR (dns-protocol#8)
 
