@@ -75,8 +75,8 @@
   ("avro-protocol" "0.3.0")
   ("io-protocol" "0.3.2")
   ("log-protocol" "0.2.0")
-  ("log-backend-log4cl" "0.1.1")
-  ("log-backend-vom" "0.1.1")
+  ("log-backend-log4cl" "0.2.0")
+  ("log-backend-vom" "0.2.0")
   ("log4cl" "1.1.4")
   ("vom" "0.1.4")
   ;; Schema

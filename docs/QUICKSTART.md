@@ -353,8 +353,8 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `http-encoding-brotli` | **0.1.2** | `br`. Decoded live |
 | `http-encoding-zstd` | **0.1.2** | `zstd`. Decoded live |
 | `http-encoding-snappy` | **0.1.1** | `snappy` (raw, not framed) |
-| `log-backend-log4cl` | **0.1.1** | Default log backend. **Separate repo** |
-| `log-backend-vom` | **0.1.1** | Alternate log backend. **Separate repo** |
+| `log-backend-log4cl` | **0.2.0** | Default log backend, standard error by default. **Separate repo** |
+| `log-backend-vom` | **0.2.0** | Alternate log backend, standard error by default. **Separate repo** |
 | `grpc-protocol` | **0.3.0** | gRPC wire / channel (`:compression` facade). Handlers read call metadata (`grpc-accept-stream-metadata`) |
 | `grpc-backend-http2` | **0.6.0** | Accept streams carry call metadata. Unary + server-stream + interleaved bidi. Accept handler runs on the HTTP/2 reader. gzip/deflate frames (`http-body-pipe`). Canary [`grpc-parity`](https://github.com/egao1980/grpc-parity) |
 | `grpc-backend-native` | **0.1.0** | C-core (linux/darwin) |
