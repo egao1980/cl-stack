@@ -140,9 +140,25 @@ dns-protocol **0.8.0** types SVCB (64) and HTTPS (65, a subclass), RFC 9460. Nee
 - Keys: mandatory, alpn, no-default-alpn, port, ipv4hint, ech, ipv6hint (RFC 9460 §7), dohpath (RFC 9461), ohttp (RFC 9540); others as integer key + octets, text `keyNNNNN`. Hints are ip-protocol addresses.
 - Strict decoder (`dns-format-error`): keys strictly increasing, exact value lengths, mandatory rules (§8), ech length prefix. TargetName is never compressed; a pointer in it is refused.
 - AliasMode with params decodes (§2.4.2 "MUST ignore"). dnspython refuses it: the one known difference.
-- Encoder refusals signal `dns-syntax-error`. Text is dnspython's `to_text()`; no presentation parsing yet.
+- Encoder refusals signal `dns-syntax-error`. Text is dnspython's `to_text()`; it reads back with `:text` since 0.13.0 (RFC 9460 Appendix A: any order, any case, `keyNNNN`).
 - New dependency: `encoding-protocol` (base64 for ech, UTF-8 for dohpath).
 - Tests: RFC 9460 Appendix D vectors, DDR answers and 23 malformed RDATA, gold from dnspython 2.9.2. Demo: `cl-stack-demos/harness/dns`, section 16.
+
+## Records from text or RDATA (dns-protocol#37)
+
+dns-protocol **0.13.0**: the inverse of `rdata-text` / `record-text`, for every registered type, SVCB / HTTPS and `define-record-type` types. Brief: `dns-protocol/docs/brief-record-from-text.md`.
+
+```lisp
+(dns-protocol:make-record :mx "example.com" :text "10 mail.example.com.")
+(dns-protocol:make-record :a "example.com" :rdata #(192 0 2 1))          ; uncompressed RDATA
+(dns-protocol:make-record 65282 "example.com" :text "\\# 3 abcdef")      ; RFC 3597, any type
+(dns-protocol:parse-record-text "example.com. 300 IN MX 10 mail.example.com.")
+```
+
+- Text is one line: no parentheses, `;` comments, `$ORIGIN`, `@` or TTL units; names absolute, the final dot optional. A type with no layout takes only `\# LENGTH HEX`.
+- Bad text: `dns-syntax-error`. Bad RDATA: `dns-format-error` with offsets from the RDATA start; a compression pointer is refused. `:text`, `:rdata` and field initargs exclude each other.
+- Round trip on all 85 gold records (text and wire). Used by dns-backend-system 0.2.0 on ABCL (JNDI text or `byte[]`).
+- A type with its own `rdata-text` method does not read back yet (dns-protocol#44). Demo: `cl-stack-demos/harness/dns`, section 21 (7 of 7 agree with dnspython's `from_text().to_wire()`).
 
 ## Designated resolvers, DDR (dns-protocol#8)
 
@@ -164,7 +180,7 @@ dns-protocol **0.11.0**: RFC 9462. Ask the plain resolver, known by IP, for `_dn
 
 ## OS resolver (dns-protocol#2)
 
-[`dns-backend-system`](https://github.com/egao1980/dns-backend-system) **0.1.0** asks the operating system, like `getent hosts`, Python's `socket.getaddrinfo` or Java's `InetAddress`. It follows nsswitch, `/etc/hosts`, mDNS, VPN split DNS and the OS search list. Design: its `BRIEF.md`.
+[`dns-backend-system`](https://github.com/egao1980/dns-backend-system) **0.2.0** asks the operating system, like `getent hosts`, Python's `socket.getaddrinfo` or Java's `InetAddress`. It follows nsswitch, `/etc/hosts`, mDNS, VPN split DNS and the OS search list. Design: its `BRIEF.md`.
 
 ```lisp
 (let ((r (dns-backend-system:make-system-resolver)))      ; &key cache
@@ -175,7 +191,7 @@ dns-protocol **0.11.0**: RFC 9462. Ask the plain resolver, known by IP, for `_dn
 - A/AAAA: getaddrinfo (`GetAddrInfoW`), one record per address, TTL 0, so a `dns-cache` keeps none. Other types: `res_nquery` with a per-call `res_state` (macOS `res_9_*`, glibc), `DnsQuery_W` on Windows. ABCL: `InetAddress` and JNDI DNS, no CFFI.
 - Queries have id 0 and no EDNS (the OS sets both): no secrets backend needed. Loading sets `*dns-resolver*` when it is NIL.
 - Seam: the generic functions `system-lookup-addresses` / `system-lookup-records` → `(values answer status)`; a subclass feeds fixed answers. `native-status` maps `EAI_*`, `h_errno` and `DNS_STATUS` codes to `:ok :name-error :no-data :again :failure`; `:again` signals `dns-timeout`.
-- Run on macOS only (SBCL, CCL, ABCL); Linux and Windows not yet (dns-backend-system#2). ABCL reads only seven types from JNDI text (dns-protocol#37). Demo: `cl-stack-demos/harness/dns-system`.
+- Run on macOS only (SBCL, CCL, ABCL); Linux and Windows not yet (dns-backend-system#2). ABCL reads every type: JNDI asked by type code, its text or `byte[]` through `make-record :text` / `:rdata` (0.2.0, dns-backend-system#3). Demo: `cl-stack-demos/harness/dns-system`.
 
 ## Tests
 
@@ -194,5 +210,5 @@ dns-protocol **0.11.0**: RFC 9462. Ask the plain resolver, known by IP, for `_dn
 ## Not yet
 
 - DNS over QUIC (dns-protocol#6), Oblivious DoH (#7). Serve-stale timers and EDE code 3 (RFC 8767, beyond #27).
-- DNSSEC validation, more typed records (CAA, NAPTR, TLSA). SVCB presentation parsing.
+- DNSSEC validation, more typed records (CAA, NAPTR, TLSA).
 - Windows: per-adapter servers and the search list from the registry.
