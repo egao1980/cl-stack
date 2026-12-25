@@ -175,6 +175,34 @@ cli-error
 cli-exit (serious-condition) ; :code; cli-help-requested, cli-version-requested
 ```
 
+### 0.7.0 completion model (#27)
+
+The model the built-in writers read is exported, so a new shell needs no internals.
+
+```lisp
+(completion-nodes command &optional prog-name) ; → list of completion-node, depth first
+(completion-node-path node)             ; "prog sub subsub"
+(completion-node-command node)          ; the cli-command
+(completion-node-entries node)          ; list of completion-entry
+(completion-node-argument-kind node)    ; :command :file :directory :choice :none
+(completion-node-argument-choices node) ; strings, or NIL
+(completion-entry-names e)    ; ("--long" "-s")
+(completion-entry-label e)    ; long name, or "value"
+(completion-entry-help e)     ; first line of the help, trimmed
+(completion-entry-value e)    ; :flag :any :choice :file :directory
+(completion-entry-choices e)  ; strings
+(completion-entry-repeat-p e) ; T for :list / :counter
+(register-completion-shell :tcsh :aliases '(:csh)) ; → :TCSH
+(defmethod write-completion ((shell (eql :tcsh)) command stream &key prog-name) ...)
+```
+
+- Classes with readers; constructors not exported. Entries: declared options, then `--help`, then `--version` when the command has one.
+- `register-completion-shell` is a function. Registering a name again replaces its aliases and keeps its place.
+- `completion-shells`: registered names in order, built-ins first `(:bash :zsh :fish :powershell)`, aliases not listed. `:powershell` has `:pwsh :ps :ps1`.
+- `emit-completion` resolves names, then aliases (keyword or string, any case). Unknown shell: `cli-usage-error` listing `completion-shells`, `use-value` restart.
+- Built-in static and dynamic writers use the readers; gold scripts byte-identical.
+- Demo: [cl-stack-demos `harness/cli-completion/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/cli-completion) section 12 (a `:lines` shell defined outside cli-protocol).
+
 ### 0.6.0 dynamic completion (#17)
 
 Values computed at TAB time, as Click's `shell_complete`.
