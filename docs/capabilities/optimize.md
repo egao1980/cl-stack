@@ -1153,7 +1153,7 @@ optimize-not-zero-one                   ; an optimize-unsupported (missing: NIL)
   |---|---|---|---|---|---|---|
   | knapsack, 10 items | 10 | 21 | 39 | 523 | 0.7 ms | 2.0 ms |
   | knapsack, 20 items | 20 | 41 | 207 | 7323 | 29 ms | 1.2 s |
-  | knapsack, 30 items | 30 | 61 | 55 | 2649 | 12 ms | not finished: `:feasible`, 636 of 661, under a budget of 100000 decisions, 4.2 s ([optimize-protocol#18](https://github.com/egao1980/optimize-protocol/issues/18)) |
+  | knapsack, 30 items | 30 | 61 | 55 | 2649 | 12 ms | not finished: `:feasible`, 636 of 661, under a budget of 100000 decisions, 4.2 s ([optimize-protocol#18](https://github.com/egao1980/optimize-protocol/issues/18)); with sat-protocol 0.8.0 proven in 25 s (macOS arm64) |
   | assignment, 4 by 4 with a side row | 16 | 41 | 20 | 481 | 4.0 ms | 1.4 ms |
   | set cover, 12 by 10 | 10 | 32 | 1 | 19 | 0.1 ms | 0.2 ms |
   | set cover, 30 by 20 | 20 | 70 | 21 | 3049 | 276 ms | 5.9 ms |
