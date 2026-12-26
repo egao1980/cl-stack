@@ -464,7 +464,20 @@ any backend (headless, webview, IUP)
 - **State** is the mirror's current props, echoed values included, with defaults left out: `:value`, `:checked`, `:open`, `:active`, `:options` (select options, tab list, alert button labels), `:text`, `:pairs`, the table's `:columns` `:rows` `:sort` `:page` `:page-count`, the file chooser's `:mode` and `:multiple`, `:required`, `:error`, `:enabled nil`, `:visible nil`. Focus is view-local and not in the mirror, so there is no `:focused` yet.
 - **Actions** (`node-actions`) lists what the node takes right now, in a fixed order: `:click :change :toggle :select :sort :page :activate :submit :choose :cancel :dismiss :close :focus`. An event with a NIL handler is absent. A disabled or invisible node has none, and neither has a node under a disabled or invisible ancestor.
 - **Layout containers** with no name and no handler stay in the tree (paths must match), marked `:role :group`.
-- **Secrets.** `:a11y (:secret t)` marks an input's value as a secret: its `:value` is `:redacted` in every read (props, node state, trees, facts), and its payload is `(:redacted)` in logs and conditions (ui-protocol 0.10.2). The program still gets the value in its messages, and with `(ui-restoration run view :secrets t)` for what a view owns. No view is sent it (next item). (The vocabulary has no password input class; O7 and O26 refine this.)
+- **Secrets (ui-protocol 0.13.1, [#71](https://github.com/egao1980/ui-protocol/issues/71)).** `:a11y (:secret t)` on a node of any class covers the node and everything below it. The rule is in one place, `src/secrets.lisp`: what a secret node may tell anyone but the program and a display. It lists what is told; every other prop is hidden, so a new class or a class of another system cannot leak a text by being forgotten.
+
+  | Read of a secret node | Answer |
+  |-----------------------|--------|
+  | `:name` | its own `:a11y :label`, the program's public words; else `:redacted` (`<redacted>` in `ui-tree-text`). The caption of a field that is marked itself stays its name |
+  | `:value`, `:text`, `:options`, `:rows`, `:columns`, `:pairs`, `:error`, descriptions, tooltips, chart data, link targets, image sources, menu entries, props the rule does not know | `:redacted`, one mark for all of it: no length and no number of rows |
+  | role, class, path, `:actions`, `:enabled`, `:visible`, `:busy`, `:checked`, `:open`, `:level`, `:selection-mode` and the like, each only with a value of its type | told, so an agent finds the node by its path and can use it |
+  | the merged name of a parent | leaves the secret out |
+  | `ui-find`, `ui-wait-for` | a search for the hidden text finds nothing, as any wrong guess |
+  | payloads in results, `ui-act-log`, log lines, conditions and explanations; facts | `:redacted` |
+
+  - When a node becomes secret, by its mark or by moving below one, the run forgets what it kept from before: the act log, explanations, facts of the node, and the commits kept for a returning view. A tree an agent has read and a log line already written stay as they are.
+  - The program still gets the value in its messages, and with `(ui-restoration run view :secrets t)` for what a view owns. `ui-error-cause`, `ui-error-model` and `ui-error-node` are the program's own objects, unfiltered, for code in the image: a tool that serves agents prints the condition, whose text is safe, and never those.
+  - A picture (`ui-capture`) is the display's. What a backend masks in it is in the table "Secrets on screen".
 - **Secrets and views (ui-protocol 0.12.0, [#65](https://github.com/egao1980/ui-protocol/issues/65)).** A password goes from the view it is typed in to the program and never to a view, that one included. The run cannot tell a remote view from a local one, so the rule holds for every attached view; only the backend's own display is exempt, which draws the mask itself.
 
   | Where | `:value`, `:initial-value`, `:text` of a secret node |
@@ -549,7 +562,7 @@ Decided by the UA contract where the draft left it open; for the owner's review.
 | 2 | Table actions are `:sort`, `:page`, `:activate`; `:select` is for tabs only | The draft's `:select` on lists and tables waits for the one selection model (O8, slice UN) |
 | 3 | `:focus` is the keyboard-focus command (`backend-focus`), offered on focusable controls. A window's `:on-focus`, `:on-resize` and `:on-drop` are platform reports, not agent actions | Two different things shared the name |
 | 4 | Roles are ARIA names: `:tablist` (not `:tab`), `:spinbutton`, `:menubar`, `:menu`, `:separator`, `:table`, `:form`, `:list`, `:status`, `:code` added | F8; O23 extends the set in UA.x |
-| 5 | Secrets are marked `:a11y (:secret t)` | There is no password input class, and a new prop would change the sealed U0 prop order; O7 / O26 may replace it |
+| 5 | Secrets are marked `:a11y (:secret t)` (any node, and what is below it, since 0.13) | There is no password input class, and a new prop would change the sealed U0 prop order; O7 / O26 may replace it |
 | 6 | `:a11y :hidden` removes the whole subtree from the agent tree (as `aria-hidden` does); `:visible nil` nodes stay, with no actions | `a11y-violations` still only skips the node itself |
 | 7 | Disabled and invisible are inherited from ancestors for actions and for `ui-act` | A user cannot click a button in a hidden panel either. Modality (a modal dialog blocking the window behind it) is **not** enforced yet |
 | 8 | State keys are an explicit list per class, data included (table rows, kv pairs, options, code text) | "Defaults left out" needs a list; an agent must be able to read the data it acts on |
@@ -5454,7 +5467,7 @@ Published 2026-12-26 ([PR 2](https://github.com/egao1980/ui-backend-impeller/pul
 
 The first frame comes about 0.5 s after a cold start and 0.17 s after a warm one. An idle window: no wake and no frame in ten seconds. 50 openings and closings leave nothing native alive.
 
-**Known.** One process handle for each start of SDL's video subsystem ([cl-stack-sdl3#5](https://github.com/egao1980/cl-stack-sdl3/issues/5)). A focused slider has only a faint halo, which a sealed list fixes (the owner's to decide). Drawing details: [#4](https://github.com/egao1980/ui-backend-impeller/issues/4). The agent tree still gives the text of a secret badge in clear ([ui-protocol#71](https://github.com/egao1980/ui-protocol/issues/71)). A view chosen by a node's size and mounted later starts in the wrong branch ([ui-protocol#73](https://github.com/egao1980/ui-protocol/issues/73)). Theme facts that are missing: [canvas-protocol#73](https://github.com/egao1980/canvas-protocol/issues/73).
+**Known.** One process handle for each start of SDL's video subsystem ([cl-stack-sdl3#5](https://github.com/egao1980/cl-stack-sdl3/issues/5)). A focused slider has only a faint halo, which a sealed list fixes (the owner's to decide). Drawing details: [#4](https://github.com/egao1980/ui-backend-impeller/issues/4). A view chosen by a node's size and mounted later starts in the wrong branch ([ui-protocol#73](https://github.com/egao1980/ui-protocol/issues/73)). Theme facts that are missing: [canvas-protocol#73](https://github.com/egao1980/canvas-protocol/issues/73).
 
 **Not seen by anyone:** the drag of a real window edge, a real change of display or scale, a lost GL context.
 
