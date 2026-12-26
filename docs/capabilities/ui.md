@@ -497,6 +497,11 @@ any backend (headless, webview, IUP)
     - a field below a secret container sends no caption either; any other secret node sends no text at all;
     - a node that becomes secret, by its mark or by moving below one, is cleared in the views that had its text. When the mark goes, they are told it again;
     - agents are not told `:checked` of a secret node (0.13 told it).
+- **The buttons of a secret alert (ui-protocol 0.15.0, [#80](https://github.com/egao1980/ui-protocol/issues/80)).** Agents, and attached views, are told the button labels of an `alert` that is marked itself (`:own`), so an agent knows what it can answer. **A label of such an alert is public:** a program must not put the secret in it. Nothing looks for the title or the message inside a label.
+  - Labels are in `:options` of the tree, in `:buttons` of `ui-node-props` and `ui-told-prop`, and in the payload of `:dismiss` (result, act log, log line). The title, the message and what a button sends stay hidden: `:buttons` is `(("Retry" . t) ("Cancel"))`.
+  - An alert that is secret because of a node above it (`:inside`) tells no label. The owner decided that labels are shown; this limit is the coordinator's reading of the decision, not the owner's words.
+  - Labels follow the mark. When the alert moves below a secret container, what the run kept of them is cleared, as for other text.
+  - Other classes with choices do not change: the options of a secret `select-input` or `radio-group` stay hidden from agents.
 - **Secrets and backends (ui-protocol 0.14.0).** A backend asks the run and does not read the mark itself:
   - `(ui-node-secrecy run handle)` → `:own` (marked itself), `:inside` (a node above it is marked), or NIL. On the UI thread, also inside an op. A new `:a11y` on a container and an insert can change the answer for every node below.
   - `(ui-told-prop run handle prop value)` → the value as an agent is told it, or `:redacted`: for a capture an agent can read.
