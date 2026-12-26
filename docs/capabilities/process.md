@@ -188,6 +188,33 @@ Pure. `parse-command-line` is `(mapcar #'command-line-word-text (command-line-wo
 - UIOP backend (0.5.0): Unix SBCL, ECL and CCL deliver the signal to the direct child with `kill(2)`; SBCL with `:tree t` sends to the group with `killpg(2)`, also after the leader exited, using the same group-lifetime check as tree kill. Signaling a child already reaped does nothing and returns T. Windows: UIOP / SBCL cannot yet launch a child in a new console process group, so delivery signals `process-not-supported`; targeted Ctrl+Break as `:signal :break :tree t` waits for that group. Ctrl+C cannot be targeted.
 - Tests (`process-protocol/tests/tree-test.lisp`: numeric and named signals, force precedence, restart reuse, zero kills on unsupported delivery; `process-backend-uiop/tests/signal-test.lisp`: direct delivery, ignored signal stays alive, grandchild isolation, group delivery live and after leader exit, missing-group continue, signal after reap, Windows unsupported).
 
+### Targeted Ctrl+Break on Windows (process-backend-uiop#45)
+
+Contract, not built yet. [process-backend-uiop#45](https://github.com/egao1980/process-backend-uiop/issues/45).
+
+```lisp
+(let ((h (launch '("waitfor" "/t" "60" "Never") :process-group t)))
+  (kill h :signal :break :tree t)   ; → T, Ctrl+Break to the child's console process group
+  (wait h))                         ; → 3221225786 (#xC000013A), the default handler's exit code
+```
+
+Locked decisions, UIOP backend, SBCL on Windows:
+
+- `:process-group t` starts the child as leader of a new console process group and of a job object. The API gets no new option or capability. As on Unix, Ctrl+C typed at the parent's console no longer reaches such a child.
+- `kill :signal :break :tree t` is `GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid)`. It returns T once the event is sent, `:force` changes nothing, and it never falls back to termination: a program that handles Ctrl+Break goes on.
+- Any other signal, or `:break` without `:tree t`, signals `process-not-supported` and sends nothing. Windows can target a group only, and Ctrl+C cannot be targeted.
+- A handle launched without `:process-group t` signals `process-group-error`. Its `continue` restart asks for the direct child only, which is `process-not-supported` here.
+- Once the child was reaped nothing is sent and the answer is T: its pid may name another group.
+- When Windows refuses the event (the parent has no console), `process-signal-error` with the `continue` restart, as for a refused signal on Unix.
+- UIOP and `sb-ext:run-program` cannot pass creation flags. The backend starts these children itself with `CreateProcessW` through `sb-alien`: `CREATE_NEW_PROCESS_GROUP`, `CREATE_SUSPENDED`, `CREATE_UNICODE_ENVIRONMENT` and `EXTENDED_STARTUPINFO_PRESENT`.
+  - The job is assigned while the child is suspended, then the child is resumed. No grandchild can start outside the job.
+  - `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` names the three stdio handles, so the child inherits nothing else.
+  - Pipes, `:env`, `:directory`, `:inherit`, `cmd.exe` and batch command lines behave as they do for a child without a group.
+  - A program that cannot be started is a `process-error`; no process, pipe or job is left behind.
+- Children without `:process-group t`, and other Lisps on Windows, keep the UIOP path.
+
+Tests: `process-backend-uiop/tests/ctrl-break-test.lisp`. The exit codes were measured on Windows Server (GitHub `windows-latest`) with SBCL 2.6.7: `waitfor`, `cmd /c waitfor` and `sleep` end with 3221225786, `ping` goes on.
+
 ### Own environment list, inherited stdio (0.15.0)
 
 [process-protocol#47](https://github.com/egao1980/process-protocol/issues/47), [#15](https://github.com/egao1980/process-protocol/issues/15).
