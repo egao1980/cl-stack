@@ -1,10 +1,11 @@
 # testing (Rove fork)
 
-**Status:** **published**. [`egao1980/rove`](https://github.com/egao1980/rove) is at OCI **0.14.0** (`ghcr.io/egao1980/cl-systems/rove`).
+**Status:** **published**. [`egao1980/rove`](https://github.com/egao1980/rove) is at OCI **0.16.0** (`ghcr.io/egao1980/cl-systems/rove`).
 
 - Property tests with shrinking (`rove/property`) shipped in 0.12.0 ([rove#9](https://github.com/egao1980/rove/pull/9), [cl-stack#589](https://github.com/egao1980/cl-stack/issues/589)). 0.12.1 lowers equal choices together.
 - Function and method mocks (`rove/mock`) shipped in 0.13.0 ([rove#12](https://github.com/egao1980/rove/pull/12), [cl-stack#590](https://github.com/egao1980/cl-stack/issues/590)). 0.13.1 puts `closer-mop` in the package metadata. 0.13.2 writes that entry so qlot reads it ([cl-repository#345](https://github.com/egao1980/cl-repository/issues/345)).
 - 0.14.0 merges upstream master (hooks, new result model, CLI) and drops the built-in fixtures ([rove#19](https://github.com/egao1980/rove/pull/19), [cl-stack#999](https://github.com/egao1980/cl-stack/issues/999)). Fork additions: [docs/fork.md](https://github.com/egao1980/rove/blob/master/docs/fork.md).
+- 0.16.0 depends on no cl-stack system ([rove#23](https://github.com/egao1980/rove/pull/23), [cl-stack#1281](https://github.com/egao1980/cl-stack/issues/1281)). `with-local-envs` and `run :env` change variables through `rove:*environment-setter*`; ABCL has no way of its own, and there [`cl-stack-rove`](https://github.com/egao1980/cl-stack-rove) 0.1.0 fills the hook when it is loaded. Demo: `harness/rove-env`. `rove/mock` uses `bordeaux-threads`.
 - Named fixtures: [`rove-fixtures`](https://github.com/egao1980/rove-fixtures) **0.1.1** on GHCR ([rove-fixtures#2](https://github.com/egao1980/rove-fixtures/pull/2), [#4](https://github.com/egao1980/rove-fixtures/pull/4), [cl-stack#1000](https://github.com/egao1980/cl-stack/issues/1000)); demo [harness/fixtures](https://github.com/egao1980/cl-stack-demos/tree/main/harness/fixtures).
 
 The stack's test runner is Rove. The fork carries what pytest and JUnit users expect, and each piece is also an upstream PR. The gap table is in [ROVE-GAPS.md](../ROVE-GAPS.md). The parametrize design is in [ROVE-PARAMETRIZE.md](../ROVE-PARAMETRIZE.md).

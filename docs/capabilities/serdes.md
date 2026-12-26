@@ -37,7 +37,7 @@ mime-protocol                ← :mime / :multipart
 cbor-protocol                ← :cbor
 messagepack-protocol         ← :messagepack / :msgpack
 avro-protocol                ← :avro
-encoding-protocol/serdes     ← :base64 / :base64url / :base32 / :base32hex / :base16 / :quoted-printable / :rle
+serdes-protocol/encoding     ← :base64 / :base64url / :base32 / :base32hex / :base16 / :quoted-printable / :rle
     ▲ used by
 log-protocol / cl-stack-http / …
 ```

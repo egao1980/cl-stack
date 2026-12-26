@@ -35,8 +35,8 @@ The capability brief is [serdes.md](../capabilities/serdes.md). For the JSON-onl
 (cl-repo:load-system "cbor-protocol" :version "0.1.0")
 (cl-repo:load-system "messagepack-protocol" :version "0.1.0")
 (cl-repo:load-system "avro-protocol" :version "0.1.2")
-(cl-repo:load-system "encoding-protocol" :version "0.2.0")
-(asdf:load-system "encoding-protocol/serdes")
+(cl-repo:load-system "serdes-protocol" :version "0.7.0")
+(asdf:load-system "serdes-protocol/encoding")
 ```
 
 Loading an implementor with ASDF registers its formats: `:json` / `:yaml` / `:sexp` / `:csv` / `:tsv` / `:xml` / `:arrow` / `:parquet` / `:protobuf` / `:mime` / `:multipart` / `:cbor` / `:messagepack` / `:avro` / `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` / `:quoted-printable` / `:rle`.
