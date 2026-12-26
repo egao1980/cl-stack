@@ -2136,7 +2136,7 @@ This is not U5 (`ui-backend-rfw`). rfw replaces whole widget libraries and has n
 |------|----------|-------|------------|
 | `packages/ui_wire` | Dart, no Flutter | wire values and messages, the version rule, the admission table read from `protocol.json`, channels (memory pair, JSON Lines over streams, WebSocket), the view end (`WireView`), the conformance player and its harness | the Dart SDK only. The core uses no `dart:io`, so it runs in a browser; the WebSocket transport is picked by a conditional import (`dart:io`, or the browser's `WebSocket` through `dart:js_interop`). `test`, `lints` and `stream_channel` for development |
 | `packages/ui_flutter` | Dart, Flutter | the node store, the catalog (class → widget builder), the `UiView` widget, events, view facts, restoration, the widget harness | `ui_wire`, the Flutter SDK (`material`); `flutter_test` for development |
-| `app/` | Dart, Flutter | the shell: a connect screen and one `UiView`; Windows desktop and the web first, then Android | `ui_flutter` |
+| `app/` | Dart, Flutter | the shell: a connect screen and one `UiView`; the Windows, macOS and Linux desktops and the web, then Android | `ui_flutter` |
 | `ui-flutter` (ASDF, at the root) | Lisp | `launch-shell` (starts the built shell on a listener's URL), the generator of the golden sessions and of `catalog.json`'s check, the Lisp harness that puts the Dart end under ui-wire's player | ui-wire 0.1.0 with `ui-wire/ws` ([ui-wire#3](https://github.com/egao1980/ui-wire/issues/3)), ui-protocol 0.9.0, `ui-protocol/gallery`, `ui-protocol/headless`, json-protocol, process-protocol, pathlib-protocol |
 | `ui-flutter/tests` | Lisp | the Rove tests of [Tests (slice UFL)](#tests-slice-UFL) | the above, ui-layout 0.1.0, Rove, rove-fixtures |
 
@@ -2151,6 +2151,8 @@ This is not U5 (`ui-backend-rfw`). rfw replaces whole widget libraries and has n
 |--------|-------|----------------------------|
 | every target | the Flutter SDK, which brings Dart; Git for Windows | Git is there. The SDK is `flutter_windows_3.50.4-stable.zip`, 1 874 685 287 bytes, from `storage.googleapis.com/flutter_infra_release/releases/stable/windows/`. `C:` has 11 GB free and `D:` 259 GB: the SDK and `PUB_CACHE` go on `D:` |
 | Windows desktop | Visual Studio 2019 or later, the IDE with "Desktop development with C++" or Build Tools with the C++ build tools workload, with the components "MSVC x64/x86 build tools" and "C++ CMake tools for Windows" (read from `flutter_tools`' `visual_studio.dart`) | Build Tools 2019, 2022 and 2026 are installed with the `VCTools` workload. Whether "C++ CMake tools for Windows" is among their components is not confirmed until `flutter doctor -v` runs |
+| macOS desktop | a full Xcode; the Command Line Tools alone do not build it | built and run in CI, see [The desktop shells on macOS and Linux](#the-desktop-shells-on-macos-and-linux-ui-flutter-050) |
+| Linux desktop | `clang cmake ninja-build pkg-config libgtk-3-dev` (Debian's names) | built and run in CI, the same section |
 | Android | Android Studio (the docs' route), SDK Platform API 36, Build-Tools, Command-line Tools, Platform-Tools, Emulator, CMake, NDK; the SDK licences accepted; an emulator image with hardware acceleration, or a device with USB debugging | none of it is installed. JDK 17 is. Sizes and whether the command-line tools alone suffice were not confirmed |
 | iOS | a Mac with Xcode, CocoaPods for plugins, an Apple ID for a device | not possible on this machine |
 | web | nothing more than the SDK and a browser | a target (the owner). Chrome and Edge are installed. See "The web shell" below |
@@ -2908,6 +2910,21 @@ Two expectations of 0.2.0's tests change with the wire's version, and nothing el
 **Limits.** The browser's own history may keep the address as it was opened: the code in it is spent. Until the program runs (about a second), the address bar shows the code. Whoever holds the device's memory has the token. A link still brings a code of its writer's choosing: a person who presses Connect on a link they did not ask for spends a try, or attaches to a view that acts for the writer's principal. The screen says so.
 
 **Tests.** `dart test`: the keys both ways; the hello of a pairing; the credential kept, used for the return, ignored unasked; the code not repeated; no secret in `state()`. `flutter test`: each row of the words; the shell's typed code, its return, each refusal, a break before the answer, no credential, a code from the page, which waits for Connect, and one that comes later (before the first frame, idle, dialling, away, connected), a link with no code, two presses of Connect, a channel that is closed at once. Rove `page-test`, in the built page over a real listener with a credential store: a link sends nothing by itself (no dial, no view, the code still live), a reload does not bring it back, what is no code is said in words; after Connect a code in the fragment attaches the page and is gone from the address, the storage, the requests and the console; a revoked credential ends the view with its words; a typed code pairs again.
+
+### The desktop shells on macOS and Linux (`ui-flutter` 0.5.0)
+
+Issue: [ui-flutter#16](https://github.com/egao1980/ui-flutter/issues/16). `app/macos` and `app/linux` are the template of Flutter 3.50.4, with no new package. The macOS application is sandboxed; its entitlements add dialling out and the files the person picks. `(built-shell-pathname)` names the place of this machine's build (`flutter build windows`, `macos` or `linux`), NIL on a platform without one, and `find-shell` and so `launch-shell` start it.
+
+| Platform | State | Where |
+|---|---|---|
+| Windows x86-64 | built and run, live tests | a Windows 11 workstation, by hand |
+| macOS arm64 | built and run, live tests | GitHub's hosted `macos-latest`, `desktop.yml` |
+| Linux x86-64 | built and run, live tests | GitHub's hosted `ubuntu-latest` in the stack's CI container, `desktop.yml`: Xvfb, no window manager, software GL |
+| Intel Macs, Linux arm64, Wayland, a Linux desktop session | not run | |
+| signing, notarisation, store packages, installers | not done | |
+
+- **`desktop.yml`** is started by hand and by nothing else. It checks the size and the SHA-256 of the Flutter archive before it unpacks it, builds the shell, and runs the whole Rove suite with `UI_FLUTTER_LIVE=1`. It uses hosted machines only: the live tests open the shell's window, the build needs a full Xcode, and a sandboxed application leaves a container in the home directory. None of that belongs on a personal Mac.
+- **The live tests** (`tests/live-test.lisp`) run the shell against runs in the same Lisp, on 127.0.0.1: `launch-shell` starts the built shell with a token on its standard input, its view attaches, `stop-shell` ends it; clicks, a form, a typed pairing code, and the code of a link that dials only after Connect; a shell that returns by itself when another run takes the port. Where they were asked for, a missing toolchain or a shell that is not built fails. [Run 51885483761](https://github.com/egao1980/ui-flutter/actions/runs/51885483761) (2026-12-26): 133 tests passed on macOS 26.7.3 and in the Linux container; the tests of the web page were skipped there, for want of a web build. Films of both: cl-stack-demos `harness/ui-flutter`.
 
 ### `ui-wire/ws` contract (the wire over a WebSocket)
 
