@@ -4220,6 +4220,164 @@ Published as `ui-layout` 0.1.0 on 2026-12-25 ([ui-layout#1](https://github.com/e
 
 Open for the owner: the home (a repository of its own, or folded into ui-protocol now that it has no writer); the default strengths of content sizes (natural resisted at `:strong`, hugged at `:weak`); the purpose stated by `layout-criteria` (an accuracy limit of half a grid step over the container's extent).
 
+### UY2 contract (ui-layout 0.2.0)
+
+**Contract (slice UY2, 2026-12-25; written before the code).** What a backend with no layout of its own needs from ui-layout: [ui-layout#5](https://github.com/egao1980/ui-layout/issues/5), all six points. The first consumer is the native-free widget core of the [self-drawn backend](#self-drawn-backend-on-impeller-ui) (its decision 10). It has a node tree, a text measurer as a function and a theme's numbers, and needs every rectangle of a window, followed through changes. Everything here is an addition to the [UY contract](#uy-contract): its API, problems, reports and tests hold unchanged, except that three things it refused are now accepted (`:natural` as a size, a positional key, the preferred content sizes). The solver is still optimize-protocol's; ui-layout still knows no theme, renderer or toolkit; ui-protocol does not change.
+
+| Point of the issue | Answer |
+|---|---|
+| 1. Containers as constraint sets | `stack-constraints`, `grid-constraints`, `split-constraints`, `frame-constraints`, `tabs-constraints`, `form-constraints` |
+| 2. Children without keys | ui-protocol's effective key `(CLASS POSITION)` is a subject |
+| 3. Height that depends on width | A box with `:measured`, and a tree that lays out widths first and heights after |
+| 4. Unbounded in one direction | `:natural` as the width or height of a layout; `:scroll` on a box |
+| 5. Nested containers, natural sizes upward | `layout-tree`: what a box reports |
+| 6. Window coordinates | `layout-tree-rectangles`, on whole units |
+
+**One layout.** `make-layout`, `layout-with`, `layout-resize` and `node-layout` take these in addition.
+
+- *Natural size.* `:width` or `:height` may be `:natural`: the container is not bounded in that direction and is as small as its contents allow. The container's row is then `(:constraint :container-width (<= self.width 0) :strength (:weak 1/1000))` in place of the equality (likewise the height): a wish weaker than any a program writes without a weight, and never part of a core. The readers answer `:natural`. `layout-criteria` counts a `:natural` size as 0.
+- `(layout-result-size result)` → `(WIDTH HEIGHT)` of the container as solved, rationals; NIL when infeasible. `(layout-session-size session)` → the same after the last feasible update; NIL before the first.
+- *Preferred sizes.* Two more content sizes, `:preferred-width` and `:preferred-height`, for what may give way and may grow (a wrapping text, a scrolling pane, the child that fills). A preferred size N is two rows: `prefer` `(>= V N) :strength :medium` and `ease` `(<= V N) :strength (:weak 1/1000)`. Their ids are `(layout-content-id :prefer-width K)`, `:ease-width`, `:prefer-height`, `:ease-height`; in the problem they follow the `hug` row of their direction. So a preferred size gives way before a natural one, and takes what is left over before a natural one does. Natural and preferred in one direction for one key: refused, `:content`.
+- *Positional keys.* `(SYMBOL INTEGER)`, SYMBOL neither NIL nor a keyword, INTEGER not negative, is a key and a subject: the effective key ui-protocol gives a child without one, such as `(stack-ui:text 0)`. Its text is `NAME#INTEGER` (`TEXT#0.left`). Any other list is refused as before.
+
+**Containers as constraint sets.** Each function takes keys and numbers and returns a fresh list of constraints in the grammar, relative to `:self`, for `make-layout`, a box or a `constrained` node. Equal arguments give `equal` lists. Gaps and paddings are arguments, 0 when not given.
+
+- PADDING is a non-negative real, `(VERTICAL HORIZONTAL)` or `(TOP RIGHT BOTTOM LEFT)`.
+- NAME prefixes the names of the constraints that have a strength: `NAME-0`, `NAME-1`, … interned in NAME's package, as `named` does. The defaults are symbols of ui-layout, so two sets of one kind in one layout need two names.
+
+| Function | Geometry |
+|---|---|
+| `(stack-constraints keys &key (direction :vertical) (gap 0) (padding 0) (align :stretch) fill name)` | Keys one after another, GAP between them, inside the padding. Across: `:stretch` (both edges), `:start`, `:center`, `:end`. What is left over stays at the end, unless FILL names the key that takes it; the last key then ends at the padding |
+| `(grid-constraints keys &key (columns 1) (gap 0) (row-gap gap) (padding 0) name)` | Row by row in COLUMNS equal columns that share the width, however many keys there are. A row is as high as its highest cell, and its cells are stretched to it |
+| `(split-constraints first second &key (direction :horizontal) (position 50) (divider 0) name)` | FIRST gets POSITION percent (0 to 100) of the size without the divider, SECOND the rest. Natural sizes do not move the divider; required minima do |
+| `(frame-constraints body &key header footer (gap 0) (padding 0) name)` | A card's, a fieldset's, a dialog's inside: HEADER on top, FOOTER at the bottom, BODY fills the rest. Each is one key; HEADER and FOOTER may be NIL |
+| `(tabs-constraints tabs pane &key (gap 0) (tab-gap 0) (padding 0) name)` | TABS (a list of keys) left to right with TAB-GAP, all as high as the highest; PANE (one key) GAP below, to the end. No tabs: the pane alone |
+| `(form-constraints rows &key (column-gap 0) (row-gap 0) (padding 0) name)` | A row is `(LABEL FIELD)`, `(NIL FIELD)` (the field stays in the field column) or `(KEY)` (across both columns). The label column is as wide as its widest label and no wider; the fields share what is left; a row's cells are equally high |
+
+No keys (no rows): NIL.
+
+*When space runs out* the required rows hold (order, gaps, padding, minima). Of the sizes, preferred ones give way first, then natural ones; among equals the last key gives way first and a FILL key last. A key with neither a natural nor a preferred size has size 0 unless it fills. What must not be squeezed gets a minimum. The key that fills should have a preferred size, or none.
+
+Refusals (`layout-syntax-error`): `:gap` (gap, row gap, tab gap, column gap, divider: not a non-negative real, so a token such as `:m` is refused, never guessed), `:padding`, `:direction`, `:align`, `:columns` (not a positive integer), `:position`, `:row`, `:name`, and `:subject` for a FILL that is not among the keys.
+
+**Boxes.** A *box* is one node of a described tree: read-only data.
+
+`(box key &key children constraints content measured flexible scroll)` → a box. Readers: `box-key box-children box-constraints box-content box-measured box-flexible box-scroll`.
+
+- KEY is a subject key, or NIL. `(box-keys boxes)` → the keys the boxes have as siblings: their own, or `(ui-layout:box POSITION)` for one without. These are the keys the constraints use, and the root is named by the same rule.
+- CHILDREN are boxes, CONSTRAINTS their layout, checked as `make-layout` checks them. `:self` is the box.
+- CONTENT is a plist of content sizes (0.1.0's six and the two preferred ones). What is stated takes the place of what would be computed.
+- MEASURED is a datum for the tree's measurer (a string, or a list of text and style: compared with `equal`). It is for a leaf: with children, constraints or scroll it is refused, `:measured`. NIL: nothing to measure.
+- FLEXIBLE is NIL, `:width`, `:height` or `:both`: in that direction the box reports a preferred size, not a natural one. Give it to the box that fills.
+- SCROLL is NIL, `:vertical`, `:horizontal` or `:both`: see "Scrolling" below.
+
+Refusals: `:key`, `:children`, `:flexible`, `:scroll`, `:measured`, and `make-layout`'s for the rest.
+
+**The tree.** `(make-layout-tree box &key (width :natural) (height :natural) measure (grid 1) (backend *layout-backend*))` → a `layout-tree`: BOX in a window of WIDTH by HEIGHT, each a non-negative real or `:natural` (a window that opens at its contents' size). It does not solve. A measured box and no MEASURE: `:measure`. A bad size or GRID: `:size`.
+
+| Function | Does |
+|---|---|
+| `(update-layout-tree tree)` → delta, status | lays out. The delta is `((PATH OLD NEW) …)` in tree order, only the rectangles that changed since the last feasible update; OLD is NIL for a path that had none. A path that is gone is not in it |
+| `(layout-tree-rectangles tree)` | `((PATH LEFT TOP WIDTH HEIGHT) …)` for every box, the root included, in tree order (a parent before its children, children in order), in **window coordinates**: the root is at 0, 0. NIL before the first feasible update |
+| `(layout-tree-rectangle tree path)` | `(LEFT TOP WIDTH HEIGHT)`, or NIL |
+| `(layout-tree-follow tree box)` → T | the tree lays out BOX from the next update on. It need not share anything with the old one: boxes are compared by what they say |
+| `(layout-tree-resize tree width height)` → T | the window's size |
+| `(layout-tree-scroll tree path x y)` → T, `(layout-tree-offset tree path)` → `(X Y)` or NIL | a scrolling box's offset |
+| `(layout-tree-extent tree path)` | `(WIDTH HEIGHT)` of a scrolling box's content after the last feasible update, for a scroll bar; NIL for any other box |
+| `(layout-tree-box tree)`, `(layout-tree-status tree)`, `(layout-tree-report tree)` | the box; the last status, NIL before the first update; the report and, as a second value, the path of its container, when the last update was infeasible |
+
+A PATH is the list of keys from the root, so for boxes made with ui-protocol's effective keys it is the node's key path. A change that is refused changes nothing. Every list answered is the caller's own.
+
+**What a box reports** to the container it is in, per direction. A stated size of the same kind replaces a computed one.
+
+| Box | Size | Minimum |
+|---|---|---|
+| leaf with CONTENT | as stated; nothing stated is a natural size of 0 | as stated |
+| leaf with MEASURED | width: what the measurer answers for no width, *preferred* (it can wrap). Height: natural, at the width it gets | as stated |
+| container | the natural size its constraints give over what its children report; the height at the width it gets | the smallest size at which its **required** constraints and its children's minima hold; wishes have no part in it |
+| any, in a FLEXIBLE direction | the same size, *preferred* | the same |
+| scrolling, in its direction | its content's natural size, *preferred* | none |
+
+The root's `:natural` size is its reported size, not below its minimum and not above its maximum.
+
+**Height that depends on width.** MEASURE is a function `(DATUM WIDTH)` → width, height, called with a box's datum. WIDTH is NIL (no bound: one line) or a non-negative real. Both answers must be non-negative reals (else `:measure`); a condition it signals passes, and the tree stays as it was. A container is laid out in this order:
+
+1. *Widths.* Its layout is solved with its width and `:natural` height, over the children's widths and those heights that are stated in CONTENT. That gives each child's width.
+2. *Heights.* Each child reports its height at that width: a leaf by measuring, a container by these same steps.
+3. *Places.* The layout is solved with all sizes, at the container's width and height.
+
+So text is measured at the width step 1 gave it. Only constraints that tie a width to a height can move a width in step 3; the text is not measured again for it. The functions above have no such constraint.
+
+*Example.* A character is 10 wide, a line 20 high. Window 120 by 300, a stack with padding 10 of a card (a stack with padding 5 around a text of 20 characters) and a button of 60 by 28. The text gets 120 − 20 − 10 = 90, nine characters a line, three lines: text `(15 15 90 60)`, card `(10 10 100 70)`, button top 80. At 240 wide the text is one line: `(15 15 210 20)`, card `(10 10 220 30)`, button top 40.
+
+**Scrolling.** In a scrolling direction a box's content is laid out at its natural size there, not at the viewport's; the box's own rectangle is the viewport. In the other direction the content has the viewport's size. The box's constraints are over the content: `:self` is the extent. The offset is view state: `(0 0)` at first, kept while the box at that path scrolls, dropped with it. It is subtracted from the content's positions as given, never clamped (a view may overshoot). Rectangles are not clipped: a consumer intersects with the viewports above. Refusals: `:scroll` (no scrolling box at the path), `:offset` (not reals).
+
+*Example.* A window of 100 by 100, a stack of a vertical scroll that fills (three rows of 120 by 50) and a status line of 20. The scroll is `(0 0 100 80)`, the rows are at 0, 50 and 100, each 100 wide, the extent is `(100 150)`, the status line `(0 80 100 20)`. Scrolled by 30, the rows are at −30, 20 and 70.
+
+**Whole pixels.** With GRID (default 1, one unit) every number of every rectangle is a multiple of it. A device with a scale factor S takes `:grid (/ S)` and gets whole physical pixels: 2/3 at 150 percent. NIL: exact rationals. Three rules make it safe:
+
+1. Layout is exact inside; only the answer is rounded. **Each edge is rounded in window coordinates**, half up: `(* G (floor (+ (/ EDGE G) 1/2)))`; a width is the difference of two rounded edges. Two edges at one place round to one place, also in different containers, so what touched still touches: no gap and no overlap.
+2. Every size that is reported (stated, measured, a container's) is first rounded **up** to the grid, so a text of 40.3 gets 41.
+3. Text is measured at its width rounded **down**. So a box that is laid out at its reported size is drawn at that size, and no text is drawn narrower than the width it was measured at.
+
+`pixel-rectangles` is unchanged; it rounds half to even, by which a box 1 wide at 3/2 would be 0 wide. *Example.* Three equal columns in 100: edges at 0, 33 1/3, 66 2/3, 100, rectangles `(0 33)`, `(33 34)`, `(67 33)` as left and width, and a text in the first measured at 33.
+
+**Changes.** What did not change is not done again:
+
+- During one update no datum is measured twice at one width for a box, and a pair measured in the update before is not measured again.
+- A container is solved again only when its constraints, its children's keys, what its children report or its size changed. An update with no change, an update after following an equal tree and an update after a scroll solve nothing and measure nothing.
+
+How the solver is used for that (a session per container, answers kept by their inputs, one direction at a time) is the implementation's. A closed-form placement beside the solver is not: that would be a second solver.
+
+**An impossible tree.** `layout-tree-infeasible` is a `layout-infeasible` with `layout-tree-infeasible-path`, the path of the container whose required constraints cannot hold; its report is that container's layout's. It prints as the line `container (…)` with the path, then the report's text:
+
+```
+container ("w" "card")
+infeasible layout: 2 constraints cannot hold together
+  big: (>= (width "a") 300)
+  small: (<= (width "a") 200)
+```
+
+`update-layout-tree` signals it with the restarts of `update-layout`:
+
+| Restart | Does |
+|---|---|
+| `continue` | returns NIL and `:infeasible` |
+| `remove-constraints` NAMES | the tree goes on with a box in which that container is without the constraints named (names, or positions for bare relations), and the update runs again. The next `layout-tree-follow` replaces it |
+
+Either way the tree **keeps all its last rectangles**, the status is `:infeasible` and the report is stored; once a layout holds again its delta is against the rectangles kept. Because minima go up, a window that is too narrow is reported at the root, as `:container-width` against the minima.
+
+**Tests.** 146 cases in `tests/natural-test.lisp`, `containers-test.lisp`, `tree-test.lisp`, `nesting-test.lisp`, `scroll-test.lisp`, `tree-update-test.lisp`, helpers in `tree-support.lisp`; the 206 of 0.1.0 stay as they are. Constraint sets are judged by the rectangles they give, not by their lists. Proved before sealing in a live image: every case fails on the stubs, on a "not implemented" error or on 0.1.0's refusal; every case passes on a throwaway prototype; 24 deliberately wrong variants of it are each caught by a named case.
+
+**Decisions of this contract.**
+
+| # | Decision | Instead of / why |
+|---|---|---|
+| 1 | *lane.* A tree of boxes is ui-layout's own data; the consumer makes boxes from its nodes | Reading ui-protocol's nodes in ui-layout would need the theme's numbers there. A described tree and a mounted one are the same to it |
+| 2 | *lane.* One small layout per container, natural sizes and minima going up, instead of one problem for the window | The solver's time grows faster than linearly with the size of a problem; a change stays in its container; a report names one container |
+| 3 | *lane.* `:natural` is a weak wish for 0 at weight 1/1000 | The same solver finds the natural size; nothing else in the grammar changes |
+| 4 | *lane.* The effective key of ui-protocol is a subject | Positions as subjects would clash with integer keys, and a box's path would not be the node's key path |
+| 5 | *lane.* The measured thing is a datum in the box, the measurer a function of the tree | A closure in each box would make every new tree a changed one |
+| 6 | *lane.* A third kind of size, preferred, between a minimum and a natural size | Without it a long text squeezes the button beside it, and a scroll the status line below it |
+| 7 | *lane.* The last child gives way first | Violations are added up, so any split of the shortage costs the same: without a rule the answer would be the solver's accident |
+| 8 | *lane.* A container reports its required minimum | A parent could otherwise give it a size in which it cannot be laid out, though the window has room |
+| 9 | *lane.* The whole tree keeps its rectangles when one container cannot hold | 0.1.0's rule for a layout. Half a window of new rectangles over half of old ones does not tile |
+| 10 | *lane.* The content of a scroll has exactly its natural size, also when the viewport is larger | The issue's words. A backend that wants a list row to span a wider viewport draws it so |
+| 11 | *lane.* Rounding half up in window coordinates, sizes up, measuring widths down | Rounding in each container gives gaps between containers; half to even makes a size depend on the place |
+
+**Deferred.** Clip rectangles in the answer. A `:justify` of a stack (a box that fills does it). Grid cells over several columns, columns of unequal width. Baseline alignment (a measurer answers no baseline). Constraints between nodes of different containers. Wishes (`layout-suggest`) on a tree: a divider is dragged through `split-constraints`' position. Rules that produce constraints ([ui-layout#2](https://github.com/egao1980/ui-layout/issues/2)).
+
+**Measured on the prototype** (SBCL 2.6.11, Windows, one machine, one run; not a promise and not a test): a window of 73 boxes, 12 cards with a text each: first layout 199 ms, a changed text 21 ms, a changed width 62 ms, a changed height 5 ms, no change under 1 ms. One solve of a column of 30, 100 and 300 children: about 13 ms, 140 ms and 1.46 s. A container with hundreds of children is therefore a window on a list (`collection`), not a stack of all rows; making live resizing of a full window fast enough for each frame is open.
+
+### UY2 as built (0.2.0, 0.2.1)
+
+Published 2026-12-26 ([ui-layout#7](https://github.com/egao1980/ui-layout/pull/7)): `layout-tree` lays out nested containers from plain data, with no toolkit and no run: box trees, natural sizes, scroll containers, updates that keep their sessions, whole-pixel edges through `:grid`. 363 tests in a fresh process (206 before), SBCL on Windows; no CI leg ran. 0.2.1 depends on logic-backend-datalog itself.
+
+- An independent review found that a size rounded up to the grid could make a container infeasible at 125 percent. Fixed, test first.
+- Two limits stay, with their workarounds in the README: a form squeezes a measured label before its field, and a single tab strip gives way before its pane.
+- **Cost.** A new width solves every row again, also rows that cannot change: 50 rows of three leaves take 131 ms ([ui-layout#10](https://github.com/egao1980/ui-layout/issues/10)).
+- First consumer: `ui-backend-impeller/core`. Demo: [ui-impeller-widgets](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-widgets), the floor plan.
+
 ## Terminal backend rules (U6)
 
 `ui-backend-tui` ([cl-stack#1112](https://github.com/egao1980/cl-stack/issues/1112), repo `egao1980/ui-backend-tui`) is a `ui-backend` that draws the mounted tree in terminal cells. It uses tui-protocol's public interface only: the canvas, the messages, `run-tui`, the widgets of `tui-protocol/widgets`. It needs no native library, so its tests run on every OS with no console. [Relation to tui-protocol](#relation-to-tui-protocol) said a program is portable between the two "with a different view"; with this backend the ui view itself runs in a terminal.
@@ -4371,7 +4529,7 @@ For each of these the report, the messages the program gets and the tree afterwa
 - A message sent from another thread is seen at the loop's next poll (up to about 50 ms): [tui-protocol#12](https://github.com/egao1980/tui-protocol/issues/12).
 - `run-tui` does not tell a program that the input ended; the backend notices the hang-up itself: [tui-protocol#13](https://github.com/egao1980/tui-protocol/issues/13).
 - The emulator terminal cannot be fed in a caller-driven loop, so the `run-ui` tests use their own scripted terminal and check events, not the screen: [tui-backend-terminal#2](https://github.com/egao1980/tui-backend-terminal/issues/2).
-- The capture wording: [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33).
+- The capture wording: [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33), settled in ui-protocol 0.10.0: what a capture is follows the backend's `:capture` capability (`:image` or `:text`).
 - Later: a directory browser in the file chooser; the terminal as a UD view (`backend-view-link`, a second terminal on one run); `chart` through a text chart; the `constrained` container of UY; the OSC 52 system clipboard.
 
 None of these blocks 0.1.0.
@@ -4399,7 +4557,7 @@ None of these blocks 0.1.0.
 | 11 | The file chooser is a path field | Not a directory browser in 0.1.0: it needs pathlib listing, filters and scrolling of its own; the events are the same, so it can grow later without a contract change |
 | 12 | An alert with no buttons shows `[ OK ]`, and Enter gives `:close` | An alert nobody can dismiss by key would trap the user |
 | 13 | Native state changes before the event, and a node with no handler still changes | As the headless backend and every toolkit; the probes compare trees after every commit |
-| 14 | `backend-capture` returns rows of text; the capability is `:capture :text` | Not pixels: no image-protocol and no font in a terminal backend, and an agent reads text better. The protocol's wording follows in ui-protocol#33 |
+| 14 | `backend-capture` returns rows of text; the capability is `:capture :text` | Not pixels: no image-protocol and no font in a terminal backend, and an agent reads text better. The protocol's wording follows it since ui-protocol 0.10.0 (ui-protocol#33) |
 | 15 | `:resize` reports cells × 8 × 16 logical pixels; a window's `:width` and `:height` are ignored | Programs written for pixel backends get numbers of the usual size; the terminal owns the real size |
 | 16 | Two clocks: `:real` and `:virtual`; the virtual one behaves as the headless backend's | So `ui-wait-for` and timers are tested with no sleep, and the probes advance both backends alike |
 | 17 | The clipboard is in memory, per backend | Not OSC 52: support varies by terminal and it cannot be read back in a test |
@@ -4528,7 +4686,7 @@ Each slice is a queue item of its own with its contract tests written first (tea
 |-------|----------|------------------------------------------|
 | **UI1** | `cl-stack-impeller` 1.4.0.0 and `cl-stack-sdl3` 3.4.22.0 for `windows-amd64`: natives, generated bindings, loading, conditions. **A window with one drawn frame** | Both libraries load from their overlays at ASDF load and report their versions; the missing-library condition with `use-value`, `retry` and `continue` against an empty directory; no variadic prototype bound; the committed bindings equal the generator's output. A paragraph ("Impeller from SBCL — Привет, 日本語, مرحبا") is laid out with no window: positive sizes, one line at a wide width and more at a narrow one, a glyph box for an index and the index back from its centre. **The frame**: a hidden SDL window with an OpenGL ES context; an Impeller context; a display list (white fill, a red rectangle at known coordinates, the paragraph); drawn into an owned framebuffer and read back: the rectangle's centre is the red given, a corner is white, the paragraph's box holds pixels that are not white; then presented to the window once with no error. A wake from a second thread reaches the loop. Recorded in the README: which of the driver's ES profile, ANGLE and Vulkan worked on this machine, the library's size before and after stripping, the time to the first frame |
 | **UI2** | The draw list in canvas-protocol ([canvas-protocol#40](https://github.com/egao1980/canvas-protocol/issues/40), its own run) and `canvas-backend-impeller` 0.1.0 | Each draw operation and paint read back as pixels at known points; clips and transforms; an image as a texture; text measurement answering the protocol with Lisp string indices for Latin, Cyrillic, CJK, Arabic and emoji clusters, with the UTF-16 conversion as its own table of cases; a chart of each kind drawn; a draw list the renderer cannot draw signals with its restarts. Demo |
-| **UI3** | `ui-backend-impeller` 0.1.0: the 0.9.0 vocabulary as drawn widgets, geometry from ui-layout ([ui-layout#5](https://github.com/egao1980/ui-layout/issues/5)), the rule set, focus, pointer and keys, menus, dialogs and alerts drawn in the window, scrolling, the theme, HiDPI, the clipboard, cursors, capture. Text fields show and select but edit only by whole-value `:change` until UI4 | In the core, with no native library: `backend-supports-p` is true for every class of the mapping table and false otherwise, and each unsupported class signals `ui-unsupported-node`; exact rectangles; golden draw lists per widget and state (normal, hover, pressed, focused, disabled, busy); every default key and pointer message; modality; each `ui-act` action; the gallery probes against headless for `(gallery-names :all t)`, `:vocabulary` and `:selection`, printed as N of M. With a window: each gallery program drawn and captured, the capture not blank and of the window's size in physical pixels; `ui-act`, `ui-tree` and `ui-send` from a second thread into a run blocked in the loop; the three ways out of the loop. Demo |
+| **UI3** (built, [as built](#ui3-as-built-ui-backend-impeller-010)) | `ui-backend-impeller` 0.1.0: the 0.9.0 vocabulary as drawn widgets, geometry from ui-layout ([ui-layout#5](https://github.com/egao1980/ui-layout/issues/5)), the rule set, focus, pointer and keys, menus, dialogs and alerts drawn in the window, scrolling, the theme, HiDPI, the clipboard, cursors, capture. Text fields show and select but edit only by whole-value `:change` until UI4 | In the core, with no native library: `backend-supports-p` is true for every class of the mapping table and false otherwise, and each unsupported class signals `ui-unsupported-node`; exact rectangles; golden draw lists per widget and state (normal, hover, pressed, focused, disabled, busy); every default key and pointer message; modality; each `ui-act` action; the gallery probes against headless for `(gallery-names :all t)`, `:vocabulary` and `:selection`, printed as N of M. With a window: each gallery program drawn and captured, the capture not blank and of the window's size in physical pixels; `ui-act`, `ui-tree` and `ui-send` from a second thread into a run blocked in the loop; the three ways out of the loop. Demo |
 | **UI4** | Text input: editing in `text-input`, `textarea`, `number-input`, `combobox` and the file chooser's path: caret, selection by keys and pointer, movement by cluster, word and line, the clipboard, undo, bidirectional text, the IME with the composition drawn inline and the candidate window placed at the caret | The editing model in the core as scripts (keys in; value, caret, selection and events out), with the fixed measurer and with real paragraphs; caret and selection rectangles for mixed-direction text; composition: SDL text-editing events injected into the loop give the composition state, a commit gives one `:change`, a cancel gives none, and the text-input area reported to SDL is the caret's rectangle; controlled inputs keep the caret across the model's echo. A person's check with a real input method, recorded |
 | **UI5** | Accessibility: `cl-stack-accesskit` 0.24.0.0 and the bridge | In the core: the accessibility tree of each gallery program as data, golden; every role of the protocol mapped to an AccessKit role, none left out; updates carry only what changed. On Windows: a UI Automation client in a second process reads the window's tree (names, roles, values, bounds), invokes a button and sets a field, and the program receives `:click` and `:change`; focus follows. A person's check with NVDA and Narrator, recorded. macOS and Linux adapters are declared and checked in UI6 |
 | **UI6** | The gallery and conformance runs on Windows, then macOS (Metal, the initial thread) and Linux (EGL, X11 and Wayland): overlays for the other pairs, the probes on each, the `constrained` container, several windows, the tray, drag and drop, `drawing-view` | The UI3 to UI5 suites on each platform, each reported as run or not run; the gallery tool windows of slice UT shown on this backend; frame times for the 3002-node tree; the demos captured on the published versions |
@@ -4540,8 +4698,8 @@ Each slice is a queue item of its own with its contract tests written first (tea
 |-------|------|------|
 | canvas-protocol | The draw list as data, paints, text measurement as a protocol, a fixed measurer, a renderer generic (UI2, UI3) | [canvas-protocol#40](https://github.com/egao1980/canvas-protocol/issues/40), filed with this contract |
 | ui-layout | The vocabulary's containers as constraint sets, children without keys, height that depends on width, scrolling content, nested containers, rectangles in window coordinates (UI3) | [ui-layout#5](https://github.com/egao1980/ui-layout/issues/5), filed with this contract |
-| ui-protocol | A reader of a mounted node's props by key path on any run, and view facts with a subject, for content sizes (UI3); the agent state of a class outside the protocol (UI5) | [ui-protocol#47](https://github.com/egao1980/ui-protocol/issues/47), open |
-| ui-protocol | What `backend-capture` returns, by capability (UI3) | [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33), open |
+| ui-protocol | A reader of a mounted node's props by key path on any run, and view facts with a subject, for content sizes (UI3); the agent state of a class outside the protocol (UI5) | [ui-protocol#47](https://github.com/egao1980/ui-protocol/issues/47): `ui-node-props` and node facts landed in 0.10.0; the agent state, extension props and the gallery's registration are open |
+| ui-protocol | What `backend-capture` returns, by capability (UI3) | [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33): landed in 0.10.0 |
 | canvas-protocol | The default theme as exported data for both schemes, `canvas.css` generated from it, widget sizes and states as tokens (UI3) | [canvas-protocol#49](https://github.com/egao1980/canvas-protocol/issues/49): landed in canvas-protocol 0.11.0 ([canvas.md](canvas.md#canvas-protocol-0110--the-default-theme-as-data-canvas-protocol49)); the rest is [canvas-protocol#52](https://github.com/egao1980/canvas-protocol/issues/52) and [cl-stack#1234](https://github.com/egao1980/cl-stack/issues/1234) |
 | cl-stack-iup | `iupdraw.h` bound (drawing, text size, read-back on an `IupCanvas`) and the key codes of `iupkey.h` (reuse in IUP) | [cl-stack-iup#7](https://github.com/egao1980/cl-stack-iup/issues/7) |
 | ui-backend-iup | Nodes with no IUP control drawn on an `IupCanvas` from draw lists (reuse in IUP; after UI2 and UIR) | [ui-backend-iup#13](https://github.com/egao1980/ui-backend-iup/issues/13) |
@@ -4649,7 +4807,7 @@ Everything else of canvas-protocol 0.12.0 is drawn: all 41 conformance cases pas
 
 #### Drawn text
 
-`:text` is drawn with the paragraph the measurer lays out for the same string, style and width, so glyphs are where the measurer's boxes are. canvas-protocol's two text conformance cases ask only where ink is and are passed by a renderer that draws a box in place of the glyphs ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55)), so the sealed tests of this system pin the ink itself, with canvas-protocol's `:ink` rule over boxes the measurer answers:
+`:text` is drawn with the paragraph the measurer lays out for the same string, style and width, so glyphs are where the measurer's boxes are. Up to 0.12.0 canvas-protocol's two text conformance cases asked only where ink is and were passed by a renderer that draws a box in place of the glyphs ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55), fixed in 0.13.0), so the sealed tests of this system pin the ink itself, with canvas-protocol's `:ink` rule over boxes the measurer answers:
 
 - **The ink rule** (*lane*; the only margin used): text drawn at a whole point at scale 1 puts its ink inside its layout's box, rounded outward to whole pixels and grown by one pixel (the antialiasing of an edge). It holds for glyphs without overhang: a `j` at the start of a line or an italic `f` puts ink a few pixels outside its box and the layout's (2 to 5 at size 20), so a text is not clipped to its own box without room.
 - Every index of a string that is not white space has ink in the box of its cluster: canvas-protocol's nine measurer samples (Latin, Cyrillic, CJK, Arabic, a ZWJ family, a flag, a skin-tone emoji, an astral character, several lines), with string indices.
@@ -4715,9 +4873,9 @@ A renderer for a draw list at a scale factor into the window's framebuffer (`ren
 
 - canvas-protocol ([#57](https://github.com/egao1980/canvas-protocol/issues/57)): a renderer cannot declare a refusal of its own. `renderer-unsupported-features` takes only the feature names canvas-protocol knows (`(canvas:make-recording-renderer :unsupported '(:image-source))` is a `canvas-error`, and so is `resolve-draw-list` on a renderer that answers such a list), and `resolve-draw-list` has no place for a renderer's own test of one operation. So "this image source is not mine" is a second pass outside `resolve-draw-list`, and the index of such a refusal cannot be the given list's once an earlier operation was replaced, short of doing again here what `resolve-draw-list` does. What would close it: a generic the resolver asks for each operation (renderer, operation → a feature or NIL), or leave for a renderer to name features of its own.
 - canvas-protocol: dash geometry (the on pieces of a dashed line from the dash list and the offset) is every renderer's and has no export; this system computes it for `:line`.
-- canvas-protocol: the two text conformance cases are passed by a renderer that draws a box where the text is ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55), known). On this prototype a renderer that draws nothing for text fails them; a filled box, a frame and a bar pass.
+- canvas-protocol 0.12.0: the two text conformance cases were passed by a renderer that draws a box where the text is ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55)); since 0.13.0 they want glyphs. On this prototype, before that, a renderer that draws nothing for text fails them; a filled box, a frame and a bar pass.
 - cl-stack-impeller / Impeller: no font query, one family name, no texture size, no path effect, no strict source rectangle; glyph bounds with x and y exchanged and `save-layer` with NULL bounds a memory fault ([cl-stack-impeller#5](https://github.com/egao1980/cl-stack-impeller/issues/5)).
-- cl-stack-impeller / Impeller / the driver: after a layer Impeller cannot fold away, releasing the Impeller context leaves its offscreen framebuffer alive and destroying the GL context then kills the process, unless five plain frames were drawn in between ([cl-stack-impeller#4](https://github.com/egao1980/cl-stack-impeller/issues/4), open). Not worked around in `src/`; one own test and the demo draw eight plain frames before they close and say why.
+- cl-stack-impeller / Impeller / the driver: after a layer Impeller cannot fold away, releasing the Impeller context leaves its offscreen framebuffer alive and destroying the GL context then kills the process, unless five plain frames were drawn in between ([cl-stack-impeller#4](https://github.com/egao1980/cl-stack-impeller/issues/4)). Fixed in cl-stack-impeller 1.4.0.1: `with-opengl-es-context` deletes the framebuffers left over, and `delete-leftover-framebuffers` does it for a host with a context of its own. ui-backend-impeller calls it at every stop.
 - Impeller: cluster boxes one space off on a mixed-direction wrapped line that ends in a space ([cl-stack-impeller#6](https://github.com/egao1980/cl-stack-impeller/issues/6)); passed on as given.
 - image-protocol 0.4.0: `convert-image` answers wrong data for a depth-16 image ([image-protocol#17](https://github.com/egao1980/image-protocol/issues/17)); this system takes depth 8 only.
 
@@ -4745,8 +4903,581 @@ Published 2026-12-25: `canvas-protocol` 0.12.0 (draw lists, text measurement, re
 - **One sealed input was corrected after sealing** (*lane*, for the owner to confirm): the case `line-height-of-the-style` gave `:line-height 40` at size 16, a length, where canvas-protocol 0.12.0 defines a multiple of the size; it now gives `5/2`. Its expectations did not change.
 - **Reviews.** The first found a text draw after the measurer's release corrupting the foreign heap, several wrong-thread signals a release, a dashed line of no length, and a family walk that stopped at an empty generic. The independent one found a hit test far outside answering the wrong cluster, aligned unwrapped text outside its layout, an ellipsis without a line limit collapsing the lines, NULL handles and foreign kinds reaching Impeller, cut-out textures without bound, and a dash count without bound. All fixed test first.
 - **Speed** (800 by 600, 501 operations, 50 of them texts): draw 4.4 ms, draw and read back pixels 10.6 ms, as an image 20 ms; 21,000 to 58,000 layouts of a label a second.
-- **For UI3** ([cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238)): no shape edge is antialiased on this surface (lay out on whole pixels; text is antialiased); a window that closes within five frames of a translucent group dies with the process (cl-stack-impeller#4: fix there before UI3 ships a window); an image keeps at most 32 cut-outs, so an atlas with more sprites a frame uploads again each frame; the straight-alpha image costs as much as the draw, so record from `render-draw-list-pixels` when speed matters; a renderer's own refusals come after the declared ones (canvas-protocol#57).
+- **For UI3** ([cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238)): no shape edge is antialiased on this surface (lay out on whole pixels; text is antialiased); a window that closes within five frames of a translucent group died with the process (cl-stack-impeller#4, fixed in 1.4.0.1); an image keeps at most 32 cut-outs, so an atlas with more sprites a frame uploads again each frame; the straight-alpha image costs as much as the draw, so record from `render-draw-list-pixels` when speed matters; a renderer's own refusals come after the declared ones (canvas-protocol#57).
 - **Demo:** [ui-impeller-canvas](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-canvas), with a 32 s video of eight scenes drawn through the backend.
+
+### UI3 contract, the core (`ui-backend-rendered`)
+
+**Contract (slice UI3, run A, 2026-12-26; written before the code, sealed when the solve starts; [cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238)).** The native-free half of the self-drawn backend: a ui run becomes one canvas draw list, and pointer and key events become the program's events. No window, no GPU, no thread of its own. Run B ("UI3 contract, the window") puts it into an SDL3 window drawn by canvas-backend-impeller. The two are released together as `ui-backend-impeller` 0.1.0.
+
+The owner's words that bind the slice: "Impeller - there's a new look in canvas - check that or mimic zed"; "Keep native free core in impeller for now but check if it can be reused in IUP - then extract it to ui-backend-rendered"; "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"; "look and text input first"; "when creating UI demos we need to record them", "as videos". Everything else here is *lane*. It fills [Self-drawn backend on Impeller (UI)](#self-drawn-backend-on-impeller-ui) and rules 1 to 7 of "The look and the core's home" below.
+
+| | |
+|---|---|
+| Repository | `egao1980/ui-backend-impeller` |
+| System, package | `ui-backend-impeller/core`, `ui-backend-rendered`; tests `ui-backend-impeller/core/tests` |
+| Needs | ui-protocol 0.10.0, canvas-protocol 0.14.0, ui-layout 0.2.0, logic-protocol 0.9.0, logic-backend-datalog 0.8.1, bordeaux-threads 0.9.4 |
+| Never below it | cl-stack-impeller, cl-stack-sdl3, canvas-backend-impeller, an IUP system. cffi is reachable already through canvas-protocol (mime-protocol, secrets-protocol); the core adds no second way to it |
+| Specification as code | `src/core/rules.lisp` (the rule set) and `src/core/vocabulary.lisp` (node part to theme component). Written for real; everything else in `src/core/` is a stub |
+
+Nicknames used below: `ui` ui-protocol, `canvas` canvas-protocol, `layout` ui-layout.
+
+#### API
+
+54 exports. Every function that takes a run belongs to the UI thread: elsewhere it signals `ui:ui-wrong-thread` with the function's name as the operation.
+
+| Name | Does |
+|------|------|
+| `rendered-backend` | class, a `ui:ui-backend`. The native backend is a subclass |
+| `(make-rendered-backend &key host measurer theme scheme scale width height rules clock images)` | HOST: a `rendered-host`, default a plain one. MEASURER: default `canvas:make-fixed-measurer`. THEME, SCHEME (`:light` `:dark`), SCALE: default what the host says. WIDTH, HEIGHT: the window in units; NIL takes the shown window's `:width` and `:height`, else its content's natural size. RULES: default `(rendered-rules)`. CLOCK: `:real` (default) or `:virtual`. IMAGES: a function from an asset name to a source `canvas:draw-image` takes, or NIL. A wrong value is a `type-error`; a bad rule is logic-protocol's error with its restart `drop-rule` |
+| `rendered-backend-host` `-measurer` `-theme` `-scheme` `-scale` `-width` `-height` `-rules` | readers |
+| `(rendered-input run event)` | takes one event, answers the list of events the run took, `(KEY-PATH EVENT . PAYLOAD)` each |
+| `(rendered-explain run event)` | what EVENT would do and why; does nothing. A plist: `:intent (RANK ACTION KEY-PATH)` or NIL, `:proof` (logic-protocol's proof), and with no intent `:blocked`, rows `(:off PROOF)` `(:hidden PROOF)` `(:modal PROOF)` that apply to the target. The app is key path NIL |
+| `(rendered-draw-list run &optional window)` | the picture of the window (default: the one shown), a valid draw list in units, back to front. The host gives it to `canvas:render-draw-list` |
+| `(rendered-damage run)` | the rectangles changed since the last call, and forgets them. May be too large, never too small |
+| `(rendered-counts run)` | a plist of counters that only grow: `:pictures` (node pictures built), `:layouts` (layouts solved), `:programs` (rule programs run) |
+| `(rendered-rectangle run key-path &optional (part :self) index)` | `(X Y WIDTH HEIGHT)` in the window, scrolling applied, not clipped; NIL when it is not shown |
+| `(rendered-node-at run x y)` | the key path of the deepest node there, or NIL |
+| `(rendered-window run)` `(rendered-surface run)` | key path of the window shown; of the surface on top |
+| `(rendered-focus run)` `(rendered-focus-order run)` `(rendered-hover run)` | key path, list of key paths, key path |
+| `(rendered-cursor run)` | `:default` `:pointer` `:text` `:resize-horizontal` `:resize-vertical` |
+| `(rendered-text-selection run key-path)` | `(ANCHOR . CARET)`, string indices |
+| `(rendered-scroll run key-path)` | `(X Y)`, the offset of a viewport |
+| `(rendered-layout-report run)` | NIL, or what ui-layout reported about a layout with no solution |
+| `(rendered-snapshot run)` | the native tree in the shape of the headless `ui-snapshot` |
+| `draw-context` `(make-draw-context &key theme scheme measurer scale images)` `draw-context-…` | what a widget is drawn with; the defaults as above |
+| `(draw-widget kind props states rectangle context)` | generic on KIND: one widget to a draw list. No run, no tree, no window |
+| `(widget-size kind props states context &optional width)` | generic: natural width and height, two values; WIDTH is the room a text may wrap in |
+| `(widget-parts kind props states rectangle context)` | generic: rows `(PART INDEX RECTANGLE)`. Hit testing uses it |
+| `(widget-theme kind props states &optional (part :self))` | component, variant (`:base` for none), theme states: three values. PART is a name or `(NAME INDEX)` |
+| `(widget-kind class)` | the keyword of a node class name (`:button`), also for the canvas class of the same name; NIL for anything else |
+| `(rendered-widgets)` | the table `(KIND SUPPORT (PART COMPONENT [VARIANT])…)`; SUPPORT is `:drawn` `:partial` `:refused` |
+| `(rendered-rules)` | a fresh list of the default rules |
+
+PROPS is a plist as `ui:ui-node-props` gives it. Children that are rows are given as data: `:options ((KEY . LABEL) …)` to `listbox` and `combobox`, `:items ((LABEL LEVEL EXPANDED) …)` to `tree`. Conditions: `type-error` for a malformed argument, and those of ui-protocol, canvas-protocol and logic-protocol. No new class.
+
+**The host.** `rendered-host` is a class with a default for everything, so a host states only what it has.
+
+| Generic function | Default |
+|------------------|---------|
+| `(host-capabilities host)` | NIL. A list of `:redraw :cursor :clipboard :input-method :appearance` |
+| `(host-request-redraw host x y width height)` | nothing |
+| `(host-set-cursor host shape)` | nothing. Called when the shape changes, not on every move |
+| `(host-clipboard-text host)`, `(setf …)` | a string kept in the host; NIL at first |
+| `(host-scale-factor host)` | 1 |
+| `(host-appearance host)` | `:light` |
+| `(host-theme host)` | `canvas:*default-theme*` |
+| `(host-place-input-method host x y width height)` | nothing. The caret's rectangle, when it moves |
+
+`recording-host`, `(make-recording-host &key scale appearance theme)`, `(recording-host-calls host)`, `(reset-recording-host host)`: a host with every ability that records `(:redraw X Y W H)`, `(:cursor SHAPE)`, `(:clipboard TEXT)`, `(:input-method X Y W H)`, oldest first. It is for tests and for an IUP host.
+
+#### Input
+
+An event is a list. Coordinates are units of the window. A malformed one is a `type-error`.
+
+| Event | Keys |
+|-------|------|
+| `:pointer-down` `:pointer-up` | `:x :y :button` (`:left` `:middle` `:right`) `:modifiers` `:clicks` (1, 2, 3) |
+| `:pointer-move` | `:x :y :modifiers` |
+| `:pointer-leave` | |
+| `:wheel` | `:x :y :dx :dy`, in units; a positive `:dy` shows what is further down |
+| `:key` | `:chord` (a `canvas:key-chord-p` string) `:action` (`:press`, the default, or `:repeat`) |
+| `:text` | `:text`; accepted, no effect before UI4 |
+| `:composition` | `:text :start :length`; kept, no effect before UI4 |
+| `:window-focus` | `:focused` |
+| `:resize` | `:width :height`, greater than 0. The window's `:resize`, unless the size is the same |
+| `:scale` | `:scale`, greater than 0 |
+| `:appearance` | `:appearance`; the host's theme is read again. The view fact `:scheme` changes |
+| `:close` | the window's `:close` |
+
+**Gestures.** The rules judge gestures, not raw events. A left `:pointer-down` is `:press`; with `:clicks` 2 also `:double`, with 3 `:triple`; a right one is `:context`. A `:pointer-up` on the part that was pressed is `:click`. After a double or triple press the release is no click. A move is `:move`, or `:drag` once the pointer has left the pressed node of a drag source; the release is then `:drop`. `rendered-explain` judges `:pointer-down` as the press and `:pointer-up` as the click.
+
+A move that stays in the same part of the same node, with no drag, does not run the rule program.
+
+#### Rules
+
+`src/core/rules.lisp` is the text; this is how to read it. The facts are listed at its head: the tree, what is enabled, visible, open, focused, scrollable, captured, and the one event being judged. The answer is `(:intent RANK ACTION HANDLE)`; **the lowest rank is performed**, nothing else. Extend it through `:rules`: `(append (rendered-rules) '((logic:rule (:intent 12 :click ?h) :- (:key "F2") (:focus ?h) (:node ?h :button))))`.
+
+| Rank | What |
+|------|------|
+| 10 | Escape lets go of a drag |
+| 14 | along a menu bar while one of its menus is open |
+| 15 | a press outside an open menu, option list or `:dismiss :any` surface closes it, and does nothing else |
+| 19 | the open option list of the focused node |
+| 20 | keys of the focused node; gestures on a part |
+| 22 | a context menu (right button, Shift+F10) |
+| 25, 26 | keys of the surface on top; Escape closes the front dialog or popover unless `:dismiss :none` |
+| 30 | the shortcut of a menu item, its menu closed or not; not under a modal surface, not while typing |
+| 40 | a chord the program subscribed to |
+| 45, 46 | scrolling: the focused node's viewport, else the surface's |
+| 50 | Tab, Shift+Tab; F6, Shift+F6, F10 unless a surface is modal |
+| 60 | `:edit`: a key a text field would take. It has no effect before UI4 |
+
+**Surfaces**, by rank: the window 10, a modal dialog 20, a file chooser 30, an alert 40, an open menu 50. The one on top takes the keys and traps the focus. A popover and a dialog with `:modal nil` float: drawn over the window, not surfaces. An absent `:dismiss` counts as its default (`dialog` `:request`, `popover` `:any`).
+
+**What an action sends.** ROW is the row cursor of a list, OPTION the highlighted option.
+
+| Action | Event and payload |
+|--------|-------------------|
+| `:click` | `:click`; on a submit button the form's `:submit`, as below; a menu item closes its menu |
+| `:check` | `:change` the opposite; from `:mixed`, T |
+| `:toggle`, `:toggle-row`, `:expand`, `:collapse` | `:toggle` T or NIL of the details or tree item. ArrowRight on an open item goes to its first child, ArrowLeft on a closed one to its parent |
+| `:option-next` `-previous`, `:choose-option` | `:change` the value; an option's key for a combobox. No wrap; at the end nothing. While a list is open the arrows only move OPTION |
+| `:step-up` `-down`, `:value-first` `-last` | `:change`: a slider a number, a number field a string, a date field `YYYY-MM-DD` one day on, a split its position by one percent. Held to `:min` and `:max`; no change, no event |
+| `:grab` | holds the pointer: a slider sends `:change` for each new step (a press on the track jumps there first), a split for each new percent, a scroll thumb scrolls |
+| `:select-tab`, `:tab-next` … | `:select` the tab's key. No wrap |
+| `:row-…`, `:column-…` | move ROW, or the column cursor of a table; no event |
+| `:select`, `:extend-…`, `:select-all` | `:select` the whole new list. `:single`: the row. `:multiple`: a plain click selects one, Space or Ctrl+click toggles one, Shift extends. A table with mode `:none` sends nothing |
+| `:activate` | `:activate` the row's index (table), key (listbox) or key path from the tree |
+| `:sort` | `:sort` the column's name, `-NAME` when it is sorted that way already; only sortable columns |
+| `:page-next` `-previous` | `:page` the number, inside the page count |
+| `:submit` | the field's `:submit` value if it has a handler, else its form's `:submit` with the values: `(:name "Ada" :news "on")`, as ui-protocol's other backends |
+| `:dismiss`, `:button-next` … | `:button LABEL` of an alert; with no buttons one `OK`, which sends `:close` |
+| `:choose`, `:cancel` | `:choose (PATH)` unless the path is empty; `:cancel` |
+| `:close` | `:close`. The program removes the node |
+| `:open-menu`, `:menu-bar`, `:context-menu` | opens it; its first enabled item gets the focus. `:open` with the node's key path from a context menu only |
+| `:drag`, `:drop` | `:drop PAYLOAD POSITION KEY` on the drop target, as the UN contract has it |
+| `:caret`, `:select-word`, `:select-line`, `:caret-…`, `:extend-…`, `:select-text` | move the caret or the selection; no event. The caret goes to the nearest gap between characters |
+| `:copy` | the selected text to the clipboard; never of a secret field |
+| `:scroll-…`, `:page-track` | the offset. A line is one text line (20), a page the viewport less a line |
+
+The core changes its own native state first and sends the event then, as ui-protocol asks. A value the program holds comes back with the next commit when the program does not follow.
+
+#### Drawing
+
+1. **Only the theme.** Colours, sizes, weights and radii come from `canvas:component-style` and `canvas:theme-value`; its answers are kept per theme. `src/core/` holds no colour and no number but 0, 1, 2, 4, halves, quarters, 100 and 255. `rules.lisp`, `vocabulary.lisp` and `values.lisp` (dates and typed numbers) are exempt and name nothing of canvas-protocol.
+2. **The grid.** A metric is rounded to 1/scale, half up, and is at least one step when it is not 0. Natural sizes are rounded up to it. Font sizes and radii are not rounded. All numbers are rationals.
+3. **Order of one part.** Soft ring (the frame grown by `:ring-width`, radius grown as much), shadows (the last of the token first, blur halved), background, border, content, focus outline. A part's outline comes right after that part.
+4. **Frames.** `draw-rounded-rect`, or `draw-rect` for radius 0. A radius is held to half the shorter side. A border is a stroke of `:line-width` inside the rectangle: inset by half its width, radius less by half. An outline of width W and offset O is a stroke on the rectangle grown by O + W/2, radius grown as much.
+5. **Text** has the line height of the component's `:leading`, else the token `:leading`, and stands in the middle of its room, rounded half up. A text wider than its room is clipped to it (`save`, `clip-rect`, `restore`). A `text` node and an alert's message wrap instead.
+6. **States.** `:hover` `:pressed` `:focused` are T for the whole node or `(PART INDEX)`. `:selected` `:invalid` `:read-only` and a disabled ancestor (`:disabled`) follow from props and tree. `:opacity` puts the widget into one layer; `:busy` does the same with the disabled opacity, once when both hold. `:brightness` multiplies the three colour channels, half up, at most 255.
+7. **Focus** shows only when it came by a key or an agent; in a text field always. The caret is `:line-width` wide and `:fg`; the selection is behind the text.
+8. **Check mark:** the path (1/4, 1/2) (1/2, 3/4) (3/4, 1/4) of the box, round caps and joins. A mixed box is a bar in the middle. Radio: a dot of `:check-dot`.
+9. **Memory.** A node's picture is kept for the same props, states, rectangle, theme, scheme and scale. A commit that changes one label builds one picture.
+
+Other states a caller may give: `:caret N`, `:selection (START . END)`, `:scroll (X Y)`, `:open`, `:option N`, `:label-width N` (the label stands beside, in a form), `:toolbar`, `:primary`.
+
+#### The widgets
+
+Metrics are token names; the numbers in brackets are the default theme's. L is the width of the label. "Field" means: label line (`:text-s`, 18), `:gap-xs`, control, and with `:error` or `:description` `:gap-xs` and a hint line (18). Its width is the larger of the label and 4 × `:control` (112).
+
+| Kind | Component, variant | Parts and picture | Natural size |
+|------|--------------------|-------------------|--------------|
+| `window` | `page` | background; `:track` `:scroll-thumb` | its props, else its content |
+| `text` | `text` | wrapped lines | the text (line 20) |
+| `heading` | `heading` `:h1`–`:h4` | one text | the text (23, 20, 17, 16) |
+| `button` | `button`; `toolbar-button` in a toolbar | frame, label in the middle | L + padding + 2 lines × `:control` (28) |
+| `submit-button` | `button` `:primary` | as a button | as a button |
+| `link` | `link` | text with the component's decoration | the text |
+| `checkbox`, `switch` | `checkbox`; `label` `:check` | `:box` (15), `:label` after `:gap-m` | 15 + 8 + L × 20 |
+| `radio-group` | `fieldset`, `legend`, `radio` | frame; `:legend` as the first line inside; `:option` N with its `:box`, `:gap-card` apart | frame, padding and the widest option |
+| `slider` | `slider` | field with `:control`: track `:height` (6), filled to the thumb's middle; `:thumb` (14) | field, control 14 high |
+| `progress` | `progress` | field with `:control`: track, filled part. No value: a third of the track, at its start | field, control 6 high |
+| `text-input` | `field` | field; `:text` inside the padding. Placeholder when empty | field, control 28 |
+| `textarea` | `field` `:multi-line` | as above, wrapped lines, scroll bar | control `:rows` × 20 + padding + 2 (74 for 3) |
+| `number-input`, `date-input` | `field`; arrows `field` `:select` | field; `:up` and `:down` halve the last `:arrow-room` (28) | field |
+| `select-input`, `combobox` | `field` `:select`; list `menu`, `menu-item` | field, `:arrow`; open: `:list` under the control, as wide, with `:option` N | field |
+| `listbox` | `table`, `table-row` | frame, `:row` N (24), scroll bar | widest row; all rows + 2 |
+| `tree` | `tree-item` | `:row` N (24), `:indent` a level, `:toggle` triangle (`:arrow`); no frame | as a listbox, no frame |
+| `table` | `table`, `table-header`, `table-row`, `table-cell`, `table-caption`, `pager` | `:caption`, frame, `:header` N (30, sort arrow), `:row` N (33) with `:cell`s, `:pager` with `:previous` and `:next` | columns at their widest cell |
+| `kv-list` | `pair-key`, `text` | two columns, `:gap-pair` apart, rows `:gap-xs` apart | the widest of each |
+| `code-block` | `code` `:block` | frame, lines (19) in `:font-mono`, scroll bar | the lines + padding + 2 |
+| `badge` | `badge` + status | pill with its text | L + 14 × `:badge` (18) |
+| `separator` | `separator`; `:menu` in a menu | a line between two margins | 0 × 25; 9 in a menu |
+| `card` | `card`, `heading` `:h3`, `card-footer` | frame, `:title`, `:gap-card`, content, `:footer` | content and frame |
+| `fieldset` | `fieldset`, `legend` | frame, `:legend` as the first line inside, content | content and frame |
+| `details` | `details`, `summary` | frame, `:summary` with a triangle; open: the content | closed 38 high |
+| `tabs` | `tab-strip`, `tab`, `tab-panel` | `:tab` N (30) `:gap-tab` apart, a line; a bar of `:tab-line` under the active one; `:pane` | strip 31, 12, the pane |
+| `split` | `split`, `pane`, `divider` | frame over the edges, `:first`, `:divider` (3), `:second` | the panes |
+| `scroll` | `label` | `:label`, content, scroll bar | its content |
+| `toolbar`, `status-bar`, `item-list` | `toolbar`, `status`, `text` | a row; a row; `:marker` in a column of `:indent` | the children |
+| `stack`, `grid`, `form`, `collection` | none | nothing | the children |
+| `image` | none; `:line` for the box | the picture IMAGES gives, else the alt text in a framed box | its props, else the alt text |
+| `icon` | `icon` | the picture IMAGES gives, 5/4 of the text size; else its label, else its name, as text | the text |
+| `chart` | canvas-protocol's | `canvas:chart-draw-list` at the rectangle's size, moved to its place | its props |
+| `menu-bar`, `menu` | `menu-bar`, `menu`, `menu-item` | a line below, titles; open: `:list` under the title | 33 high; items, `:pad-menu`, 2 lines |
+| `menu-item` | `menu-item`, `text` `:muted` | mark when `:checked`, label, `:shortcut` at the right end | L + padding, + `:gap-l` + shortcut × 28 |
+| `popover` | `menu` | frame, shadow, content | its content |
+| `dialog` | `dialog`, `heading` `:h2` | shade over the window, frame, shadow, `:title`, content | below |
+| `alert` | `alert` + kind | as a dialog: `:title` (none: the kind), `:gap-m`, wrapped `:message` with `:message-gap` below, `:gap-m`, `:button` N at the right end, the first one primary | (127 × 124) for "Delete", "Sure?", Yes, No |
+| `file-chooser` | `dialog`, `field`, `button` | `:title` (none: the mode), `:control` with the path (at first `:directory`), `:cancel`, `:choose` | as a dialog |
+| tooltip of any node | `menu`, `hint` | after half a second of rest, by the backend's clock; gone at a press, a key or when the pointer leaves the node | its text |
+
+**Keys and pointer** of a kind are the rows of `+bindings+` and `+pointer-bindings+`; the action table above says what each does.
+
+**Drawn, partial, refused.** Partial: `text-input` `textarea` `number-input` `date-input` `combobox` `file-chooser` (no typing before UI4), `image` and `icon` (only what IMAGES gives), `chart` (a picture, no pointer). Refused: `drawing-view`, `tray`, and raw HTML: `ui:backend-supports-p` is NIL and `ui:ui-unsupported-node` is signalled with ui-protocol's restarts; the placeholder is a text with the class's name. ui-protocol 0.10.0 has no class `constrained`, so there is nothing to refuse.
+
+#### Geometry
+
+One `layout:layout-tree` a window, updated in place, with `:grid (/ scale)`. Metrics reach it already rounded.
+
+- The window: the menu bar on top, then the content in `:pad-page` (20), children `:gap` (12) apart. A button, submit button, checkbox, switch, badge, link, icon and image keep their natural width at the start of a column; everything else takes the full width.
+- **What fills the window:** the first direct `scroll` or `split` child, or an only child that scrolls by itself. Any other scroller is at most half the viewport high.
+- A `stack` has its prop's gap: `:none` 0, `:s` 6, `:m` 12, `:l` 24. In a row, children have their natural width and stand at the bottom; a `text` stands in the middle.
+- A `form`: labels in a column as wide as the widest, at most half the row; `:gap-pair` (16); the controls. Rows `:gap` apart. A node's rectangle is its whole row. A checkbox stands in the control column.
+- Rows of a `table`, `listbox`, `tree` and lines of a `code-block` are no layout boxes: equal heights, places by arithmetic, only what shows is drawn. Table columns get their widest cell plus an equal share of the rest, edges on the grid; with too little room they shrink in proportion.
+- A popover, menu, option list and tooltip stand under their anchor at its left edge (a popover `:gap-xs` below), above it when there is no room, and inside the window. A dialog, alert and chooser are in the middle: the larger of their natural width and half the window's, at most the window less twice `:pad-page`.
+- **No solution:** the last rectangles stay, `rendered-layout-report` says why. Nothing is signalled.
+
+**Scrolling.** The window's content, `scroll`, `table`, `listbox`, `tree`, `code-block`, `textarea` and `dialog`, when they do not fit. The bar is inside the right edge, as wide as `:bar` (6); thumb height viewport² / content, at least `:thumb`; the track in `:hover`, the thumb in `:line-strong`, radius `:radius-full`. A press on the track moves a page. The focus is brought into view by the smallest move. The offset is a restoration entry `(KEY-PATH :scroll (X Y))`, reported with `ui:ui-report-restoration` and set by `ui:backend-view-restoration`.
+
+**Facts for `choose`.** View facts of `:display`: `:width` `:height` (integers), `:scheme`, `:scale`. Node facts `:width` and `:height` (integers, rounded down) only for the parent of a `choose` that `ui:ui-choices` says depends on one. Both are queued through `ui:ui-call`, never set inside a commit.
+
+#### Focus, agents, time
+
+- Tab order is tree order over the kinds in `+focus-kinds+`, a resizable split, and an alert or chooser itself. The first one has the focus at the start. A surface that closes gives the focus back; when that node is gone, the first one gets it.
+- One window shows at a time. F6 goes to the next and wraps; capability `:multiple-windows t`. Absent: `:capture` (run B), `:tray`, `:native-alert`, `:native-file-dialog`, `:raw-html`.
+- `ui-tree`, `ui-act`, `ui-find` and `ui-wait-for` work unchanged. `backend-perform` changes the native state and dispatches, as input does; report, messages and tree equal the headless backend's.
+- A field with `:a11y (:secret t)` draws one bullet (U+2022) a character. Its text is in no draw list and is not copied.
+- `:virtual` starts at 0 and moves only in `backend-wait`; `:real` is seconds. The tooltip's delay is a timer of `backend-schedule`.
+
+#### Gaps found in other libraries
+
+| Where | What is missing | What the core does |
+|-------|-----------------|--------------------|
+| canvas-protocol, theme | facts for a scroll bar, popover, tooltip, the caret, a listbox row, busy, a menu's shortcut text, the check mark's shape, up and down arrows, a dialog's close control | takes the facts named above; draws no close control |
+| canvas-protocol, theme | tokens for widths the stylesheet writes out: dialog 26rem, menu, field | natural widths, half the window |
+| canvas-protocol, text styles | letter spacing: `:tracking` and `:tracking-header` cannot be drawn; no upper case for table headers | leaves both out |
+| canvas-protocol | it reaches cffi: canvas-protocol, mime-protocol, secrets-protocol, cffi | nothing; "no cffi below the core" cannot hold |
+| canvas-protocol | `(canvas:key-chord-p "ContextMenu")` is NIL: no name for that key | Shift+F10 |
+
+#### Tests
+
+Nine files in `tests/core/`, every sealed name exported from its owner.
+
+| File | Holds |
+|------|-------|
+| `closure-test` | what is below the core; no number or colour in `src/core/` |
+| `rules-test` | the rule set on facts alone |
+| `theme-test` | the table covers every class; node to component; every value in the pictures of nine gallery programs, light and dark, is a token's; a derived theme changes picture and layout |
+| `draw-test` | exact draw lists of ten leaves in every state, light and dark; natural sizes; parts; the structure of the rest |
+| `layout-test` | exact rectangles at scales 1, 5/4, 3/2 and 2; scrolling; no solution; what is drawn again; node facts |
+| `input-test`, `surface-test` | keys, pointer, text selection; menus, dialogs, popovers, windows, refused nodes |
+| `agent-test` | sixteen actions against headless; secrets; reasons; clocks; the host; threads |
+| `probe-test` | ten gallery programs against headless in a window of 800 × 600 and one of 120 × 60, printed as "N of M programs, K of L commits" |
+
+490 cases: rules 79, closure 5, theme 58, draw 155, layout 29, input 53, surface 62, agent 47, probe 2. On the stubs 405 fail, each with "not implemented". 85 pass, because they hold for what is written for real: the 79 of the rules, the 5 of the closure and the sources, and the one that compares the table with the theme. The seal covers all of `tests/`, `task.md` and this whole file, so run B needs a seal of its own.
+
+**How the numbers were proven** (throwaway code in a live image, not kept). The rule cases ran on the real logic-protocol. The leaves' draw lists were compared with an independent drawing through the real `component-style`: 84 of 89 equal; the other five need `:brightness` and `:read-only`, which that drawing did not have, and were checked against the theme's facts by hand. All of them pass `canvas:validate-draw-list`. The rectangles come from the real ui-layout, except the width of a dialog, the frame of an open menu and the parts of tables, lists and alerts, which are sums of token values printed from the theme. The programs of the tests and the payloads they expect ran on the headless backend. The full golden file for every widget is written by a script from the finished core and frozen after a review of the picture.
+
+#### Decisions (UI3, the core)
+
+| # | Decided | Why |
+|---|---------|-----|
+| 1 | The core never holds a renderer | The host has the target; the core has the picture |
+| 2 | `draw-widget` takes a keyword, not a class | An IUP host has no node; one table serves both |
+| 3 | `widget-parts` is exported and is what hit testing uses | What is drawn and what is hit cannot differ |
+| 4 | The rules judge gestures and parts | One rule table for every widget; the raw events stay in one function |
+| 5 | A press outside a menu or popover does nothing else | A click that closes and also acts surprises |
+| 6 | A legend is the first line inside its frame, not in the border | A border with a hole needs a shape the stylesheet gives to the browser |
+| 7 | Popovers and non-modal dialogs are not surfaces | The window below them stays usable |
+| 8 | A node fact only where a `choose` asks | A fact a commit, for every node, would run the choose rules for nothing |
+| 9 | Table columns are computed directly | One row problem has a closed form; a solver a table is slower and no better |
+| 10 | Numbers are rationals to the draw list | Exact goldens at 5/4 and 3/2 |
+| 11 | Tooltip after half a second | No token for it, and a half is a number the source may hold |
+| 12 | A dialog is half the window wide at least | No token for the stylesheet's 26rem |
+| 13 | `rendered-counts` counts layouts and rule programs too | "Does not run the program" can only be tested by counting |
+
+#### Amendments made after the seal (UI3, the core; 2026-12-26)
+
+All *lane*, after the review of the finished core. Where they differ from the text above, they hold. Their tests are in `tests/core/review-test.lisp`.
+
+| # | Amended | Now |
+|---|---------|-----|
+| 1 | Open lists and menus | At most as high as the room in the window, on the side with more room. The wheel scrolls them, keys keep the cursor in view, the scroll bar is the usual one. States `:list` (its rectangle) and `:scroll` say so to `draw-widget` |
+| 2 | A table's selection | Kept by the core when the program gives no `:selected`; `:initial-selected` is honoured. `rendered-snapshot` then has a `:selected` that the headless one lacks ([ui-protocol#58](https://github.com/egao1980/ui-protocol/issues/58)) |
+| 3 | Read-only | Fact `(:read-only H)`, answer `(:refused ACTION H)`. Refused: `:check` `:option-next` `:option-previous` `:open-list` `:choose-option` `:step-up` `:step-down` `:value-first` `:value-last` `:grab` `:edit`. An open list closes when its field becomes read-only or disabled |
+| 4 | Disabled or missing rows | Facts `(:cursor-off H)` and, of the event, `(:pointed-off H)`; answer `(:row-off H)`. Refused: `:select` `:activate` `:choose-option` `:toggle-row` `:expand`. The cursor may stand there; Ctrl+A and Shift leave the row out. It is dimmed with `:disabled-opacity`. `draw-widget` takes their indices as the prop `:off-rows` |
+| 5 | `rendered-explain` | `:blocked` also has `:read-only` and `:row-off` |
+| 6 | A secret select | Its open list shows the options and marks none; none is highlighted until a key moves. Closed it shows bullets |
+| 7 | A surface that opens or closes | Ends a press, a grab and a drag that it covers, and hides or cancels the tooltip |
+| 8 | Tabs wider than their room | Scroll: fact `(:wide-strip H)`, action `:scroll-strip` (rank 44, the wheel over a tab), state `:strip`. The active tab comes into view when it or the room changes. With no `:active` the first tab is shown as the active one |
+| 9 | `rendered-layout-report` | Also `(:no-width (KEY-PATH…))`: shown nodes of width 0 in a layout that has a solution |
+| 10 | Rules | An action word there is none for is a `type-error` when the backend is made |
+| 11 | `:range` | Sent when a row in view is not mounted, its collection has `:on-range`, and the rows in view stayed the same for 1/8 second. Payload: the rows in view with one page before and one after, held to 0 and the total. Not sent again until the rows, `:offset`, `:indices` or `:total` change, or others come into view. A lazy item with no rows sends `:toggle t` and at once `:range 0 N`, N two pages, at most its `:total`. A missing row is "…" in the hint style; its part is `:row INDEX`. `draw-widget` takes `:total` `:offset` `:indices` for `listbox`, `tree` and `combobox` |
+| 12 | Exports | `rendered-next-timer`, `rendered-visible-rectangle` (it takes a key path), `host-measurer` |
+| 13 | Events | `:resize` has `:live`: lay out and draw, report nothing. The next plain `:resize` is always reported. New: `(:theme :theme THEME)`; after it the host's theme is not asked for |
+| 14 | `ui:backend-start` | Asks the host again for the measurer, theme, scheme and scale the maker was not given |
+| 15 | Bounds | Column widths come from at most 400 rows, spread evenly over the table; a wider cell between them is cut. Measures are kept for the 100 to 200 values used last |
+| 16 | Agent access | The core reads which chooses want a node's size with `ui:ui-run-choices` (ui-protocol 0.11.0, [#68](https://github.com/egao1980/ui-protocol/issues/68)), not `ui:ui-choices`, which is an agent's read and refused a run with `:agent-access :none` |
+| 17 | `Mod` in a chord (canvas-protocol 0.15.0) | `(host-platform host)`, `:other` by default or `:apple`, says which key it is. A menu item's shortcut and a subscribed one answer to that key, and the menu shows it in place of `Mod`. A key event carries the real modifier. The core's own bindings (Ctrl+A, Ctrl+C) stay Ctrl; Command for them comes with macOS (UI6) |
+| 18 | Needs | ui-protocol 0.11.0, canvas-protocol 0.17.0, ui-layout 0.2.1, logic-protocol 0.10.0 |
+| 19 | Content larger than its room | A `scroll` of `:horizontal` cuts what is higher than its room; a row whose gaps alone do not fit reaches beyond its room and is cut. Neither is a layout with no solution |
+| 20 | Split | `:change` is 1 to 99. `:initial-position` alone makes it resizable, with no `:on-change` |
+| 21 | Context menu | Stays at its node while a menu inside it opens and closes; closes when that node is unmounted |
+| 22 | Held controls | A press, a grab or a drag ends when its node is disabled, hidden, out of reach or, for a value, read-only: answer `(:let-go H)`, asked at each settle |
+| 23 | Escape | Also cancels a `:drag`: fact `(:captured H :drag)`, H the widget when a row is dragged |
+| 24 | Row cursor | It and the start of a selection stay with the row's key; when the row is gone, the nearest number |
+| 25 | Lazy tree item | With `:on-range`, no rows mounted and a `:total` other than 0 it opens without `:on-toggle`; then only `:range` is sent |
+| 26 | Hidden rows | A mounted row that is not visible is not missing: it takes no room, and the numbers of `:range` still count it |
+| 27 | Popover | At most as high as the window's room; it scrolls |
+| 28 | Rows and the props of every node | An `option` or `tree-item` uses its own `:context-menu` `:tooltip` `:drag` `:on-drop` before its widget's; a disabled one leaves them to the widget. `:open` has the path of the node whose menu it is: the row's for the row's own. Shift+F10 means the row of the cursor. A drop on a row with `:on-drop` is `:on` NIL. Facts of the event `(:row H R)` `(:row-has R WHAT)`; ranks 19 and 21. Rows are still no nodes of the rules |
+| 29 | `:range` of a disabled list | Not asked for; asked for once the list is enabled |
+| 30 | Presses round an open menu | On the title of the open menu of a bar: closes it (rank 14). A right one outside: closes it and does nothing else (rank 15) |
+| 31 | Alert | Its focus is held to the buttons it has |
+| 32 | Focus that shows | A focused listbox, tree or table has the button's outline round its box, a split round its bar; the row or table header the cursor is on has one inside it and no background of its own. As for buttons, only when the focus came by a key or an agent. An outline that a clip would cut stands inside the edge |
+| 33 | Slider | Focused it keeps the faint ring of the sealed draw list. *Open, for the owner:* it is hard to see |
+| 34 | A secret text | A node with `:a11y (:secret t)` that only shows a text draws 8 bullets, whatever the length: `text` `heading` `link` `badge` `code-block`, the text of an `alert`, the values of a `kv-list`, the cells of a `table`, `option`, `tree-item`, the caption of a `progress` (which is drawn as one with no value), the text of an `icon` or `image`, a tooltip. Names and titles stay ([ui-backend-impeller#1](https://github.com/egao1980/ui-backend-impeller/issues/1)) |
+| 35 | A secret in a capture | `(rendered-draw-list run &optional window capture)`: with CAPTURE true a secret field has 8 bullets, also when it is empty, and no caret, selection, scroll, hover or highlighted option. On screen it keeps one bullet a character. Asking changes nothing |
+| 36 | Secrets not masked | Where a secret `slider`, `checkbox`, `switch` or `radio-group` stands; `chart`; the picture of an `image` or `icon`; labels, hints and errors; the options in a secret select's open list |
+| 37 | A secret `file-chooser` | `:choose` sends the real path |
+
+### UI3 contract, the window (`ui-backend-impeller`)
+
+**Contract (slice UI3, run B, 2026-12-26; written before the code, sealed when the solve starts; [cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238)).** The native half of the self-drawn backend: one SDL3 window, OpenGL ES 3.0 and Impeller around the core of run A. It opens the window, waits for events, gives them to the core, draws the core's picture and reads it back. It has no look, no layout and no input rule of its own. Choices marked with a number in the decisions table are *lane*.
+
+| | |
+|---|---|
+| Repository | `egao1980/ui-backend-impeller` |
+| System, package | `ui-backend-impeller` (`src/window/`); tests `ui-backend-impeller/tests` (`tests/window/`) |
+| Needs | the core; canvas-backend-impeller 0.1.1, cl-stack-impeller 1.4.0.1, cl-stack-sdl3 (the release with the names under "What cl-stack-sdl3 must have"), image-protocol 0.4.0, bordeaux-threads 0.9.4 |
+| Unchanged | `ui-backend-impeller/core` loads and is tested with no native library |
+| Built and run on | Windows 11 x86-64, SBCL. macOS and Linux: not run |
+
+Nicknames: `ui` ui-protocol, `core` ui-backend-rendered, `canvas` canvas-protocol, `sdl3` cl-stack-sdl3.
+
+#### API
+
+8 exports.
+
+| Name | Does |
+|------|------|
+| `impeller-backend` | class, a `core:rendered-backend`. Every function of the core works on its run |
+| `(make-impeller-backend &key (visible t) width height theme (scheme :system) images rules frame-hook)` | Opens nothing. VISIBLE: a boolean; NIL keeps the window hidden for good, and everything else works as with a shown one, frames too. WIDTH, HEIGHT, THEME, IMAGES, RULES: as the core's. SCHEME: `:system`, `:light`, `:dark`. FRAME-HOOK: a function of the run, or NIL. A wrong value is a `type-error`. There is no `:clock` (always real), `:measurer`, `:scale` or `:host`: they are the window's |
+| `(impeller-backend-visible-p backend)` | the VISIBLE it was made with |
+| `impeller-host` | class, a `core:rendered-host`; `core:rendered-backend-host` answers one. Its capabilities are `:redraw :cursor :clipboard :appearance` |
+| `(impeller-event event &key (scale 1) (density 1))` | an event plist of cl-stack-sdl3 as one of the core's events, or NIL. Pure: no window, no call into SDL |
+| `(impeller-window backend)` | the `SDL_Window` pointer, or NIL when none is open. For tests and for UI5 |
+| `(impeller-backend-resources backend)` | a fresh plist of how many native things are alive: `:windows` `:gl-contexts` `:contexts` (Impeller's) `:renderers` `:measurers` `:cursors`. All 0 before the start and after the stop |
+| `(impeller-frame-statistics backend)` | a fresh plist: `:frames` drawn, `:wakes` (how often the wait ended with an event), and `:update` `:draw` `:swap`, each `(LAST WORST)` in milliseconds. Any thread. It survives the stop |
+
+`ui:backend-capabilities` are the core's and `:capture :image`. `ui:tray` stays refused. `ui:backend-requires-main-thread-p` is true on macOS only. `ui:backend-ui-thread-p` is true on the run's UI thread and nowhere else.
+
+#### A session
+
+1. **Start.** `ui:backend-start` opens SDL, a hidden window with an OpenGL ES 3.0 context (stencil 8, two buffers, vertical sync on), the Impeller context, renderer and measurer. Then the core gets the window's scale, the measurer and, with `:system`, the system's scheme. All of it on the UI thread: the thread of `run-ui`.
+2. **Show.** The window gets its title, limits and size from the first commit. Only then is it shown, when VISIBLE is true.
+3. **Stop.** In this order: event watch, renderer, measurer, Impeller context, framebuffers left over (`delete-leftover-framebuffers`, with the GL context current), GL context, cursors, window, SDL. Another order can end the process after a translucent layer (cl-stack-impeller#4). `ui:backend-stop` answers NIL and can be called at any time: before a start, after a failed one, twice, while the run is live.
+4. **Again.** A stopped backend can be started again, in the same process, and has the WIDTH and HEIGHT it was made with.
+
+**Ways out:** the program's `:quit`; `ui-stop` from any thread; closing the window when the window node has no `:on-close`. After each, `run-ui` answers the model, the resources are all 0 and SDL is closed. `SDL_EVENT_QUIT` is ignored: SDL sends it after the last close request, which the program may refuse.
+
+#### The loop
+
+One turn: wait; take every queued SDL event, each through `impeller-event` and `core:rendered-input`; fire the timers that are due; one `ui:ui-run-step`; the window's props; at most one frame. `ui:backend-wait` is such a turn: SECONDS bounds the wait, the answer is true when anything was taken. `ui:backend-run-loop` repeats it with no bound while the run is live.
+
+- **The wait** is SDL's, until the next timer or without end. It is skipped when the run has something queued or a frame is owed. Nothing is polled: an idle window has no wakes.
+- **Wakes.** `ui:backend-wake` and `ui:backend-call` push one SDL user event. While one is under way no second one is pushed; the mark is cleared when it is taken, before the step. From the UI thread nothing is pushed. SDL does not join user events by itself.
+- **Threads.** Every call into SDL, GL, Impeller and the measurer is on the UI thread; `SDL_PushEvent` is the one exception. `ui-send`, `ui-act`, `ui-tree`, `ui-capture` and `ui-stop` work from any other thread while the loop is blocked.
+- **Float traps** are masked around the loop, the callbacks and the ops, and are the caller's own again after each.
+
+#### Frames
+
+A frame is owed when `core:rendered-damage` is not empty, and after the window was exposed, shown, restored, sized or got another scale. The whole window is drawn each time, since Impeller clears the framebuffer: damage decides whether, not where. The viewport is the window's size in pixels. A burst of messages and events is one frame. While the window is minimised no frame is drawn; what was missed comes in one frame.
+
+FRAME-HOOK is called on the UI thread after each frame. It may call `ui-capture`, and this is how a demo's video is recorded.
+
+**Live resize.** Windows runs a loop of its own while a person drags the edge, inside SDL's wait. SDL calls its event watches there. The watch lays out and draws in the new size, with no commit and no message. When the loop goes on, the window's `:resize` is sent once, with the last size. The watch does nothing while an op of the backend is running, or on another thread. An error in it does not cross C: it is kept and signalled in the next turn, as a frame's.
+
+#### Events
+
+SCALE is the pixels a unit (`core:rendered-backend-scale`), DENSITY the pixels one SDL coordinate has (`SDL_GetWindowPixelDensity`; 1 on Windows). A place is `coordinate × density / scale`, a rational. SDL's display scale is rounded to 1/96.
+
+| SDL (`:type`, `:event`) | The core's event |
+|---|---|
+| `:key-down` | `:key` with the chord below; `:action :repeat` for `:repeat` |
+| `:key-up` | NIL |
+| `:text-input` | `:text`; NIL when empty |
+| `:mouse-motion` | `:pointer-move` |
+| `:mouse-button-down`, `-up` | `:pointer-down`, `:pointer-up`; buttons 1, 2, 3 are `:left` `:middle` `:right`, others NIL; `:clicks` held to 1 to 3 |
+| `:mouse-wheel` | `:wheel` at `:mouse-x` `:mouse-y`. A notch is three text lines, 60 units: `:dy` is −60 × `:y`, `:dx` 60 × `:x`. `:direction` changes nothing: the amounts are what the person's setting made of them. NIL when both are 0 |
+| `:window` `:mouse-leave` | `:pointer-leave` |
+| `:window` `:focus-gained`, `:focus-lost` | `:window-focus` |
+| `:window` `:close-requested` | `:close` |
+| `:window` `:pixel-size-changed` | `:resize`, pixels / SCALE; DENSITY has no part. NIL for no size |
+| `:window` `:display-scale-changed` | `:scale` with SCALE. The event carries no scale, so the caller passes the window's new one |
+| `:system-theme-changed` | `:appearance`; NIL for an unknown theme. With SCHEME `:light` or `:dark` the backend leaves the event out |
+| `:window` `:resized`, `:exposed`, `:shown`, `:minimized`, `:restored`; `:quit`, `:user`, anything else | NIL. The loop itself looks at some of them |
+
+Modifiers of the pointer events: `:control` `:shift` `:alt` `:meta`. An event that is no list, or a SCALE or DENSITY not greater than 0, is a `type-error`.
+
+**Chords.**
+
+- The key is what the keyboard layout calls it, a letter in lower case: `Ctrl+Shift+z`, `Ctrl+ж`.
+- Shift stays on letters, Space and named keys. On any other character it is used up: the chord is the character the layout gives (`:character`), so Shift with 1 is `!`. canvas-protocol has no `Shift+1`.
+- `+` is `Plus`. The Windows and Command key is `Meta`. Caps Lock and Num Lock are no modifiers.
+- Keypad: with Num Lock digits and the point, without it Home, the arrows and so on; 5 is then nothing. Its Enter is `Enter`.
+- AltGr (SDL's MODE bit) gives no chord. The character still comes as text.
+- No chord: a modifier alone, F13 and up, the menu key and others canvas-protocol has no name for.
+
+#### Window, clipboard, cursors
+
+- **Size.** The core's window in units, times the scale, rounded up to a pixel. When the program changes `:width` or `:height` the window follows, and nothing is reported back.
+- **Props:** `:title`, `:width`, `:height`, `:min-width`, `:min-height`, `:resizable`. They follow the commits. They are those of the window node shown; F6 changes the title too. ui-protocol 0.10.0 has no others (decision 7).
+- **Clipboard:** text through SDL. No text is NIL, and so is the empty string.
+- **Cursors:** SDL's system cursors `DEFAULT`, `POINTER`, `TEXT`, `EW_RESIZE`, `NS_RESIZE` for the core's five shapes. Each is made at its first use and freed at the stop.
+- **Text input** is on from the start, so that committed text reaches the core. The place of an input method's window comes with UI4.
+- **Files dropped** from the desktop do nothing yet: the core has no event for them.
+
+#### Capture
+
+`ui-capture` answers an `image:image`, rgba, 8 bits, first row at the top. It is rendered from the current draw list with `render-draw-list-image`, not read from the screen: a hidden or minimised window has one too.
+
+- A window's key path gives the whole window, of its size in pixels.
+- Another node gives the part of that picture that its rectangle covers, in whole pixels: left and top rounded down, right and bottom up. What is scrolled out or cut off by a container is not in it.
+- A node of which nothing shows: `ui:ui-not-actionable`, reason `:hidden`. A key path of nothing, NIL too: `:missing`, from ui-protocol itself.
+- A secret field shows bullets, as the core draws it.
+
+#### Conditions
+
+| What | Signalled |
+|------|-----------|
+| SDL, the window, the GL context or Impeller does not open | `ui:ui-backend-error`, operation `ui:backend-start`, cause the library's own error. What was open is closed before it is signalled |
+| A frame cannot be drawn, or FRAME-HOOK fails | `ui:ui-backend-error`, operation `:frame`, cause the error. Restarts: `continue` leaves the frame out; `ui:abort-run` ends the run. It is signalled inside `ui-run-step` (queue the frame with `ui:ui-run-enqueue-call`), so ui-protocol's own `abort-run` is there. The same picture is not tried again; the next change is drawn. A frame that fails is not counted |
+| Nobody handles it | it leaves `run-ui`, and everything is closed on the way |
+| The GL context is lost | the swap fails, so a frame's error. Nothing is made again; the program can start a new run. Not tested: nothing here can cause it |
+
+No new class.
+
+#### What cl-stack-sdl3 must have
+
+The section is written as if these exist. They are built there first.
+
+| Name | Meaning |
+|------|---------|
+| `(add-event-watch function)`, `(remove-event-watch token)` | FUNCTION gets each event as its plist when SDL queues it, on the thread that queues it, with the traps masked. Answers a token. A second remove does nothing; `close-sdl3` removes what is left. An error in FUNCTION does not cross C |
+| event plists | `:mod` on `:mouse-motion`, `:mouse-button-down`, `-up` and `:mouse-wheel` (`SDL_GetModState`). `:character` on key events: the layout's character with the modifiers held, or NIL. `(:type :system-theme-changed :theme :light)`, `:dark` or NIL |
+| `(system-theme)` | `:light`, `:dark` or NIL |
+| `(window-display-scale window)`, `(window-pixel-density window)` | rationals, to 1/96; `sdl3-call-error` when SDL says 0 |
+| `(window-size-in-pixels window)` | width and height, two values |
+| `(clipboard-text)`, `(setf clipboard-text)` | a string or NIL; frees SDL's copy |
+| `(check-sdl3-call value function)` | VALUE; `sdl3-call-error` with `SDL_GetError` when it is NIL or a null pointer |
+
+Everything else is in `cl-stack-sdl3.ffi`, which is public. The tests use only names that cl-stack-sdl3 3.4.22.0 has.
+
+#### What the core must have
+
+| Change | Why |
+|--------|-----|
+| the seconds until the next timer, or NIL | the loop has to know how long to wait; the timers are the core's own |
+| at `backend-start`, what the maker did not give is asked of the host again: scale, scheme, theme, and a measurer (a new `host-measurer`, default NIL: the fixed one) | they exist only once the window is open |
+| `(:resize … :live t)`: layout and picture, no event and no facts; the next plain `:resize` sends the event even when the size is the same | live resize |
+| the part of a node that shows, clipped by its containers, from a handle | `backend-capture` gets a handle; `rendered-rectangle` is not clipped |
+| `backend-ui-thread-p` is NIL on the UI thread itself: it compares a thread of bordeaux-threads 2 with one of version 1 | a defect; `ui:check-ui-thread` is not affected |
+| later: an event for dropped files | `:on-drop` from the desktop |
+
+#### Measured
+
+On one machine: Windows 11, SBCL 2.6.11, a display at scale 2. Throwaway code in a live image, not kept.
+
+- A 320 × 200 window is 320 × 200 pixels: SDL's coordinates are pixels on Windows, the density is 1, the display scale 2.
+- `SDL_SetWindowSize` calls the event watch before it returns. So a test runs the real watch path. **The drag of a real edge was not made**: the modal loop is SDL's documented behaviour, not observed here.
+- `:display-scale-changed` carries no scale. Mouse events carry no modifiers. A restored window takes the focus from the person, so no test restores a shown one. With the hint `SDL_WINDOW_ACTIVATE_WHEN_SHOWN` 0 the window in front stays in front.
+- `SDL_VIDEO_DRIVER` `no-such-driver` makes the opening of SDL fail, `dummy` that of an OpenGL window.
+- A prototype over the core, with the core's missing parts reached by force, passed every case but the child process, which cannot see a prototype. The child's sessions ran in the image instead, five times over, with a translucent layer each. The child's harness was run up to the first call of a stub.
+
+#### Tests
+
+Seven files in `tests/window/`, 162 cases. Each opens and closes a whole session on one thread, with hidden windows, but one case. No case measures time.
+
+| File | Cases | Holds |
+|------|-------|-------|
+| `event-test` | 101 | `impeller-event` as tables: keys, pointer, window, scales 1, 5/4, 3/2 and 2; the core takes every answer. No window |
+| `window-test` | 20 | options, props, sizes, a resize through the watch, SDL's queue, closing, cursors, clipboard, appearance. The clipboard's text is put back; when it holds something else the case is skipped |
+| `frame-test` | 6 | when a frame is drawn, a burst, exposure, minimised, statistics, the hook |
+| `capture-test` | 16 | ten gallery programs with their scripts, light and dark: right size, not blank, different; a part of a window; glyphs through canvas-protocol's judge; secrets |
+| `loop-test` | 10 | `run-ui` on one thread, the case on another: messages, actions, tree, capture; the ways out; an idle second; 1000 messages to a busy thread; timers; one window that is shown |
+| `failure-test` | 6 | no display, no OpenGL, a bad frame, a bad hook, nobody handles it, float traps |
+| `teardown-test` | 3 | stop twice, start twice, a child process that closes right after a translucent layer |
+
+On the stubs 161 fail with "not implemented". One passes: it guards that the gallery's list is complete. The gallery's own checks are not repeated here: those of `:windows` need the refused tray.
+
+#### Decisions (UI3, the window)
+
+| # | Decided | Why |
+|---|---------|-----|
+| 1 | `impeller-event` takes scale and density and is exported | The whole translation is tested with no window |
+| 2 | Shift is used up on characters that are no letters | canvas-protocol has no chord `Shift+1`; `!` is what a program writes |
+| 3 | A notch is 60 units, a flipped wheel is not turned back | Windows' own three lines; the direction is the person's setting |
+| 4 | `:resize` comes from the pixel size, not from `:resized` | One source, right for every density |
+| 5 | A hidden window draws frames | Tests and recordings run without a visible window |
+| 6 | `backend-wait` is one whole turn | A run driven by hand and `run-ui` take the same path |
+| 7 | No window state, always-on-top or position | `ui:window` of 0.10.0 has no such props; they are an issue for ui-protocol first |
+| 8 | A node that does not show is `:hidden`, not an empty image | The protocol names no answer for no picture; an agent can read a reason |
+| 9 | The frame's error has the operation `:frame` | No op of the protocol draws |
+| 10 | The resources and the window pointer can be read | "Nothing is alive" is tested by counting, and against SDL itself |
+| 11 | A lost context is not made again | It cannot be caused here, so a recovery could not be tested |
+| 12 | The run's width and height are given back at the stop | A second start is as the first |
+
+#### Amendments made after the seal (UI3, the window; 2026-12-26)
+
+All *lane*, after the solve and its review. Where they differ from the text above, they hold. Tests: `tests/window/session-test.lisp`.
+
+| # | Amended | Now |
+|---|---------|-----|
+| 1 | `ui:backend-wait` | True also when a message was taken by the frame's own step. A `ui:backend-call` taken there does not count |
+| 2 | Screen saver | SDL blocks it while video is on; the start lifts the block. A driver without that call does not fail the start |
+| 3 | One backend | At most one open backend in a process at a time: SDL is one for the process, and the stop of the backend that opened it closes it for both |
+| 4 | Size below the minimum | A `:width` or `:height` below its `:min-` prop is held to it, and the program gets one `:resize` with the true size |
+| 5 | Order in one turn | A change of scale first, then the last size, then the other events. The wake mark is cleared after the queue was emptied |
+| 6 | Program and person | A new `:width` or `:height` of the program wins over the person's and the maker's on that axis, until the stop |
+| 7 | Frames | A size the last frame was already drawn in owes no new one. `:update` counts from the end of the wait to the finished draw list |
+| 8 | Start and stop | A refused vertical sync does not fail a start. A start of an open backend is a `ui:ui-backend-error` and leaves its window alone. A stop asked for inside the live resize is carried out by the next turn. A capture with no window open is `:hidden` |
+| 9 | SDL errors in the wait or the props | Leave `run-ui` as cl-stack-sdl3's own `sdl3-call-error` |
+| 10 | The clipboard's test | Puts back every format on Windows; is skipped when one cannot be copied |
+| 11 | Secrets in `ui-capture` | It uses the core's capture picture (the core's amendment 35), so it tells neither the length of a secret nor whether there is one |
+
+### UI3 as built (`ui-backend-impeller` 0.1.0)
+
+Published 2026-12-26 ([PR 2](https://github.com/egao1980/ui-backend-impeller/pull/2)). Two team-solve runs, one release: the core, then the window. Floors: ui-protocol 0.11.0, canvas-protocol 0.17.0, ui-layout 0.2.1, logic-protocol 0.10.0, canvas-backend-impeller 0.1.1, cl-stack-impeller 1.4.0.1, cl-stack-sdl3 3.4.22.1. Tested with ui-protocol 0.12.0.
+
+| | |
+|---|---|
+| Tests | core 626, window 179, all pass in fresh processes; SBCL 2.6.11, Windows 11 x86-64. After the release 308 golden draw lists were added (core 934; [PR 3](https://github.com/egao1980/ui-backend-impeller/pull/3)). The repository has no test workflow; macOS and Linux were not run |
+| Drawn | every class of the vocabulary but the ones below. The gallery probes: 10 of 10 programs, every commit equal to headless; two checks of `:windows` are exempt, they need the tray |
+| In part | text fields and the file chooser show, select and copy, but nothing can be typed (UI4); `image` and `icon` show what the resolver gives; `chart` is a picture |
+| Refused | `drawing-view`, `tray` (until UI6, [cl-stack#1241](https://github.com/egao1980/cl-stack/issues/1241)), raw HTML |
+| Demo | [ui-impeller-widgets](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-widgets): 182 checks, and a video of 39 seconds made from read-back frames |
+
+**What the reviews found.** Three independent reviews and one of the secrets, each repaired test first. The core: a table that did not show a click, long lists that left the window, a layout blanked by high content in a horizontal scroll, a split that sent 0 and 100, a menu that kept the focus after it was gone, a slider that went on moving when disabled, rows whose menus and drops had no effect. The window: a start that failed on a driver with no screen saver call, focus that could not be seen on lists, trees, tables and splits. Before the release: the text of a secret badge, alert or code block was drawn in clear.
+
+**Changed after the seal.** `an-open-list`: two widgets had one key; the session coordinator approved the change, no expected value moved. The tray exemption: the owner, 2026-12-26 ("Yes, until UI6"). The helper of the clipboard's test: the session coordinator. `tests/window/session-test.lisp` is new, with the owner's yes.
+
+**Times** (one machine, a hidden window of 1600 x 1200 pixels, ms, median and worst):
+
+| | Update | Draw | Swap |
+|---|---|---|---|
+| `:vocabulary`, the pointer moves | 1.1, 5.8 | 1.6, 3.2 | 1.8, 8.3 |
+| the same, live resize | 21, 162 | 3.6, 8.6 | 0.1, 0.6 |
+| a table of 10,000 rows, the wheel | 3.0, 14 | 1.6, 4.9 | 2.6, 8.4 |
+| that table, another label changes | 78, 93 ([#5](https://github.com/egao1980/ui-backend-impeller/issues/5)) | 1.5, 2.9 | 0.1, 0.2 |
+
+The first frame comes about 0.5 s after a cold start and 0.17 s after a warm one. An idle window: no wake and no frame in ten seconds. 50 openings and closings leave nothing native alive.
+
+**Known.** One process handle for each start of SDL's video subsystem ([cl-stack-sdl3#5](https://github.com/egao1980/cl-stack-sdl3/issues/5)). A focused slider has only a faint halo, which a sealed list fixes (the owner's to decide). Drawing details: [#4](https://github.com/egao1980/ui-backend-impeller/issues/4). The agent tree still gives the text of a secret badge in clear ([ui-protocol#71](https://github.com/egao1980/ui-protocol/issues/71)). A view chosen by a node's size and mounted later starts in the wrong branch ([ui-protocol#73](https://github.com/egao1980/ui-protocol/issues/73)). Theme facts that are missing: [canvas-protocol#73](https://github.com/egao1980/canvas-protocol/issues/73).
+
+**Not seen by anyone:** the drag of a real window edge, a real change of display or scale, a lost GL context.
+
+#### What UI4 gets ([cl-stack#1239](https://github.com/egao1980/cl-stack/issues/1239))
+
+- Committed text comes as `(:text :text STRING)`: SDL's text input is on from the start. The core takes `(:composition :text :start :length)` and keeps the last one; nothing reads it yet.
+- The caret and the selection of every text field: by keys, by pointer, by word and by line, with the measurer's gaps between clusters, and Ctrl+C. Rules decide which key does what (`rendered-rules`), so editing keys are more rules and actions.
+- The clipboard through the host, `host-platform` for the command key, `rendered-visible-rectangle` for the part of a field that shows.
+- Secrets: one bullet a character on screen, eight in a capture. An edit must keep both, and must send the real text, not the marks.
+
+It must not assume:
+
+- that a key that writes a character comes alone: it comes as a `:key` and as a `:text`. AltGr gives only the text;
+- that a chord carries `Shift` with a character that is no letter: it is used up;
+- that `:change` is echoed at once: a controlled field keeps its caret across the model's answer;
+- that Command works on macOS: `Mod` in a program's chords is resolved, the core's own Ctrl+A and Ctrl+C are not (UI6).
+
+It lacks, and has to add:
+
+- an exported place of the caret (only the field's rectangle is public), for `SDL_SetTextInputArea`;
+- SDL's text-editing events: in cl-stack-sdl3 they are in the generated bindings, not among the event plists, so `impeller-event` cannot make a `:composition` yet;
+- a way for the core to tell its host that a text field got or lost the focus, so that the input method is on only there;
+- cut, paste, undo, and any change of a value by typing.
 
 ### The look and the core's home (2026-12-25)
 

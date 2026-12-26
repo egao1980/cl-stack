@@ -496,6 +496,10 @@ The chart tests are structural: the list is valid and `equal` on every call, wha
 
 **As built (0.12.0, published 2026-12-25).** 1016 tests (664 before): 268 sealed for the draw lists and 84 after an independent review (`tests/draw-review-test.lisp`), which led to the per-kind unsupported entries, the wrap floor of the measurer conformance, the `:four-bytes` refusal, the copies and the refusals stated above. Floors: cl-stack-unicode 0.1.1 (break positions as string indices), logic-protocol 0.9.0 and logic-backend-datalog 0.8.1 (what the judge was tested on), datetime-protocol 0.1.3. The text cases passed a renderer that draws a box for text until 0.13.0 ([#55](https://github.com/egao1980/canvas-protocol/issues/55)). Open: a renderer cannot declare a refusal of its own ([#57](https://github.com/egao1980/canvas-protocol/issues/57)); canvas-backend-svg still defines the eight tick and format functions ([canvas-backend-svg#8](https://github.com/egao1980/canvas-backend-svg/issues/8)). SBCL on Windows only; no CI leg ran. First renderer: canvas-backend-impeller 0.1.0 ([ui.md, UI2](ui.md)); demo: [ui-impeller-canvas](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-canvas).
 
+### canvas-protocol 0.14.0: style facts for the remaining components
+
+Published 2026-12-26 ([PR 60](https://github.com/egao1980/canvas-protocol/pull/60), [#52](https://github.com/egao1980/canvas-protocol/issues/52)). The default theme has style facts for 49 components: 324 facts and 104 tokens (13, 89 and 54 before). The old ones are unchanged and first, and `canvas.css` keeps the rules of 0.10.0. 1073 tests. First user: ui-backend-impeller ([ui.md, UI3](ui.md#ui3-as-built-ui-backend-impeller-010)); what it still misses is [#73](https://github.com/egao1980/canvas-protocol/issues/73).
+
 ### canvas-protocol 0.15.0 — chords, script-src, engels, clean-up
 
 Published 2026-12-26 ([PR 64](https://github.com/egao1980/canvas-protocol/pull/64)). 1104 tests on SBCL 2.6.11.
