@@ -26,6 +26,9 @@ bytes written by a stream writer.
   the values of its body. `(with-output-to-octets (stream) ...)` returns the
   collected bytes on normal exit. Both macros evaluate arguments once,
   allow declarations and close the stream even on a nonlocal exit.
+- The classes `octet-input-stream` and `octet-output-stream` are exported for
+  type dispatch (0.5.0): `(defmethod foo ((s stack-buffer:octet-input-stream)) …)`.
+  Reading the input stream never waits, so a method may read in bulk.
 - Use ordinary binary stream operations and conditions. Reading past the
   end signals `end-of-file` unless the caller provides an EOF value with
   `eof-error-p` false. No new condition or restart is needed.
