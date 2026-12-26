@@ -1,6 +1,6 @@
 # CSS: css-protocol, css-backend-lass, engels (H4h-0b)
 
-**Status:** **published**: `css-protocol` OCI **0.1.0**, `css-backend-lass` **0.1.0**, `engels` **0.2.2**. This is slice group **H4h-0b** (the canvas theme) of [canvas.md](canvas.md).
+**Status:** **published**: `css-protocol` OCI **0.1.0**, `css-backend-lass` **0.1.0**, `engels` **0.2.3**. This is slice group **H4h-0b** (the canvas theme) of [canvas.md](canvas.md).
 
 These libraries give the stack a CSS model it can test and transform, a way to write stylesheets as Lisp S-expressions, and a default classless theme.
 
