@@ -252,7 +252,7 @@
   ("capability-protocol" "0.6.0")
   ("cl-stack-llm-tui" "0.1.1")
   ;; Agents / Demiurge / knowledge-source runtime
-  ("demiurge" "0.4.3")
+  ("demiurge" "0.4.4")
   ("eval-protocol" "0.3.3")
   ("task-protocol" "0.7.0")
   ("task-backend-sql" "0.3.1")
