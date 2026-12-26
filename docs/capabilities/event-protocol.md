@@ -1,7 +1,7 @@
 # event-protocol (wave-1)
 
 **Issues:** [#2](https://github.com/egao1980/cl-stack/issues/2) · [#13](https://github.com/egao1980/cl-stack/issues/13) · [#14](https://github.com/egao1980/cl-stack/issues/14)  
-**Pinned versions (2026-12-18)** `event-protocol` **0.8.0**, `event-backend-libuv` **0.2.13**, `event-backend-libev` **0.2.7**, `event-backend-nio` **0.1.4**.
+**Pinned versions (2026-12-26)** `event-protocol` **0.9.0**, `event-backend-libuv` **0.2.16**, `event-backend-libev` **0.2.8**, `event-backend-nio` **0.1.5**.
 **Status:** the brief is locked. `#15`–`#17` are done: the libuv and libev backends, their OCI overlays and a clean-container smoke test. The `#18` conformance suite lives in this repo and runs in backend CI.
 
 `event-protocol` is the event loop of the stack, and the loop is pluggable, in the way asyncio policies and the NIO `SelectorProvider` are. Applications get one async interface. Several native backends sit behind it.
@@ -164,7 +164,30 @@ This is structured concurrency: a group of tasks that start together, finish tog
 ;; THUNK off the loop thread. CALLBACK/ERROR-CALLBACK on LOOP via wake-call.
 ;; :executor = function of one thunk (hop-off runner), or NIL → backend default.
 ;; Protocol has no pool type. Backends typically plug in cl-stack-executors.
+(defun submitted-work-p (loop))               ; 0.9.0: for a backend's idle check
 ```
+
+### When `run` returns
+
+With `:stop-when-idle t` (the default), `run` returns on `stop` or when the loop
+is idle. With `nil`, only `stop` ends it. A loop is idle when none of these are
+left (0.9.0, [event-protocol#54](https://github.com/egao1980/event-protocol/issues/54)):
+
+- a deferred function, a timer or an IO handle that is not canceled
+- a queued `wake-call`
+- a `submit` task: until its thunk has finished, normally or by an error, and
+  its callback has run
+
+| Case | What happens |
+|------|--------------|
+| The thunk signals an error | `:error-callback` gets it on the loop. Without one it is a warning on the worker thread. The task is done either way |
+| A callback submits more work | That work counts too |
+| `stop` with work outstanding | `run` returns without waiting. The thunk runs on, and its callback is kept for the next `run`. `close-event-loop` drops it |
+| The thunk never returns | A default `run` goes on. This is intended; use `stop` |
+| The `:executor` signals before it ran the task | The task was refused and is not waited for |
+
+An `:executor` must run every task it takes. All three backends pass the same
+conformance tests for this (`tests/conformance/idle.lisp`).
 
 A facade (`cl-stack/event`, later) will wrap these with keywords and promises.
 The names that have shipped are on `event-protocol`: `with-event-loop-var`, `sleep*`, `defer`, `cancel`.

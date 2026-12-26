@@ -364,10 +364,10 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `protobuf-protocol` | **0.5.0** | serdes `:protobuf` + proto3 JSON / WKT |
 | `protobuf-backend-cl-protobufs` | **0.6.0** | default protobuf backend. 0.6.0: `.proto` messages only in packages the backend made (`*define-into-packages*` for others); encode/decode/schema errors keep their cause |
 | `cl-protobufs` | **2.0.6** | egao1980 fork of qitab/cl-protobufs, synced with upstream master 5d5664b (cl-stack#859). Fork adds OCI packaging with native `protoc` overlays, bounded decoding (`decode-error` on truncated data), gRPC streaming hooks; passes on SBCL, CCL, ECL, ABCL |
-| `event-protocol` | **0.8.1** | The [default event backend](capabilities/event-protocol.md#backend-selection-dx) lets `run-promise` and `await` open a temporary loop. Event-loop generics (`wake-call` / `submit` / `close-event-loop`). Cancel tokens (`make-cancel-token`, `request-cancel`, `on-cancel`, `:timeout` → `event-timeout`). `event-protocol/promises`: `await` a promise, `gather`, `run-promise` (asyncio.run shape), task groups (`with-task-group`, `spawn-task`, `task-group-error`; asyncio.TaskGroup shape) Promises settled from any thread (0.6.0): `make-promise` (resolve / reject from any thread, `on-cancel`), `wait-promise` (block without driving a loop), `request-cancel-on-loop`, `promise-state`; `on-settled` (0.7.0) |
-| `event-backend-libuv` | **0.2.15** | 0.2.15: a default `run` waits for work given to `submit`, so its callback runs. Takes precedence when loaded, even after another backend. Default (Windows-primary). libuv 1.53.0. darwin/amd64 overlay: Intel Macs and x86_64 Lisps under Rosetta (Roswell `ccl-bin` 1.13) get libuv and the async HTTP backend instead of dexador (0.2.10, event-backend-libuv#36). Per-loop submit pool. The wake queue is atomic on every Lisp; off SBCL a `wake-call` from another thread could be lost (0.2.9, python-backend-cffi#48). `wake` / `wake-call` from other threads cannot race `close-event-loop`, and a late one signals `event-loop-error` (event-backend-libuv#33, 0.2.5). `close-event-loop` does not wait for a running submit thunk, its late result is dropped (0.2.4) |
-| `event-backend-libev` | **0.2.7** | Registers a fallback on Unix. Unix second backend. Per-loop submit pool. The wake queue is atomic on every Lisp (0.2.5, as libuv 0.2.9). One callback table per loop, so loops on several threads keep their own callbacks (0.2.3, http-backend-async#108) |
-| `event-backend-nio` | **0.1.4** | Registers a fallback on ABCL. ABCL / JVM NIO. Binds `*event-loop*` in `run` |
+| `event-protocol` | **0.9.0** | 0.9.0: a default `run` waits for queued `wake-call`s and for `submit` tasks and their callbacks, on every backend ([when `run` returns](capabilities/event-protocol.md#when-run-returns)). The [default event backend](capabilities/event-protocol.md#backend-selection-dx) lets `run-promise` and `await` open a temporary loop. Event-loop generics (`wake-call` / `submit` / `close-event-loop`). Cancel tokens (`make-cancel-token`, `request-cancel`, `on-cancel`, `:timeout` → `event-timeout`). `event-protocol/promises`: `await` a promise, `gather`, `run-promise` (asyncio.run shape), task groups (`with-task-group`, `spawn-task`, `task-group-error`; asyncio.TaskGroup shape) Promises settled from any thread (0.6.0): `make-promise` (resolve / reject from any thread, `on-cancel`), `wait-promise` (block without driving a loop), `request-cancel-on-loop`, `promise-state`; `on-settled` (0.7.0) |
+| `event-backend-libuv` | **0.2.16** | 0.2.15: a default `run` waits for work given to `submit`, so its callback runs; 0.2.16: also after an `:executor` that signalled. Takes precedence when loaded, even after another backend. Default (Windows-primary). libuv 1.53.0. darwin/amd64 overlay: Intel Macs and x86_64 Lisps under Rosetta (Roswell `ccl-bin` 1.13) get libuv and the async HTTP backend instead of dexador (0.2.10, event-backend-libuv#36). Per-loop submit pool. The wake queue is atomic on every Lisp; off SBCL a `wake-call` from another thread could be lost (0.2.9, python-backend-cffi#48). `wake` / `wake-call` from other threads cannot race `close-event-loop`, and a late one signals `event-loop-error` (event-backend-libuv#33, 0.2.5). `close-event-loop` does not wait for a running submit thunk, its late result is dropped (0.2.4) |
+| `event-backend-libev` | **0.2.8** | 0.2.8: a default `run` waits for `submit` tasks and queued `wake-call`s. Registers a fallback on Unix. Unix second backend. Per-loop submit pool. The wake queue is atomic on every Lisp (0.2.5, as libuv 0.2.9). One callback table per loop, so loops on several threads keep their own callbacks (0.2.3, http-backend-async#108) |
+| `event-backend-nio` | **0.1.5** | 0.1.5: a default `run` waits for `submit` tasks. Registers a fallback on ABCL. ABCL / JVM NIO. Binds `*event-loop*` in `run` |
 | `cl-stack-executors` | **0.2.1** | BT pools backends *may* plug into `submit`. Futures and `pmap` (0.2.0) |
 | `cffi` | **0.24.1.99.1** | egao1980/cffi fork again: cffi/cffi master `c7433c0` + the Miser port (cffi/cffi#447), dropped when that merges (cl-stack-systems#159). Has the CCL/macOS symbol lookup fix (cffi/cffi#444) and the ABCL vector data fix (cffi/cffi#446) |
 | `asdf-native` | **0.3.4** | `(:native-library "foo")` ASDF component: natives load at ASDF load by absolute path (env override → `native/` overlay → `lib/<os>-<arch>/`). cl-repo derives overlays from it · [overlays](overlays.md) |
@@ -408,7 +408,7 @@ The channel and pin-file format is described in [pins.md](pins.md). The overlay 
 ```lisp
 (cl-repo:load-system "http-protocol" :version "0.13.0")
 (cl-repo:load-system "http-backend-async" :version "0.7.0")
-(cl-repo:load-system "event-backend-libuv" :version "0.2.12")
+(cl-repo:load-system "event-backend-libuv" :version "0.2.16")
 
 (setf http-backend-async:*event-backend-maker*
       (lambda () (event-backend-libuv:make-libuv-backend)))
@@ -507,7 +507,7 @@ The live gates are `HTTP_ASYNC_WS_H2_LIVE=1` and `WINHTTP_WS_LIVE=1` (or `featur
 
 ```lisp
 (cl-repo:load-system "event-protocol" :version "0.7.3")
-(cl-repo:load-system "event-backend-libuv" :version "0.2.12")
+(cl-repo:load-system "event-backend-libuv" :version "0.2.16")
 
 (let* ((eb (event-backend-libuv:make-libuv-backend))
        (el (event-protocol:make-event-loop eb)))
