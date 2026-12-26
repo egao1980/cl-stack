@@ -4590,6 +4590,278 @@ Published 2026-12-25: `canvas-protocol` 0.12.0 (draw lists, text measurement, re
 - **For UI3** ([cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238)): no shape edge is antialiased on this surface (lay out on whole pixels; text is antialiased); a window that closes within five frames of a translucent group dies with the process (cl-stack-impeller#4: fix there before UI3 ships a window); an image keeps at most 32 cut-outs, so an atlas with more sprites a frame uploads again each frame; the straight-alpha image costs as much as the draw, so record from `render-draw-list-pixels` when speed matters; a renderer's own refusals come after the declared ones (canvas-protocol#57).
 - **Demo:** [ui-impeller-canvas](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-canvas), with a 32 s video of eight scenes drawn through the backend.
 
+### UI3 contract, the core (`ui-backend-rendered`)
+
+**Contract (slice UI3, run A, 2026-12-26; written before the code, sealed when the solve starts; [cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238)).** The native-free half of the self-drawn backend: a ui run becomes one canvas draw list, and pointer and key events become the program's events. No window, no GPU, no thread of its own. Run B ("UI3 contract, the window") puts it into an SDL3 window drawn by canvas-backend-impeller. The two are released together as `ui-backend-impeller` 0.1.0.
+
+The owner's words that bind the slice: "Impeller - there's a new look in canvas - check that or mimic zed"; "Keep native free core in impeller for now but check if it can be reused in IUP - then extract it to ui-backend-rendered"; "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"; "look and text input first"; "when creating UI demos we need to record them", "as videos". Everything else here is *lane*. It fills [Self-drawn backend on Impeller (UI)](#self-drawn-backend-on-impeller-ui) and rules 1 to 7 of "The look and the core's home" below.
+
+| | |
+|---|---|
+| Repository | `egao1980/ui-backend-impeller` |
+| System, package | `ui-backend-impeller/core`, `ui-backend-rendered`; tests `ui-backend-impeller/core/tests` |
+| Needs | ui-protocol 0.10.0, canvas-protocol 0.14.0, ui-layout 0.2.0, logic-protocol 0.9.0, logic-backend-datalog 0.8.1, bordeaux-threads 0.9.4 |
+| Never below it | cl-stack-impeller, cl-stack-sdl3, canvas-backend-impeller, an IUP system. cffi is reachable already through canvas-protocol (mime-protocol, secrets-protocol); the core adds no second way to it |
+| Specification as code | `src/core/rules.lisp` (the rule set) and `src/core/vocabulary.lisp` (node part to theme component). Written for real; everything else in `src/core/` is a stub |
+
+Nicknames used below: `ui` ui-protocol, `canvas` canvas-protocol, `layout` ui-layout.
+
+#### API
+
+54 exports. Every function that takes a run belongs to the UI thread: elsewhere it signals `ui:ui-wrong-thread` with the function's name as the operation.
+
+| Name | Does |
+|------|------|
+| `rendered-backend` | class, a `ui:ui-backend`. The native backend is a subclass |
+| `(make-rendered-backend &key host measurer theme scheme scale width height rules clock images)` | HOST: a `rendered-host`, default a plain one. MEASURER: default `canvas:make-fixed-measurer`. THEME, SCHEME (`:light` `:dark`), SCALE: default what the host says. WIDTH, HEIGHT: the window in units; NIL takes the shown window's `:width` and `:height`, else its content's natural size. RULES: default `(rendered-rules)`. CLOCK: `:real` (default) or `:virtual`. IMAGES: a function from an asset name to a source `canvas:draw-image` takes, or NIL. A wrong value is a `type-error`; a bad rule is logic-protocol's error with its restart `drop-rule` |
+| `rendered-backend-host` `-measurer` `-theme` `-scheme` `-scale` `-width` `-height` `-rules` | readers |
+| `(rendered-input run event)` | takes one event, answers the list of events the run took, `(KEY-PATH EVENT . PAYLOAD)` each |
+| `(rendered-explain run event)` | what EVENT would do and why; does nothing. A plist: `:intent (RANK ACTION KEY-PATH)` or NIL, `:proof` (logic-protocol's proof), and with no intent `:blocked`, rows `(:off PROOF)` `(:hidden PROOF)` `(:modal PROOF)` that apply to the target. The app is key path NIL |
+| `(rendered-draw-list run &optional window)` | the picture of the window (default: the one shown), a valid draw list in units, back to front. The host gives it to `canvas:render-draw-list` |
+| `(rendered-damage run)` | the rectangles changed since the last call, and forgets them. May be too large, never too small |
+| `(rendered-counts run)` | a plist of counters that only grow: `:pictures` (node pictures built), `:layouts` (layouts solved), `:programs` (rule programs run) |
+| `(rendered-rectangle run key-path &optional (part :self) index)` | `(X Y WIDTH HEIGHT)` in the window, scrolling applied, not clipped; NIL when it is not shown |
+| `(rendered-node-at run x y)` | the key path of the deepest node there, or NIL |
+| `(rendered-window run)` `(rendered-surface run)` | key path of the window shown; of the surface on top |
+| `(rendered-focus run)` `(rendered-focus-order run)` `(rendered-hover run)` | key path, list of key paths, key path |
+| `(rendered-cursor run)` | `:default` `:pointer` `:text` `:resize-horizontal` `:resize-vertical` |
+| `(rendered-text-selection run key-path)` | `(ANCHOR . CARET)`, string indices |
+| `(rendered-scroll run key-path)` | `(X Y)`, the offset of a viewport |
+| `(rendered-layout-report run)` | NIL, or what ui-layout reported about a layout with no solution |
+| `(rendered-snapshot run)` | the native tree in the shape of the headless `ui-snapshot` |
+| `draw-context` `(make-draw-context &key theme scheme measurer scale images)` `draw-context-…` | what a widget is drawn with; the defaults as above |
+| `(draw-widget kind props states rectangle context)` | generic on KIND: one widget to a draw list. No run, no tree, no window |
+| `(widget-size kind props states context &optional width)` | generic: natural width and height, two values; WIDTH is the room a text may wrap in |
+| `(widget-parts kind props states rectangle context)` | generic: rows `(PART INDEX RECTANGLE)`. Hit testing uses it |
+| `(widget-theme kind props states &optional (part :self))` | component, variant (`:base` for none), theme states: three values. PART is a name or `(NAME INDEX)` |
+| `(widget-kind class)` | the keyword of a node class name (`:button`), also for the canvas class of the same name; NIL for anything else |
+| `(rendered-widgets)` | the table `(KIND SUPPORT (PART COMPONENT [VARIANT])…)`; SUPPORT is `:drawn` `:partial` `:refused` |
+| `(rendered-rules)` | a fresh list of the default rules |
+
+PROPS is a plist as `ui:ui-node-props` gives it. Children that are rows are given as data: `:options ((KEY . LABEL) …)` to `listbox` and `combobox`, `:items ((LABEL LEVEL EXPANDED) …)` to `tree`. Conditions: `type-error` for a malformed argument, and those of ui-protocol, canvas-protocol and logic-protocol. No new class.
+
+**The host.** `rendered-host` is a class with a default for everything, so a host states only what it has.
+
+| Generic function | Default |
+|------------------|---------|
+| `(host-capabilities host)` | NIL. A list of `:redraw :cursor :clipboard :input-method :appearance` |
+| `(host-request-redraw host x y width height)` | nothing |
+| `(host-set-cursor host shape)` | nothing. Called when the shape changes, not on every move |
+| `(host-clipboard-text host)`, `(setf …)` | a string kept in the host; NIL at first |
+| `(host-scale-factor host)` | 1 |
+| `(host-appearance host)` | `:light` |
+| `(host-theme host)` | `canvas:*default-theme*` |
+| `(host-place-input-method host x y width height)` | nothing. The caret's rectangle, when it moves |
+
+`recording-host`, `(make-recording-host &key scale appearance theme)`, `(recording-host-calls host)`, `(reset-recording-host host)`: a host with every ability that records `(:redraw X Y W H)`, `(:cursor SHAPE)`, `(:clipboard TEXT)`, `(:input-method X Y W H)`, oldest first. It is for tests and for an IUP host.
+
+#### Input
+
+An event is a list. Coordinates are units of the window. A malformed one is a `type-error`.
+
+| Event | Keys |
+|-------|------|
+| `:pointer-down` `:pointer-up` | `:x :y :button` (`:left` `:middle` `:right`) `:modifiers` `:clicks` (1, 2, 3) |
+| `:pointer-move` | `:x :y :modifiers` |
+| `:pointer-leave` | |
+| `:wheel` | `:x :y :dx :dy`, in units; a positive `:dy` shows what is further down |
+| `:key` | `:chord` (a `canvas:key-chord-p` string) `:action` (`:press`, the default, or `:repeat`) |
+| `:text` | `:text`; accepted, no effect before UI4 |
+| `:composition` | `:text :start :length`; kept, no effect before UI4 |
+| `:window-focus` | `:focused` |
+| `:resize` | `:width :height`, greater than 0. The window's `:resize`, unless the size is the same |
+| `:scale` | `:scale`, greater than 0 |
+| `:appearance` | `:appearance`; the host's theme is read again. The view fact `:scheme` changes |
+| `:close` | the window's `:close` |
+
+**Gestures.** The rules judge gestures, not raw events. A left `:pointer-down` is `:press`; with `:clicks` 2 also `:double`, with 3 `:triple`; a right one is `:context`. A `:pointer-up` on the part that was pressed is `:click`. After a double or triple press the release is no click. A move is `:move`, or `:drag` once the pointer has left the pressed node of a drag source; the release is then `:drop`. `rendered-explain` judges `:pointer-down` as the press and `:pointer-up` as the click.
+
+A move that stays in the same part of the same node, with no drag, does not run the rule program.
+
+#### Rules
+
+`src/core/rules.lisp` is the text; this is how to read it. The facts are listed at its head: the tree, what is enabled, visible, open, focused, scrollable, captured, and the one event being judged. The answer is `(:intent RANK ACTION HANDLE)`; **the lowest rank is performed**, nothing else. Extend it through `:rules`: `(append (rendered-rules) '((logic:rule (:intent 12 :click ?h) :- (:key "F2") (:focus ?h) (:node ?h :button))))`.
+
+| Rank | What |
+|------|------|
+| 10 | Escape lets go of a drag |
+| 14 | along a menu bar while one of its menus is open |
+| 15 | a press outside an open menu, option list or `:dismiss :any` surface closes it, and does nothing else |
+| 19 | the open option list of the focused node |
+| 20 | keys of the focused node; gestures on a part |
+| 22 | a context menu (right button, Shift+F10) |
+| 25, 26 | keys of the surface on top; Escape closes the front dialog or popover unless `:dismiss :none` |
+| 30 | the shortcut of a menu item, its menu closed or not; not under a modal surface, not while typing |
+| 40 | a chord the program subscribed to |
+| 45, 46 | scrolling: the focused node's viewport, else the surface's |
+| 50 | Tab, Shift+Tab; F6, Shift+F6, F10 unless a surface is modal |
+| 60 | `:edit`: a key a text field would take. It has no effect before UI4 |
+
+**Surfaces**, by rank: the window 10, a modal dialog 20, a file chooser 30, an alert 40, an open menu 50. The one on top takes the keys and traps the focus. A popover and a dialog with `:modal nil` float: drawn over the window, not surfaces. An absent `:dismiss` counts as its default (`dialog` `:request`, `popover` `:any`).
+
+**What an action sends.** ROW is the row cursor of a list, OPTION the highlighted option.
+
+| Action | Event and payload |
+|--------|-------------------|
+| `:click` | `:click`; on a submit button the form's `:submit`, as below; a menu item closes its menu |
+| `:check` | `:change` the opposite; from `:mixed`, T |
+| `:toggle`, `:toggle-row`, `:expand`, `:collapse` | `:toggle` T or NIL of the details or tree item. ArrowRight on an open item goes to its first child, ArrowLeft on a closed one to its parent |
+| `:option-next` `-previous`, `:choose-option` | `:change` the value; an option's key for a combobox. No wrap; at the end nothing. While a list is open the arrows only move OPTION |
+| `:step-up` `-down`, `:value-first` `-last` | `:change`: a slider a number, a number field a string, a date field `YYYY-MM-DD` one day on, a split its position by one percent. Held to `:min` and `:max`; no change, no event |
+| `:grab` | holds the pointer: a slider sends `:change` for each new step (a press on the track jumps there first), a split for each new percent, a scroll thumb scrolls |
+| `:select-tab`, `:tab-next` … | `:select` the tab's key. No wrap |
+| `:row-…`, `:column-…` | move ROW, or the column cursor of a table; no event |
+| `:select`, `:extend-…`, `:select-all` | `:select` the whole new list. `:single`: the row. `:multiple`: a plain click selects one, Space or Ctrl+click toggles one, Shift extends. A table with mode `:none` sends nothing |
+| `:activate` | `:activate` the row's index (table), key (listbox) or key path from the tree |
+| `:sort` | `:sort` the column's name, `-NAME` when it is sorted that way already; only sortable columns |
+| `:page-next` `-previous` | `:page` the number, inside the page count |
+| `:submit` | the field's `:submit` value if it has a handler, else its form's `:submit` with the values: `(:name "Ada" :news "on")`, as ui-protocol's other backends |
+| `:dismiss`, `:button-next` … | `:button LABEL` of an alert; with no buttons one `OK`, which sends `:close` |
+| `:choose`, `:cancel` | `:choose (PATH)` unless the path is empty; `:cancel` |
+| `:close` | `:close`. The program removes the node |
+| `:open-menu`, `:menu-bar`, `:context-menu` | opens it; its first enabled item gets the focus. `:open` with the node's key path from a context menu only |
+| `:drag`, `:drop` | `:drop PAYLOAD POSITION KEY` on the drop target, as the UN contract has it |
+| `:caret`, `:select-word`, `:select-line`, `:caret-…`, `:extend-…`, `:select-text` | move the caret or the selection; no event. The caret goes to the nearest gap between characters |
+| `:copy` | the selected text to the clipboard; never of a secret field |
+| `:scroll-…`, `:page-track` | the offset. A line is one text line (20), a page the viewport less a line |
+
+The core changes its own native state first and sends the event then, as ui-protocol asks. A value the program holds comes back with the next commit when the program does not follow.
+
+#### Drawing
+
+1. **Only the theme.** Colours, sizes, weights and radii come from `canvas:component-style` and `canvas:theme-value`; its answers are kept per theme. `src/core/` holds no colour and no number but 0, 1, 2, 4, halves, quarters, 100 and 255. `rules.lisp`, `vocabulary.lisp` and `values.lisp` (dates and typed numbers) are exempt and name nothing of canvas-protocol.
+2. **The grid.** A metric is rounded to 1/scale, half up, and is at least one step when it is not 0. Natural sizes are rounded up to it. Font sizes and radii are not rounded. All numbers are rationals.
+3. **Order of one part.** Soft ring (the frame grown by `:ring-width`, radius grown as much), shadows (the last of the token first, blur halved), background, border, content, focus outline. A part's outline comes right after that part.
+4. **Frames.** `draw-rounded-rect`, or `draw-rect` for radius 0. A radius is held to half the shorter side. A border is a stroke of `:line-width` inside the rectangle: inset by half its width, radius less by half. An outline of width W and offset O is a stroke on the rectangle grown by O + W/2, radius grown as much.
+5. **Text** has the line height of the component's `:leading`, else the token `:leading`, and stands in the middle of its room, rounded half up. A text wider than its room is clipped to it (`save`, `clip-rect`, `restore`). A `text` node and an alert's message wrap instead.
+6. **States.** `:hover` `:pressed` `:focused` are T for the whole node or `(PART INDEX)`. `:selected` `:invalid` `:read-only` and a disabled ancestor (`:disabled`) follow from props and tree. `:opacity` puts the widget into one layer; `:busy` does the same with the disabled opacity, once when both hold. `:brightness` multiplies the three colour channels, half up, at most 255.
+7. **Focus** shows only when it came by a key or an agent; in a text field always. The caret is `:line-width` wide and `:fg`; the selection is behind the text.
+8. **Check mark:** the path (1/4, 1/2) (1/2, 3/4) (3/4, 1/4) of the box, round caps and joins. A mixed box is a bar in the middle. Radio: a dot of `:check-dot`.
+9. **Memory.** A node's picture is kept for the same props, states, rectangle, theme, scheme and scale. A commit that changes one label builds one picture.
+
+Other states a caller may give: `:caret N`, `:selection (START . END)`, `:scroll (X Y)`, `:open`, `:option N`, `:label-width N` (the label stands beside, in a form), `:toolbar`, `:primary`.
+
+#### The widgets
+
+Metrics are token names; the numbers in brackets are the default theme's. L is the width of the label. "Field" means: label line (`:text-s`, 18), `:gap-xs`, control, and with `:error` or `:description` `:gap-xs` and a hint line (18). Its width is the larger of the label and 4 × `:control` (112).
+
+| Kind | Component, variant | Parts and picture | Natural size |
+|------|--------------------|-------------------|--------------|
+| `window` | `page` | background; `:track` `:scroll-thumb` | its props, else its content |
+| `text` | `text` | wrapped lines | the text (line 20) |
+| `heading` | `heading` `:h1`–`:h4` | one text | the text (23, 20, 17, 16) |
+| `button` | `button`; `toolbar-button` in a toolbar | frame, label in the middle | L + padding + 2 lines × `:control` (28) |
+| `submit-button` | `button` `:primary` | as a button | as a button |
+| `link` | `link` | text with the component's decoration | the text |
+| `checkbox`, `switch` | `checkbox`; `label` `:check` | `:box` (15), `:label` after `:gap-m` | 15 + 8 + L × 20 |
+| `radio-group` | `fieldset`, `legend`, `radio` | frame; `:legend` as the first line inside; `:option` N with its `:box`, `:gap-card` apart | frame, padding and the widest option |
+| `slider` | `slider` | field with `:control`: track `:height` (6), filled to the thumb's middle; `:thumb` (14) | field, control 14 high |
+| `progress` | `progress` | field with `:control`: track, filled part. No value: a third of the track, at its start | field, control 6 high |
+| `text-input` | `field` | field; `:text` inside the padding. Placeholder when empty | field, control 28 |
+| `textarea` | `field` `:multi-line` | as above, wrapped lines, scroll bar | control `:rows` × 20 + padding + 2 (74 for 3) |
+| `number-input`, `date-input` | `field`; arrows `field` `:select` | field; `:up` and `:down` halve the last `:arrow-room` (28) | field |
+| `select-input`, `combobox` | `field` `:select`; list `menu`, `menu-item` | field, `:arrow`; open: `:list` under the control, as wide, with `:option` N | field |
+| `listbox` | `table`, `table-row` | frame, `:row` N (24), scroll bar | widest row; all rows + 2 |
+| `tree` | `tree-item` | `:row` N (24), `:indent` a level, `:toggle` triangle (`:arrow`); no frame | as a listbox, no frame |
+| `table` | `table`, `table-header`, `table-row`, `table-cell`, `table-caption`, `pager` | `:caption`, frame, `:header` N (30, sort arrow), `:row` N (33) with `:cell`s, `:pager` with `:previous` and `:next` | columns at their widest cell |
+| `kv-list` | `pair-key`, `text` | two columns, `:gap-pair` apart, rows `:gap-xs` apart | the widest of each |
+| `code-block` | `code` `:block` | frame, lines (19) in `:font-mono`, scroll bar | the lines + padding + 2 |
+| `badge` | `badge` + status | pill with its text | L + 14 × `:badge` (18) |
+| `separator` | `separator`; `:menu` in a menu | a line between two margins | 0 × 25; 9 in a menu |
+| `card` | `card`, `heading` `:h3`, `card-footer` | frame, `:title`, `:gap-card`, content, `:footer` | content and frame |
+| `fieldset` | `fieldset`, `legend` | frame, `:legend` as the first line inside, content | content and frame |
+| `details` | `details`, `summary` | frame, `:summary` with a triangle; open: the content | closed 38 high |
+| `tabs` | `tab-strip`, `tab`, `tab-panel` | `:tab` N (30) `:gap-tab` apart, a line; a bar of `:tab-line` under the active one; `:pane` | strip 31, 12, the pane |
+| `split` | `split`, `pane`, `divider` | frame over the edges, `:first`, `:divider` (3), `:second` | the panes |
+| `scroll` | `label` | `:label`, content, scroll bar | its content |
+| `toolbar`, `status-bar`, `item-list` | `toolbar`, `status`, `text` | a row; a row; `:marker` in a column of `:indent` | the children |
+| `stack`, `grid`, `form`, `collection` | none | nothing | the children |
+| `image` | none; `:line` for the box | the picture IMAGES gives, else the alt text in a framed box | its props, else the alt text |
+| `icon` | `icon` | the picture IMAGES gives, 5/4 of the text size; else its label, else its name, as text | the text |
+| `chart` | canvas-protocol's | `canvas:chart-draw-list` at the rectangle's size, moved to its place | its props |
+| `menu-bar`, `menu` | `menu-bar`, `menu`, `menu-item` | a line below, titles; open: `:list` under the title | 33 high; items, `:pad-menu`, 2 lines |
+| `menu-item` | `menu-item`, `text` `:muted` | mark when `:checked`, label, `:shortcut` at the right end | L + padding, + `:gap-l` + shortcut × 28 |
+| `popover` | `menu` | frame, shadow, content | its content |
+| `dialog` | `dialog`, `heading` `:h2` | shade over the window, frame, shadow, `:title`, content | below |
+| `alert` | `alert` + kind | as a dialog: `:title` (none: the kind), `:gap-m`, wrapped `:message` with `:message-gap` below, `:gap-m`, `:button` N at the right end, the first one primary | (127 × 124) for "Delete", "Sure?", Yes, No |
+| `file-chooser` | `dialog`, `field`, `button` | `:title` (none: the mode), `:control` with the path (at first `:directory`), `:cancel`, `:choose` | as a dialog |
+| tooltip of any node | `menu`, `hint` | after half a second of rest, by the backend's clock; gone at a press, a key or when the pointer leaves the node | its text |
+
+**Keys and pointer** of a kind are the rows of `+bindings+` and `+pointer-bindings+`; the action table above says what each does.
+
+**Drawn, partial, refused.** Partial: `text-input` `textarea` `number-input` `date-input` `combobox` `file-chooser` (no typing before UI4), `image` and `icon` (only what IMAGES gives), `chart` (a picture, no pointer). Refused: `drawing-view`, `tray`, and raw HTML: `ui:backend-supports-p` is NIL and `ui:ui-unsupported-node` is signalled with ui-protocol's restarts; the placeholder is a text with the class's name. ui-protocol 0.10.0 has no class `constrained`, so there is nothing to refuse.
+
+#### Geometry
+
+One `layout:layout-tree` a window, updated in place, with `:grid (/ scale)`. Metrics reach it already rounded.
+
+- The window: the menu bar on top, then the content in `:pad-page` (20), children `:gap` (12) apart. A button, submit button, checkbox, switch, badge, link, icon and image keep their natural width at the start of a column; everything else takes the full width.
+- **What fills the window:** the first direct `scroll` or `split` child, or an only child that scrolls by itself. Any other scroller is at most half the viewport high.
+- A `stack` has its prop's gap: `:none` 0, `:s` 6, `:m` 12, `:l` 24. In a row, children have their natural width and stand at the bottom; a `text` stands in the middle.
+- A `form`: labels in a column as wide as the widest, at most half the row; `:gap-pair` (16); the controls. Rows `:gap` apart. A node's rectangle is its whole row. A checkbox stands in the control column.
+- Rows of a `table`, `listbox`, `tree` and lines of a `code-block` are no layout boxes: equal heights, places by arithmetic, only what shows is drawn. Table columns get their widest cell plus an equal share of the rest, edges on the grid; with too little room they shrink in proportion.
+- A popover, menu, option list and tooltip stand under their anchor at its left edge (a popover `:gap-xs` below), above it when there is no room, and inside the window. A dialog, alert and chooser are in the middle: the larger of their natural width and half the window's, at most the window less twice `:pad-page`.
+- **No solution:** the last rectangles stay, `rendered-layout-report` says why. Nothing is signalled.
+
+**Scrolling.** The window's content, `scroll`, `table`, `listbox`, `tree`, `code-block`, `textarea` and `dialog`, when they do not fit. The bar is inside the right edge, as wide as `:bar` (6); thumb height viewport² / content, at least `:thumb`; the track in `:hover`, the thumb in `:line-strong`, radius `:radius-full`. A press on the track moves a page. The focus is brought into view by the smallest move. The offset is a restoration entry `(KEY-PATH :scroll (X Y))`, reported with `ui:ui-report-restoration` and set by `ui:backend-view-restoration`.
+
+**Facts for `choose`.** View facts of `:display`: `:width` `:height` (integers), `:scheme`, `:scale`. Node facts `:width` and `:height` (integers, rounded down) only for the parent of a `choose` that `ui:ui-choices` says depends on one. Both are queued through `ui:ui-call`, never set inside a commit.
+
+#### Focus, agents, time
+
+- Tab order is tree order over the kinds in `+focus-kinds+`, a resizable split, and an alert or chooser itself. The first one has the focus at the start. A surface that closes gives the focus back; when that node is gone, the first one gets it.
+- One window shows at a time. F6 goes to the next and wraps; capability `:multiple-windows t`. Absent: `:capture` (run B), `:tray`, `:native-alert`, `:native-file-dialog`, `:raw-html`.
+- `ui-tree`, `ui-act`, `ui-find` and `ui-wait-for` work unchanged. `backend-perform` changes the native state and dispatches, as input does; report, messages and tree equal the headless backend's.
+- A field with `:a11y (:secret t)` draws one bullet (U+2022) a character. Its text is in no draw list and is not copied.
+- `:virtual` starts at 0 and moves only in `backend-wait`; `:real` is seconds. The tooltip's delay is a timer of `backend-schedule`.
+
+#### Gaps found in other libraries
+
+| Where | What is missing | What the core does |
+|-------|-----------------|--------------------|
+| canvas-protocol, theme | facts for a scroll bar, popover, tooltip, the caret, a listbox row, busy, a menu's shortcut text, the check mark's shape, up and down arrows, a dialog's close control | takes the facts named above; draws no close control |
+| canvas-protocol, theme | tokens for widths the stylesheet writes out: dialog 26rem, menu, field | natural widths, half the window |
+| canvas-protocol, text styles | letter spacing: `:tracking` and `:tracking-header` cannot be drawn; no upper case for table headers | leaves both out |
+| canvas-protocol | it reaches cffi: canvas-protocol, mime-protocol, secrets-protocol, cffi | nothing; "no cffi below the core" cannot hold |
+| canvas-protocol | `(canvas:key-chord-p "ContextMenu")` is NIL: no name for that key | Shift+F10 |
+
+#### Tests
+
+Nine files in `tests/core/`, every sealed name exported from its owner.
+
+| File | Holds |
+|------|-------|
+| `closure-test` | what is below the core; no number or colour in `src/core/` |
+| `rules-test` | the rule set on facts alone |
+| `theme-test` | the table covers every class; node to component; every value in the pictures of nine gallery programs, light and dark, is a token's; a derived theme changes picture and layout |
+| `draw-test` | exact draw lists of ten leaves in every state, light and dark; natural sizes; parts; the structure of the rest |
+| `layout-test` | exact rectangles at scales 1, 5/4, 3/2 and 2; scrolling; no solution; what is drawn again; node facts |
+| `input-test`, `surface-test` | keys, pointer, text selection; menus, dialogs, popovers, windows, refused nodes |
+| `agent-test` | sixteen actions against headless; secrets; reasons; clocks; the host; threads |
+| `probe-test` | ten gallery programs against headless in a window of 800 × 600 and one of 120 × 60, printed as "N of M programs, K of L commits" |
+
+490 cases: rules 79, closure 5, theme 58, draw 155, layout 29, input 53, surface 62, agent 47, probe 2. On the stubs 405 fail, each with "not implemented". 85 pass, because they hold for what is written for real: the 79 of the rules, the 5 of the closure and the sources, and the one that compares the table with the theme. The seal covers all of `tests/`, `task.md` and this whole file, so run B needs a seal of its own.
+
+**How the numbers were proven** (throwaway code in a live image, not kept). The rule cases ran on the real logic-protocol. The leaves' draw lists were compared with an independent drawing through the real `component-style`: 84 of 89 equal; the other five need `:brightness` and `:read-only`, which that drawing did not have, and were checked against the theme's facts by hand. All of them pass `canvas:validate-draw-list`. The rectangles come from the real ui-layout, except the width of a dialog, the frame of an open menu and the parts of tables, lists and alerts, which are sums of token values printed from the theme. The programs of the tests and the payloads they expect ran on the headless backend. The full golden file for every widget is written by a script from the finished core and frozen after a review of the picture.
+
+#### Decisions (UI3, the core)
+
+| # | Decided | Why |
+|---|---------|-----|
+| 1 | The core never holds a renderer | The host has the target; the core has the picture |
+| 2 | `draw-widget` takes a keyword, not a class | An IUP host has no node; one table serves both |
+| 3 | `widget-parts` is exported and is what hit testing uses | What is drawn and what is hit cannot differ |
+| 4 | The rules judge gestures and parts | One rule table for every widget; the raw events stay in one function |
+| 5 | A press outside a menu or popover does nothing else | A click that closes and also acts surprises |
+| 6 | A legend is the first line inside its frame, not in the border | A border with a hole needs a shape the stylesheet gives to the browser |
+| 7 | Popovers and non-modal dialogs are not surfaces | The window below them stays usable |
+| 8 | A node fact only where a `choose` asks | A fact a commit, for every node, would run the choose rules for nothing |
+| 9 | Table columns are computed directly | One row problem has a closed form; a solver a table is slower and no better |
+| 10 | Numbers are rationals to the draw list | Exact goldens at 5/4 and 3/2 |
+| 11 | Tooltip after half a second | No token for it, and a half is a number the source may hold |
+| 12 | A dialog is half the window wide at least | No token for the stylesheet's 26rem |
+| 13 | `rendered-counts` counts layouts and rule programs too | "Does not run the program" can only be tested by counting |
+
 ### The look and the core's home (2026-12-25)
 
 The owner on questions 4 and 5: "Impeller - there's a new look in canvas - check that or mimic zed. Keep native free core in impeller for now but check if it can be reused in IUP - then extract it to ui-backend-rendered". What follows is the check; the choices marked *lane* are this contract's. Read for it: canvas-protocol at `93b9a15` (0.9.1), ui-backend-iup at `c2c72fd`, cl-stack-iup at `09c26c5`, and IUP's public headers and documentation at the commit cl-stack-iup pins. Nothing was built or run.
