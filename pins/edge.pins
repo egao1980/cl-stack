@@ -62,7 +62,7 @@
   ("ip-protocol" "0.3.0")
   ("arrow-protocol" "0.6.3")
   ("buffer-protocol" "0.4.0")
-  ("encoding-protocol" "0.22.0")
+  ("encoding-protocol" "0.24.0")
   ("binary-protocol" "0.1.3")
   ("mime-protocol" "0.6.0")
   ("mail-protocol" "0.6.1")
@@ -186,7 +186,7 @@
   ("diff-backend-lisp-source" "0.2.2")
   ;; Process / RPC / SSE
   ("process-protocol" "0.18.0")
-  ("process-backend-uiop" "0.5.0")
+  ("process-backend-uiop" "0.8.1")
   ("named-readtables" "0.9")
   ("fset" "2.4.4")
   ("misc-extensions" "4.3.2")
