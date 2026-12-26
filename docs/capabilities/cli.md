@@ -203,6 +203,10 @@ The model the built-in writers read is exported, so a new shell needs no interna
 - Built-in static and dynamic writers use the readers; gold scripts byte-identical.
 - Demo: [cl-stack-demos `harness/cli-completion/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/cli-completion) section 12 (a `:lines` shell defined outside cli-protocol).
 
+### 0.8.1 closest-name (#43)
+
+`(closest-name "lips" '("lisp" "system"))` → `"lisp"`: the name a user most likely meant. The name itself, else the shortest that begins with it, else the fewest edits (a swap counts as one). NIL when nothing is near. cl-repo uses it for unknown options.
+
 ### 0.6.0 dynamic completion (#17)
 
 Values computed at TAB time, as Click's `shell_complete`.
