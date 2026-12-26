@@ -124,6 +124,7 @@ Conditions: `schema-error` → `schema-validation-error` (`schema-validation-err
 
 - **Drafts:** 2020-12 (the default), 2019-09, draft-07, draft-06 and draft-04, picked by `$schema`. It supports `$vocabulary`, `$dynamicRef` / `$recursiveRef`, `unevaluated*`, `$id` / `$anchor` and bundled documents. The meta-schemas ship with the package, so nothing is fetched.
 - **API:** call `compile-validator` once. Then use `valid-instance-p`, `evaluate-instance` (with `:flag`, `:basic` or `:detailed` output) or `validate-instance`. The last one signals `json-schema-validation-error`, which is a `schema-validation-error`.
+- **Emitted definitions** (0.8.0, [schema-protocol-json#46](https://github.com/egao1980/schema-protocol-json/issues/46)): every class has its own key: its downcased name, or `package.name` (then `package.name-2`) when another class in the document has that name.
 - **Refs:** references are looked up through a chain of registries (per call → `*schema-registry*` → meta-schemas). Remote refs are offline by default. `schema-protocol-json/http` adds `make-http-resolver` over http-protocol, with a host allow-list and a size cap.
 - **Untrusted input:** the conditions are `json-schema-ref-cycle`, `json-schema-limit-error` (depth 512) and `json-schema-regex-error`. The restarts are `use-value`, `register-schema` and `continue`.
 - **Regex:** ECMA-262 patterns are translated to cl-ppcre. `\p{…}` goes through unicode-protocol.
