@@ -480,7 +480,7 @@ any backend (headless, webview, IUP)
   - A picture (`ui-capture`) is the display's. What a backend masks in it is in the table "Secrets on screen".
 - **Secrets and views (ui-protocol 0.12.0, [#65](https://github.com/egao1980/ui-protocol/issues/65)).** A password goes from the view it is typed in to the program and never to a view, that one included. The run cannot tell a remote view from a local one, so the rule holds for every attached view; only the backend's own display is exempt, which draws the mask itself.
 
-  | Where | `:value`, `:initial-value`, `:text` of a secret node |
+  | Where | What a secret node must not tell a view (list below) |
   |-------|------------------------------------------------------|
   | `:create` ops (first tree, `:tree` frames, resync) | NIL |
   | `:set` ops (frames, resync, reported values owed to other views) | left out; a `:set` to NIL or `""`, which clears the field, is sent |
@@ -492,13 +492,23 @@ any backend (headless, webview, IUP)
   - What the user typed stays in the view's own field until the program clears it. A program that changes the value to another one tells no view.
   - A node whose `:secret` mark is removed is an ordinary one: the next change of its value is sent, and a new tree has it.
   - A record given to `:restoration` for a node that is not mounted cannot be recognised as a secret until it is.
+  - Since ui-protocol 0.14.0 ([#77](https://github.com/egao1980/ui-protocol/issues/77)) and ui-wire 0.6.0 the rule covers every text, and every node below a secret container:
+    - a field marked itself sends no value and no choice (`:checked`, `:selected`, `:active`); its caption, options, placeholder, description and error are sent, so a person can fill it in;
+    - a field below a secret container sends no caption either; any other secret node sends no text at all;
+    - a node that becomes secret, by its mark or by moving below one, is cleared in the views that had its text. When the mark goes, they are told it again;
+    - agents are not told `:checked` of a secret node (0.13 told it).
+- **Secrets and backends (ui-protocol 0.14.0).** A backend asks the run and does not read the mark itself:
+  - `(ui-node-secrecy run handle)` → `:own` (marked itself), `:inside` (a node above it is marked), or NIL. On the UI thread, also inside an op. A new `:a11y` on a container and an insert can change the answer for every node below.
+  - `(ui-told-prop run handle prop value)` → the value as an agent is told it, or `:redacted`: for a capture an agent can read.
 - **Secrets on screen.** Each backend hides the text of a secret node from who looks at the screen, too:
 
-  | Backend | One-line fields | `textarea`, `select-input`, `date-input` | `:text` of badge, code-block, alert |
-  |---------|-----------------|------------------------------------------|-------------------------------------|
-  | `ui-backend-tui` 0.1.1 | one mark per character; 8 marks in `ui-capture`, so the length stays unknown | the same | the same |
-  | `ui-backend-iup` 0.1.3 | the platform's password control (`PASSWORD=YES`) | refused with `iup-unmaskable-secret`, the cause of a `ui-backend-error`: IUP cannot hide them | `********` |
-  | `ui-backend-webview` 0.1.3 | `type="password"`, no `value` in the page | textarea: marks by the static script's style; date: a password field; select: no option marked as chosen | `********` |
+  | Backend | One-line fields | `textarea`, `select-input`, `date-input` | Every other text | A picture for agents (`ui-capture`) |
+  |---------|-----------------|------------------------------------------|------------------|--------------------------------------|
+  | `ui-backend-tui` 0.2.0 | one mark per character | the same | marks; a checkbox is `[•]` | 8 marks for any text, one entry for any number of rows, pairs, tabs or buttons |
+  | `ui-backend-webview` 0.2.0 | `type="password"`, no `value` in the page | textarea: marks by the static script's style; date: a password field; select: no option marked as chosen | `********`; a checkbox drawn again is unchecked | refused with reason `:secret` while a secret node is mounted: it is a picture of the whole window |
+  | `ui-backend-iup` 0.1.3 | the platform's password control (`PASSWORD=YES`) | refused with `iup-unmaskable-secret`, the cause of a `ui-backend-error`: IUP cannot hide them | badge, code block, alert: `********` | none |
+
+  The first two cover nodes below a secret container. `ui-backend-iup` 0.1.3 reads only the node's own mark: below a container, and in titles, labels, cells, pairs, tabs and menus, the text is in clear ([#16](https://github.com/egao1980/ui-backend-iup/issues/16)).
 - **Hidden and merged.** `:a11y (:hidden t)` hides a node and its subtree from screen readers and from agents alike. `:a11y (:merge t)` makes a subtree one node (F9): a leaf whose name, when it has none, is its descendants' names.
 - `(ui-tree-text tree)` prints the outline form models read best, one node per line: role, name, path, `= value`, flags (`checked`, `open`, `required`, `invalid`, `disabled`, `hidden`, `N children not shown`):
 
