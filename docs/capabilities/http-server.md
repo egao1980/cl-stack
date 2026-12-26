@@ -266,7 +266,9 @@ A first-party HTTP/1.1 backend on the stack's own I/O: `(serve app :backend (mak
 | Read timeout | `make-http2-server-backend :read-timeout` (20 s, NIL = none): time without data in a request body. The stalled stream gets `RST_STREAM CANCEL`; a connection that is silent as a whole is closed |
 | TLS context | Hunchentoot, Woo and async take theirs from `cl-stack-ssl:make-tls-server-context`; it sets the session id context, so a client with a certificate can resume its session |
 | Helpers (0.12.0) | `response-body-length` (Content-Length of a Clack body, or NIL), `wait-until-stopped` |
-| Gaps | A body that times out over HTTP/1.1 is a 500, 408 is right (#132). Woo keeps the connection open after a streamed reply to a `Connection: close` request (#130) |
+| Stopped body | A request body the client stops sending is `request-body-timeout` in the app, 408 when the app does not handle it (0.14.0, #132): async, Hunchentoot (`:read-timeout`, 20 s), HTTP/1.1 on the cleartext listener |
+| Host | `host` in the env's `:headers` is the `:authority` over HTTP/2; a differing or missing name is 400. `:server-port` is the listener's port on every backend (#134) |
+| Gaps | Over TLS: Hunchentoot has no read timeout (#140), async closes without the 408 (#141). Woo's TLS ends without close_notify (#137) |
 | Demo | `cl-stack-demos/harness/http-server-cleartext` |
 
 ---
