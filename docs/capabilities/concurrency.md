@@ -1,7 +1,7 @@
 # Concurrency
 
 **Issues:** [#95](https://github.com/egao1980/cl-stack/issues/95) (bt2 import) · epic [#882](https://github.com/egao1980/cl-stack/issues/882) · [#883](https://github.com/egao1980/cl-stack/issues/883) (concurrency-protocol)  
-**Current (2026-12-16):** `concurrency-protocol` **0.1.0** is a contract (API + failing tests); `cl-stack-executors` **0.2.0** adds futures, `pmap`, `wait-all` and `as-completed`.
+**Current (2026-12-26):** `concurrency-protocol` **0.3.0** (demo: `cl-stack-demos/harness/concurrency/`); `cl-stack-executors` **0.2.0** adds futures, `pmap`, `wait-all` and `as-completed`.
 
 First-party code uses **concurrency-protocol** for threads, locks, semaphores and condition variables, and **atomic-protocol** for atomics and CAS. Both are written per Lisp. Bordeaux-Threads stays an import for third-party code that needs it.
 
@@ -13,7 +13,7 @@ First-party code uses **concurrency-protocol** for threads, locks, semaphores an
 |----------|--------|
 | Threads, locks, semaphores, condition variables | **[concurrency-protocol](https://github.com/egao1980/concurrency-protocol)** (package `concurrency-protocol`, nickname `stack-concurrency`) |
 | Atomics, CAS, memory barriers | [**atomic-protocol**](#atomics-atomic-protocol). concurrency-protocol may depend on it and does not re-export it. |
-| Implementation | Written directly per Lisp: SBCL, CCL, ECL, ABCL. Every other Lisp signals `unsupported-implementation`. No bordeaux-threads wrapper, no interim bt backend. |
+| Implementation | Written directly per Lisp: SBCL, CCL, ECL, ABCL, Miser. Every other Lisp signals `unsupported-implementation`. No bordeaux-threads wrapper, no interim bt backend. |
 | bordeaux-threads | Stays an import (`v0.9.4`, bt2 API) for third-party code. First-party code migrates to concurrency-protocol (epic #882). No new first-party `bt2:` uses. |
 | Exit hooks, Ctrl-C, signals | process-protocol. Deadlines and `io-timeout`: io-protocol. |
 | Non-goal | lparallel bakeoff, actor runtime, thread pools (see cl-stack-executors) |
@@ -22,7 +22,7 @@ First-party code uses **concurrency-protocol** for threads, locks, semaphores an
 
 ## concurrency-protocol
 
-**Repo:** [egao1980/concurrency-protocol](https://github.com/egao1980/concurrency-protocol) · **Status:** 0.1.0 contract (team-solve, #883)
+**Repo:** [egao1980/concurrency-protocol](https://github.com/egao1980/concurrency-protocol) · **Status:** 0.3.0
 
 ```lisp
 (defvar *lock* (stack-concurrency:make-lock :name "jobs"))
@@ -38,14 +38,15 @@ First-party code uses **concurrency-protocol** for threads, locks, semaphores an
 
 | Area | Operators |
 |------|-----------|
-| implementation | `(concurrency-implementation)` → `:sbcl` `:ccl` `:ecl` `:abcl` |
+| implementation | `(concurrency-implementation)` → `:sbcl` `:ccl` `:ecl` `:abcl` `:miser` · `(concurrency-features)` → a plist of `:locks`, `:semaphores`, `:condition-variables` and `:joins`, each `:native` (the Lisp's own object) or `:tokens` (this library's grant tokens) |
 | threads | `thread` (type) · `threadp` · `(make-thread function &key name initial-bindings)` (starts it; `function` is a function or symbol, `name` a string) · `(join-thread thread &key timeout)` → all values the function returned, every time it is called, from any number of threads · `thread-name` (a string) · `current-thread` (one object per thread, also for threads not made here; inside a new thread it is `eq` to what `make-thread` returned) · `all-threads` (live threads) · `thread-alive-p` (false once `join-thread` has returned) · `(interrupt-thread thread function)` → `thread`, or NIL when it is not alive · `thread-yield` · `destroy-thread` (unwinds: `unwind-protect` cleanups run) |
 | special bindings | New threads see global values, not the parent's dynamic bindings. `*default-special-bindings*` and `:initial-bindings` are alists `(symbol . value)` (values, not forms), bound in the new thread; `:initial-bindings` win. The defaults are read when `make-thread` is called. |
 | locks | `lock`, `recursive-lock` (a subtype of `lock`) · `lockp` · `recursive-lock-p` · `(make-lock &key name)` · `(make-recursive-lock &key name)` · `lock-name` · `(acquire-lock lock &key (wait t) timeout)` → T, or NIL when `:wait nil` or `:timeout` ran out (`:timeout 0` does not wait) · `release-lock` · `(with-lock (lock &key timeout) &body body)` → body's values; releases on any exit. A recursive lock is released as many times as it was taken. |
 | semaphores | `semaphore` · `semaphorep` · `(make-semaphore &key name (count 0))` · `semaphore-name` · `semaphore-count` · `(signal-semaphore semaphore &key (count 1))` · `(wait-on-semaphore semaphore &key timeout)` → T, or NIL on timeout |
 | condition variables | `condition-variable` · `condition-variable-p` · `(make-condition-variable &key name)` · `condition-variable-name` · `(condition-wait cv lock &key timeout)` → T when woken (spurious wake-ups allowed), NIL on timeout; the lock is held again in both cases · `condition-notify` (wakes at least one waiter) · `condition-broadcast` (wakes all). Notify and broadcast do not need the lock. |
+| weak hash tables | `(make-weak-hash-table &key (weakness :value) test)` → a CL hash table, used with `gethash`, `maphash` and the rest. An entry goes at some collection after nothing else references its value (`:value`; test `eq`, `eql` (default), `equal`, `equalp`) or its key (`:key`; test `eq` only). An entry whose key references its value, or the other way round, may stay. The table has no lock: threads that share it need one. ABCL 1.9.3: `remhash` on a weak-value table removes the entry and returns NIL. |
 
-Timeouts are non-negative reals in seconds, NIL = no limit. Anything else is a `type-error`, as are a negative or fractional semaphore count, a signal count below 1, a non-function to `make-thread` and a non-string name.
+Timeouts are non-negative reals in seconds, NIL = no limit. Anything else is a `type-error`, as are a negative or fractional semaphore count, a signal count below 1, a non-function to `make-thread`, a non-string name, and a weak table with an unknown `:weakness` or an unsupported `:test`.
 
 ### Conditions and restarts
 
@@ -70,7 +71,7 @@ An unhandled `error` in a thread ends that thread and is kept for `join-thread`.
 - `concurrency-protocol/conformance`: the behaviour cases, portable (no reader conditionals), reusable by any later implementation: `(rove:run "concurrency-protocol/conformance")`. Mutual exclusion under 8 threads (plain, recursive, acquire/release, with timeout), semaphore counts and bounding, condition-variable wake-ups and a bounded queue, join values, errors and timeouts with their restarts, interrupt delivery into running and sleeping threads, destroy with cleanup, special bindings.
 - `concurrency-protocol/tests`: implementation keyword, condition tree, reports. Its test-op runs both.
 
-### Out of scope (0.1.0)
+### Out of scope
 
 `without-interrupts` / `with-interrupts`, timers, thread priorities, thread pools (cl-stack-executors), LispWorks and Allegro.
 
