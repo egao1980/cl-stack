@@ -4901,6 +4901,10 @@ All *lane*, after the review of the finished core. Where they differ from the te
 | 31 | Alert | Its focus is held to the buttons it has |
 | 32 | Focus that shows | A focused listbox, tree or table has the button's outline round its box, a split round its bar; the row or table header the cursor is on has one inside it and no background of its own. As for buttons, only when the focus came by a key or an agent. An outline that a clip would cut stands inside the edge |
 | 33 | Slider | Focused it keeps the faint ring of the sealed draw list. *Open, for the owner:* it is hard to see |
+| 34 | A secret text | A node with `:a11y (:secret t)` that only shows a text draws 8 bullets, whatever the length: `text` `heading` `link` `badge` `code-block`, the text of an `alert`, the values of a `kv-list`, the cells of a `table`, `option`, `tree-item`, the caption of a `progress` (which is drawn as one with no value), the text of an `icon` or `image`, a tooltip. Names and titles stay ([ui-backend-impeller#1](https://github.com/egao1980/ui-backend-impeller/issues/1)) |
+| 35 | A secret in a capture | `(rendered-draw-list run &optional window capture)`: with CAPTURE true a secret field has 8 bullets, also when it is empty, and no caret, selection, scroll, hover or highlighted option. On screen it keeps one bullet a character. Asking changes nothing |
+| 36 | Secrets not masked | Where a secret `slider`, `checkbox`, `switch` or `radio-group` stands; `chart`; the picture of an `image` or `icon`; labels, hints and errors; the options in a secret select's open list |
+| 37 | A secret `file-chooser` | `:choose` sends the real path |
 
 ### UI3 contract, the window (`ui-backend-impeller`)
 
@@ -5105,6 +5109,7 @@ All *lane*, after the solve and its review. Where they differ from the text abov
 | 8 | Start and stop | A refused vertical sync does not fail a start. A start of an open backend is a `ui:ui-backend-error` and leaves its window alone. A stop asked for inside the live resize is carried out by the next turn. A capture with no window open is `:hidden` |
 | 9 | SDL errors in the wait or the props | Leave `run-ui` as cl-stack-sdl3's own `sdl3-call-error` |
 | 10 | The clipboard's test | Puts back every format on Windows; is skipped when one cannot be copied |
+| 11 | Secrets in `ui-capture` | It uses the core's capture picture (the core's amendment 35), so it tells neither the length of a secret nor whether there is one |
 
 ### The look and the core's home (2026-12-25)
 
