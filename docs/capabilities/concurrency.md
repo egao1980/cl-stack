@@ -1,7 +1,7 @@
 # Concurrency
 
 **Issues:** [#95](https://github.com/egao1980/cl-stack/issues/95) (bt2 import) · epic [#882](https://github.com/egao1980/cl-stack/issues/882) · [#883](https://github.com/egao1980/cl-stack/issues/883) (concurrency-protocol)  
-**Current (2026-12-26):** `concurrency-protocol` **0.3.0** (demo: `cl-stack-demos/harness/concurrency/`); `cl-stack-executors` **0.2.0** adds futures, `pmap`, `wait-all` and `as-completed`.
+**Current (2026-12-26):** `concurrency-protocol` **0.4.0** (demo: `cl-stack-demos/harness/concurrency/`); `cl-stack-executors` **0.2.0** adds futures, `pmap`, `wait-all` and `as-completed`.
 
 First-party code uses **concurrency-protocol** for threads, locks, semaphores and condition variables, and **atomic-protocol** for atomics and CAS. Both are written per Lisp. Bordeaux-Threads stays an import for third-party code that needs it.
 
@@ -22,7 +22,7 @@ First-party code uses **concurrency-protocol** for threads, locks, semaphores an
 
 ## concurrency-protocol
 
-**Repo:** [egao1980/concurrency-protocol](https://github.com/egao1980/concurrency-protocol) · **Status:** 0.3.0
+**Repo:** [egao1980/concurrency-protocol](https://github.com/egao1980/concurrency-protocol) · **Status:** 0.4.0
 
 ```lisp
 (defvar *lock* (stack-concurrency:make-lock :name "jobs"))
@@ -45,6 +45,7 @@ First-party code uses **concurrency-protocol** for threads, locks, semaphores an
 | semaphores | `semaphore` · `semaphorep` · `(make-semaphore &key name (count 0))` · `semaphore-name` · `semaphore-count` · `(signal-semaphore semaphore &key (count 1))` · `(wait-on-semaphore semaphore &key timeout)` → T, or NIL on timeout |
 | condition variables | `condition-variable` · `condition-variable-p` · `(make-condition-variable &key name)` · `condition-variable-name` · `(condition-wait cv lock &key timeout)` → T when woken (spurious wake-ups allowed), NIL on timeout; the lock is held again in both cases · `condition-notify` (wakes at least one waiter) · `condition-broadcast` (wakes all). Notify and broadcast do not need the lock. |
 | weak hash tables | `(make-weak-hash-table &key (weakness :value) test)` → a CL hash table, used with `gethash`, `maphash` and the rest. An entry goes at some collection after nothing else references its value (`:value`; test `eq`, `eql` (default), `equal`, `equalp`) or its key (`:key`; test `eq` only). An entry whose key references its value, or the other way round, may stay. The table has no lock: threads that share it need one. ABCL 1.9.3: `remhash` on a weak-value table removes the entry and returns NIL. |
+| stack exhaustion | `(call-with-stack-guard function)` (0.4.0) → all values of `function`. A stack overflow inside reaches the caller's handlers as a `storage-condition` and the thread stays usable. Needed on ABCL 1.9.3 ([armedbear/abcl#807](https://github.com/armedbear/abcl/issues/807)); a plain call on SBCL, CCL and Miser |
 
 Timeouts are non-negative reals in seconds, NIL = no limit. Anything else is a `type-error`, as are a negative or fractional semaphore count, a signal count below 1, a non-function to `make-thread`, a non-string name, and a weak table with an unknown `:weakness` or an unsupported `:test`.
 

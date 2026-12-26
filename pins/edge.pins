@@ -26,7 +26,7 @@
   ("babel" "0.5.0")
   ("bordeaux-threads" "0.9.4.1")
   ("atomic-protocol" "0.2.0")
-  ("concurrency-protocol" "0.3.0")
+  ("concurrency-protocol" "0.4.0")
   ("global-vars" "1.0.0")
   ("trivial-garbage" "0.21.2")
   ;; Identity / URI / MIME
@@ -198,7 +198,7 @@
   ("rpc-protocol-json" "0.2.0")
   ("rpc-protocol-grpc" "0.3.0")
   ("rpc-backend-inprocess" "0.1.0")
-  ("rpc-backend-stdio" "0.8.0")
+  ("rpc-backend-stdio" "0.9.0")
   ("rpc-backend-http" "0.3.1")
   ("rpc-backend-sse" "0.3.1")
   ("sse-protocol" "0.2.0")
