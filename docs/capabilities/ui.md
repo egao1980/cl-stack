@@ -4886,6 +4886,19 @@ All *lane*, after the review of the finished core. Where they differ from the te
 | 16 | Agent access | The core reads which chooses want a node's size with `ui:ui-run-choices` (ui-protocol 0.11.0, [#68](https://github.com/egao1980/ui-protocol/issues/68)), not `ui:ui-choices`, which is an agent's read and refused a run with `:agent-access :none` |
 | 17 | `Mod` in a chord (canvas-protocol 0.15.0) | `(host-platform host)`, `:other` by default or `:apple`, says which key it is. A menu item's shortcut and a subscribed one answer to that key, and the menu shows it in place of `Mod`. A key event carries the real modifier. The core's own bindings (Ctrl+A, Ctrl+C) stay Ctrl; Command for them comes with macOS (UI6) |
 | 18 | Needs | ui-protocol 0.11.0, canvas-protocol 0.17.0, ui-layout 0.2.1, logic-protocol 0.10.0 |
+| 19 | Content larger than its room | A `scroll` of `:horizontal` cuts what is higher than its room; a row whose gaps alone do not fit reaches beyond its room and is cut. Neither is a layout with no solution |
+| 20 | Split | `:change` is 1 to 99. `:initial-position` alone makes it resizable, with no `:on-change` |
+| 21 | Context menu | Stays at its node while a menu inside it opens and closes; closes when that node is unmounted |
+| 22 | Held controls | A press, a grab or a drag ends when its node is disabled, hidden, out of reach or, for a value, read-only: answer `(:let-go H)`, asked at each settle |
+| 23 | Escape | Also cancels a `:drag`: fact `(:captured H :drag)`, H the widget when a row is dragged |
+| 24 | Row cursor | It and the start of a selection stay with the row's key; when the row is gone, the nearest number |
+| 25 | Lazy tree item | With `:on-range`, no rows mounted and a `:total` other than 0 it opens without `:on-toggle`; then only `:range` is sent |
+| 26 | Hidden rows | A mounted row that is not visible is not missing: it takes no room, and the numbers of `:range` still count it |
+| 27 | Popover | At most as high as the window's room; it scrolls |
+| 28 | Rows and the props of every node | An `option` or `tree-item` uses its own `:context-menu` `:tooltip` `:drag` `:on-drop` before its widget's; a disabled one leaves them to the widget. `:open` has the path of the node whose menu it is: the row's for the row's own. Shift+F10 means the row of the cursor. A drop on a row with `:on-drop` is `:on` NIL. Facts of the event `(:row H R)` `(:row-has R WHAT)`; ranks 19 and 21. Rows are still no nodes of the rules |
+| 29 | `:range` of a disabled list | Not asked for; asked for once the list is enabled |
+| 30 | Presses round an open menu | On the title of the open menu of a bar: closes it (rank 14). A right one outside: closes it and does nothing else (rank 15) |
+| 31 | Alert | Its focus is held to the buttons it has |
 
 ### The look and the core's home (2026-12-25)
 
