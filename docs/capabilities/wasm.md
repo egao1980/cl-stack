@@ -33,6 +33,8 @@ Scope: the WebAssembly **2.0** core text format without SIMD, plus `.wast` scrip
   ;; REDEFINE T (0.4.1): a field whose $name MODULE defines in the same index space and
   ;; class redefines it and takes its index (adds none); an import is not redefined by
   ;; a definition, and a name defined twice in SOURCE is still a duplicate.
+  ;; An import after MODULE's definitions is read (0.22.0, #25): VALIDATE-FIELDS
+  ;; refuses one that would renumber a definition, REDEFINE-FIELDS any import.
   ;; Third value for :fields: the alist ((new . old) ...) in input order, NEW the field
   ;; read and OLD MODULE's field, ready for VALIDATE-FIELDS :REPLACES; NIL when nothing
   ;; is redefined (always NIL for :module and :instructions).
@@ -41,7 +43,16 @@ Scope: the WebAssembly **2.0** core text format without SIMD, plus `.wast` scrip
 ;;; printing
 (write-wat object &key stream (style :folded)) → string when STREAM is NIL, else OBJECT
   ;; OBJECT: wasm-module, a field, an instruction, or a list of fields or instructions
-  ;; STYLE: :folded or :flat
+  ;; STYLE: :folded, :flat or :source (0.23.0): folded as typed. An instruction read
+  ;; from text takes the operands its parentheses held; when the instructions around
+  ;; it changed and no longer line up it prints without; one without a source folds
+  ;; as in :folded.
+
+;;; where a node was read from (0.23.0)
+(node-position node) → line column, or NIL NIL (from forms, a binary, by hand)
+  ;; Module, field (each type of a rec group too) or instruction; a folded one starts
+  ;; at its "(". No part of WASM-EQUAL. The report of a wasm-validation-error ends
+  ;; with "(line L, column C)" of the instruction, else of the field.
 
 ;;; equality used by the round trip
 (wasm-equal a b) → boolean
@@ -203,7 +214,7 @@ Example:
 | **Implicit types** | The spec's text rule: a type use without an index (function, imported function, `call_indirect`, a block type that does not fit the short form) takes the first type definition with the same params and results (names ignored), else a new `type-def` (no name, `final` T, no supertypes) appended after all types. Type uses are visited in `module-fields` order; within a func, its own type use first, then its body in instruction order (preorder: a block's type before its body, then-arm before else-arm). Same order as the `wat` crate. |
 | **Type uses** | Every function, imported function and `call_indirect` type use gets its index (an `idx` with the type's name) and the params and results of that type. Function and imported-function param names come from the name section's local names; other param names are NIL. An index that names no type gives empty params and results. |
 | **Block types** | A block type with an index keeps it (written as that type index). Without an index: no params and at most one result → written short, index stays NIL; else the implicit type's index, params and results from it. |
-| **Names** | With `:names t` every name the name section holds survives: module, functions (imported too), locals and params (imported functions' params too), labels, types, tables, memories, globals, elems, datas, and the params of type definitions. Every `idx` gets the name of what it refers to (function, local, label, type, table, memory, global, elem, data) when that has one, also where the text wrote a number; a label idx that targets the function body has no name. With `:names nil` every name is NIL. |
+| **Names** | With `:names t` every name the name section holds survives: module, functions (imported too), locals and params (imported functions' params too), labels, types, tables, memories, globals, elems, datas, and the params of type definitions. Every `idx` gets the name of what it refers to (function, local, label, type, table, memory, global, elem, data) when that has one, also where the text wrote a number; a label idx that targets the function body has no name. A name an index space has twice (Rust builds do) becomes `name.1`, `name.2` where it repeats, and a branch past a nearer block with the same label keeps its number, so printed text reads back (0.23.0, [#76](https://github.com/egao1980/wasm-protocol/issues/76)). With `:names nil` every name is NIL. |
 | **Locals** | One `(name . val-type)` per local, as in the text model; the binary groups runs. |
 | **Element segments** | Items stay instruction lists (`func $f` reads as `((ref.func $f))`). An active segment always has its table idx (0 when the binary used a short form), a passive or declarative one NIL. |
 | **Data segments** | An active segment always has its memory idx. |
@@ -395,7 +406,7 @@ Messages are the reference interpreter's wording, so the spec suite's `assert_in
 
 - Context: MODULE's index spaces with FIELDS added: appended in order, or in OLD's place for a replacement. Each field may refer to itself, to MODULE and to the other FIELDS (the reader resolved the ids so).
 - Checked: every field of FIELDS by the rules above for its kind (func: type use and body; global: type and init; memory / table: limits, and at most one memory; elem / data: segment rules; type: nothing more in 2.0; import: its description; export: the index exists and the name is unique among MODULE's exports (a replaced export excluded) and FIELDS; start: exists, `[] → []`, and no other start unless it replaces it: `"multiple start sections"`). Declared references (C.refs) come from MODULE and FIELDS.
-- An import of kind K when MODULE (or an earlier field of FIELDS) defines a K: `"import after function"` (`table`, `memory`, `global`): an import would renumber the defined ones. The text reader refuses imports after any definition; the REPL reads such input on its own (slice 7).
+- An import of kind K when MODULE (or an earlier field of FIELDS) defines a K: `"import after function"` (`table`, `memory`, `global`): an import would renumber the defined ones. The text reader refuses imports after any definition of the text itself, and of MODULE without `:redefine t`.
 - Not checked again: the rest of MODULE, except after a redefinition that changes OLD's type (function type; global value type or mutability; table ref type or limits; memory limits; a type definition's function type). Then every field of MODULE that refers to OLD's index (bodies, inits, offsets, elem items, call_indirect / block type uses, exports, start) is checked again in the new context, and an error there names that field (e.g. the caller whose `call $f` no longer fits). A redefinition with the same type checks NEW only.
 - NEW and OLD of different classes: a plain `error` (a caller bug, not a validation result).
 
@@ -469,7 +480,11 @@ Scope: the generic functions and classes an engine implements, the values that c
   ;; ARGS: list of Lisp values, converted with TO-WASM-VALUE against the params.
   ;; FUEL, MAX-DEPTH: this call's bounds; NIL = the engine's. FUEL non-NIL on an engine
   ;;   without :fuel signals wasm-not-supported (operation INVOKE, capability :fuel).
-(call-function function args &key fuel max-depth) → list of values            ; engine
+(call-function function args &key fuel max-depth on-start) → list of values   ; engine
+  ;; ON-START (0.22.0), also of INVOKE and STEP-CALL: a function the engine calls in
+  ;; the calling thread with the wasm-call the function runs in (a new one or the
+  ;; running one it joins), before the first instruction. Ignored by host functions
+  ;; and by engines without wasm-calls.
   ;; ARGS already wasm values (no conversion). A call made while another call of the same
   ;; engine runs on this thread (a host function calling back) counts toward that call's
   ;; depth and fuel; its own FUEL and MAX-DEPTH are then ignored.
@@ -513,6 +528,12 @@ Scope: the generic functions and classes an engine implements, the values that c
 
 ;;; values
 (to-wasm-value value type) → value                                             ; protocol
+(to-wasm-values values types &key context (noun "value")) → list of values     ; protocol
+  ;; Each by TO-WASM-VALUE; a wrong count (0.22.0) is a wasm-value-error
+  ;; "arity mismatch: 1 value, expected 2".
+(module-index-space module kind) → simple-vector, number of imports            ; protocol
+  ;; The declarations of KIND in index order, imports first (0.22.0). KIND: :func
+  ;; :table :memory :global :tag :elem :data :type. (position node …) is a node's index.
   ;; TYPE: a val-type or :i32 :i64 :f32 :f64 :funcref :externref; any other designator
   ;;   signals an error. Used by invoke (args), host results, setf of globals and tables.
 (wasm-value-equal a b) → boolean
@@ -686,6 +707,10 @@ wast-failure: wast-failure-line, wast-failure-kind, wast-failure-reason (a strin
 
 ---
 
+### Telemetry (0.23.0)
+
+`read-wasm`, `validate-module`, `instantiate` and `snapshot-instance` open a `telemetry-protocol` span, kind `:internal`: `wasm.read` (`wasm.octets`, `wasm.compact`; not the time to get the octets), `wasm.validate` (`wasm.fields`), `wasm.instantiate` (`wasm.imports`; the validation span is its child), `wasm.snapshot`. An error ends the span as `:error`. Calls and memory access have none. Without a backend a span costs under 1 us.
+
 ## Slice 4b: the interpreter (wasm-backend-lisp)
 
 Scope: [wasm-backend-lisp#1](https://github.com/egao1980/wasm-backend-lisp/issues/1). An engine for the slice-4 protocol that runs WebAssembly **2.0 without SIMD**: every instruction the slice-3 validator accepts, imports and exports of every kind, segments and start, traps, depth and fuel. Not here: frames, restarts of traps, stepping, interrupt, redefinition ([#2](https://github.com/egao1980/wasm-backend-lisp/issues/2)); snapshots ([#3](https://github.com/egao1980/wasm-backend-lisp/issues/3)); 3.0 instructions ([wasm-protocol#4](https://github.com/egao1980/wasm-protocol/issues/4)); SIMD; speed. The design must not shut out any of these (locked rows below).
@@ -832,7 +857,7 @@ Scope: the engine operations a live debugger needs, so `repl-backend-wasm` (slic
 ;; plus CL's use-value and continue. Each signals control-error when the restart is absent.
 
 ;;; stepping and breakpoints                                           :step
-(step-call function args &key fuel max-depth) → list of values         ; engine
+(step-call function args &key fuel max-depth on-start) → list of values ; engine
   ;; As call-function (ARGS wasm values), but the call stops (wasm-stepped) before its
   ;; first instruction. invoke takes :step t to call it with converted arguments.
 (defclass wasm-breakpoint () …)      ; readers breakpoint-function, breakpoint-instruction
@@ -1181,7 +1206,7 @@ Rove, `wasm-protocol/tests`, new `tests/spec-3.lisp` (one row per `spec-3.0` fil
 - Binary: `0x63` heaptype (nullable), `0x64` heaptype (non-null); a heap type is an s33: `0x70` func, `0x6F` extern, a non-negative type index. The writer uses the short `0x70` / `0x6F` for `funcref` / `externref`. A table with an init expression: `0x40 0x00` reftype limits expr. `call_ref` `0x14` typeidx, `return_call_ref` `0x15` typeidx, `ref.as_non_null` `0xD4`, `br_on_null` `0xD5` labelidx, `br_on_non_null` `0xD6` labelidx; `ref.null` takes a heap type.
 - Validation: subtyping `(ref $t) <: (ref func)`, non-null `<:` nullable; function types compared structurally. `ref.func` gives `(ref $t)` (the function's type, non-null). Non-defaultable locals (`(ref …)` non-null) must be set before `local.get` (`"uninitialized local"`), tracked per block as the spec. A table of a non-null type needs an init expression (`"type mismatch"`). `call_ref` / `return_call_ref` pop `(ref null $t)`; `br_on_null` keeps `(ref ht)` on fall-through; `br_on_non_null` passes `(ref ht)` to the label. `select` without a type annotation only for number types and the 2.0 reference rules; `"unknown type"` for a heap type index out of range.
 - Engine protocol: new traps `wasm-null-reference` ("null reference": `ref.as_non_null`, `br_on_non_null` never traps) and `wasm-null-function-reference` ("null function reference": `call_ref`, `return_call_ref` on null), both under `wasm-trap`. Reference values cross the protocol as before: `:null` or a function / extern object. `extern-type` of a table gives its ref type; import matching uses subtyping for globals (immutable), tables (exact) and functions (exact type).
-- Snapshots: a table with an init expression keeps it.
+- Snapshots: a table of non-null references keeps its init expression. A nullable one drops it, and its elements come from segments: an element set to null stays null (0.22.0, [#69](https://github.com/egao1980/wasm-protocol/issues/69)).
 
 ### Conformance
 
@@ -1317,7 +1342,7 @@ Rove, `wasm-protocol/tests`: `tests/spec-3.lisp` over the 175 files, `tests/gc.l
 - `extern-type-identity (extern)`: a generic giving the identity of a function or tag extern, or NIL (the default). The protocol's `host-function` and its host tags (`make-host-tag`) have methods; an engine adds methods for its own functions and tags, so tag imports link by identity too.
 - `value-type-identity (value)`: a generic giving the identity of a GC object or function reference, or NIL (the default); engines add methods for their own objects. `ref-value-matches-p (value heap)`: a non-null Lisp value against a heap type (keyword or identity). It uses `value-type-identity`, i31 values, host objects (`:extern`, and `:any` after `any.convert_extern`) and the heap-type order; casts and `invoke` argument checks use it.
 - Linking compares identities whenever both sides have one, inline import types included. A side with no identity (an engine without the method) keeps the structural comparison. Interning is linear in a group's size: no tree walk across modules ([#41](https://github.com/egao1980/wasm-protocol/issues/41)).
-- Interning is process-global and thread-safe (`concurrency-protocol` lock). The table only grows; a weak table is a follow-up.
+- Interning is process-global and thread-safe (`concurrency-protocol` lock). The table is weak (0.22.0, [#46](https://github.com/egao1980/wasm-protocol/issues/46)): a type that no module, value or other type uses is collected.
 
 Check: Rove `tests/type-identity.lisp` covers:
 - identities across modules, the `gc` validation pairs included;
@@ -1488,8 +1513,8 @@ Rove, `repl-backend-wasm/tests` (package `repl-backend-wasm/tests`), public inte
 
 - All 21 contract deftests (283 assertions) pass, `run-capability-conformance` with WAT phrases included; CI green on Linux, macOS and Windows.
 - A stop parks the request's own thread in the stop handler; debugger calls run as closures in that thread. Levels follow the Lisp stack, so ABORT and outer restarts are plain unwinding.
-- `repl-interrupt` finds the request's call by a snapshot of `engine-calls` taken just before `invoke` ([wasm-protocol#26](https://github.com/egao1980/wasm-protocol/issues/26) asks for a public handle).
-- An `(import …)` input is read on its own so `redefine-fields` gives its refusal ([wasm-protocol#25](https://github.com/egao1980/wasm-protocol/issues/25): the reader refuses it first).
+- `repl-interrupt` finds the request's call by `invoke … :on-start` (0.5.0, [wasm-protocol#26](https://github.com/egao1980/wasm-protocol/issues/26)).
+- `redefine-fields` refuses an `(import …)` input ([wasm-protocol#25](https://github.com/egao1980/wasm-protocol/issues/25)).
 - Folded input unfolds, so `;;@step` sits on the folded head (`call`): the backend steps when the first commented instruction carries `@step`.
 - Follow-ups: save as `.wasm` ([repl-backend-wasm#2](https://github.com/egao1980/repl-backend-wasm/issues/2), after wasm-backend-lisp#3); `repl-spawn` backend `wasm` in lisp-mcp ([lisp-mcp#131](https://github.com/egao1980/lisp-mcp/issues/131): in-process runtime, needs a decision).
 
@@ -1634,6 +1659,18 @@ Comments sit where they would in text and attach to nodes by the same rules (§ 
 - Each other argument is a WAT item, taken as written, when it is an atom, a directive, or a list headed by a WAT word: `module`, a module field keyword (`type`, `rec`, `import`, `func`, `table`, `memory`, `global`, `export`, `start`, `elem`, `data`, `tag`, an `@` annotation) or an instruction name.
 - Any other list is Lisp code, evaluated at run time: a backquote template, a function call. Its value is one item when it is an atom or a list headed by a symbol, otherwise a list of items spliced in place; NIL adds nothing.
 - Bare commas are not Lisp outside a backquote: Lisp values go in through a backquoted argument or through `read-wat-forms`.
+
+### Macros (`define-wat-macro`, 0.23.0)
+
+```lisp
+(define-wat-macro name lambda-list &body body)
+(wat-macroexpand form) → list of items
+```
+
+- A group headed by the symbol NAME, at any depth of the forms `read-wat-forms` and `wat` read, is replaced by what BODY returns: one item when an atom or a list headed by a symbol, otherwise a list of items spliced in, NIL for nothing. LAMBDA-LIST destructures the unevaluated rest of the group.
+- NAME is the Lisp symbol itself; a WAT word (field keyword, instruction, `param`, `then`, …), a keyword or NIL is a `type-error`. WAT text never calls a macro.
+- Outer calls expand first; expansions are expanded again, at most 200 deep (`wat-syntax-error`).
+- The model holds the expansion only, so `wat-forms` shows that.
 
 ### Forms out (`wat-forms`)
 
