@@ -17,8 +17,8 @@
  (:system "cl-base64" :version "3.1" :index-digest
   "sha256:89266eb790e72ba6b66f07759fa082b03af41e89b0d87f3f2d79b35f321ae8f5"
   :registry "https://ghcr.io")
- (:system "cl-blog" :version "1.1.1" :index-digest
-  "sha256:fdb79e87081426ac17d1683a8a117f025eb1bae18e9e85e8cc294a3dedbcc297"
+ (:system "cl-blog" :version "1.2.0" :index-digest
+  "sha256:cd4a28b4d76ac7f622a679683bf3c69a938c46150b31b515ae84593b149e8464"
   :registry "https://ghcr.io")
  (:system "cl-stack-pathlib" :version "0.17.0" :index-digest
   "sha256:a1feb7b8587794331643024b1e474d0eb06eafa290ad2110da5d90576e5e0ff5"
@@ -113,4 +113,4 @@
 ;;; the project files this lock was resolved from
 (:inputs
  (("cl-stack-site.asd"
-   "sha256:a2c4b0325135d163c92c1a3eba0ba3ee1c48de1ee4973128bc5d0c451a2342b4")))
+   "sha256:46176b0bef4e6edbc35f634087081f297cdc0ac78b63ecd35c0c7ecc7b4770ea")))
