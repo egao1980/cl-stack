@@ -113,6 +113,8 @@ Fixes from the 2026-12-17 review ([#19](https://github.com/egao1980/telemetry-pr
 
 - `redact-attributes` works on keys; `redact-text` is for a value that is itself a document, such as a prompt. It finds a secret by the key before it, not a bare one in running text.
 - Bind `*record-exception-messages*` to NIL where an error text may repeat user input. LLM providers do this.
+- `ai-agent-protocol/telemetry` 0.4.0 (`ai-agent-protocol` 0.30.0, [ai-agent-protocol#122](https://github.com/egao1980/ai-agent-protocol/issues/122)) records `exception.message` on `invoke_agent` and `execute_tool` only while `llm-protocol:*capture-llm-content*` is on, redacted and capped. This also covers spans that tools and backends open inside a run. `*capture-tool-content*` turns on tool arguments and results only.
+- A span your program opens around an agent keeps the default and stores the message. Bind `*record-exception-messages*` to NIL around it.
 - The model call itself: [llm.md, Telemetry](llm.md#telemetry).
 
 ### Conditions
