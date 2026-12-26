@@ -71,6 +71,7 @@ component component-id component-attrs
 ;; forms
 (form children &key link id target swap attrs)
 (text-input name &key label value placeholder required error id attrs)   ; also number-input
+;   0.17.0: text-input also takes :secret and :autocomplete, a password field
 (date-input …) (checkbox name &key label checked value error) (select-input name options &key …)
 (textarea name &key label value rows error) (submit-button label &key name value)
 (coerce-param value type &key field default required min max choices)
@@ -518,6 +519,16 @@ Published 2026-12-26 with canvas-backend-svg 0.3.0. 1128 and 49 tests on SBCL 2.
 - json-protocol's built-in backend is used; json-backend-jzon is no longer a dependency.
 - canvas-backend-svg takes its tick and label functions from canvas-protocol and exports them again.
 - Open: PNG and PDF files ([canvas-protocol#66](https://github.com/egao1980/canvas-protocol/issues/66)).
+
+### canvas-protocol 0.17.0 — the password field (canvas-protocol#71)
+
+Published 2026-12-26. Demo: [cl-stack-demos `harness/canvas`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas), section 12.
+
+- `(text-input name … :secret t)`: `<input type="password" name [placeholder] autocomplete="current-password" …>`. No output has the value: page, fragment, SSE event, frozen page, or the form drawn again after an error. The constructor does not keep it, so `input-value` is NIL.
+- `:autocomplete` is `:current-password` (the default), `:new-password` or `:one-time-code`; only with `:secret`. Readers `input-secret-p`, `input-autocomplete`.
+- `(textarea … :secret t)` is a `canvas-error` that names `text-input`: HTML has no password form of a textarea.
+- `:type` in `:attrs` is a `canvas-error` on every control that writes its own type (the inputs and `submit-button`). It was written twice, and a browser keeps the first. So are `:value` and `:autocomplete` in the `:attrs` of a secret field. The report never shows the value.
+- The other attributes a component writes itself are still written twice when `:attrs` repeats them.
 
 ## H4h-0b — theme (locked; contract when the run starts)
 
