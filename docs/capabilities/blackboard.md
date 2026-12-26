@@ -3,8 +3,8 @@
 A blackboard is a shared store of named sections. Code writes a section, watchers notice the write, and the scheduler runs the handlers that were waiting for it. This brief is the contract for that loop and for the copy-on-write (COW) workspaces that branch off the board.
 
 **Issues:** [#192](https://github.com/egao1980/cl-stack/issues/192) epic · [#193](https://github.com/egao1980/cl-stack/issues/193) protocol · [#194](https://github.com/egao1980/cl-stack/issues/194) capabilities · adapters [#195](https://github.com/egao1980/cl-stack/issues/195) llm · [#196](https://github.com/egao1980/cl-stack/issues/196) wire · product [#197](https://github.com/egao1980/cl-stack/issues/197)  
-**Current (2026-12-06):** `blackboard-protocol` **0.3.1**, `capability-protocol` **0.3.0**.  
-**Status:** wave-1 is **done** (`blackboard-protocol` **0.1.1** with the colocated `capability-protocol` **0.2.1**). Current `blackboard-protocol` **0.2.3** and `capability-protocol` **0.2.3** add policy interceptors and a decision interceptor. The journal is in [`blackboard-journal`](https://github.com/egao1980/blackboard-journal) **0.1.0**. The MCP, A2A and AG-UI adapters are in [`blackboard-wire`](https://github.com/egao1980/blackboard-wire) **0.1.0**. The cookbook is [blackboard.md](../cookbooks/blackboard.md).
+**Current (2026-12-26):** `blackboard-protocol` **0.5.0**, `capability-protocol` **0.6.0**.  
+**Status:** wave-1 is **done** (`blackboard-protocol` **0.1.1** with the colocated `capability-protocol` **0.2.1**). `blackboard-protocol` **0.2.3** and `capability-protocol` **0.2.3** add policy interceptors and a decision interceptor. The journal is in [`blackboard-journal`](https://github.com/egao1980/blackboard-journal) **0.1.0**. The MCP, A2A and AG-UI adapters are in [`blackboard-wire`](https://github.com/egao1980/blackboard-wire) **0.1.1**. The cookbook is [blackboard.md](../cookbooks/blackboard.md).
 
 The sibling brief is [capability.md](capability.md). This is **not** agent-wire. MCP, A2A, AG-UI and `llm-protocol` are optional adapters that post to the board or implement capabilities. The core `.asd` must not depend on them.
 
