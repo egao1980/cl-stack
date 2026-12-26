@@ -484,7 +484,7 @@ any backend (headless, webview, IUP)
   |-------|------------------------------------------------------|
   | `:create` ops (first tree, `:tree` frames, resync) | NIL |
   | `:set` ops (frames, resync, reported values owed to other views) | left out; a `:set` to NIL or `""`, which clears the field, is sent |
-  | `ui-restoration` of a view, what a view is handed when it attaches or returns, `ui-hand-off` to a view | left out; the other keys (`:caret`) stay |
+  | `ui-restoration` of a view, what a view is handed when it attaches or returns, `ui-hand-off` to a view | left out. Only `:focus`, `:open` and `:expanded` stay (0.16.0, [#81](https://github.com/egao1980/ui-protocol/issues/81)); a caret, a selection or a scroll offset tells how much was typed |
   | results and refusals (`:current`), logs, trees | `:redacted` (0.10.2) |
   | the backend's own display: its ops, `ui-resync` without `:view`, the record of `:display` | the value |
 
