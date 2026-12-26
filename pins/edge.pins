@@ -156,7 +156,7 @@
   ("middleware-metrics" "0.1.1")
   ("middleware-rate-limit" "0.1.1")
   ("middleware-token-gate" "0.1.0")
-  ("middleware-cross-origin" "0.1.0")
+  ("middleware-cross-origin" "0.2.0")
   ("session-protocol" "0.3.0")
   ;; Crypto / secrets / auth
   ("crypto-protocol" "0.11.0")
@@ -328,7 +328,7 @@
   ;; Logic / policy / SAT
   ("logic-protocol" "0.10.0")
   ("logic-backend-datalog" "0.8.1")
-  ("policy-protocol" "0.8.1")
+  ("policy-protocol" "0.9.0")
   ("sat-protocol" "0.7.1")
   ("sat-backend-dpll" "0.2.0")
   ("sat-backend-cdcl" "0.5.0")

@@ -464,7 +464,7 @@ Refused: missing or malformed Host, a Host not in the list (with the bound port 
 
 ### Cross-origin requests (`cross-origin-handler`, middleware-cross-origin)
 
-**Status:** 0.1.0 published 2026-12-26 ([middleware-token-gate#2](https://github.com/egao1980/middleware-token-gate/issues/2), [rpc-backend-htmx#45](https://github.com/egao1980/rpc-backend-htmx/issues/45)). The Origin rule and its tests moved out of rpc-backend-htmx 0.9.0; the Host rule is new.
+**Status:** 0.1.0 published 2026-12-26 ([middleware-token-gate#2](https://github.com/egao1980/middleware-token-gate/issues/2), [rpc-backend-htmx#45](https://github.com/egao1980/rpc-backend-htmx/issues/45)). The Origin rule and its tests moved out of rpc-backend-htmx 0.9.0; the Host rule is new. 0.2.0 adds the rule for GET ([rpc-backend-htmx#43](https://github.com/egao1980/rpc-backend-htmx/issues/43)).
 
 **Gap:** a page the user visits can post to any address the browser reaches. SameSite cookies do not separate ports or sibling subdomains, so neither the token gate nor a session cookie stops `http://localhost:3000`. DNS rebinding makes a foreign page same-origin.
 
@@ -472,7 +472,8 @@ Refused: missing or malformed Host, a Host not in the list (with the bound port 
 (defclass cross-origin-handler (handler) ())
 ;; initargs: :cross-origin-trusted-origins  NIL, a list of origins, or T (no Origin rule)
 ;;           :cross-origin-allowed-hosts    NIL (loopback names for a loopback peer), a list of names, or :any
-(defun wrap-cross-origin (app &key trusted-origins allowed-hosts)) ; → Clack app
+;;           :cross-origin-public-paths     NIL, or paths other sites may GET: "/logo.png", "/assets/" (0.2.0)
+(defun wrap-cross-origin (app &key trusted-origins allowed-hosts public-paths)) ; → Clack app
 (defun cross-origin-decision (handler request))      ; → policy decision
 (defun cross-origin-refusal (decision))              ; → NIL, :host or :origin
 (defgeneric cross-origin-forbidden (handler request decision))     ; → the 403
@@ -481,10 +482,11 @@ Refused: missing or malformed Host, a Host not in the list (with the bound port 
 
 - **Host**, every method: the name must be the server's. The app cannot learn the listen address (`:server-name` is the Host header), so the default looks at the peer: a server on loopback has only loopback peers.
 - **Origin**, not GET / HEAD / OPTIONS: Go 1.25's `CrossOriginProtection`, Sec-Fetch-Site first, then Origin against Host.
+- **GET and HEAD** (0.2.0, rule `cross-origin-fetch`): refused when Sec-Fetch-Mode is present and not `navigate`, and Sec-Fetch-Site is neither `same-origin` nor `none`. That is an `<img>`, a script's `fetch` or a WebSocket on another page, which until 0.1.0 ran any handler that answers GET. Links, `window.open`, GET forms and `<iframe>` are navigations and pass, so a handler that changes something still must not answer a GET. No Sec-Fetch headers: passes as before. A trusted origin and a public path are let through; an `<img>` sends no Origin, so images for other sites need a public path.
 - **Who owns what.** Host names stay with `origin-guard-handler` (middleware-cors), which decides them here through its exported decision: one list of rules, four servers already on it. The Origin rule is this mixin's: it needs no names, so it works for any deployment. An API server with known names takes the guard; a web app takes this.
-- **Users:** rpc-backend-htmx 0.10.0 (every app, `:trusted-origins`, `:allowed-hosts`) and session-protocol 0.3.0 (`session-handler` is a subclass).
+- **Users:** rpc-backend-htmx 0.11.0 (every app, `:trusted-origins`, `:allowed-hosts`; its assets are public paths) and session-protocol 0.3.0 (`session-handler` is a subclass).
 
-**Demo:** cl-stack-demos `harness/htmx-context`, sections 6, 8 and 9.
+**Demo:** cl-stack-demos `harness/htmx-context`, sections 6 and 8 to 10.
 
 ### Static files (`static-files-handler`, middleware-static)
 
