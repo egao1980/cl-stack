@@ -533,7 +533,7 @@ window "Inspector" [main]
 | Action | Value | On |
 |--------|-------|----|
 | `:click` | — | button, submit-button, menu-item, tray |
-| `:change` | value | text inputs, select, checkbox |
+| `:change` | value | text inputs, select, checkbox and the other inputs, not `:read-only` ones (0.17.1, rule 6) |
 | `:toggle` | open-p | details |
 | `:select` | tab key | tabs |
 | `:sort`, `:page`, `:activate` | sort string, page, row index | table |
@@ -551,6 +551,7 @@ Rules:
 3. It returns `(:ops n :changed (key-path …) :closed (key-path …))`: what the commit touched. `:changed` is the minimal set of subtree roots that got a `set` or were inserted; `:closed` the roots of removed subtrees. The agent re-reads only those subtrees.
 4. Native modals (alert, file-chooser) are nodes, so an agent answers them by key path. No screen coordinates, no OS automation.
 5. Agent actions run in the same queue as user events. Order is arrival order. On the UI thread `ui-act` runs the batch itself; from another thread it waits for the run's loop to commit it.
+6. **A read-only field** (ui-protocol 0.17.1, [#91](https://github.com/egao1980/ui-protocol/issues/91)) has no action that reports a new value of it: no `:change`, `:insert-text` or, on a combobox, `:search`. `ui-act` refuses them with `:no-handler`, whether the node has a handler or the view owns the value, also when the field became read-only after the agent's read or while a person was asked to approve. `:focus`, `:select-text`, `:submit`, `:range` and `:drop` stay, as they report no value. The program changes the value as it likes. A `:change` that comes from a view is still applied, so a letter typed before the mark reached the screen is not lost; whether to refuse the later ones is open ([#92](https://github.com/egao1980/ui-protocol/issues/92)).
 
 `(ui-wait-for spec &key run (timeout 10))` blocks until `ui-find` with SPEC (a plist of its criteria) matches, and returns the paths; when the timeout passes first it signals `ui-wait-timeout`. On the UI thread it drives the run and lets time pass through `(backend-wait backend run seconds)`; on the headless backend that moves the virtual clock, so due timers fire. From another thread the timeout is real time.
 
