@@ -4,4 +4,4 @@
   :description "Build dependencies of the cl-stack site (site/bin/build); not a library"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ((:version "cl-blog" "1.1.1")))
+  :depends-on ((:version "cl-blog" "1.3.0")))
