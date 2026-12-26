@@ -34,7 +34,7 @@ This page holds the conventions that cl-stack protocols, backends and facades fo
 
 ## Wave-2 data protocol set
 
-- `json-protocol` (OCI **0.3.0**): encode and decode (RFC 8259). The default backend is **jzon** and the alternate is **yason**.  
+- `json-protocol` (OCI **0.3.0**): encode and decode (RFC 8259). A built-in backend is the default. **jzon** and **yason** are optional.  
   **Brief:** [capabilities/json-protocol.md](capabilities/json-protocol.md) · cookbook [json.md](cookbooks/json.md). Streaming is P2.
 - `xml-protocol`: well-formed XML 1.0 with namespaces, as an Infoset, as pull events and through a writer. The default backend is **xml-backend-native**.  
   **Brief:** [capabilities/xml-protocol.md](capabilities/xml-protocol.md) · cookbook [xml.md](cookbooks/xml.md)

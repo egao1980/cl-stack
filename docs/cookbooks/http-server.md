@@ -16,7 +16,7 @@ The brief is [http-server.md](../capabilities/http-server.md). The app contract:
 
 ```lisp
 (cl-repo:load-system "http-server-backend-hunchentoot" :version "0.2.0")
-(cl-repo:load-system "json-backend-jzon" :version "0.2.1")
+(cl-repo:load-system "json-protocol" :version "0.22.0")
 ;; nick: stack-http-server
 ```
 
@@ -41,7 +41,7 @@ The brief is [http-server.md](../capabilities/http-server.md). The app contract:
 
 ```lisp
 (asdf:load-system "http-server-backend-hunchentoot")
-(asdf:load-system "json-backend-jzon")
+(asdf:load-system "json-protocol")
 
 (defun %slurp (stream)
   (when stream

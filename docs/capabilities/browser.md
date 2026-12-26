@@ -16,7 +16,7 @@ browser-protocol drives a headless browser from Lisp over CDP, the Chrome DevToo
 
 | Decision | Choice |
 |---|---|
-| JSON | `json-protocol` with `json-backend-jzon`. Objects become string-key hash-tables, `false` becomes `NIL` and `null` becomes `:null`. No private parser |
+| JSON | `json-protocol`, on the backend the application selects (built-in by default). Objects become string-key hash-tables, `false` becomes `NIL` and `null` becomes `:null`. No private parser |
 | Screenshot / PDF base64 | `encoding-protocol` `:base64` |
 | Transport | `ws-protocol` (websocket-driver backend). There is one browser socket, and page commands go on a flattened `Target.attachToTarget` session |
 | Process | `process-protocol` (`process-backend-uiop`). The browser gets its own process group, so close stops the helpers. It runs with a temporary `--user-data-dir` and `--remote-debugging-port=0`, and the port comes from `DevToolsActivePort` (no HTTP `/json` polling) |

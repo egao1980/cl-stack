@@ -6,15 +6,15 @@
 
 | Layer | Role |
 |-------|------|
-| [`json-protocol`](https://github.com/egao1980/json-protocol) (`stack-json`) | The encode / decode contract |
-| `json-backend-jzon` | The **default**, on [jzon](https://github.com/Zulu-Inuoe/jzon) |
-| `json-backend-yason` | The alternate, on [yason](https://github.com/phmarek/yason) |
+| [`json-protocol`](https://github.com/egao1980/json-protocol) (`stack-json`) | The encode / decode contract and the **default** backend, built in |
+| `json-backend-jzon` | Optional, on [jzon](https://github.com/Zulu-Inuoe/jzon) |
+| `json-backend-yason` | Optional, on [yason](https://github.com/phmarek/yason) |
 | [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) | `:json` / `response-json` (uses the protocol) |
 
 Brief: [json-protocol.md](../capabilities/json-protocol.md).
 
 ```lisp
-(cl-repo:load-system "json-backend-jzon" :version "0.2.1")
+(cl-repo:load-system "json-protocol" :version "0.22.0")
 ;; nick: stack-json — also registers serdes :json (see [serdes cookbook](serdes.md))
 ```
 
@@ -36,7 +36,7 @@ Encoding `nil` gives JSON `false`. Pass `:null` for JSON null.
 ## 1. Round-trip
 
 ```lisp
-(asdf:load-system "json-backend-jzon")   ; sets *json-backend*
+(asdf:load-system "json-protocol")   ; the built-in backend
 
 (stack-json:encode '(("a" . 1) ("b" . :null) ("ok" . t)))
 ;; => "{\"a\":1,\"b\":null,\"ok\":true}"
@@ -58,7 +58,7 @@ For octets, as in HTTP bodies:
 
 ## 2. HTTP JSON body
 
-With [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) **0.1.8+**, which uses jzon through the protocol:
+With [`cl-stack-http`](https://github.com/egao1980/cl-stack-http) **0.4.3+**, which uses json-protocol and whatever backend is selected:
 
 ```lisp
 (cl-repo:load-system "cl-stack-http" :version "0.1.11")
@@ -82,7 +82,7 @@ Plain `http-protocol` takes `:json` bodies once `json-protocol/http` is loaded (
 ## 3. Via serdes (JSONL / events / `:format :json`)
 
 ```lisp
-(asdf:load-system "json-backend-jzon")
+(asdf:load-system "json-backend-jzon")   ; only the event parser below needs jzon
 
 (stack-serdes:encode ht :format :json)
 (stack-serdes:map-jsonl #'print jsonl-source :format :json)

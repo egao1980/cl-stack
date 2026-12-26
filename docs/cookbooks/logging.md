@@ -11,7 +11,7 @@
 | [`log-backend-vom`](https://github.com/egao1980/log-backend-vom) | The alternate (`use-vom-backend`; separate repo) |
 | [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) | Structured encoding |
 | `sexp-protocol` | The `:sexp` structured format |
-| `json-protocol` + jzon | The `:json` structured format (register serdes `:json`) |
+| `json-protocol` | The `:json` structured format (registers serdes `:json`) |
 
 Brief: [logging.md](../capabilities/logging.md).
 
@@ -63,10 +63,10 @@ Levels: `trace` `debug` `info` `warn` `log-error` `fatal`. The name `error` is n
 
 ## 4. Structured JSON
 
-Load a JSON implementor that registers serdes `:json` (jzon backend after soft/hard serdes wire), then:
+Load `json-protocol`, which registers serdes `:json`, then:
 
 ```lisp
-(asdf:load-system "json-backend-jzon")
+(asdf:load-system "json-protocol")
 (stack-log:configure :layout :structured :format :json)
 (stack-log:info "handled" :status 200)
 ;; {"ts":"…","level":"INFO","logger":"…","msg":"handled","fields":{"status":200}}

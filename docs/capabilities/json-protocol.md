@@ -191,13 +191,14 @@ Restarts: `use-value` where it is cheap. Otherwise signal and let callers handle
 | Point | Choice |
 |-------|--------|
 | **API** | `builtin-backend` (a `json-backend`), `make-builtin-backend`, `use-builtin-backend` (sets `*json-backend*`, installs the serdes hooks) |
-| **Default** | `*json-backend*` NIL: `decode`, `decode-octets`, `encode`, `encode-to-octets` use the built-in backend and leave the variable NIL. Loading `json-backend-jzon` still selects jzon |
+| **Default** | `*json-backend*` NIL: `decode`, `decode-octets`, `encode`, `encode-to-octets` use the built-in backend and leave the variable NIL. Loading `json-backend-jzon` still selects jzon. serdes `:json` is registered when json-protocol loads (0.22.0) |
 | **Where** | Inside the `json-protocol` system. No new system, no new dependency |
 | **Limits** | `:max-depth` (512), `:max-number-length` (4300), `:max-string-length` (member names count) → `json-parse-limit-error`, through `decode` and `backend-decode` |
 | **Duplicates** | `:first` / `:last` / `:error` through `store-member`; its own `:backend` policy is `:last` |
 | **Reference** | jzon: same values (numbers `eql`), same text, same condition kinds. Floats are `double-float`, `-0` → `-0.0d0`, out of range (`1e400`, `1e-400`) → `json-parse-error`; written as jzon (`1.0e300`, `4.9e-324`). Malformed text → `json-syntax-error` with no cause |
 | **Speed** | `decode` of a 3.6 MB document: 38 ms, jzon 83 ms (SBCL 2.6.11, arm64) |
 | **Not covered** | The serdes event parser stays jzon's |
+| **Dependency rule** | A protocol or library depends on `json-protocol` only and never names a backend system (cl-stack#1289). The application chooses the backend. Code must not read `*json-backend*` NIL as "no JSON": NIL is the built-in backend |
 
 Demo: [`cl-stack-demos/harness/json-builtin`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/json-builtin).
 

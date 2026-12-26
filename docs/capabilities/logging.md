@@ -177,7 +177,7 @@ Nothing is signalled on the hot path. `log-error` is only for misconfiguration: 
 **Structured JSONL:**
 
 ```lisp
-(asdf:load-system "json-backend-jzon")   ; json-protocol implements serdes :json
+(asdf:load-system "json-protocol")   ; implements serdes :json
 (asdf:load-system "log-backend-log4cl")
 (stack-log:configure :level :info :layout :structured :format :json)
 (stack-log:with-context (:request-id "abc")
