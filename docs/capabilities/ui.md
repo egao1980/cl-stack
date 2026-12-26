@@ -4899,6 +4899,8 @@ All *lane*, after the review of the finished core. Where they differ from the te
 | 29 | `:range` of a disabled list | Not asked for; asked for once the list is enabled |
 | 30 | Presses round an open menu | On the title of the open menu of a bar: closes it (rank 14). A right one outside: closes it and does nothing else (rank 15) |
 | 31 | Alert | Its focus is held to the buttons it has |
+| 32 | Focus that shows | A focused listbox, tree or table has the button's outline round its box, a split round its bar; the row or table header the cursor is on has one inside it and no background of its own. As for buttons, only when the focus came by a key or an agent. An outline that a clip would cut stands inside the edge |
+| 33 | Slider | Focused it keeps the faint ring of the sealed draw list. *Open, for the owner:* it is hard to see |
 
 ### UI3 contract, the window (`ui-backend-impeller`)
 
@@ -5086,6 +5088,23 @@ On the stubs 161 fail with "not implemented". One passes: it guards that the gal
 | 10 | The resources and the window pointer can be read | "Nothing is alive" is tested by counting, and against SDL itself |
 | 11 | A lost context is not made again | It cannot be caused here, so a recovery could not be tested |
 | 12 | The run's width and height are given back at the stop | A second start is as the first |
+
+#### Amendments made after the seal (UI3, the window; 2026-12-26)
+
+All *lane*, after the solve and its review. Where they differ from the text above, they hold. Tests: `tests/window/session-test.lisp`.
+
+| # | Amended | Now |
+|---|---------|-----|
+| 1 | `ui:backend-wait` | True also when a message was taken by the frame's own step. A `ui:backend-call` taken there does not count |
+| 2 | Screen saver | SDL blocks it while video is on; the start lifts the block. A driver without that call does not fail the start |
+| 3 | One backend | At most one open backend in a process at a time: SDL is one for the process, and the stop of the backend that opened it closes it for both |
+| 4 | Size below the minimum | A `:width` or `:height` below its `:min-` prop is held to it, and the program gets one `:resize` with the true size |
+| 5 | Order in one turn | A change of scale first, then the last size, then the other events. The wake mark is cleared after the queue was emptied |
+| 6 | Program and person | A new `:width` or `:height` of the program wins over the person's and the maker's on that axis, until the stop |
+| 7 | Frames | A size the last frame was already drawn in owes no new one. `:update` counts from the end of the wait to the finished draw list |
+| 8 | Start and stop | A refused vertical sync does not fail a start. A start of an open backend is a `ui:ui-backend-error` and leaves its window alone. A stop asked for inside the live resize is carried out by the next turn. A capture with no window open is `:hidden` |
+| 9 | SDL errors in the wait or the props | Leave `run-ui` as cl-stack-sdl3's own `sdl3-call-error` |
+| 10 | The clipboard's test | Puts back every format on Windows; is skipped when one cannot be copied |
 
 ### The look and the core's home (2026-12-25)
 
