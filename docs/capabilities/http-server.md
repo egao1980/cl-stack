@@ -160,7 +160,7 @@ A minimal JSON API:
 
 ```lisp
 (asdf:load-system "http-server-backend-hunchentoot")
-(asdf:load-system "json-backend-jzon")
+(asdf:load-system "json-protocol")
 
 (defun app (env)
   (let* ((method (getf env :request-method))

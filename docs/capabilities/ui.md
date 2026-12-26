@@ -3031,7 +3031,7 @@ The contract of slice U1: `egao1980/ui-backend-webview`, the first backend of ui
 
 | System | Depends on | Holds |
 |--------|------------|-------|
-| `ui-backend-webview` | ui-protocol 0.3.0, canvas-protocol 0.8.1, html-protocol 0.7.1, rpc-backend-htmx 0.7.1 (+ `/canvas`), sse-protocol 0.2.0, http-server-protocol 0.9.0 with http-server-backend-hunchentoot, secrets-protocol 0.4.0 with crypto-backend-ironclad, json-protocol 0.15.0 with json-backend-jzon, process-protocol 0.14.0 with process-backend-uiop, bordeaux-threads | the backend class, every backend generic function, the loopback server, the static script, the `:browser` mode. No native library |
+| `ui-backend-webview` | ui-protocol 0.3.0, canvas-protocol 0.8.1, html-protocol 0.7.1, rpc-backend-htmx 0.7.1 (+ `/canvas`), sse-protocol 0.2.0, http-server-protocol 0.9.0 with http-server-backend-hunchentoot, secrets-protocol 0.4.0 with crypto-backend-ironclad, json-protocol 0.22.0, process-protocol 0.14.0 with process-backend-uiop, bordeaux-threads | the backend class, every backend generic function, the loopback server, the static script, the `:browser` mode. No native library |
 | `ui-backend-webview/window` | the core, [cl-stack-webview](cl-stack-webview.md) 0.12.0.1, image-protocol 0.4.0 with image-backend-lisp 0.1.0, cl-stack-pathlib | the `:helper` and `:in-process` modes and `backend-capture`. Loading it is what makes the two modes available |
 | `ui-backend-webview/tests` | the core (not `/window`), ui-protocol/headless and /gallery, the stack HTTP client (http-protocol, http-backend-async, event-backend-libuv), sse-protocol, html-protocol with html-backend-plump, browser-protocol/launch, Rove 0.15.1, rove-fixtures 0.1.2 | the sealed tests; `cl-repo test --system ui-backend-webview` |
 
