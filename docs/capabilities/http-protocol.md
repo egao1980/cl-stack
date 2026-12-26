@@ -1,7 +1,7 @@
 # http-protocol (wave-1)
 
 **Issues:** [#3](https://github.com/egao1980/cl-stack/issues/3) · [#29](https://github.com/egao1980/cl-stack/issues/29) · [#30](https://github.com/egao1980/cl-stack/issues/30) · [#31](https://github.com/egao1980/cl-stack/issues/31) · [#32](https://github.com/egao1980/cl-stack/issues/32) · encoding [#45](https://github.com/egao1980/cl-stack/issues/45)/[#46](https://github.com/egao1980/cl-stack/issues/46)/[#47](https://github.com/egao1980/cl-stack/issues/47)  
-**Pinned versions (2026-12-18)** `http-protocol` **0.9.0**, `http-backend-async` **0.7.0** ([shared I/O loop](#shared-io-loop-http-backend-async-03x)), `http-backend-dexador` **0.3.0**.
+**Pinned versions (2026-12-26)** `http-protocol` **0.15.0**, `http-backend-async` **0.8.2** ([shared I/O loop](#shared-io-loop-http-backend-async-03x)), `http-backend-dexador` **0.3.5**.
 **Status:** the brief is locked (#29 closed). The overlays and the CE backends are done.
 
 - `#30`: the sync backend [`http-backend-dexador`](https://github.com/egao1980/http-backend-dexador) and the `http` facade are **done**.
@@ -450,6 +450,24 @@ For server backends on the stack's own sockets (http-server-protocol#49). Binary
 - `make-chunked-input-stream stream &key max-line-octets`, `make-content-length-input-stream stream length`: the body, then EOF; the connection stream stays open, right after the body. 0.13.0: `*max-chunk-line-octets*` 8192 bounds each chunk-size line and the trailer section (`bad-request-body` over it).
 - `make-chunked-output-stream stream &key trailers buffer-size`, setf-able `chunked-output-stream-trailers`; `close` writes the last chunk and trailers, `close :abort t` writes nothing.
 - `write-response-head stream status headers &key version reason`: one write, no flush; a bad name or value is refused before any octet.
+
+### 0.14.0 additions
+
+- **Retry loop** (http-protocol#120): `call-with-retry request client thunk &key sleep`: what every backend's `send` runs its attempts in. Statuses and conditions by `retry-should-retry-p`, Retry-After, a streamed body closed before the pause, a request with a stream body sent once, the last condition with its restarts.
+- **Accept-Encoding** (#121): `accept-encoding-header-value spec`.
+- **Server side, request line** (#117): `parse-request-target string` → `(values form path query authority)`; `parse-host-field string` → `(values host port)`. Refusals are `bad-request-line` / `bad-header-field`, 400.
+- **Server side, conditions and ranges** (#116): `parse-entity-tag(s)`, `entity-tag-match-p tag tags &key weak`, `parse-byte-ranges`, `resolve-byte-range range length` → inclusive positions or `:unsatisfiable`.
+- **Cookies** (#125): request `:cookies` go out with that request only; `Set-Cookie` is stored in the client's jar.
+- `response-data :text` decodes with the charset of Content-Type, UTF-8 when there is none or it is unknown (#129).
+
+### 0.15.0: spans and log lines (http-protocol#122)
+
+- `:around` methods on `http-backend` for `send` and `send-async`: one `:client` span per request under the caller's span, named after the method. Attributes: `http.request.method`, `url.scheme`, `server.address`, `server.port`, `http.response.status_code`, `error.type`. Status 400 and up is an error.
+- The request object carries the open span, so attempts that a backend's `send` runs through `send-async` on another thread are its children. A retry is an `http.retry` event.
+- Log: request, response, retry at debug; a failed request at warn.
+- Never recorded: headers, userinfo, path, query, condition text.
+- `*http-telemetry*` NIL: neither. An exporter over http-protocol binds it (telemetry-backend-otlp 0.4.2).
+- Not yet: the `traceparent` header.
 
 ---
 
