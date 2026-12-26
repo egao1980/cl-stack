@@ -4369,6 +4369,15 @@ Either way the tree **keeps all its last rectangles**, the status is `:infeasibl
 
 **Measured on the prototype** (SBCL 2.6.11, Windows, one machine, one run; not a promise and not a test): a window of 73 boxes, 12 cards with a text each: first layout 199 ms, a changed text 21 ms, a changed width 62 ms, a changed height 5 ms, no change under 1 ms. One solve of a column of 30, 100 and 300 children: about 13 ms, 140 ms and 1.46 s. A container with hundreds of children is therefore a window on a list (`collection`), not a stack of all rows; making live resizing of a full window fast enough for each frame is open.
 
+### UY2 as built (0.2.0, 0.2.1)
+
+Published 2026-12-26 ([ui-layout#7](https://github.com/egao1980/ui-layout/pull/7)): `layout-tree` lays out nested containers from plain data, with no toolkit and no run: box trees, natural sizes, scroll containers, updates that keep their sessions, whole-pixel edges through `:grid`. 363 tests in a fresh process (206 before), SBCL on Windows; no CI leg ran. 0.2.1 depends on logic-backend-datalog itself.
+
+- An independent review found that a size rounded up to the grid could make a container infeasible at 125 percent. Fixed, test first.
+- Two limits stay, with their workarounds in the README: a form squeezes a measured label before its field, and a single tab strip gives way before its pane.
+- **Cost.** A new width solves every row again, also rows that cannot change: 50 rows of three leaves take 131 ms ([ui-layout#10](https://github.com/egao1980/ui-layout/issues/10)).
+- First consumer: `ui-backend-impeller/core`. Demo: [ui-impeller-widgets](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-widgets), the floor plan.
+
 ## Terminal backend rules (U6)
 
 `ui-backend-tui` ([cl-stack#1112](https://github.com/egao1980/cl-stack/issues/1112), repo `egao1980/ui-backend-tui`) is a `ui-backend` that draws the mounted tree in terminal cells. It uses tui-protocol's public interface only: the canvas, the messages, `run-tui`, the widgets of `tui-protocol/widgets`. It needs no native library, so its tests run on every OS with no console. [Relation to tui-protocol](#relation-to-tui-protocol) said a program is portable between the two "with a different view"; with this backend the ui view itself runs in a terminal.
@@ -4520,7 +4529,7 @@ For each of these the report, the messages the program gets and the tree afterwa
 - A message sent from another thread is seen at the loop's next poll (up to about 50 ms): [tui-protocol#12](https://github.com/egao1980/tui-protocol/issues/12).
 - `run-tui` does not tell a program that the input ended; the backend notices the hang-up itself: [tui-protocol#13](https://github.com/egao1980/tui-protocol/issues/13).
 - The emulator terminal cannot be fed in a caller-driven loop, so the `run-ui` tests use their own scripted terminal and check events, not the screen: [tui-backend-terminal#2](https://github.com/egao1980/tui-backend-terminal/issues/2).
-- The capture wording: [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33).
+- The capture wording: [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33), settled in ui-protocol 0.10.0: what a capture is follows the backend's `:capture` capability (`:image` or `:text`).
 - Later: a directory browser in the file chooser; the terminal as a UD view (`backend-view-link`, a second terminal on one run); `chart` through a text chart; the `constrained` container of UY; the OSC 52 system clipboard.
 
 None of these blocks 0.1.0.
@@ -4548,7 +4557,7 @@ None of these blocks 0.1.0.
 | 11 | The file chooser is a path field | Not a directory browser in 0.1.0: it needs pathlib listing, filters and scrolling of its own; the events are the same, so it can grow later without a contract change |
 | 12 | An alert with no buttons shows `[ OK ]`, and Enter gives `:close` | An alert nobody can dismiss by key would trap the user |
 | 13 | Native state changes before the event, and a node with no handler still changes | As the headless backend and every toolkit; the probes compare trees after every commit |
-| 14 | `backend-capture` returns rows of text; the capability is `:capture :text` | Not pixels: no image-protocol and no font in a terminal backend, and an agent reads text better. The protocol's wording follows in ui-protocol#33 |
+| 14 | `backend-capture` returns rows of text; the capability is `:capture :text` | Not pixels: no image-protocol and no font in a terminal backend, and an agent reads text better. The protocol's wording follows it since ui-protocol 0.10.0 (ui-protocol#33) |
 | 15 | `:resize` reports cells × 8 × 16 logical pixels; a window's `:width` and `:height` are ignored | Programs written for pixel backends get numbers of the usual size; the terminal owns the real size |
 | 16 | Two clocks: `:real` and `:virtual`; the virtual one behaves as the headless backend's | So `ui-wait-for` and timers are tested with no sleep, and the probes advance both backends alike |
 | 17 | The clipboard is in memory, per backend | Not OSC 52: support varies by terminal and it cannot be read back in a test |
@@ -4677,7 +4686,7 @@ Each slice is a queue item of its own with its contract tests written first (tea
 |-------|----------|------------------------------------------|
 | **UI1** | `cl-stack-impeller` 1.4.0.0 and `cl-stack-sdl3` 3.4.22.0 for `windows-amd64`: natives, generated bindings, loading, conditions. **A window with one drawn frame** | Both libraries load from their overlays at ASDF load and report their versions; the missing-library condition with `use-value`, `retry` and `continue` against an empty directory; no variadic prototype bound; the committed bindings equal the generator's output. A paragraph ("Impeller from SBCL — Привет, 日本語, مرحبا") is laid out with no window: positive sizes, one line at a wide width and more at a narrow one, a glyph box for an index and the index back from its centre. **The frame**: a hidden SDL window with an OpenGL ES context; an Impeller context; a display list (white fill, a red rectangle at known coordinates, the paragraph); drawn into an owned framebuffer and read back: the rectangle's centre is the red given, a corner is white, the paragraph's box holds pixels that are not white; then presented to the window once with no error. A wake from a second thread reaches the loop. Recorded in the README: which of the driver's ES profile, ANGLE and Vulkan worked on this machine, the library's size before and after stripping, the time to the first frame |
 | **UI2** | The draw list in canvas-protocol ([canvas-protocol#40](https://github.com/egao1980/canvas-protocol/issues/40), its own run) and `canvas-backend-impeller` 0.1.0 | Each draw operation and paint read back as pixels at known points; clips and transforms; an image as a texture; text measurement answering the protocol with Lisp string indices for Latin, Cyrillic, CJK, Arabic and emoji clusters, with the UTF-16 conversion as its own table of cases; a chart of each kind drawn; a draw list the renderer cannot draw signals with its restarts. Demo |
-| **UI3** | `ui-backend-impeller` 0.1.0: the 0.9.0 vocabulary as drawn widgets, geometry from ui-layout ([ui-layout#5](https://github.com/egao1980/ui-layout/issues/5)), the rule set, focus, pointer and keys, menus, dialogs and alerts drawn in the window, scrolling, the theme, HiDPI, the clipboard, cursors, capture. Text fields show and select but edit only by whole-value `:change` until UI4 | In the core, with no native library: `backend-supports-p` is true for every class of the mapping table and false otherwise, and each unsupported class signals `ui-unsupported-node`; exact rectangles; golden draw lists per widget and state (normal, hover, pressed, focused, disabled, busy); every default key and pointer message; modality; each `ui-act` action; the gallery probes against headless for `(gallery-names :all t)`, `:vocabulary` and `:selection`, printed as N of M. With a window: each gallery program drawn and captured, the capture not blank and of the window's size in physical pixels; `ui-act`, `ui-tree` and `ui-send` from a second thread into a run blocked in the loop; the three ways out of the loop. Demo |
+| **UI3** (built, [as built](#ui3-as-built-ui-backend-impeller-010)) | `ui-backend-impeller` 0.1.0: the 0.9.0 vocabulary as drawn widgets, geometry from ui-layout ([ui-layout#5](https://github.com/egao1980/ui-layout/issues/5)), the rule set, focus, pointer and keys, menus, dialogs and alerts drawn in the window, scrolling, the theme, HiDPI, the clipboard, cursors, capture. Text fields show and select but edit only by whole-value `:change` until UI4 | In the core, with no native library: `backend-supports-p` is true for every class of the mapping table and false otherwise, and each unsupported class signals `ui-unsupported-node`; exact rectangles; golden draw lists per widget and state (normal, hover, pressed, focused, disabled, busy); every default key and pointer message; modality; each `ui-act` action; the gallery probes against headless for `(gallery-names :all t)`, `:vocabulary` and `:selection`, printed as N of M. With a window: each gallery program drawn and captured, the capture not blank and of the window's size in physical pixels; `ui-act`, `ui-tree` and `ui-send` from a second thread into a run blocked in the loop; the three ways out of the loop. Demo |
 | **UI4** | Text input: editing in `text-input`, `textarea`, `number-input`, `combobox` and the file chooser's path: caret, selection by keys and pointer, movement by cluster, word and line, the clipboard, undo, bidirectional text, the IME with the composition drawn inline and the candidate window placed at the caret | The editing model in the core as scripts (keys in; value, caret, selection and events out), with the fixed measurer and with real paragraphs; caret and selection rectangles for mixed-direction text; composition: SDL text-editing events injected into the loop give the composition state, a commit gives one `:change`, a cancel gives none, and the text-input area reported to SDL is the caret's rectangle; controlled inputs keep the caret across the model's echo. A person's check with a real input method, recorded |
 | **UI5** | Accessibility: `cl-stack-accesskit` 0.24.0.0 and the bridge | In the core: the accessibility tree of each gallery program as data, golden; every role of the protocol mapped to an AccessKit role, none left out; updates carry only what changed. On Windows: a UI Automation client in a second process reads the window's tree (names, roles, values, bounds), invokes a button and sets a field, and the program receives `:click` and `:change`; focus follows. A person's check with NVDA and Narrator, recorded. macOS and Linux adapters are declared and checked in UI6 |
 | **UI6** | The gallery and conformance runs on Windows, then macOS (Metal, the initial thread) and Linux (EGL, X11 and Wayland): overlays for the other pairs, the probes on each, the `constrained` container, several windows, the tray, drag and drop, `drawing-view` | The UI3 to UI5 suites on each platform, each reported as run or not run; the gallery tool windows of slice UT shown on this backend; frame times for the 3002-node tree; the demos captured on the published versions |
@@ -4689,8 +4698,8 @@ Each slice is a queue item of its own with its contract tests written first (tea
 |-------|------|------|
 | canvas-protocol | The draw list as data, paints, text measurement as a protocol, a fixed measurer, a renderer generic (UI2, UI3) | [canvas-protocol#40](https://github.com/egao1980/canvas-protocol/issues/40), filed with this contract |
 | ui-layout | The vocabulary's containers as constraint sets, children without keys, height that depends on width, scrolling content, nested containers, rectangles in window coordinates (UI3) | [ui-layout#5](https://github.com/egao1980/ui-layout/issues/5), filed with this contract |
-| ui-protocol | A reader of a mounted node's props by key path on any run, and view facts with a subject, for content sizes (UI3); the agent state of a class outside the protocol (UI5) | [ui-protocol#47](https://github.com/egao1980/ui-protocol/issues/47), open |
-| ui-protocol | What `backend-capture` returns, by capability (UI3) | [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33), open |
+| ui-protocol | A reader of a mounted node's props by key path on any run, and view facts with a subject, for content sizes (UI3); the agent state of a class outside the protocol (UI5) | [ui-protocol#47](https://github.com/egao1980/ui-protocol/issues/47): `ui-node-props` and node facts landed in 0.10.0; the agent state, extension props and the gallery's registration are open |
+| ui-protocol | What `backend-capture` returns, by capability (UI3) | [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33): landed in 0.10.0 |
 | canvas-protocol | The default theme as exported data for both schemes, `canvas.css` generated from it, widget sizes and states as tokens (UI3) | [canvas-protocol#49](https://github.com/egao1980/canvas-protocol/issues/49): landed in canvas-protocol 0.11.0 ([canvas.md](canvas.md#canvas-protocol-0110--the-default-theme-as-data-canvas-protocol49)); the rest is [canvas-protocol#52](https://github.com/egao1980/canvas-protocol/issues/52) and [cl-stack#1234](https://github.com/egao1980/cl-stack/issues/1234) |
 | cl-stack-iup | `iupdraw.h` bound (drawing, text size, read-back on an `IupCanvas`) and the key codes of `iupkey.h` (reuse in IUP) | [cl-stack-iup#7](https://github.com/egao1980/cl-stack-iup/issues/7) |
 | ui-backend-iup | Nodes with no IUP control drawn on an `IupCanvas` from draw lists (reuse in IUP; after UI2 and UIR) | [ui-backend-iup#13](https://github.com/egao1980/ui-backend-iup/issues/13) |
@@ -4798,7 +4807,7 @@ Everything else of canvas-protocol 0.12.0 is drawn: all 41 conformance cases pas
 
 #### Drawn text
 
-`:text` is drawn with the paragraph the measurer lays out for the same string, style and width, so glyphs are where the measurer's boxes are. canvas-protocol's two text conformance cases ask only where ink is and are passed by a renderer that draws a box in place of the glyphs ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55)), so the sealed tests of this system pin the ink itself, with canvas-protocol's `:ink` rule over boxes the measurer answers:
+`:text` is drawn with the paragraph the measurer lays out for the same string, style and width, so glyphs are where the measurer's boxes are. Up to 0.12.0 canvas-protocol's two text conformance cases asked only where ink is and were passed by a renderer that draws a box in place of the glyphs ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55), fixed in 0.13.0), so the sealed tests of this system pin the ink itself, with canvas-protocol's `:ink` rule over boxes the measurer answers:
 
 - **The ink rule** (*lane*; the only margin used): text drawn at a whole point at scale 1 puts its ink inside its layout's box, rounded outward to whole pixels and grown by one pixel (the antialiasing of an edge). It holds for glyphs without overhang: a `j` at the start of a line or an italic `f` puts ink a few pixels outside its box and the layout's (2 to 5 at size 20), so a text is not clipped to its own box without room.
 - Every index of a string that is not white space has ink in the box of its cluster: canvas-protocol's nine measurer samples (Latin, Cyrillic, CJK, Arabic, a ZWJ family, a flag, a skin-tone emoji, an astral character, several lines), with string indices.
@@ -4864,9 +4873,9 @@ A renderer for a draw list at a scale factor into the window's framebuffer (`ren
 
 - canvas-protocol ([#57](https://github.com/egao1980/canvas-protocol/issues/57)): a renderer cannot declare a refusal of its own. `renderer-unsupported-features` takes only the feature names canvas-protocol knows (`(canvas:make-recording-renderer :unsupported '(:image-source))` is a `canvas-error`, and so is `resolve-draw-list` on a renderer that answers such a list), and `resolve-draw-list` has no place for a renderer's own test of one operation. So "this image source is not mine" is a second pass outside `resolve-draw-list`, and the index of such a refusal cannot be the given list's once an earlier operation was replaced, short of doing again here what `resolve-draw-list` does. What would close it: a generic the resolver asks for each operation (renderer, operation → a feature or NIL), or leave for a renderer to name features of its own.
 - canvas-protocol: dash geometry (the on pieces of a dashed line from the dash list and the offset) is every renderer's and has no export; this system computes it for `:line`.
-- canvas-protocol: the two text conformance cases are passed by a renderer that draws a box where the text is ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55), known). On this prototype a renderer that draws nothing for text fails them; a filled box, a frame and a bar pass.
+- canvas-protocol 0.12.0: the two text conformance cases were passed by a renderer that draws a box where the text is ([canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55)); since 0.13.0 they want glyphs. On this prototype, before that, a renderer that draws nothing for text fails them; a filled box, a frame and a bar pass.
 - cl-stack-impeller / Impeller: no font query, one family name, no texture size, no path effect, no strict source rectangle; glyph bounds with x and y exchanged and `save-layer` with NULL bounds a memory fault ([cl-stack-impeller#5](https://github.com/egao1980/cl-stack-impeller/issues/5)).
-- cl-stack-impeller / Impeller / the driver: after a layer Impeller cannot fold away, releasing the Impeller context leaves its offscreen framebuffer alive and destroying the GL context then kills the process, unless five plain frames were drawn in between ([cl-stack-impeller#4](https://github.com/egao1980/cl-stack-impeller/issues/4), open). Not worked around in `src/`; one own test and the demo draw eight plain frames before they close and say why.
+- cl-stack-impeller / Impeller / the driver: after a layer Impeller cannot fold away, releasing the Impeller context leaves its offscreen framebuffer alive and destroying the GL context then kills the process, unless five plain frames were drawn in between ([cl-stack-impeller#4](https://github.com/egao1980/cl-stack-impeller/issues/4)). Fixed in cl-stack-impeller 1.4.0.1: `with-opengl-es-context` deletes the framebuffers left over, and `delete-leftover-framebuffers` does it for a host with a context of its own. ui-backend-impeller calls it at every stop.
 - Impeller: cluster boxes one space off on a mixed-direction wrapped line that ends in a space ([cl-stack-impeller#6](https://github.com/egao1980/cl-stack-impeller/issues/6)); passed on as given.
 - image-protocol 0.4.0: `convert-image` answers wrong data for a depth-16 image ([image-protocol#17](https://github.com/egao1980/image-protocol/issues/17)); this system takes depth 8 only.
 
@@ -4894,7 +4903,7 @@ Published 2026-12-25: `canvas-protocol` 0.12.0 (draw lists, text measurement, re
 - **One sealed input was corrected after sealing** (*lane*, for the owner to confirm): the case `line-height-of-the-style` gave `:line-height 40` at size 16, a length, where canvas-protocol 0.12.0 defines a multiple of the size; it now gives `5/2`. Its expectations did not change.
 - **Reviews.** The first found a text draw after the measurer's release corrupting the foreign heap, several wrong-thread signals a release, a dashed line of no length, and a family walk that stopped at an empty generic. The independent one found a hit test far outside answering the wrong cluster, aligned unwrapped text outside its layout, an ellipsis without a line limit collapsing the lines, NULL handles and foreign kinds reaching Impeller, cut-out textures without bound, and a dash count without bound. All fixed test first.
 - **Speed** (800 by 600, 501 operations, 50 of them texts): draw 4.4 ms, draw and read back pixels 10.6 ms, as an image 20 ms; 21,000 to 58,000 layouts of a label a second.
-- **For UI3** ([cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238)): no shape edge is antialiased on this surface (lay out on whole pixels; text is antialiased); a window that closes within five frames of a translucent group dies with the process (cl-stack-impeller#4: fix there before UI3 ships a window); an image keeps at most 32 cut-outs, so an atlas with more sprites a frame uploads again each frame; the straight-alpha image costs as much as the draw, so record from `render-draw-list-pixels` when speed matters; a renderer's own refusals come after the declared ones (canvas-protocol#57).
+- **For UI3** ([cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238)): no shape edge is antialiased on this surface (lay out on whole pixels; text is antialiased); a window that closes within five frames of a translucent group died with the process (cl-stack-impeller#4, fixed in 1.4.0.1); an image keeps at most 32 cut-outs, so an atlas with more sprites a frame uploads again each frame; the straight-alpha image costs as much as the draw, so record from `render-draw-list-pixels` when speed matters; a renderer's own refusals come after the declared ones (canvas-protocol#57).
 - **Demo:** [ui-impeller-canvas](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-canvas), with a 32 s video of eight scenes drawn through the backend.
 
 ### UI3 contract, the core (`ui-backend-rendered`)
@@ -5417,6 +5426,58 @@ All *lane*, after the solve and its review. Where they differ from the text abov
 | 9 | SDL errors in the wait or the props | Leave `run-ui` as cl-stack-sdl3's own `sdl3-call-error` |
 | 10 | The clipboard's test | Puts back every format on Windows; is skipped when one cannot be copied |
 | 11 | Secrets in `ui-capture` | It uses the core's capture picture (the core's amendment 35), so it tells neither the length of a secret nor whether there is one |
+
+### UI3 as built (`ui-backend-impeller` 0.1.0)
+
+Published 2026-12-26 ([PR 2](https://github.com/egao1980/ui-backend-impeller/pull/2)). Two team-solve runs, one release: the core, then the window. Floors: ui-protocol 0.11.0, canvas-protocol 0.17.0, ui-layout 0.2.1, logic-protocol 0.10.0, canvas-backend-impeller 0.1.1, cl-stack-impeller 1.4.0.1, cl-stack-sdl3 3.4.22.1. Tested with ui-protocol 0.12.0.
+
+| | |
+|---|---|
+| Tests | core 626, window 179, all pass in fresh processes; SBCL 2.6.11, Windows 11 x86-64. After the release 308 golden draw lists were added (core 934; [PR 3](https://github.com/egao1980/ui-backend-impeller/pull/3)). The repository has no test workflow; macOS and Linux were not run |
+| Drawn | every class of the vocabulary but the ones below. The gallery probes: 10 of 10 programs, every commit equal to headless; two checks of `:windows` are exempt, they need the tray |
+| In part | text fields and the file chooser show, select and copy, but nothing can be typed (UI4); `image` and `icon` show what the resolver gives; `chart` is a picture |
+| Refused | `drawing-view`, `tray` (until UI6, [cl-stack#1241](https://github.com/egao1980/cl-stack/issues/1241)), raw HTML |
+| Demo | [ui-impeller-widgets](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-widgets): 182 checks, and a video of 39 seconds made from read-back frames |
+
+**What the reviews found.** Three independent reviews and one of the secrets, each repaired test first. The core: a table that did not show a click, long lists that left the window, a layout blanked by high content in a horizontal scroll, a split that sent 0 and 100, a menu that kept the focus after it was gone, a slider that went on moving when disabled, rows whose menus and drops had no effect. The window: a start that failed on a driver with no screen saver call, focus that could not be seen on lists, trees, tables and splits. Before the release: the text of a secret badge, alert or code block was drawn in clear.
+
+**Changed after the seal.** `an-open-list`: two widgets had one key; the session coordinator approved the change, no expected value moved. The tray exemption: the owner, 2026-12-26 ("Yes, until UI6"). The helper of the clipboard's test: the session coordinator. `tests/window/session-test.lisp` is new, with the owner's yes.
+
+**Times** (one machine, a hidden window of 1600 x 1200 pixels, ms, median and worst):
+
+| | Update | Draw | Swap |
+|---|---|---|---|
+| `:vocabulary`, the pointer moves | 1.1, 5.8 | 1.6, 3.2 | 1.8, 8.3 |
+| the same, live resize | 21, 162 | 3.6, 8.6 | 0.1, 0.6 |
+| a table of 10,000 rows, the wheel | 3.0, 14 | 1.6, 4.9 | 2.6, 8.4 |
+| that table, another label changes | 78, 93 ([#5](https://github.com/egao1980/ui-backend-impeller/issues/5)) | 1.5, 2.9 | 0.1, 0.2 |
+
+The first frame comes about 0.5 s after a cold start and 0.17 s after a warm one. An idle window: no wake and no frame in ten seconds. 50 openings and closings leave nothing native alive.
+
+**Known.** One process handle for each start of SDL's video subsystem ([cl-stack-sdl3#5](https://github.com/egao1980/cl-stack-sdl3/issues/5)). A focused slider has only a faint halo, which a sealed list fixes (the owner's to decide). Drawing details: [#4](https://github.com/egao1980/ui-backend-impeller/issues/4). The agent tree still gives the text of a secret badge in clear ([ui-protocol#71](https://github.com/egao1980/ui-protocol/issues/71)). A view chosen by a node's size and mounted later starts in the wrong branch ([ui-protocol#73](https://github.com/egao1980/ui-protocol/issues/73)). Theme facts that are missing: [canvas-protocol#73](https://github.com/egao1980/canvas-protocol/issues/73).
+
+**Not seen by anyone:** the drag of a real window edge, a real change of display or scale, a lost GL context.
+
+#### What UI4 gets ([cl-stack#1239](https://github.com/egao1980/cl-stack/issues/1239))
+
+- Committed text comes as `(:text :text STRING)`: SDL's text input is on from the start. The core takes `(:composition :text :start :length)` and keeps the last one; nothing reads it yet.
+- The caret and the selection of every text field: by keys, by pointer, by word and by line, with the measurer's gaps between clusters, and Ctrl+C. Rules decide which key does what (`rendered-rules`), so editing keys are more rules and actions.
+- The clipboard through the host, `host-platform` for the command key, `rendered-visible-rectangle` for the part of a field that shows.
+- Secrets: one bullet a character on screen, eight in a capture. An edit must keep both, and must send the real text, not the marks.
+
+It must not assume:
+
+- that a key that writes a character comes alone: it comes as a `:key` and as a `:text`. AltGr gives only the text;
+- that a chord carries `Shift` with a character that is no letter: it is used up;
+- that `:change` is echoed at once: a controlled field keeps its caret across the model's answer;
+- that Command works on macOS: `Mod` in a program's chords is resolved, the core's own Ctrl+A and Ctrl+C are not (UI6).
+
+It lacks, and has to add:
+
+- an exported place of the caret (only the field's rectangle is public), for `SDL_SetTextInputArea`;
+- SDL's text-editing events: in cl-stack-sdl3 they are in the generated bindings, not among the event plists, so `impeller-event` cannot make a `:composition` yet;
+- a way for the core to tell its host that a text field got or lost the focus, so that the input method is on only there;
+- cut, paste, undo, and any change of a value by typing.
 
 ### The look and the core's home (2026-12-25)
 
