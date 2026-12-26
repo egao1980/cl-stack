@@ -2868,18 +2868,19 @@ Two expectations of 0.2.0's tests change with the wire's version, and nothing el
 
 ### UFL pairing contract (the view end pairs, `ui-flutter` 0.3.0)
 
-**Contract (2026-12-25, written before the code).** The Dart half of the section above: `ui_wire` speaks wire 1.1, and the shell takes a pairing code. Every line is the lane's reading, except where it repeats what the owner decided there. No new Dart package: `flutter_web_plugins`, which the shell names now, is part of the Flutter SDK.
+**Contract (2026-12-25, written before the code; corrected to what was built after an independent review).** The Dart half of the section above: `ui_wire` speaks wire 1.1, and the shell takes a pairing code. Every line is the lane's reading, except where it repeats what the owner decided there. No new Dart package: `flutter_web_plugins`, which the shell names now, is part of the Flutter SDK.
 
 **`ui_wire`.** `wireVersion` is `[1, 1]`, and the message table has the four keys of 1.1.
 
 | `WireView` | Contract |
 |------------|----------|
 | `hello` | Always says `minor` 1. A run of 1.0 drops the key |
-| `WireView(pairing: CODE)` | The code, sent as it was typed. A hello that says it has no `token`, `view`, `run` or `commit`: a view that pairs is a new view, and the code decides alone. Said on one channel only: a view that is connected again after the link broke does not repeat it, since it may be spent. `retry` after a `version` refusal does repeat it, since the run judged nothing |
+| `WireView(pairing: CODE)` | The code, sent as it was typed. A hello that says it has no `token`, `view`, `run` or `commit`: a view that pairs is a new view, and the code decides alone. Said on one channel only: a view that is connected again after the link broke does not repeat it, since it may be spent. `retry` after a `version` refusal does repeat it, since the run judged nothing; `retry` before any answer does nothing |
 | `askedToPair` | True when the last hello said a code |
+| `paired` | True when `token` is a credential that a pairing gave |
 | `token` | The token of the next hello: the one given at the start, then the `credential` of the welcome that answered the code. A `credential` in any other welcome is ignored |
 | `credentialLife` | The `expires` of that welcome, in seconds; null when it said none |
-| `detachReason` | The reason of the `link detached` the run sent, or null |
+| `detachReason` | The reason of the `link detached` that ended the last session, or null |
 | what it keeps | The code until it is answered, the token while the view lives. Neither is in `state()`, in an error's text or on standard output |
 
 **Words** (`ui_flutter`: `closedWords(view)` gives a title and a text; `UiView`'s closed page and the shell's connect screen both show them).
@@ -2888,6 +2889,7 @@ Two expectations of 0.2.0's tests change with the wire's version, and nothing el
 |--------------|-------|------|
 | refused `pairing` | Not paired | The pairing code is not accepted. It may be mistyped, used or too old: ask for a new one. |
 | refused `token` to a hello with a code | Not paired | This run takes no pairing codes. Type a token instead. |
+| refused `token` to a device that paired (a run that was started again has an empty store) | Not paired | The run does not know this device (any more). Pair again with a new code. |
 | refused `expired`, or `link detached` with it | Credential expired | This device has to pair again, with a new code. |
 | refused `revoked`, or `link detached` with it | Credential revoked | The run no longer accepts this device. To come back, pair again with a new code. |
 | any other refusal | Refused: REASON | the run's text, and the versions it speaks |
@@ -2900,12 +2902,12 @@ Two expectations of 0.2.0's tests change with the wire's version, and nothing el
 - When the link drops, the shell returns as the same view with the credential the welcome gave it.
 - The link breaks after the code was said and before an answer: the shell does not try again; it says that the code may be spent. No run answers at all: the code was not said and stays in the field.
 - Welcomed with no credential although a code was said (a run that authenticates nobody, or one of 1.0): the shell shows the view and says that the run gave no credential.
-- **The page's fragment.** `#pairing=CODE` is taken before the first widget is built, and removed from the address with `history.replaceState`; the rest of the address stays. The page then connects with the code. The same happens when such an address is opened in a page that is already there (`hashchange`): the fragment is removed always, the code is used only when no view is attached. Flutter's own URL strategy is switched off (`setUrlStrategy(null)`): with it the fragment would be taken for a route, and a route that does not exist is printed with its name.
-- A command line takes no code; the desktop shell takes it on the connect screen.
+- **The page's fragment.** `#pairing=CODE` is taken before the first widget is built, and removed from the address with `history.replaceState`; the rest of the address stays. The page then connects with the code. When such an address is opened in a page that is already there (`hashchange`) the fragment is removed too, but the code **waits in its field for Connect**, with the page's own address beside it: any page can change the fragment of a tab it opened, and five changes would spend the five tries of the live code. A connected shell does not take it. A fragment that speaks of a pairing in another shape (`#/pairing=X`) is removed and not used. Flutter's own URL strategy is switched off (`setUrlStrategy(null)`): with it the fragment would be taken for a route, and a route that does not exist is printed with its name.
+- A command line takes no code, and its `--url` neither query nor fragment; the desktop shell takes the code on the connect screen.
 
-**Limits.** The browser's own history may keep the address as it was opened: the code in it is spent. Until the program runs (about a second), the address bar shows the code. Whoever holds the device's memory has the token.
+**Limits.** The browser's own history may keep the address as it was opened: the code in it is spent. Until the program runs (about a second), the address bar shows the code. Whoever holds the device's memory has the token. **A link pairs at once** when the page is opened with it: who can make a person open a link can spend a try of the live code for each page opened, or, with a code of that run of their own, show the person a view that acts for *their* principal; they learn no token and reach no other run. Asking for a press there too is a question for the owner.
 
-**Tests.** `dart test`: the keys both ways; the hello of a pairing; the credential kept, used for the return, ignored unasked; the code not repeated; no secret in `state()`. `flutter test`: each row of the words; the shell's typed code, its return, each refusal, a break before the answer, no credential, a code from the page and one that comes later. Rove `page-test`, in the built page over a real listener with a credential store: a code in the fragment attaches the page and is gone from the address, the storage, the requests and the console; a revoked credential ends the view with its words; a typed code pairs again.
+**Tests.** `dart test`: the keys both ways; the hello of a pairing; the credential kept, used for the return, ignored unasked; the code not repeated; no secret in `state()`. `flutter test`: each row of the words; the shell's typed code, its return, each refusal, a break before the answer, no credential, a code from the page and one that comes later (idle, dialling, away, connected), two presses of Connect, a channel that is closed at once. Rove `page-test`, in the built page over a real listener with a credential store: a code in the fragment attaches the page and is gone from the address, the storage, the requests and the console; a revoked credential ends the view with its words; a typed code pairs again.
 
 ### `ui-wire/ws` contract (the wire over a WebSocket)
 
