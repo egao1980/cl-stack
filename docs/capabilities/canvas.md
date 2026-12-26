@@ -597,13 +597,21 @@ This is slice S1 of [session.md](session.md#s1-rpc-backend-htmx-050-rpc-backend-
 |----------|--------|
 | **Default** | On in every app. The order is CSP, token gate, cross-origin check, sessions, handler |
 | **Option** | `:trusted-origins` on both transports and `htmx-app`: NIL (default), a list of origins (`"https://app.example"`), or `t` for no check |
-| **Not checked** | GET, as in Go. A handler that changes something declares `:methods (:post)`. Stricter GET rules: [#43](https://github.com/egao1980/rpc-backend-htmx/issues/43). A request with neither `Sec-Fetch-Site` nor `Origin` (not a browser) passes |
+| **Not checked** | A GET that is a navigation (a link, `window.open`). A handler that changes something declares `:methods (:post)`. Other GETs are checked since 0.11.0, below. A request with neither `Sec-Fetch-Site` nor `Origin` (not a browser) passes |
 | **Page state** | None. A POST to the handler of a disabled or hidden button runs it; the handler checks for itself. Options: [canvas-protocol#69](https://github.com/egao1980/canvas-protocol/issues/69) |
 | **Demo** | [`harness/htmx-context`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/htmx-context), sections 6 and 7 |
 
 ### rpc-backend-htmx 0.10.0: a rebound name (implemented)
 
 [rpc-backend-htmx#45](https://github.com/egao1980/rpc-backend-htmx/issues/45). A page whose name resolves to 127.0.0.1 ran every handler of an app without a token, GET and POST. Now a loopback peer must ask for `localhost`, `127.0.0.1` or `[::1]`, else 403 (`htmx-host-not-allowed`). `:allowed-hosts` on both transports and `htmx-app` lists other names; `:any` turns it off. Behind a proxy on the same machine that passes the public Host, list that name. The rules are [middleware-cross-origin](middleware.md)'s.
+
+### rpc-backend-htmx 0.11.0: GET from another page (implemented)
+
+[rpc-backend-htmx#43](https://github.com/egao1980/rpc-backend-htmx/issues/43). `<img src="http://127.0.0.1:8080/rpc/delete?id=1">` on any page ran a handler that answers GET.
+
+- **`:notify` entries take POST only** by default (`:methods (:post)`): they have no answer to show, so they exist for their effect. An `hx-get` to one needs `:methods (:get)`, or better `hx-post`. Other modes keep GET and POST.
+- **A cross-origin GET that is not a navigation is a 403** (`htmx-cross-origin`): `<img>`, `fetch`, a stream or a WebSocket from another origin or port. Links and `window.open` work.
+- **Assets stay public:** `htmx-public-paths` (a generic function on the transport, default `()`) lists the paths other sites may load; the canvas transport adds its asset prefix.
 
 ## H4h-2 — harness server (later, cl-stack-code with H8d-1)
 

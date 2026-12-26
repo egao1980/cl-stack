@@ -464,7 +464,21 @@ any backend (headless, webview, IUP)
 - **State** is the mirror's current props, echoed values included, with defaults left out: `:value`, `:checked`, `:open`, `:active`, `:options` (select options, tab list, alert button labels), `:text`, `:pairs`, the table's `:columns` `:rows` `:sort` `:page` `:page-count`, the file chooser's `:mode` and `:multiple`, `:required`, `:error`, `:enabled nil`, `:visible nil`. Focus is view-local and not in the mirror, so there is no `:focused` yet.
 - **Actions** (`node-actions`) lists what the node takes right now, in a fixed order: `:click :change :toggle :select :sort :page :activate :submit :choose :cancel :dismiss :close :focus`. An event with a NIL handler is absent. A disabled or invisible node has none, and neither has a node under a disabled or invisible ancestor.
 - **Layout containers** with no name and no handler stay in the tree (paths must match), marked `:role :group`.
-- **Secrets.** `:a11y (:secret t)` marks an input's value as a secret: its `:value` is `:redacted` in every read (props, node state, trees, facts), and its payload is `(:redacted)` in logs and conditions (ui-protocol 0.10.2). The program still gets the value in its messages, and in `ui-restoration` for what a view owns. Ops, frames and restoration records carry it, since a display needs it; what another view may see of it is open (ui-protocol#65). (The vocabulary has no password input class; O7 and O26 refine this.)
+- **Secrets.** `:a11y (:secret t)` marks an input's value as a secret: its `:value` is `:redacted` in every read (props, node state, trees, facts), and its payload is `(:redacted)` in logs and conditions (ui-protocol 0.10.2). The program still gets the value in its messages, and with `(ui-restoration run view :secrets t)` for what a view owns. No view is sent it (next item). (The vocabulary has no password input class; O7 and O26 refine this.)
+- **Secrets and views (ui-protocol 0.12.0, [#65](https://github.com/egao1980/ui-protocol/issues/65)).** A password goes from the view it is typed in to the program and never to a view, that one included. The run cannot tell a remote view from a local one, so the rule holds for every attached view; only the backend's own display is exempt, which draws the mask itself.
+
+  | Where | `:value`, `:initial-value`, `:text` of a secret node |
+  |-------|------------------------------------------------------|
+  | `:create` ops (first tree, `:tree` frames, resync) | NIL |
+  | `:set` ops (frames, resync, reported values owed to other views) | left out; a `:set` to NIL or `""`, which clears the field, is sent |
+  | `ui-restoration` of a view, what a view is handed when it attaches or returns, `ui-hand-off` to a view | left out; the other keys (`:caret`) stay |
+  | results and refusals (`:current`), logs, trees | `:redacted` (0.10.2) |
+  | the backend's own display: its ops, `ui-resync` without `:view`, the record of `:display` | the value |
+
+  - A view that returns, and a new one, shows an empty field. The program keeps its value: an empty field is not an event. What the view says it saw (`:saw`) is not compared for these props; the commit it knew still is.
+  - What the user typed stays in the view's own field until the program clears it. A program that changes the value to another one tells no view.
+  - A node whose `:secret` mark is removed is an ordinary one: the next change of its value is sent, and a new tree has it.
+  - A record given to `:restoration` for a node that is not mounted cannot be recognised as a secret until it is.
 - **Secrets on screen.** Each backend hides the text of a secret node from who looks at the screen, too:
 
   | Backend | One-line fields | `textarea`, `select-input`, `date-input` | `:text` of badge, code-block, alert |
@@ -1100,7 +1114,7 @@ The run keeps one record per view and never interprets it. A record is not in th
 | Function (UI thread) | Does |
 |----------|------|
 | `(ui-report-restoration run view entries &key replace)` | put ENTRIES into VIEW's record → the record. An entry replaces the entry of its key path, whole, in its place; a new key path goes at the end; an entry with no state removes its key path. `:replace t`: ENTRIES are the record. A malformed entry (not a pair, no key path, a state that is no plist of keyword keys, data that is not readable) is a `type-error` and changes nothing. VIEW is `:display` or a view the run has, else `ui-unknown-view` |
-| `(ui-restoration run view)` | the record: a fresh alist in the order the key paths were first reported; NIL when there is none, also for a view the run never saw. It answers for a view the run gave up on: the record outlives the view |
+| `(ui-restoration run view &key secrets)` | (`:secrets`, 0.12.0: a view's record leaves out the values of secret nodes unless it is true) the record: a fresh alist in the order the key paths were first reported; NIL when there is none, also for a view the run never saw. It answers for a view the run gave up on: the record outlives the view |
 | `(ui-forget-restoration run view)` | drop the record → true when there was one |
 | `(ui-hand-off run from to)` | TO's record becomes FROM's entries laid over TO's own: FROM wins per key path, in its place; FROM's other entries follow, in FROM's order → TO's record. FROM has no record: NIL, and nothing happens. TO is `:display` or a view the run has, else `ui-unknown-view`; FROM is any view designator, given up or not |
 
@@ -4904,7 +4918,7 @@ collection-total collection-offset collection-indices (ui-row collection-path in
 choose-alternatives alternative-node alternative-when alternative-name
 (ui-set-view-fact run view name value) (ui-view-facts run &optional view) (set-fact name value) (view-fact name message)
 (ui-choose-rules) (ui-run-view-rules run) (ui-run-choose-rules run) (ui-choices &key run)
-(ui-report-restoration run view entries &key replace) (ui-restoration run view) (ui-forget-restoration run view)
+(ui-report-restoration run view entries &key replace) (ui-restoration run view &key secrets) (ui-forget-restoration run view)
 (ui-hand-off run from to) (hand-off from to) (backend-view-restoration backend run view record)
 (ui-error-collection condition)
 (run-ui program &key … restoration view-rules choose-rules)   ; make-ui-run and make-headless-ui too

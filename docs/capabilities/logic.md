@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **published**: `logic-protocol` **0.8.1** + `logic-backend-datalog` **0.8.1** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.8.1** (`policy-relations`), `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+**Status:** **published**: `logic-protocol` **0.8.1** + `logic-backend-datalog` **0.8.1** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.9.0** (0.8.0: `policy-relations`; 0.9.0: a threshold on a value that is not a number forbids), `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 Logic 0.8.1 uses `atomic-protocol` 0.2.0 for the read and write barriers
 that publish both sorted delta lists to concurrent readers. Stratification
@@ -490,6 +490,7 @@ Probability thresholds and other non-integer cut-offs ([logic-protocol#18](https
 - **Order:** rationals by value < strings < symbols.
 - **Datalog** (0.6.0) compares rationals. There is no ASP or Prolog backend yet; they share the protocol's terms when they land.
 - **policy-protocol 0.5.0:** in `(OP (REL ARG...) N)` both N and the context value may be any finite real, from the DSL, JSON or TOML. Explanations print a ratio a double holds exactly as that double (`0.9`). `policy-to-json` refuses a ratio no double holds (`1/3`), so a round trip never moves a threshold.
+- **A value that is not a number (policy-protocol 0.9.0, [#30](https://github.com/egao1980/policy-protocol/issues/30)):** a threshold that meets a present fact whose value is not a number (`(amount "5")`) makes its layer decide `:forbid`, whatever the kind of the rule, with the rule's id and feedback that names the fact and not its value. Until 0.8.1 the rule was skipped, so a `forbid` over a limit did nothing. A fact that is absent is an ordinary non-match. The code `policy-to-lisp` writes does the same.
 - **First user:** capability-protocol 0.4.0's `decision-interceptor` (blackboard-protocol#18): deny / ask / allow p-cuts are a policy; `decision-evidence` explains the decision.
 
 ```lisp
