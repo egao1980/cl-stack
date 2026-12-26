@@ -52,7 +52,7 @@ Each backend is scored from **1** (poor) to **5** (excellent) against what cl-st
 | Default backend A | [`egao1980/event-backend-libuv`](https://github.com/egao1980/event-backend-libuv) |
 | Second backend B (Unix) | [`egao1980/event-backend-libev`](https://github.com/egao1980/event-backend-libev) |
 | ABCL / JVM (C) | [`egao1980/event-backend-nio`](https://github.com/egao1980/event-backend-nio) |
-| Optional BT pools (not on the protocol) | [`egao1980/cl-stack-executors`](https://github.com/egao1980/cl-stack-executors) |
+| Optional thread pools (not on the protocol) | [`egao1980/cl-stack-executors`](https://github.com/egao1980/cl-stack-executors) |
 
 ---
 
@@ -215,7 +215,7 @@ Restarts, where they are useful: `retry`, `abort-loop` and `use-value` (for slee
 
 1. **Affinity:** callbacks run on the loop thread.
 2. **Foreign threads** must use `wake-call` to enter the loop. Never touch libuv/libev handles from another thread. `submit` hops off the loop and back. Do not call `bt:make-thread` per task.
-3. **No sibling pool protocol.** There is one generic function, `submit`. The protocol has **no BT / no pool type**. `:executor` is a function of one thunk, or `NIL` for the backend default. Shared BT pools live in [`cl-stack-executors`](https://github.com/egao1980/cl-stack-executors). Backends *may* use that library (the same relationship as `concurrent.futures` next to asyncio). They can also use a JVM `ExecutorService` or another runner. Do not specialize libuv `submit` onto `uv_queue_work` for blocking I/O (the ForkJoinPool.commonPool footgun). Do not share one process-global pool across loops.
+3. **No sibling pool protocol.** There is one generic function, `submit`. The protocol has **no BT / no pool type**. `:executor` is a function of one thunk, or `NIL` for the backend default. Shared thread pools live in [`cl-stack-executors`](https://github.com/egao1980/cl-stack-executors). Backends *may* use that library (the same relationship as `concurrent.futures` next to asyncio). They can also use a JVM `ExecutorService` or another runner. Do not specialize libuv `submit` onto `uv_queue_work` for blocking I/O (the ForkJoinPool.commonPool footgun). Do not share one process-global pool across loops.
 4. Protocol tests may use a single-threaded model only for wave-1 conformance (#18).
 
 ---

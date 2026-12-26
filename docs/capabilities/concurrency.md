@@ -155,7 +155,7 @@ The kind may be computed at runtime. Any other value, including explicit `nil`, 
 (as-completed function futures &key timeout); FUNCTION on each future as it finishes
 ```
 
-The bridge to promises is a secondary system, `cl-stack-executors/promises` (package `cl-stack-executors/promises`). That way the core depends only on `bordeaux-threads`:
+The bridge to promises is a secondary system, `cl-stack-executors/promises` (package `cl-stack-executors/promises`). That way the core depends only on `concurrency-protocol` and `atomic-protocol` (on `bordeaux-threads` before 0.3.0):
 
 ```lisp
 (future-promise future loop &key (backend event-protocol:*event-backend*))
@@ -166,10 +166,40 @@ The bridge to promises is a secondary system, `cl-stack-executors/promises` (pac
 
 `event-protocol/promises:submit-promise` (loop thunk &key executor) stays as it is. `(executor-runner pool)` still plugs a pool into it.
 
+### Blocking sections
+
+**Issue:** [cl-stack-executors#4](https://github.com/egao1980/cl-stack-executors/issues/4) · since 0.3.0
+
+A task that waits for other tasks of its own pool holds a worker meanwhile. Nested deeper than the pool has workers, a fixed pool deadlocks. With `:max-workers` above `:workers`, the pool starts another thread for a queued task while a worker is blocked.
+
+```lisp
+(make-thread-pool :workers 4 :max-workers 32 :keep-alive 60)
+(call-blocking thunk)                       ; THUNK waits; → its values
+(with-blocking-section (&body body))        ; the same, as a macro
+(thread-pool-stats pool)                    ; → (:threads n :idle n :blocked n :queued n :peak n)
+```
+
+**Rule: when to use a section**
+
+- Use one around a wait that ends only when another task of the same pool has run: a queue, a promise, a latch or a condition variable that another task feeds.
+- Not needed on futures: `future-value`, `future-condition`, `pmap`, `wait-all` and `as-completed` are sections already.
+- Not for computing. That is work, and `:workers` limits it on purpose.
+- Optional for slow I/O: it keeps `:workers` tasks running meanwhile and costs threads.
+- Hold no lock in a section that the other tasks need. More threads don't help there.
+
+**What holds**
+
+- At most `:workers` tasks run side by side, blocked ones aside. Right after a section ends there can be one more until a task finishes.
+- `:max-workers` counts every thread, blocked ones too. Threads beyond `:workers` leave after `:keep-alive` idle seconds.
+- At the cap `thread-pool-saturated` is signalled: on entry to a section that would leave queued tasks with every thread blocked, and by `executor-submit` when every thread is blocked already. `continue` waits, or queues, all the same.
+- The default is `:max-workers` = `:workers`: a fixed pool as before, nothing is signalled.
+- Nested sections count once, any exit ends the section, and outside a pool thread `call-blocking` is `funcall`.
+
 ### Conditions and restarts
 
 | Condition | Parent | When | Restarts |
 |-----------|--------|------|----------|
+| `thread-pool-saturated` | `executor-error` | A section or a submit at the cap of a growing pool | `continue` |
 | task's own condition | its own class | `future-value` is called on a failed future. The **same object** (`eq`) is re-signalled with `error`. | `use-value` |
 | `future-timeout` (`future`, `seconds`) | `executor-error` | `future-value`, `future-condition` or `as-completed` ran out of time | `keep-waiting` (&optional seconds; NIL means no limit), `give-up` (returns NIL), `use-value` |
 | `future-cancelled` (`future`) | `executor-error` | Waiting on a cancelled future | `use-value` |
@@ -179,7 +209,7 @@ The bridge to promises is a secondary system, `cl-stack-executors/promises` (pac
 
 ### Locked decisions
 
-- `future` is a plain class guarded by a BT lock and a condition variable. The core system gets no new dependencies.
+- `future` is a plain class guarded by a lock. Its state is an atomic reference, so reading a finished future takes no lock.
 - Only `error` is caught and stored. Warnings and other signals pass through. The pool worker no longer `warn`s: the error lives in the future.
 - `inline-executor` stores errors in the future too, so it returns a done or failed future. The error no longer escapes from `executor-submit`.
 - Cancel works only before start. A running task is never interrupted: `future-cancel` returns NIL and the task finishes normally.
