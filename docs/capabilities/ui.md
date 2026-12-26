@@ -4862,6 +4862,31 @@ Nine files in `tests/core/`, every sealed name exported from its owner.
 | 12 | A dialog is half the window wide at least | No token for the stylesheet's 26rem |
 | 13 | `rendered-counts` counts layouts and rule programs too | "Does not run the program" can only be tested by counting |
 
+#### Amendments made after the seal (UI3, the core; 2026-12-26)
+
+All *lane*, after the review of the finished core. Where they differ from the text above, they hold. Their tests are in `tests/core/review-test.lisp`.
+
+| # | Amended | Now |
+|---|---------|-----|
+| 1 | Open lists and menus | At most as high as the room in the window, on the side with more room. The wheel scrolls them, keys keep the cursor in view, the scroll bar is the usual one. States `:list` (its rectangle) and `:scroll` say so to `draw-widget` |
+| 2 | A table's selection | Kept by the core when the program gives no `:selected`; `:initial-selected` is honoured. `rendered-snapshot` then has a `:selected` that the headless one lacks ([ui-protocol#58](https://github.com/egao1980/ui-protocol/issues/58)) |
+| 3 | Read-only | Fact `(:read-only H)`, answer `(:refused ACTION H)`. Refused: `:check` `:option-next` `:option-previous` `:open-list` `:choose-option` `:step-up` `:step-down` `:value-first` `:value-last` `:grab` `:edit`. An open list closes when its field becomes read-only or disabled |
+| 4 | Disabled or missing rows | Facts `(:cursor-off H)` and, of the event, `(:pointed-off H)`; answer `(:row-off H)`. Refused: `:select` `:activate` `:choose-option` `:toggle-row` `:expand`. The cursor may stand there; Ctrl+A and Shift leave the row out. It is dimmed with `:disabled-opacity`. `draw-widget` takes their indices as the prop `:off-rows` |
+| 5 | `rendered-explain` | `:blocked` also has `:read-only` and `:row-off` |
+| 6 | A secret select | Its open list shows the options and marks none; none is highlighted until a key moves. Closed it shows bullets |
+| 7 | A surface that opens or closes | Ends a press, a grab and a drag that it covers, and hides or cancels the tooltip |
+| 8 | Tabs wider than their room | Scroll: fact `(:wide-strip H)`, action `:scroll-strip` (rank 44, the wheel over a tab), state `:strip`. The active tab comes into view when it or the room changes. With no `:active` the first tab is shown as the active one |
+| 9 | `rendered-layout-report` | Also `(:no-width (KEY-PATH…))`: shown nodes of width 0 in a layout that has a solution |
+| 10 | Rules | An action word there is none for is a `type-error` when the backend is made |
+| 11 | `:range` | Sent when a row in view is not mounted, its collection has `:on-range`, and the rows in view stayed the same for 1/8 second. Payload: the rows in view with one page before and one after, held to 0 and the total. Not sent again until the rows, `:offset`, `:indices` or `:total` change, or others come into view. A lazy item with no rows sends `:toggle t` and at once `:range 0 N`, N two pages, at most its `:total`. A missing row is "…" in the hint style; its part is `:row INDEX`. `draw-widget` takes `:total` `:offset` `:indices` for `listbox`, `tree` and `combobox` |
+| 12 | Exports | `rendered-next-timer`, `rendered-visible-rectangle` (it takes a key path), `host-measurer` |
+| 13 | Events | `:resize` has `:live`: lay out and draw, report nothing. The next plain `:resize` is always reported. New: `(:theme :theme THEME)`; after it the host's theme is not asked for |
+| 14 | `ui:backend-start` | Asks the host again for the measurer, theme, scheme and scale the maker was not given |
+| 15 | Bounds | Column widths come from at most 400 rows, spread evenly over the table; a wider cell between them is cut. Measures are kept for the 100 to 200 values used last |
+| 16 | Agent access | The core reads which chooses want a node's size with `ui:ui-run-choices` (ui-protocol 0.11.0, [#68](https://github.com/egao1980/ui-protocol/issues/68)), not `ui:ui-choices`, which is an agent's read and refused a run with `:agent-access :none` |
+| 17 | `Mod` in a chord (canvas-protocol 0.15.0) | `(host-platform host)`, `:other` by default or `:apple`, says which key it is. A menu item's shortcut and a subscribed one answer to that key, and the menu shows it in place of `Mod`. A key event carries the real modifier. The core's own bindings (Ctrl+A, Ctrl+C) stay Ctrl; Command for them comes with macOS (UI6) |
+| 18 | Needs | ui-protocol 0.11.0, canvas-protocol 0.17.0, ui-layout 0.2.1, logic-protocol 0.10.0 |
+
 ### The look and the core's home (2026-12-25)
 
 The owner on questions 4 and 5: "Impeller - there's a new look in canvas - check that or mimic zed. Keep native free core in impeller for now but check if it can be reused in IUP - then extract it to ui-backend-rendered". What follows is the check; the choices marked *lane* are this contract's. Read for it: canvas-protocol at `93b9a15` (0.9.1), ui-backend-iup at `c2c72fd`, cl-stack-iup at `09c26c5`, and IUP's public headers and documentation at the commit cl-stack-iup pins. Nothing was built or run.
