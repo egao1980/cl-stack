@@ -668,7 +668,7 @@ UD keeps one mirror and one op stream per run. It adds what the run must know ab
 1. Ids are the view's own. `:commit` NIL or absent means the current commit; `:payload` absent means none.
 2. **At most once.** The run remembers the result of each `(view, id)` until it gives the view up. An id it has seen gets that result again and is not applied again, in a later send or in the same one.
 3. **Applied** means the event went through `ui-dispatch`: the echo is recorded and the message queued, exactly as for a native event. Nothing runs until the next batch.
-4. **Refused** carries a reason. The default rules give `:gone` (the handle is not mounted), `:stale`, `:disabled` (the node is disabled now) and `:no-handler` (it has no handler for the event now), in that order of precedence.
+4. **Refused** carries a reason. The default rules give `:gone` (the handle is not mounted), `:stale`, `:disabled` (the node, or one above it, is disabled now), `:hidden` (the same for `:visible nil`; since 0.10.1) and `:no-handler` (it has no handler for the event now), in that order of precedence. Up to 0.10.0 only the node's own `:enabled` counted, and the handler of a hidden node ran ([ui-protocol#61](https://github.com/egao1980/ui-protocol/issues/61)). `ui-dispatch` drops the same events.
 5. **`:stale`** is rule 5 of [Async and distributed](#async-and-distributed). An event made against an older commit is applied only while its node is still mounted under the same handle and no commit since set the prop that holds that event's handler. A change of the node's other props does not count. An event older than the commits the run keeps is `:stale`, since the run cannot tell; so is one that names a commit the run has not reached.
 6. A view the run does not have gets `(:id … :status :refused :reason :detached)` for every event: a result, not a condition. An `:away` view that sends is back first (`:back` is reported before its events' messages).
 7. `ui-dispatch` is unchanged: a backend's own event that cannot be delivered is still dropped with NIL.
@@ -684,7 +684,7 @@ UD keeps one mirror and one op stream per run. It adds what the run must know ab
 | `(:handler HANDLE NAME)` | the node has a handler for that event now |
 | `(:handler-set HANDLE NAME N)` | kept commit N set the prop that holds that handler |
 
-The rules derive `(:refused ID RANK REASON)`. No such fact: the event is applied. Else the reason with the lowest rank is the result's. The default ranks are 10 `:gone`, 20 `:stale`, 30 `:disabled`, 40 `:no-handler`. A program adds its own rules and reasons this way, and UR adds `:if-unchanged` here.
+The rules derive `(:refused ID RANK REASON)`. No such fact: the event is applied. Else the reason with the lowest rank is the result's. The default ranks are 10 `:gone`, 20 `:stale`, 30 `:disabled`, 35 `:hidden` (since 0.10.1), 40 `:no-handler`. A program adds its own rules and reasons this way, and UR adds `:if-unchanged` here.
 
 **Offline rules.** What a view does with an event while its link is away: `:queue`, `:drop` or `:block`.
 
