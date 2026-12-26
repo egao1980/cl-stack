@@ -5796,6 +5796,465 @@ It must not assume:
 
 It lacks, and has to add: an exported reader for the lines and the clusters of a field with their rectangles, and an event of the core when a caret, a selection or a value changes, so that updates carry only what changed.
 
+### cl-stack-accesskit contract
+
+*lane* (2026-12-26, [cl-stack#1240](https://github.com/egao1980/cl-stack/issues/1240)). A native package after `cl-stack-impeller`: the AccessKit library for C 0.24.0, a generated CFFI binding, and a Lisp layer that takes accessibility trees as Lisp data. The bridge from `ui-protocol` is another piece of work. "Checked" below means run by the contract's author on Windows 11, SBCL 2.6.11, on 2026-12-26, with a throwaway prototype that passes the whole suite; "not checked" says so.
+
+#### Systems and files
+
+| System | Holds |
+|--------|-------|
+| `cl-stack-accesskit` 0.24.0.0 | packages `cl-stack-accesskit` (by hand) and `cl-stack-accesskit.ffi` (generated). Depends on cffi, bordeaux-threads, float-features; asdf-native at definition time |
+| `cl-stack-accesskit/generator` | package `cl-stack-accesskit.generator`: `include-directory`, `bindings-file`, `bound-headers`, `generate-bindings`, `write-bindings-file` |
+| `cl-stack-accesskit/tests` | 54 tests, `tests/uia-client.ps1` |
+
+#### API
+
+| Name | Does |
+|------|------|
+| `(accesskit-platform)` | the overlay pair, `"windows-amd64"` |
+| `(accesskit-library-path)` | the truename of the loaded library, or NIL |
+| `(load-accesskit-library &key directory)` | load it, return the truename. Order: `$CL_STACK_ACCESSKIT_NATIVE`, `native/`, `lib/<os>-<arch>/`; with DIRECTORY only there. The same file again answers the same path |
+| `(check-accesskit-version &optional expected)` | the library's version if it equals EXPECTED (default: the header's), else `accesskit-version-mismatch`. A library without `cl_stack_accesskit_version` is `"unknown"` |
+| `(with-accesskit-float-traps &body)`, `(call-with-accesskit-float-traps thunk)` | `:invalid :divide-by-zero :overflow :inexact` masked; all values returned |
+| `(accesskit-roles)`, `(accesskit-actions)` | the 182 roles, the 22 actions: keywords in header order, a fresh list |
+| `(accesskit-properties)` | a fresh alist of property and type (below) |
+| `(accesskit-tree-debug tree)` | check TREE, make the native update, answer AccessKit's own text of it. Holds the values of fields: for tests, never for a log |
+| `(read-action-request pointer)` | the plist of a native request, which stays the caller's |
+| `(make-accesskit-adapter window &key tree action error-function)` | an `accesskit-adapter` for WINDOW, an HWND as an integer. TREE and ACTION are needed |
+| `(update-accesskit-adapter adapter function)` | when a client is there, send what FUNCTION returns: T. NIL when none is there or the window is gone; FUNCTION is not called then |
+| `(free-accesskit-adapter adapter)` | T, or NIL when it is freed already (from any thread) |
+| `(with-accesskit-adapter (variable window options...) &body)` | freed on every exit |
+| `(accesskit-active-p adapter)` | a client has asked and the adapter is not freed. Any thread |
+| `(accesskit-adapter-window adapter)`, `(accesskit-adapter-freed-p adapter)`, `(accesskit-adapter-last-error adapter)` | readers |
+| `(accesskit-live-counts)` | a fresh plist `(:adapters n :nodes n :updates n :requests n)`. The last three are 0 whenever no function of the layer runs |
+
+#### The data
+
+A **tree** is a plist: `:root` id (needed), `:nodes`, `:focus` (default: the root), `:toolkit-name`, `:toolkit-version`. An **update** is a plist of `:nodes` and `:focus` (default: the last focus) and nothing else: a tree keeps its root. A **node** is a plist: `:id`, an unsigned 64-bit integer; `:role`; any properties. The order of nodes and properties does not matter; of a property given twice the first counts. A node in an update replaces the old one as a whole. A node that no parent lists any more is gone with everything below it, but for what another node of the update lists.
+
+The property names are the header's setters, `accesskit_node_set_read_only` as `:read-only`, and `:actions`, `:child-actions`. `:tree-id` and trees inside trees are left out. NIL leaves a property out, except the two of type `:boolean`, where NIL is false.
+
+| Type | Value | Properties |
+|------|-------|------------|
+| `:flag` | T | `:hidden :multiselectable :required :visited :busy :live-atomic :modal :touch-transparent :read-only :disabled :italic :clips-children` and the six `:is-…` |
+| `:boolean` | T or NIL | `:expanded :selected` |
+| `:string` | a string | 21, among them `:label :description :value :author-id :placeholder :tooltip :role-description :keyboard-shortcut` |
+| `:id`, `:ids` | an id; a list or vector of ids | `:active-descendant :error-message :in-page-link-target :member-of :next-on-line :previous-on-line :popup-for`; `:children :controls :details :described-by :flow-to :labelled-by :owns :radio-group` |
+| `:double`, `:float` | any real that is finite in that format | 11, among them `:numeric-value :min-numeric-value :scroll-y`; `:font-size :font-weight` |
+| `:index` | an unsigned 64-bit integer | `:level :row-count :row-index :row-span :column-count :column-index :column-span :size-of-set :position-in-set` |
+| `:color` | `(red green blue alpha)`, octets | `:color-value :background-color :foreground-color` |
+| `:decoration` | `(style red green blue alpha)` | `:underline :overline :strikethrough`; style `:solid :dotted :dashed :double :wavy` |
+| `:rect` | `(x0 y0 x1 y1)` | `:bounds`, in client pixels of the window, or in the parent's space when a `:transform` is above |
+| `:affine` | six reals | `:transform` |
+| `:octets`, `:floats` | a list or vector | `:character-lengths :word-starts`; `:character-positions :character-widths` |
+| `:selection` | `(anchor-node anchor-index focus-node focus-index)` | `:text-selection` |
+| `:actions` | a list or vector of actions | `:actions :child-actions` |
+| `:custom-actions` | `((id . "description")…)`, id a signed 32-bit integer | `:custom-actions` |
+| `(member word…)` | a word | `:invalid :toggled :live :text-direction :orientation :sort-direction :aria-current :auto-complete :has-popup :list-style :text-align :vertical-offset` |
+
+Strings are UTF-8 outside. A surrogate on its own becomes U+FFFD. A NUL goes through to the node; a UI Automation client sees the text before it (checked).
+
+A **request** is a plist `(:action action :node id)`, with one more pair when it has data: `:custom-action` integer, `:value` string, `:numeric-value` double, `:scroll-unit` `:item`/`:page`, `:scroll-hint` word, `:scroll-to-point` or `:set-scroll-offset` `(x y)`, `:set-text-selection` in the form of `:selection`. Seen from UI Automation: setting a range's value sends `:set-value` with `:numeric-value`; Invoke and Toggle send `:click`. A `:focus` request for the node came before some of them, so a reader takes requests in order and does not count them.
+
+**Text.** A text field has children of role `:text-run`, one for each piece of a line: `:value`, and `:character-lengths`, the UTF-8 length of each character in octets. `:word-starts`, `:character-positions` and `:character-widths` count characters.
+
+#### What is refused, and with what
+
+Everything is checked in Lisp before anything native is made. Errors are `accesskit-error`s.
+
+| Condition | Readers | Restarts |
+|-----------|---------|----------|
+| `accesskit-library-not-found` | `-platform -overlay -tried` | `use-value` (a file), `retry`, `continue` (NIL) |
+| `accesskit-library-already-loaded` | `-loaded -requested` | |
+| `accesskit-version-mismatch` | `-expected -actual` | `continue` (the actual version) |
+| `accesskit-invalid-node`, also a `type-error` | `-id -property` | `continue` in `update-accesskit-adapter`: send nothing, NIL |
+| `accesskit-invalid-tree` | `-reason -ids` | the same |
+| `accesskit-adapter-error` | `-reason -adapter` | `continue`: do nothing, NIL |
+
+`accesskit-invalid-node`: an unknown key, role, action or word, or a value not of its type. The id is NIL for a key of the tree or a wrong id. The datum is the value when that is a number or a symbol and else its type: no text of the application is in a condition.
+
+`accesskit-invalid-tree`, checked in this order:
+
+| Reason | Ids | When |
+|--------|-----|------|
+| `:text-run` | node | with each node: lengths that do not add up to the value's UTF-8 length or end inside a character, a length 0, text without lengths, positions or widths of another count, word starts out of order or past the end |
+| `:duplicate-node` | node | an id twice in the nodes |
+| `:missing-root` | root | |
+| `:duplicate-child`, `:cycle`, `:missing-child` | child | a child twice; the root as a child; a child neither in the tree nor in the nodes |
+| `:orphan-node` | node | a new node nobody lists |
+| `:cycle` | a node of the ring | nodes that are each other's parents |
+| `:duplicate-child` | child | a node moves, and its old parent stays and is not in the update |
+| `:missing-focus` | focus | the focus is not in the tree afterwards |
+| `:missing-reference` | node, target | a property of type `:id` or `:ids` names a node not in the tree afterwards, also from a node the update does not touch |
+| `:text-selection` | node, target | an end not in a `:text-run`, or past its last character |
+
+`accesskit-adapter-error` reasons: `:no-window`, `:other-process`, `:wrong-thread`, `:window-visible`, `:window-has-adapter`, `:freed`, `:busy` (use inside the adapter's own tree function or inside the function of an update), `:unsupported-platform` (not Windows).
+
+After a refused update the tree is what it was: an adapter keeps a table of its nodes (role, parent, children, references, length of a run) and changes it only when the native update is made.
+
+**What AccessKit does with the same input** (raw calls in child processes; a Rust panic ends the process with code 0xC0000409, no handler runs):
+
+| Input | Result |
+|-------|--------|
+| a child that is missing; a focus that is missing; a first update without a tree; an orphan; a child twice; a visible window; a second adapter; a window that is gone; WM_GETOBJECT while the tree function runs | **ends the process** (each a case of `abort-test`) |
+| a child of two parents in one update; the node with the focus removed; an update while the tree function runs; freeing twice | **ends the process** (seen in probes, no case) |
+| `:labelled-by` to a node that is not there; a text selection in no text run | **ends the process later, when a client reads it** (probes) |
+| a ring that leaves the tree; the root below another node | **hangs** (probes) |
+| an id twice; a child moved without its old parent; a ring beside the tree; the other 13 properties that hold ids, naming nothing; a wrong text run | goes on, with a wrong tree or a wrong text |
+| a null string | a memory fault, which SBCL reports |
+| making or updating an adapter on another thread; updating after the window is gone | went on in the probe; refused here because the header asks for the window's thread |
+
+**The one that cannot be guarded:** the tree function runs inside AccessKit. If it dispatches messages (a message loop, a dialog, `SendMessage` to a window) and a client's question is among them, the process ends. So it must not. The same holds in no other function: an update's function runs before AccessKit is called.
+
+#### Ownership and order
+
+- Native updates, nodes and requests belong to the layer and are freed on every exit. Pushing a node gives it to the update; answering or sending an update gives it to the library; events are raised, which frees them. A request is copied and freed before the action function is called.
+- An update: check thread, freed, busy; NIL when no client is there or the window is gone; call the function; check; make the native update; change the table; send; raise the events. The library's factory callback only hands over the update that is ready.
+- An adapter may be freed before or after its window is destroyed. It never frees itself: a garbage collector's thread is the wrong thread.
+- A callback carries a number, not an object; the adapter is looked up in a table under a lock. A callback that comes after the end finds nothing and does nothing.
+- `:active` starts with the first question of a client and lasts until the adapter is freed: the Windows functions of 0.24.0 take no handler for a client that leaves.
+
+#### Errors in the functions
+
+- **Tree function**: the callback answers NULL, which the library takes; the client sees the window empty. The condition is kept (`accesskit-adapter-last-error`) and given to the error function with `:tree`. The next `update-accesskit-adapter` calls the tree function again and sends the whole tree in place of the update; an error there goes to the caller.
+- **Action function**: the request is dropped, the condition is kept and given to the error function with `:action`. The client hears nothing.
+- **Function of an update**: the error goes to the caller, nothing is sent, nothing is kept.
+- An error of the error function is dropped. These handlers are for `error` only.
+
+#### Threads
+
+- The adapter is made, updated and freed on the window's thread. The tree function was always called there.
+- The action function was always called on a thread of Windows. SBCL takes such a thread. 100 requests in a row arrive while one Lisp thread allocates and another collects (a test).
+- During the action function the library holds no lock an update needs: the window's thread updates while the action function waits (a test). The client waits for the action function, so a bridge queues the request and returns.
+- The layer calls no function of the caller while it holds its own lock.
+
+#### The binding
+
+Generated from the vendored header; the committed file equals the generator's output (a test).
+
+- **Names**: `accesskit_node_new` is `accesskit-node-new`, a constant `+accesskit-role-button+`, a struct `(:struct accesskit-rect)`, slots are keywords (`_0` is `:-0`). All 448 functions for Windows are bound.
+- **Types**: `bool` is `(:boolean :uint8)`; an enum `:uint8`, the tag of `accesskit_action_data` an `int`; `const char *` as a parameter `:string`; `char *` and every other pointer `:pointer`; `size_t` `:size`; `HWND` `:pointer`; `WPARAM` `:uint64`; `LPARAM`, `LRESULT` `:int64`. The union in `accesskit_action_data` has no name: its members are slots of the struct at one offset. Offsets are written out.
+- **Structs by value** (117 functions): plain cffi cannot pass them, and Microsoft's x64 convention makes it needless. A struct of 1, 2, 4 or 8 bytes is an unsigned integer of that size, in and out. A larger parameter is a pointer. For a larger result the caller passes a pointer first (`result`), and it is what the function returns. Tests cover 32, 40, 5, 4, 8 and 2 bytes. This holds on Windows x86-64 and nowhere else, so these functions are defined under `#+(and windows x86-64)` only.
+- `(accesskit-bindings platform)`, for `:windows`, `:macos`, `:unix`: an alist of C name and symbol. `(accesskit-header-version)`: `"0.24.0"`, given by the generator from the system's version, since the header has none.
+- **Refused**: an unknown type, a name twice, an unknown `#if`, a bit field. Nothing is written then. An include guard (`#ifndef …_H`) and `#ifndef __cplusplus` count as true, `#ifdef __cplusplus` as false.
+
+**macOS and Linux: declared, not built, not called.** 339 functions for macOS and 328 for Unix are generated under their own conditions, without those that pass a struct by value. Slice UI6 has to decide about these: colours, rectangles and every getter with an optional value are among them, and on Unix `accesskit_unix_adapter_set_root_window_bounds`. A small C function for each, linked into the library as the version function is, would do; that is not tried. Setters by value include `accesskit_node_set_bounds`, so UI6 cannot start without it. The digests of the archive's libraries for linux-amd64, darwin-arm64, darwin-amd64 and windows-arm64 are data in the build script. The archive has no linux-arm64.
+
+#### The library
+
+`scripts/build-accesskit.ps1` links it from the archive's static library with the C runtime inside (`/MT`), because the DLL of the release needs `VCRUNTIME140.dll`.
+
+| | |
+|--|--|
+| Size, SHA-256 | 456,192 bytes, `65823584f6b99e1257b74f259b25ae6203a58712fc6dfc826782a2cce5f51934` (MSVC 14.52.37025; the same twice on this machine; another compiler gives another file) |
+| Exports | 449: the header's 448 for Windows and `cl_stack_accesskit_version`. The data symbol `ACCESSKIT_TREE_ID_ROOT` is not exported |
+| Imports | KERNEL32, ntdll, USER32, OLEAUT32, combase, uiautomationcore, api-ms-win-core-synch-l1-2-0. The script refuses any other |
+
+Not checked: a Windows without Visual C++'s runtime (only the import table was read), and the link on the CI runner.
+
+#### Licence, as found
+
+AccessKit is Apache-2.0 or MIT, with parts from Chromium under BSD 3-clause; its C layer is derived from rustls-ffi (Apache-2.0, ISC or MIT). Compiled in: hashbrown, uuid, static_assertions, the windows crates, rustc-demangle and backtrace (Apache-2.0 or MIT), foldhash (Zlib), the Rust standard library with Unicode data (Unicode-3.0) and compiler-builtins. All allow redistribution with their notices. `LICENSES/` holds 22 texts, unmodified, with source and digest in `LICENSES/ORIGIN`; `NOTICE` says which covers what. No text is missing. The version of backtrace is known only as a commit. Microsoft's C runtime is linked in as object code; its licence text was not read for this.
+
+#### Measured
+
+| | |
+|--|--|
+| An update with no client | 0.04 µs, no call of the function |
+| An update of one node in a tree of 1,001 | 7 µs |
+| All 1,001 nodes again | 6.7 ms |
+| First question of a client, 1,001 nodes | 12 ms |
+| The whole suite | 22 to 24 s, of it about 10 s for the images that die |
+
+One run each on this workstation, from the prototype; events are included, a client that listens is not.
+
+#### Tests
+
+54 tests: library 8, bindings 9, trees 5, refusals 5, adapter 12, client 13, aborts 2.
+
+- The windows are never shown; two become visible at x = -20000, without activation, because the refusal needs a visible one. Without a client, `wake` sends the window `WM_GETOBJECT`, as Windows does.
+- The client is a second process, `tests/uia-client.ps1` in PowerShell 7, with .NET's UI Automation classes. It takes a window handle and a process id, refuses a window of another process, starts from that window's element, and answers one Lisp form a line. It never uses the root element, the focused element or a global handler.
+- The focus cases send `WM_SETFOCUS` to the test's own window. The desktop's focus does not move.
+- `abort-test` starts Lisp images that end; `SetErrorMode` keeps error boxes away.
+
+Against the stubs, in a fresh process: 1 passes (the vendored header is the pinned one), 53 fail, in 13 s. 47 of them stop at a "Not implemented" of a stub; 2 at a function that is not bound; the constants and the layouts at names the stub package does not have; the 2 of `abort-test` because their images end with a Lisp error and not as the case says.
+
+Against the prototype, six times in a row in fresh processes: 54 pass each time. Before that, two interactive images stopped answering in the middle of work with these tests. The cause was not found and it did not come back in 9 rounds of the adapter tests in a third image. If a suite hangs, take it seriously.
+
+Not checked: Narrator or any other screen reader; high load; more than one client; arm64.
+
+#### Decisions
+
+| Decision | Why |
+|----------|-----|
+| The subclassing adapter; the plain one is bound only | it needs no place in the window procedure of SDL or of a caller |
+| The function of an update runs before the native call, not inside it | errors go to the caller, and messages cannot meet a library in the middle of an update |
+| A table of the tree in Lisp | an update is checked against what the library holds; the library ends the process otherwise |
+| Every reference is checked, though only `:labelled-by` was seen to end the process | one rule in place of a list of which are not |
+| A wrong text run is refused though AccessKit goes on | a client would read a wrong or empty text, and nobody would see why |
+| NULL from a failed tree function, no minimal tree | the library takes it, and the whole tree can follow |
+| `:active` is the layer's own word | the library has no question for it; the first call of the tree function is the moment |
+| Properties are the header's setters | a test derives the list from the header, so a new release shows what is new |
+
+### UI5 contract, the core (accessibility as data)
+
+The core (`ui-backend-impeller/core`, package `ui-backend-rendered`) gives the accessibility tree of the window shown as data, and takes what an assistive client asks as data. It has no new dependency and names nothing of `cl-stack-accesskit`. Its words are AccessKit's, as keywords (`CheckBox` is `:check-box`). The window (a later run) hands the tree to the native adapter and the requests to the core.
+
+Sealed tests: `tests/core/access-*.lisp`. Where this text and a test differ, the test is the contract.
+
+"Checked" below means: read in the sources of accesskit 0.25.2, accesskit_consumer 0.39.3 or accesskit_windows 0.35.3, or run in the core. What is only expected says so. Nothing here was tried with a screen reader.
+
+#### Exports
+
+| Name | What it does |
+|---|---|
+| `(rendered-accessibility-tree run)` | The whole tree. |
+| `(rendered-accessibility-update run token)` | What changed since the answer that had `token`; `NIL` when nothing did. |
+| `(rendered-accessibility-act run request)` | Does what a client asks: `(:done EVENT…)` or `(:refused REASON)`. |
+| `(rendered-accessibility-words)` | A fresh copy of the tables: `:roles`, `:classes`, `:parts`, `:properties`, `:actions`, `:refusals`. |
+| `(rendered-text-lines run key-path &optional first count)` | The lines of a text field with their clusters and places, in units of the window. |
+| `(host-accessibility-changed host)` | Generic. The core calls it when there may be something new to ask for. By default it does nothing; the recording host keeps `(:accessibility)`. |
+| `(rendered-counts run)` | Gains `:accessibility`, the number of nodes made. |
+
+The four functions that take a run are for the UI thread; elsewhere they signal `ui-wrong-thread`. The tables are written already, in `src/core/accessibility-words.lisp`. The functions are stubs in `src/core/accessibility.lisp`.
+
+#### The tree
+
+`(:token T :root ID :focus ID :nodes (NODE…))`. A node is `(ID ROLE PROPERTIES CHILDREN)`: a positive integer, a keyword, a plist, a list of ids. A parent stands before its children and nodes stand in the order of the tree. With no window the root, the focus and the nodes are `NIL`. The token is opaque.
+
+Properties stand in the order of `:properties` in the tables, which also has their types. A flag is `T` or absent. `:expanded` and `:selected` are `T` or `NIL` where they apply and absent where they do not. An empty name is absent.
+
+An update has the same form, with only the nodes that are new or not equal to what they were. A node that is gone is no longer in its parent's children. When only the focus changed the update has no nodes but is not `NIL`. After `NIL` the token stays good. With a token that is not the last one given, the answer is the whole tree. The core keeps the last tree given and no other.
+
+Both functions count as asking: after them the host is told once more. A request does not spend the token.
+
+#### Roles
+
+Total over the roles `ui:node-role` answers; a test compares the table with the vocabulary.
+
+| ui-protocol | AccessKit | ui-protocol | AccessKit |
+|---|---|---|---|
+| `:window` | `:window` | `:text` | `:label` |
+| `:dialog` | `:dialog` | `:image` | `:image` |
+| `:alert` | `:alert-dialog` | `:heading` | `:heading` |
+| `:button` | `:button` | `:progressbar` | `:progress-indicator` |
+| `:menubar` | `:menu-bar` | `:link` | `:link` |
+| `:menu` | `:menu-item` (the title) | `:toolbar` | `:toolbar` |
+| `:menuitem` | `:menu-item` | `:slider` | `:slider` |
+| `:menuitemradio` | `:menu-item-radio` | `:switch` | `:switch` |
+| `:menuitemcheckbox` | `:menu-item-check-box` | `:radiogroup` | `:radio-group` |
+| `:separator` | `:splitter` | `:option` | `:list-box-option` |
+| `:textbox` | `:text-input` | `:listbox` | `:list-box` |
+| `:spinbutton` | `:spin-button` | `:tree` | `:tree` |
+| `:checkbox` | `:check-box` | `:treeitem` | `:tree-item` |
+| `:combobox` | `:combo-box` | `:group` | `:group` |
+| `:tablist` | `:tab-list` | `:form` | `:form` |
+| `:table` | `:table` | `:list` | `:list` |
+| `:status` | `:status` | `:code` | `:code` |
+
+`:classes` refines it: submit button `:default-button`, text area `:multiline-text-input`, date `:date-input`, combobox `:editable-combo-box`, scroll `:scroll-view`, pairs `:description-list`. Two rules stand above both tables: a secret text field is `:password-input`, and a `:group` with no name is `:generic-container`, which UI Automation does not show (checked). A role the table lacks becomes `:group` with its name, never an error; the sealed test cannot reach this, because the vocabulary has no such role.
+
+`:splitter` for a separator is what the Windows adapter turns into UI Automation's Separator (checked).
+
+#### Names and states
+
+- **One source.** The core keeps the node object a backend is given and reads `ui:node-role`, `ui:node-name`, `ui:ui-node-secrecy` and `ui:ui-told-prop`. It does not use `ui:ui-tree`, which refuses with `:agent-access :none`. A screen reader is not an agent, so agent access changes nothing here. A test compares names and roles with `ui-tree` where that may be read.
+- **`:a11y :merge`.** `ui-protocol` has no public reader for the joined name without agent access. The core joins the names below with a space, as `ui-tree` does; the nodes below are not in the tree. A test holds it to `ui-tree`.
+- The name of a `:label` is its `:value`, not its `:label`: AccessKit reads it there (checked).
+- `:description` is the error, the description and the tooltip, each once, none equal to the name, joined by a line break. An error also gives `:invalid :true`. `:tooltip` has the tooltip too, but the Windows adapter does not read that property (checked).
+- `:live` is `:polite` for the role `:status`; `:a11y :live` wins.
+- `:level`, `:position-in-set` and the row and column indices count from 0. `:size-of-set` is on the container.
+- An uncertain progress bar has no numbers. Numbers are those of the props: a slider's default range is 0 to 100, its step 1; a progress bar runs from 0 to its maximum, by default 1.
+- `:keyboard-shortcut` is the text the menu item draws.
+
+#### Parts that are nodes
+
+| Widget | Parts |
+|---|---|
+| Listbox, tree | Its rows are the option and item nodes, all children of the list, in the order of the rows. A tree's items have `:level`, and `:expanded` when something is below them. |
+| Select, combobox | While open: a list with the options. |
+| Radio group | The options, with `:toggled`. |
+| Tabs | The tabs, then a tab panel named after the active tab, with the content. |
+| Table | A row of headers (row index 0), the rows (index + 1) with their cells, or the text for an empty table; then the pager: `Previous`, `1 / 2`, `Next`. `:row-count` counts the headers. |
+| Split | The divider, between the two panes. |
+| Pairs | Terms and definitions in turn. |
+| Code | A label for each line that has text. |
+| Card | Its footer, last. |
+| Menu in a bar | The title; below it, while open, a `:menu` with the items. A context menu is there only while open. |
+| Alert | The message and the buttons. |
+| File chooser | The field, `Cancel`, `Choose`. |
+| Text field | Its runs, see below. |
+
+Of rows, options and lines of code the tree has those in view and one more at each edge. AccessKit keeps the first and the last neighbour out of view of a parent with `:clips-children` in the tree a client walks (checked), so a client can always bring the next row into view. A table of 10,000 rows makes fewer than 60 nodes.
+
+#### Ids
+
+A counter from 1 for each run. A node keeps its id as long as `ui-protocol` keeps the node. An option or an item is a node and goes by its key, wherever it moves. A tab, an option of a select and a header go by their key, a second one with the same key by its number; other parts go by index. No id is given a second time to something else. A run of text keeps its id when lines come or go above or below it.
+
+`ui:table` has no key for a row, so a table's row goes by its index: after sorting, the ids stay and the texts move.
+
+#### Bounds
+
+`(X Y WIDTH HEIGHT)` in physical pixels of the client area: the rectangle as drawn, scrolled, not clipped, times the scale, as rationals. There are no transforms. What scrolls has `:clips-children`, and `:scroll-x`, `:scroll-y` with their minimum and maximum in pixels, for each direction that can move. A node scrolled away stays in the tree with its true bounds. What is hidden (`:a11y :hidden`, not visible, in a closed details or menu) is not in the tree.
+
+#### Focus and modal surfaces
+
+`:focus` is the node that has the core's focus, or the root when nothing has it: AccessKit wants a focus in every update (checked). A list, tree, table, tab list, radio group, open select or combobox, split, alert and file chooser name the row or part in `:active-descendant`. The adapter reports that one as focused (checked in the consumer).
+
+While a modal surface shows, the window's only child is the front one. The nodes below it keep their ids and come back with them.
+
+#### Telling the host
+
+`host-accessibility-changed` is called after a commit or an event that may have changed the tree, once until the next question, and never before the first. It may be called when the update turns out to be `NIL`; it may not be left out when it is not. An open tooltip changes nothing here: its text is in the node already.
+
+A run nobody asked makes no node and calls nothing. With a client, a key in a field of 2,000 lines makes fewer than 40 nodes, sends at most 12, and lays out and segments what it does without one (the bound of UI4). A commit that changes two of 60 texts makes at most 8.
+
+#### Requests
+
+`(:action A :target ID :data D)`. A client's hand is the person's hand: a request goes through the same rules, the same handlers and the same events as input. `ui-act` and its log are not used. A program sees `ui:*ui-event-origin*` as `:user`, as for the pointer.
+
+| Action | Data | What it does |
+|---|---|---|
+| `:click` | | What a click on the node does. A select, a menu title and a details open or close. |
+| `:focus` | | Moves the focus there. |
+| `:expand`, `:collapse` | | Only the one that applies is listed. |
+| `:increment`, `:decrement` | | One step. |
+| `:set-value` | string or number | A field: the whole text, as one paste. A slider: held to its range and snapped to its step. A divider: the position in percent. |
+| `:replace-selected-text` | string | As a paste. An empty string deletes the selection. |
+| `:set-text-selection` | `((RUN . INDEX) (RUN . INDEX))` | The anchor and the caret. An index past the end is the end. |
+| `:show-context-menu` | | Where the node has one. |
+| `:scroll-up`, `-down`, `-left`, `-right` | `:item` or `:page` | A line, or what Page Down does (the viewport less a line). |
+| `:set-scroll-offset` | `(X Y)` in pixels | Held to the range. |
+| `:scroll-into-view` | | Listed by everything in something that can scroll (the rows of a list that can, too), by the options of an open list and by every run. |
+
+A node lists in `:actions` what it takes now, in this order. A disabled node lists `:scroll-into-view` at most. What is read-only does not list what would change it.
+
+| Control | Takes, besides scrolling and the context menu |
+|---|---|
+| Button, link, menu item | `:click`, `:focus` |
+| Check box, switch | `:click`, `:focus` |
+| Radio group; its option | `:focus`; `:click` |
+| Slider, divider | `:focus`, `:increment`, `:decrement`, `:set-value` |
+| Text field, text area | `:focus`, `:set-value`, `:replace-selected-text`, `:set-text-selection` |
+| Number field | the same and `:increment`, `:decrement` |
+| Date field | `:focus`, `:increment`, `:decrement`, `:set-text-selection` (a date cannot be typed yet either) |
+| Combobox | as a text field, and `:click`, `:expand` or `:collapse` |
+| Select, details, menu title | `:click`, `:focus`, `:expand` or `:collapse` |
+| List, tree, table, tab list, alert, file chooser | `:focus` |
+| Option, row, tab, sortable header, button of a part | `:click` |
+| Item of a tree | `:click`, `:expand` or `:collapse` |
+| Field of a file chooser | as a text field without `:focus` |
+
+A menu title takes `:focus` only when it can have the focus.
+
+Refusals, the first that holds:
+
+| Reason | When |
+|---|---|
+| `:gone` | No such node in the tree now: removed, hidden, below a modal surface, a run that is no more, or never there. |
+| `:disabled` | |
+| `:read-only` | The action would change it. |
+| `:unsupported` | The node does not list the action. |
+| `:not-now` | The rules refuse it. A program's own rule on `:refused` holds for a client too. |
+
+Clients ask about nodes that are gone all the time, so none of this is a condition. A request that is no request is a `type-error`: not a plist of these three keys, an unknown action, a target that is no positive integer, data of the wrong type. Data of an action that takes none is not looked at. The condition has no text of the request in it: a string stands there as its class.
+
+A request about text during a composition ends the composition first. Only `:focus` moves the focus, besides what the action itself does (a menu that opens). A request about text is one edit: one `:change`, one undo record.
+
+#### Text
+
+A text field that is not secret has `:text-run` children and never a `:value`. Labels, headings and code need no runs: the Windows adapter reads their name or value (checked). A client can then not walk a label by character.
+
+- One run for each line shown and each piece of one direction in it, in the order of the text, at most 255 characters. Runs of one line are linked by `:next-on-line` and `:previous-on-line`.
+- A character is a grapheme cluster. `:character-lengths` has its length in UTF-8 bytes; the sum is the length of `:value`. A length is a u8 in AccessKit (checked), so a cluster of more than 255 bytes is given as several characters.
+- A line break belongs to the run it ends and is one character. A caret at the end of such a line is before the break. A text that ends with a break has a last run that is empty. A caret at a soft wrap is at the end of one run or the start of the next, as it is drawn.
+- `:word-starts` are the places Ctrl+ArrowRight stops at.
+- `:text-selection` is always there: anchor and caret, each a run and an index.
+- `:character-positions` and `:character-widths` are in pixels from the left edge of the run, or from its right edge in text from right to left. A line break has the width 0.
+- **All text, places for what shows.** A large area gives the text of every line, because a client reads by line and by document. Only runs in view have bounds, positions and widths. UI Automation gives no rectangle for text out of view anyway.
+- **Composition.** The client reads what shows: the text with the composed part in it, and the caret in it.
+
+| Text | Characters | Bytes |
+|---|---|---|
+| `one` | 3 | 1 1 1 |
+| Three Cyrillic letters | 3 | 2 2 2 |
+| `a`, `e` with a combining accent, `b` | 3 | 1 3 1 |
+| `a`, an emoji beyond U+FFFF, `b` | 3 | 1 4 1 |
+| `a`, a family of three joined by ZWJ, `b` | 3 | 1 18 1 |
+| Two flags | 2 | 8 8 |
+| Nothing | 0 | |
+
+`rendered-text-lines` gives for each line `(:start :end :rectangle :clusters)`; a cluster is `(START END X WIDTH DIRECTION)`. Indices are those of the Lisp string, places are units of the window. It is `NIL` for a secret field, for what is no text field and for what does not show.
+
+#### Secrets
+
+`ui-node-secrecy` and `ui-told-prop` decide; the core decides nothing itself. The reason: a screen reader serves the person at the screen, but any process on the machine can read UI Automation, agents included.
+
+- **A secret field** gives its role, its caption if `ui-told-prop` tells it, its flags, and `:focus` and `:set-value`. No value, no runs, no placeholder, no selection, no composition, nothing on whether there is text in it. What is typed makes no update. Setting it works, for a password manager. A secret combobox or number field is a `:password-input` with the same two actions.
+- **Any other secret** gives the name as `ui-protocol` tells it, or eight marks. No numbers, no `:toggled`, no `:selected`, no position, count, level or scroll range. Parts made from its props are not in the tree. Nodes of the program below it are, with marks.
+- **An alert** that is marked itself gives the labels of its buttons (the owner's decision). Below a secret container it does not, and then a client cannot answer it.
+- **Bounds** are the drawn rectangle. A field's does not follow its text. A label the screen draws in full does tell its length by its width, and so do its neighbours' places. Hiding that would put a client's focus frame in the wrong place.
+- **The cost for a blind person.** They hear marks where a sighted person sees marks too, and there is no "reveal". Worse: the screen shows whether a secret box is checked and which secret option is chosen, and a client does not say it. They can operate it but not check the result.
+
+#### Tests
+
+322 new cases in 7 files; `access-support.lisp` has the helpers and the rules every tree keeps (`tree-problems`).
+
+| File | Cases | What |
+|---|---|---|
+| `access-words-test` | 5 | The tables against the vocabulary. They pass on the stubs, because the tables are real. |
+| `access-tree-test` | 69 | Eight trees by hand, all gallery programs at two scales after every step, 30 node states, names against `ui-tree`. |
+| `access-place-test` | 31 | Bounds, focus, modality, what is hidden, rows, ids, counts, threads. |
+| `access-text-test` | 33 | Characters, carets, lines, directions, composition, the reader. |
+| `access-update-test` | 39 | Updates applied to the old tree for every step of every program, tokens, the host, work. |
+| `access-request-test` | 77 | What each control does, refusals, malformed requests, text, scrolling. |
+| `access-secret-test` | 68 | 31 kinds in a secret container, 29 marked themselves, fields, updates, conditions. |
+
+**On the stubs**, in a fresh process: 1774 cases, 1459 pass, 315 fail. The 1452 cases of UI3 and UI4 all pass, the closure rule included. Of the new ones 7 pass: the five on the tables, the one that every gallery program is tried, and the default method of `host-accessibility-changed`. 311 of the 315 stop at the stubs' "not implemented"; the four on the wrong thread catch that error and see that it is not `ui-wrong-thread`.
+
+**How the expected values were found.** Bounds by hand from UI3's geometry; the rest by hand, then against a throwaway prototype in a live image, never in `src/`. Not proven by it:
+
+- The bounds on nodes made after a change (`a-commit-makes-what-changed`, "nodes made" in `the-work-of-a-key-with-a-client`). The prototype made the whole tree each time and failed them. The numbers are reasoned; a solver who misses one narrowly should report it, not bend the design.
+- After the last run against the prototype, helpers and two tests were renamed, because five names were taken by older test files, and `there-is-no-tree-on-another-thread` was rewritten to catch the condition inside its thread. These were checked by reading and by the run on the stubs only.
+
+**Frozen trees come later.** When the core is done and reviewed, `tests/core/access-goldens.sexp` is written from it by a function `(write-access-goldens)` in a new file `access-golden-test.lisp`, shaped as `write-goldens` of UI3:
+
+```lisp
+(defun write-access-goldens ()
+  ;; one entry for each program and step: (NAME STEP-NUMBER TREE), TREE as NESTED gives it
+  …)
+```
+
+It runs each program of `probe-names` at 640 by 480 through `gallery-agent-script`. `nested` puts a node's number in the order of the tree in place of its id, so a change in how ids are given does not break the file. It is frozen only after a person has read it.
+
+#### Decisions
+
+- **`:active-descendant`, not the option as focus.** The focus stays one node per control, as in the core, and the consumer resolves it.
+- **`:gone` for hidden and below a modal surface.** The node is not in the tree the client has or will get; a finer reason would tell it about something it cannot see.
+- **A flat tree widget.** The core has rows, not nested boxes; `:level` says the rest.
+- **The words are tables, the refusals of actions are the rules of UI3.** The order of refusals has no layers a rule would add to.
+- **No frozen file yet.** One made from a prototype would freeze its mistakes.
+
+#### Limits
+
+- Extending a multiple selection: UI Automation's Select and AddToSelection both arrive as `:click` (checked). A click selects one row alone.
+- Activating a row (the double click), and custom actions: `ui-protocol` has nothing a client could be told of.
+- The Windows adapter has no Scroll pattern (checked), so the scroll actions are for other platforms and later versions.
+- `drawing-view` and `tray` are UI6; the caret for agents is ui-protocol#83.
+
+#### What other libraries lack
+
+- **ui-protocol: the joined name of `:a11y :merge` without agent access.** `(ui:node-name (ui:stack (list (ui:text "Two") (ui:text "words")) :a11y '(:merge t)))` does not give "Two words"; only `ui:ui-tree` does, and it is refused with `:agent-access :none`. The core repeats the rule until there is a reader.
+- **ui-protocol: a key for a table's row.** Without it a client loses its place when a table is sorted.
+- **canvas-protocol:** nothing found.
+
+#### Open readings for the owner
+
+1. A secret says marks to a screen reader too, and does not say whether a secret box is checked. Is that right, or should the state be told?
+2. A secret label's bounds tell how long it is. Keep the drawn rectangle?
+3. An alert below a secret container cannot be answered by a client. Should it tell its buttons as an alert marked itself does?
+
 ### The look and the core's home (2026-12-25)
 
 The owner on questions 4 and 5: "Impeller - there's a new look in canvas - check that or mimic zed. Keep native free core in impeller for now but check if it can be reused in IUP - then extract it to ui-backend-rendered". What follows is the check; the choices marked *lane* are this contract's. Read for it: canvas-protocol at `93b9a15` (0.9.1), ui-backend-iup at `c2c72fd`, cl-stack-iup at `09c26c5`, and IUP's public headers and documentation at the commit cl-stack-iup pins. Nothing was built or run.
