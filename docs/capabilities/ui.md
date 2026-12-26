@@ -4715,7 +4715,7 @@ Each slice is a queue item of its own with its contract tests written first (tea
 | **UI1** | `cl-stack-impeller` 1.4.0.0 and `cl-stack-sdl3` 3.4.22.0 for `windows-amd64`: natives, generated bindings, loading, conditions. **A window with one drawn frame** | Both libraries load from their overlays at ASDF load and report their versions; the missing-library condition with `use-value`, `retry` and `continue` against an empty directory; no variadic prototype bound; the committed bindings equal the generator's output. A paragraph ("Impeller from SBCL — Привет, 日本語, مرحبا") is laid out with no window: positive sizes, one line at a wide width and more at a narrow one, a glyph box for an index and the index back from its centre. **The frame**: a hidden SDL window with an OpenGL ES context; an Impeller context; a display list (white fill, a red rectangle at known coordinates, the paragraph); drawn into an owned framebuffer and read back: the rectangle's centre is the red given, a corner is white, the paragraph's box holds pixels that are not white; then presented to the window once with no error. A wake from a second thread reaches the loop. Recorded in the README: which of the driver's ES profile, ANGLE and Vulkan worked on this machine, the library's size before and after stripping, the time to the first frame |
 | **UI2** | The draw list in canvas-protocol ([canvas-protocol#40](https://github.com/egao1980/canvas-protocol/issues/40), its own run) and `canvas-backend-impeller` 0.1.0 | Each draw operation and paint read back as pixels at known points; clips and transforms; an image as a texture; text measurement answering the protocol with Lisp string indices for Latin, Cyrillic, CJK, Arabic and emoji clusters, with the UTF-16 conversion as its own table of cases; a chart of each kind drawn; a draw list the renderer cannot draw signals with its restarts. Demo |
 | **UI3** (built, [as built](#ui3-as-built-ui-backend-impeller-010)) | `ui-backend-impeller` 0.1.0: the 0.9.0 vocabulary as drawn widgets, geometry from ui-layout ([ui-layout#5](https://github.com/egao1980/ui-layout/issues/5)), the rule set, focus, pointer and keys, menus, dialogs and alerts drawn in the window, scrolling, the theme, HiDPI, the clipboard, cursors, capture. Text fields show and select but edit only by whole-value `:change` until UI4 | In the core, with no native library: `backend-supports-p` is true for every class of the mapping table and false otherwise, and each unsupported class signals `ui-unsupported-node`; exact rectangles; golden draw lists per widget and state (normal, hover, pressed, focused, disabled, busy); every default key and pointer message; modality; each `ui-act` action; the gallery probes against headless for `(gallery-names :all t)`, `:vocabulary` and `:selection`, printed as N of M. With a window: each gallery program drawn and captured, the capture not blank and of the window's size in physical pixels; `ui-act`, `ui-tree` and `ui-send` from a second thread into a run blocked in the loop; the three ways out of the loop. Demo |
-| **UI4** | Text input: editing in `text-input`, `textarea`, `number-input`, `combobox` and the file chooser's path: caret, selection by keys and pointer, movement by cluster, word and line, the clipboard, undo, bidirectional text, the IME with the composition drawn inline and the candidate window placed at the caret | The editing model in the core as scripts (keys in; value, caret, selection and events out), with the fixed measurer and with real paragraphs; caret and selection rectangles for mixed-direction text; composition: SDL text-editing events injected into the loop give the composition state, a commit gives one `:change`, a cancel gives none, and the text-input area reported to SDL is the caret's rectangle; controlled inputs keep the caret across the model's echo. A person's check with a real input method, recorded |
+| **UI4** (built but for a person's check, [as built](#ui4-as-built-ui-backend-impeller-020)) | Text input: editing in `text-input`, `textarea`, `number-input`, `combobox` and the file chooser's path: caret, selection by keys and pointer, movement by cluster, word and line, the clipboard, undo, bidirectional text, the IME with the composition drawn inline and the candidate window placed at the caret | The editing model in the core as scripts (keys in; value, caret, selection and events out), with the fixed measurer and with real paragraphs; caret and selection rectangles for mixed-direction text; composition: SDL text-editing events injected into the loop give the composition state, a commit gives one `:change`, a cancel gives none, and the text-input area reported to SDL is the caret's rectangle; controlled inputs keep the caret across the model's echo. A person's check with a real input method, recorded |
 | **UI5** | Accessibility: `cl-stack-accesskit` 0.24.0.0 and the bridge | In the core: the accessibility tree of each gallery program as data, golden; every role of the protocol mapped to an AccessKit role, none left out; updates carry only what changed. On Windows: a UI Automation client in a second process reads the window's tree (names, roles, values, bounds), invokes a button and sets a field, and the program receives `:click` and `:change`; focus follows. A person's check with NVDA and Narrator, recorded. macOS and Linux adapters are declared and checked in UI6 |
 | **UI6** | The gallery and conformance runs on Windows, then macOS (Metal, the initial thread) and Linux (EGL, X11 and Wayland): overlays for the other pairs, the probes on each, the `constrained` container, several windows, the tray, drag and drop, `drawing-view` | The UI3 to UI5 suites on each platform, each reported as run or not run; the gallery tool windows of slice UT shown on this backend; frame times for the 3002-node tree; the demos captured on the published versions |
 | **UIR** | `ui-backend-rendered`: the native-free core moved out of `ui-backend-impeller` into its own repository, with the interface a host implements ([cl-stack#1214](https://github.com/egao1980/cl-stack/issues/1214)). After UI3; its place among UI4 to UI6 is the queue's | The core's suite passes there with no native library on the load path; no symbol of `cl-stack-impeller`, `cl-stack-sdl3` or cffi is reachable from its dependencies; `ui-backend-impeller`'s suite and captures are unchanged; a second host (an SVG renderer with the fixed measurer) draws one gallery program |
@@ -5511,7 +5511,7 @@ It lacks, and has to add:
 
 For [cl-stack#1239](https://github.com/egao1980/cl-stack/issues/1239), 2026-12-26. It covers both systems: the core `ui-backend-impeller/core` (package `ui-backend-rendered`) and the window `ui-backend-impeller`. The core is solved first, then the window. Everything here is *lane* unless it quotes the owner. The owner's words that bind it: "look and text input first"; "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"; "allow unicode chords". The UI3 contracts hold where this one says nothing.
 
-New dependency of the core: `cl-stack-unicode` 0.1.1 (package `unicode-protocol`; it is in the closure already, through canvas-protocol). Floors: ui-protocol 0.12.0, canvas-protocol 0.17.0; in the window cl-stack-sdl3 3.4.22.2.
+New dependency of the core: `cl-stack-unicode` 0.1.1 (package `unicode-protocol`; it is in the closure already, through canvas-protocol). Floors: ui-protocol 0.12.0 (0.16.0 now, see [Changed after the seal](#changed-after-the-seal-ui4)), canvas-protocol 0.17.0; in the window cl-stack-sdl3 3.4.22.2.
 
 #### API
 
@@ -5729,6 +5729,72 @@ On the stubs, in fresh processes: core 1271 cases, 991 pass. 280 fail: 279 of th
 | 21 | No blinking caret | An idle window draws nothing |
 
 Not in this slice: typing a date, spelling, completion, a caret for agents, drag and drop of text, Command keys on macOS (UI6).
+
+#### Changed after the seal (UI4)
+
+Found while solving and in two reviews; all *lane* but the first two. Where a line differs from the contract above, this one holds.
+
+| What | Now |
+|------|-----|
+| Dependency | `cl-stack-unicode` in the sealed list of `cffi-comes-with-canvas-protocol-only`: the owner, 2026-12-26 ("Yes, add it") |
+| A secret alert | tells its button labels, on screen and in a capture; title and message stay hidden, and below a secret container nothing is told: the owner, 2026-12-26 ("Show the labels"; [ui-backend-impeller#8](https://github.com/egao1980/ui-backend-impeller/issues/8)) |
+| Floor | ui-protocol 0.16.0, for what a secret node tells |
+| Secret | also a field below a secret container. A change of the mark, either way, forgets everything the field kept: undo records, composition, a typed text or path, the noted caret; the caret goes to the start, since its place tells a length |
+| Arrow at the end of a wrapped mixed line | enters the next row at its edge on screen, on the side the paragraph begins. It was the logical start, which left places no arrow reached |
+| Arrows between paragraphs of opposite direction | Right is backwards in a paragraph from right to left, so Right held down goes to and fro at such a border; Left goes on |
+| A chosen option | is one undo record with the option's key: undo brings the typed text back and tells it as typed text is told, redo sends the key. Without `:free` the program's value stays the chosen one after an undo, as when a person types over a choice |
+| A combobox without `:text` | shows what is typed until an option is chosen or the program sets another `:text` or `:value`, also when nobody hears `:search` |
+| File chooser | after `:choose` the typed path stays until the program sets another `:directory` |
+| A lone surrogate | is no character: typed, pasted and composed text loses it; in a value of the program it shows as U+FFFD |
+| A line break set in a field of one line | shows as a space |
+| A `number-input` at its bound | sends nothing for an arrow that changes nothing |
+| A composition | given up ends no typing run; a window that closes enters it first, then sends `:on-close` |
+| A refused event | its `type-error` holds a symbol, a number or a class name, never text |
+| A host call that fails | is not taken as done: it is made again |
+
+### UI4 as built (`ui-backend-impeller` 0.2.0)
+
+Published 2026-12-26 ([PR 9](https://github.com/egao1980/ui-backend-impeller/pull/9)), with `cl-stack-sdl3` 3.4.22.2 ([PR 6](https://github.com/egao1980/cl-stack-sdl3/pull/6)). Floors: ui-protocol 0.16.0, canvas-protocol 0.17.0, cl-stack-unicode 0.1.1, ui-layout 0.2.1, cl-stack-sdl3 3.4.22.2. **The row stays open for one point:** a person's check with a real input method ([cl-stack#1239](https://github.com/egao1980/cl-stack/issues/1239)).
+
+| | |
+|---|---|
+| Tests | core 1452, window 210, all pass in fresh processes; SBCL 2.6.11, Windows 11 x86-64. The repository has no test workflow; macOS and Linux were not run |
+| Typing | `text-input`, `textarea`, `number-input`, `combobox`, the file chooser's path. `date-input` takes no typed text |
+| Input method | the composition in the field, underlined, its clause thicker; the system's list at the caret. Seen only with events made by tests |
+| Demo | [ui-impeller-text](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-text): transcript, video, and the program for the person's check |
+
+**Where things are** in `src/core/`: `editing` (a text, a selection and an edit) and `history` (undo as differences) know no node, no run and no drawing; `places` has paragraphs, lines, carets, hits and selections; `writer` is the one place that writes a field's text; `composition` the input method's. In `src/window/` it is three methods of the host, one event and the hint.
+
+**What two independent reviews found**, all repaired test first: the text composed in a secret field came out when its mark was removed, and so did a typed path; undo could bring a secret back; a small field beside a large area made each key lay the large one out again; a lone surrogate stopped the input; arrows passed over places in wrapped mixed lines; an undone and redone choice sent the label for the key; a failed call to SDL counted as done. The demo found that a combobox without `:text` lost what was typed.
+
+**Times** from a letter to the new draw list, ms, median and 95th percentile of 500 letters, on a machine that was in use:
+
+| | Fixed measurer | Real text |
+|---|---|---|
+| a line of 20 characters | 0.5, 0.7 | 0.8, 1.0 |
+| a line of 8,000 | 3.8, 4.6 | 6.5, 7.6 |
+| an area of 200 lines, at its end | 0.8, 0.9 | 1.2, 1.3 |
+| an area of 10,000 lines, at its end | 4.4, 11.9 | 4.9, 11.4 |
+
+Single letters in 10,000 lines take up to 61 ms, mostly when the garbage collector runs. The time of a whole frame in a hidden window was not steady: 1.4 to 5.3 ms in one run and 16.7 in the next, which looks like waiting for the display. A form beside a log of 24 lines takes 10.7 ms for a letter and 78 at the 95th percentile, nearly all of it in the solver ([ui-layout#10](https://github.com/egao1980/ui-layout/issues/10)).
+
+**Known.** An agent can read a caret only through the core's readers, and cannot set one or insert at it ([ui-protocol#83](https://github.com/egao1980/ui-protocol/issues/83)). Typing while a resize changes a `choose` shows the old text for a frame ([ui-protocol#87](https://github.com/egao1980/ui-protocol/issues/87)). A wrapped mixed line is laid out by itself (see the limit in the contract). A chord such as `Ctrl+ж` works in the core but does not come from SDL as its hint is set.
+
+**Not seen by anyone:** a real input method, dead keys and AltGr, a Cyrillic layout, the input method in a password field, a second display with another scale.
+
+#### What UI5 gets ([cl-stack#1240](https://github.com/egao1980/cl-stack/issues/1240))
+
+- **Text for a screen reader**: the caret and the selection as indices (`rendered-text-selection`), as rectangles in the window (`rendered-caret-rectangle`, `rendered-selection-rectangles`), and the composition (`rendered-composition`). Indices are characters of a Lisp string; UI Automation and AccessKit count otherwise, so the bridge has to convert.
+- **Editing by a client** goes the way of `ui-act … :change`: the whole value, one undo record. A value set while a person composes changes the text under the composition, which stays at the caret.
+- **Secrets**: `ui-node-secrecy` and `ui-told-prop` of ui-protocol say what may be told; the readers above answer for the person's host and give places also for a secret field. **They must not go to a client as they are**: a caret's index and a rectangle tell a length.
+
+It must not assume:
+
+- that a field shows the text the program set: a combobox shows what is typed, a chooser its own path, a field its composition;
+- that lines of an area are those of the string: they wrap, and their places come from the core's layout, which has no exported reader for lines or characters yet. A text pattern needs one;
+- that the focus means that text is taken: read-only and disabled fields have it and take none.
+
+It lacks, and has to add: an exported reader for the lines and the clusters of a field with their rectangles, and an event of the core when a caret, a selection or a value changes, so that updates carry only what changed.
 
 ### The look and the core's home (2026-12-25)
 
