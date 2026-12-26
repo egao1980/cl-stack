@@ -1,8 +1,8 @@
 # capability-protocol (P2)
 
 **Issues:** [#194](https://github.com/egao1980/cl-stack/issues/194) · parent [#192](https://github.com/egao1980/cl-stack/issues/192) · board [#193](https://github.com/egao1980/cl-stack/issues/193)  
-**Current (2026-12-06):** `capability-protocol` **0.3.0**.  
-**Status:** wave-1 **done** (`capability-protocol` **0.2.1**, colocated in [`blackboard-protocol`](https://github.com/egao1980/blackboard-protocol)); current **0.2.3** (policy interceptors) · cookbook [blackboard.md](../cookbooks/blackboard.md)
+**Current (2026-12-26):** `capability-protocol` **0.6.0**.  
+**Status:** wave-1 **done** (`capability-protocol` **0.2.1**, colocated in [`blackboard-protocol`](https://github.com/egao1980/blackboard-protocol)); policy interceptors since **0.2.2** · cookbook [blackboard.md](../cookbooks/blackboard.md)
 
 A capability is a named set of operations registered on a host (a board or a live catalogue). This protocol is an extract of the Demiurge `defcapability` macro and its registry.
 
