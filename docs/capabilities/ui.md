@@ -490,7 +490,7 @@ any backend (headless, webview, IUP)
 
   - A view that returns, and a new one, shows an empty field. The program keeps its value: an empty field is not an event. What the view says it saw (`:saw`) is not compared for these props; the commit it knew still is.
   - What the user typed stays in the view's own field until the program clears it. A program that changes the value to another one tells no view.
-  - A node whose `:secret` mark is removed is an ordinary one: the next change of its value is sent, and a new tree has it.
+  - A node whose `:secret` mark is removed is an ordinary one. The commit that removes the mark, from the node or from a container above it, sends the views its value (since 0.16.2, [#78](https://github.com/egao1980/ui-protocol/issues/78); before, only the next change of it was sent). A program that wants the value kept from views clears it before it removes the mark. What a view owns stays the view's.
   - A record given to `:restoration` for a node that is not mounted cannot be recognised as a secret until it is.
   - Since ui-protocol 0.14.0 ([#77](https://github.com/egao1980/ui-protocol/issues/77)) and ui-wire 0.6.0 the rule covers every text, and every node below a secret container:
     - a field marked itself sends no value and no choice (`:checked`, `:selected`, `:active`); its caption, options, placeholder, description and error are sent, so a person can fill it in;
@@ -541,6 +541,8 @@ window "Inspector" [main]
 | `:focus` | — | any focusable node (`backend-focus`; no message) |
 | `:close` | — | window, dialog, alert |
 | `:choose` / `:cancel` | pathnames / — | file-chooser |
+| `:select-text` | `(ANCHOR CARET)` | text-input, textarea (0.17.0, [the caret](#the-caret-of-a-text-field)) |
+| `:insert-text` | string | text-input, textarea a person can edit (0.17.0) |
 | `:dismiss` | button label | alert |
 
 Rules:
@@ -556,6 +558,29 @@ Rules:
 
 `(ui-runs)` lists live runs: `(:name "inspector-1" :title "Inspector" :backend stack-ui-headless:headless-backend :state :running :access :act)`. `run-ui`, `make-ui-run` and `make-headless-ui` take `:name`; the default is the program's class name in lower case plus the smallest free counter. `(find-ui-run name)` finds one.
 
+### The caret of a text field
+
+ui-protocol 0.17.0 ([#83](https://github.com/egao1980/ui-protocol/issues/83)). An agent reads where the caret of a text field is and what is selected, sets both, and writes at the caret. On which backends: those whose `backend-capabilities` say `:text-selection`; today the headless one, when a test asks for it.
+
+```lisp
+(ui-tree :run run :root '("main" "note"))
+;; (:role :textbox :name "Note" :class stack-ui:text-input :path ("main" "note") :value "Meet at the harbour"
+;;  :caret 11 :selection (8 11) :actions (:change :focus :select-text :insert-text))
+(ui-act '("main" "note") :insert-text :value "our" :run run)       ; "Meet at our harbour", the caret at 11
+(ui-act '("main" "note") :select-text :value '(0 0) :run run)      ; the caret before the text
+```
+
+- **State.** `:caret N` after the value, and `:selection (ANCHOR CARET)` when something is selected; `(caret 3)` or `(selection 8-11)` in `ui-tree-text`; also in `ui-node-state` of `:display`. They are the caret of the backend's own display. Where it is in an attached view the run is not told, and it says nothing. An index is never guessed: while the display shows another text than the `:value` an agent is told, there is no `:caret`.
+- **Indices** are Lisp characters of `:value`: a character outside the BMP is one, a user's character made of several is several. A backend whose toolkit counts UTF-16 units or bytes converts. A caret that cannot stand at an index goes to the nearest place where it can.
+- **A caret makes no commit.** `ui-watch` and `ui-changes-since` do not report it; an agent reads again.
+- **`:select-text`** sends no event. An index past the end is refused with the reason `:outside-text`, not moved. A read-only field takes it, as a person can select there to copy.
+- **`:insert-text`** goes in place of the selection, or at the caret, of the text the field shows *at that moment*, as a paste: one step of the field's undo, one `:change` with the whole text, the caret behind it. A letter the person typed after the agent's read stays. (`:change` made of the text that was read would lose it.) It needs what a person needs to type: a `:change` handler or a value the view owns, and no `:read-only`.
+- **Access.** `:select-text` asks the policy for `"select-text"`. `:insert-text` asks for `"change"`, so a rule written for changes holds for an insert too.
+- **With `:commit` or `:saw`** both are judged as a `:change` is. A selection for a text that has changed is `ui-stale-change`.
+- **A secret field** has no `:caret`, no `:selection` and no `:select-text`: a place, or its refusal, would tell how much was typed. **An insert is allowed.** An agent could set the whole value before, so it gets no new power, and it learns nothing: the result, the act log, the log and conditions say `:redacted`, and the result is the same whether something was replaced or not.
+- **Which classes:** `text-input` and `textarea`. `number-input`, `date-input` and `combobox` are left out: their text on the display is not their `:value`.
+
+A backend implements `(backend-text-selection backend handle)` → `(values text anchor caret)` or NIL, says `:text-selection t`, and does both actions in `backend-perform`; the default method signals a `ui-error` for them. Headless: `(make-instance 'headless-backend :capabilities '(:text-selection t))`, and `(ui-fire run path :select-text 8 11)`, `(ui-fire run path :insert-text "x")` are the person.
 ### Access rules
 
 Who may read and act is a policy, written with `policy-protocol` (the workspace rule for allow / deny / ask). Every check is one `evaluate-policy` call.
@@ -5779,7 +5804,7 @@ Published 2026-12-26 ([PR 9](https://github.com/egao1980/ui-backend-impeller/pul
 
 Single letters in 10,000 lines take up to 61 ms, mostly when the garbage collector runs. The time of a whole frame in a hidden window was not steady: 1.4 to 5.3 ms in one run and 16.7 in the next, which looks like waiting for the display. A form beside a log of 24 lines takes 10.7 ms for a letter and 78 at the 95th percentile, nearly all of it in the solver ([ui-layout#10](https://github.com/egao1980/ui-layout/issues/10)).
 
-**Known.** An agent can read a caret only through the core's readers, and cannot set one or insert at it ([ui-protocol#83](https://github.com/egao1980/ui-protocol/issues/83)). Typing while a resize changes a `choose` shows the old text for a frame ([ui-protocol#87](https://github.com/egao1980/ui-protocol/issues/87)). A wrapped mixed line is laid out by itself (see the limit in the contract). A chord such as `Ctrl+ж` works in the core but does not come from SDL as its hint is set.
+**Known.** An agent can read a caret only through the core's readers, and cannot set one or insert at it; ui-protocol 0.17.0 has the interface ([the caret](#the-caret-of-a-text-field)), this backend does not implement it yet ([ui-backend-impeller#10](https://github.com/egao1980/ui-backend-impeller/issues/10)). Typing while a resize changes a `choose` shows the old text for a frame ([ui-protocol#87](https://github.com/egao1980/ui-protocol/issues/87)). A wrapped mixed line is laid out by itself (see the limit in the contract). A chord such as `Ctrl+ж` works in the core but does not come from SDL as its hint is set.
 
 **Not seen by anyone:** a real input method, dead keys and AltGr, a Cyrillic layout, the input method in a password field, a second display with another scale.
 
