@@ -1,7 +1,7 @@
 # event-protocol (wave-1)
 
 **Issues:** [#2](https://github.com/egao1980/cl-stack/issues/2) · [#13](https://github.com/egao1980/cl-stack/issues/13) · [#14](https://github.com/egao1980/cl-stack/issues/14)  
-**Pinned versions (2026-12-26)** `event-protocol` **0.9.0**, `event-backend-libuv` **0.2.16**, `event-backend-libev` **0.2.8**, `event-backend-nio` **0.1.5**.
+**Pinned versions (2026-12-26)** `event-protocol` **0.10.0**, `event-backend-libuv` **0.2.17**, `event-backend-libev` **0.2.9**, `event-backend-nio` **0.1.5**.
 **Status:** the brief is locked. `#15`–`#17` are done: the libuv and libev backends, their OCI overlays and a clean-container smoke test. The `#18` conformance suite lives in this repo and runs in backend CI.
 
 `event-protocol` is the event loop of the stack, and the loop is pluggable, in the way asyncio policies and the NIO `SelectorProvider` are. Applications get one async interface. Several native backends sit behind it.
@@ -91,7 +91,7 @@ This is structured concurrency: a group of tasks that start together, finish tog
 
 | Python / Node | Lisp |
 |---------------|------|
-| `AbortController` / `.abort(reason)` | `(make-cancel-token &key parent timeout)` / `(request-cancel tok reason)` (core `event-protocol`, no deps) |
+| `AbortController` / `.abort(reason)` | `(make-cancel-token &key parent timeout)` / `(request-cancel tok reason)` (core `event-protocol`) |
 | `signal.addEventListener("abort", f)` / `throwIfAborted()` | `(on-cancel tok f)` returns a registration, which `remove-on-cancel` removes / `(check-cancel tok)` |
 | `AbortSignal.timeout` / `asyncio.timeout` | `:timeout` or `(cancel-after tok s)`. The reason is `event-timeout` (an `event-canceled`) |
 | `async with TaskGroup() as tg` | `(with-task-group (g &key token timeout) …)` is sync and awaits / `(task-group fn …)` returns a promise, for nesting |
@@ -107,9 +107,11 @@ This is structured concurrency: a group of tasks that start together, finish tog
 
 - The first failure cancels the siblings. Failures in the same tick are all kept. A canceled child does not count as a failure.
 - `defer-promise`, `sleep-promise`, `submit-promise` and `await` accept `:token`. There is also `link-cancel-token`, and `cancel-promise` takes a reason.
-- Tokens are confined to their loop: another thread cancels through `wake-call`.
+- From any thread (0.10.0, #53): `on-cancel`, `remove-on-cancel`, `check-cancel` and the readers. A worker blocked in a read registers its own way out and needs only the token. The function runs once, on the thread that cancels; on a token already canceled it runs at once on the registering thread. `remove-on-cancel` returns true when the function has not run and never will.
+- `request-cancel` runs the callbacks on its caller's thread, so it belongs on the loop's: another thread calls `request-cancel-on-loop`.
+- The group's states are a `defspec` in the repository (`event-protocol/spec`, #38): traces are replayed on the real `task-group`, and TLC checks every reachable state.
 - Gold files: `event-protocol/tests/conformance/gold/` (recorded from Python 3.13 `asyncio.TaskGroup`). The shared conformance suite replays them on every backend.
-- Next: http-protocol#73 and io-protocol#28 (requests and sockets take the token), then event-protocol#38 (a `defspec` model).
+- Next: io-protocol#28 (sockets take the token).
 
 ### Rejected alternatives
 
