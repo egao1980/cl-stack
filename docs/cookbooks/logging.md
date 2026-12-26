@@ -92,6 +92,13 @@ Load a JSON implementor that registers serdes `:json` (jzon backend after soft/h
 (stack-log:shutdown-async)
 ```
 
+Mask secrets before any sink sees them (0.3.0):
+
+```lisp
+(stack-log:add-redactor 'stack-log:redact-secrets :name :secrets)
+(stack-log:info "login" :user "ann" :password "hunter2")   ; password=[REDACTED]
+```
+
 Appenders, multiple sinks and the log4cl hierarchy are **backend configuration**. The protocol does not cover them.
 
 ---

@@ -129,20 +129,33 @@ The package nickname is `stack-log`.
 (defun add-filter (fn &key name))
 (defun remove-filter (name))
 (defun clear-filters ())
+(defvar *log-redactors* nil)         ; list of fn or (name . fn)
+(defun add-redactor (fn &key name))  ; fn: (key value) -> value to log
+(defun remove-redactor (name))
+(defun redact-secrets (key value))   ; ready-made, by key name
 (defun flush (&key timeout))
 (defun shutdown-async ())
 
 (defun log:trace / debug / info / warn / log-error / fatal …)
+(defun log-record (level logger-name message fields))
 (defmacro log:with-context ((&rest field-plist) &body body))
 
 (defun log:configure (&key backend level layout format stream file pattern
                           async filters)
-  "Emit path: level → filters → sync|async → backend-log.
+  "Emit path: level → filters → redactors → sync|async → backend-log.
    STREAM/FILE = convenience sinks only; appenders live on the backend.")
 ```
 
-The emit path is locked: **`level-enabled-p` → `*log-filters*` → sync or async queue → `backend-log`**.  
+The emit path is locked: **`level-enabled-p` → `*log-filters*` → `*log-redactors*` → sync or async queue → `backend-log`**.  
 For structured output, the record goes through `(serdes:encode record :format *log-serdes-format*)` and is then written as a line.
+
+### Logger name (0.3.0)
+
+A direct call to `info` and friends logs as the package it is compiled in, so a library keeps its own name in any application. The function objects (`(apply #'stack-log:info …)`) use `*package*` at run time. A caller that computes the level or the fields names the logger with `log-record`.
+
+### Redaction (0.3.0)
+
+A redactor gets `(key value)` and returns the value to log. It runs for every field, `*log-context*` included, and for the message (key `:message`). Filters see the original values, the async queue and the backends only the redacted ones. `redact-secrets` goes by whole words in the key: `password`, `secret`, `token`, `authorization`, `api-key` / `apikey`. It does not look inside nested values. None is installed by default, and an error in a redactor reaches the caller with nothing written.
 
 ### Conditions
 
