@@ -11,12 +11,12 @@
 | [`log-backend-vom`](https://github.com/egao1980/log-backend-vom) | The alternate (`use-vom-backend`; separate repo) |
 | [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) | Structured encoding |
 | `sexp-protocol` | The `:sexp` structured format |
-| `json-protocol` + jzon | The `:json` structured format (register serdes `:json`) |
+| `json-protocol` | The `:json` structured format (registers serdes `:json`) |
 
 Brief: [logging.md](../capabilities/logging.md).
 
 ```lisp
-(cl-repo:load-system "log-backend-log4cl" :version "0.1.1")
+(cl-repo:load-system "log-backend-log4cl" :version "0.2.0")
 (cl-repo:load-system "sexp-protocol" :version "0.2.2")  ; for structured :sexp
 ```
 
@@ -31,6 +31,8 @@ Brief: [logging.md](../capabilities/logging.md).
 (stack-log:info "boot" :version "0.1.0")
 ;; 2026-08-05T18:00:00Z INFO COMMON-LISP-USER - boot version=0.1.0
 ```
+
+With no `:stream` or `:file`, records go to **standard error** (the current `*error-output*` at each write), with every backend. Standard output is the wire of a stdio JSON-RPC / MCP server; to log there, pass `:stream *standard-output*`.
 
 ---
 
@@ -61,10 +63,10 @@ Levels: `trace` `debug` `info` `warn` `log-error` `fatal`. The name `error` is n
 
 ## 4. Structured JSON
 
-Load a JSON implementor that registers serdes `:json` (jzon backend after soft/hard serdes wire), then:
+Load `json-protocol`, which registers serdes `:json`, then:
 
 ```lisp
-(asdf:load-system "json-backend-jzon")
+(asdf:load-system "json-protocol")
 (stack-log:configure :layout :structured :format :json)
 (stack-log:info "handled" :status 200)
 ;; {"ts":"…","level":"INFO","logger":"…","msg":"handled","fields":{"status":200}}
@@ -88,6 +90,13 @@ Load a JSON implementor that registers serdes `:json` (jzon backend after soft/h
 (stack-log:info "queued")
 (stack-log:flush)                ; drain before exit / tests
 (stack-log:shutdown-async)
+```
+
+Mask secrets before any sink sees them (0.3.0):
+
+```lisp
+(stack-log:add-redactor 'stack-log:redact-secrets :name :secrets)
+(stack-log:info "login" :user "ann" :password "hunter2")   ; password=[REDACTED]
 ```
 
 Appenders, multiple sinks and the log4cl hierarchy are **backend configuration**. The protocol does not cover them.

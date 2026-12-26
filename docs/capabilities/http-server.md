@@ -1,7 +1,7 @@
 # http-server-protocol (wave-2)
 
 **Issues:** [#93](https://github.com/egao1980/cl-stack/issues/93) · [#100](https://github.com/egao1980/cl-stack/issues/100)  
-**Current (2026-12-07):** `http-server-protocol` **0.7.0** (named routes, per-route client certificates), Hunchentoot **0.6.0**, Woo **0.6.0**, HTTP/2 **0.6.0** (request bodies; needs http2 2.1.19 and cl-stack-ssl 3.5.9.10). Middleware is covered in [middleware.md](middleware.md).  
+**Current (2026-12-26):** `http-server-protocol` **0.13.0**, Hunchentoot **0.9.0**, Woo **0.9.0**, HTTP/2 **0.12.1**, async **0.3.0**, `http-server-http1` **0.1.0**. Middleware is covered in [middleware.md](middleware.md).  
 **Status:** the brief is **locked** (#100). It is a CLOS protocol with backends (not “pin Clack alone”).
 
 `http-server-protocol` is the HTTP **server** side of the stack. Applications get one interface, and several accept-loop backends can run behind it. The client side stays in [`http-protocol`](http-protocol.md) / [`cl-stack-http`](https://github.com/egao1980/cl-stack-http).
@@ -19,7 +19,7 @@ Conventions are in [API.md](../API.md). Event loops: [event-protocol.md](event-p
 | **Middleware** | **[middleware-protocol](middleware.md)** (amended by [#427](https://github.com/egao1980/cl-stack/issues/427)): mixin classes with `:around` methods on `handle`. `middleware-backend-clack` turns a handler into a Clack app (`clack-app`) | Stack middleware (sessions, headers, timing, error mapping) is written once and applies to any handler, Clack app or otherwise. Lack stays importable for apps that want it: a Lack app or a Lack-built stack can be the primary of a `clack-handler` |
 | **Default backend (A)** | **[Hunchentoot](https://github.com/edicl/hunchentoot)** through the Clack adapter | **Windows primary**, plus linux/darwin. It needs no libev, is mature, and suits development and portable production |
 | **Second backend (B)** | **[Woo](https://github.com/fukamachi/woo)** | A fast Unix accept loop on **libev**. It shares its native library with `event-backend-libev` |
-| **HTTP/2 backend** | **`http-server-backend-http2` 0.2.0** (same repo; zellerin `http2`) | TLS is required. It advertises `ENABLE_CONNECT_PROTOCOL`. CONNECT is dispatched on `process-end-headers` (not `peer-ends-http-stream`) |
+| **HTTP/2 backend** | **`http-server-backend-http2` 0.2.0** (same repo; zellerin `http2`) | TLS, or cleartext since 0.12.0 (below). It advertises `ENABLE_CONNECT_PROTOCOL`. CONNECT is dispatched on `process-end-headers` (not `peer-ends-http-stream`) |
 | **Not wave-2 default** | Bare Clack without the protocol | Apps that want raw Clack can still use it. The stack's own interface goes through the protocol |
 | **Selection DX** | ASDF plus `*http-server-backend*` | Load `http-server-backend-hunchentoot` (the default) or `…-woo`. There is no plugin registry |
 | **JSON APIs** | `json-protocol` / `stack-json` in handlers | The cookbook shows a minimal JSON API over the protocol |
@@ -160,7 +160,7 @@ A minimal JSON API:
 
 ```lisp
 (asdf:load-system "http-server-backend-hunchentoot")
-(asdf:load-system "json-backend-jzon")
+(asdf:load-system "json-protocol")
 
 (defun app (env)
   (let* ((method (getf env :request-method))
@@ -252,6 +252,22 @@ A first-party HTTP/1.1 backend on the stack's own I/O: `(serve app :backend (mak
 | Stop | `stop` closes the listener and shuts down every connection; `:soft t` lets busy ones finish their reply first |
 | Gaps | `:remote-addr` / `:remote-port` NIL (io-protocol#82); `:path-info` not decoded (http-server-protocol#98); mutual TLS test and default-backend decision (#99) |
 | Demo | `cl-stack-demos/harness/http-server-async` |
+
+---
+
+## Request span, cleartext HTTP/2, read timeout (0.13.0, http-server-protocol#128, #97, #62, #112)
+
+| Decision | Choice |
+|----------|--------|
+| Request span | Every backend opens one `http.server.request` span (telemetry-protocol) around the app, delayed responses included: `with-request-span`, `note-response-status`. An app's own spans are its children |
+| Log | log-protocol lines from every backend, same text and fields (peer, method, target, trace and span id): `log-app-error`, `log-refused-request`, `log-server-event`. `:log` in `serve` is the stream; NIL = the global log backend |
+| Cleartext | HTTP/2 backend with neither `:ssl-cert` nor `:ssl-key`; one of the two alone is an error. The first octets decide: HTTP/2 preface (prior knowledge) or HTTP/1.1. No `Upgrade: h2c` (gone in RFC 9113) |
+| HTTP/1.1 code | System `http-server-http1`, `serve-connection`: any binary stream, no threads or sockets of its own. Used by the async backend and the cleartext port |
+| Read timeout | `make-http2-server-backend :read-timeout` (20 s, NIL = none): time without data in a request body. The stalled stream gets `RST_STREAM CANCEL`; a connection that is silent as a whole is closed |
+| TLS context | Hunchentoot, Woo and async take theirs from `cl-stack-ssl:make-tls-server-context`; it sets the session id context, so a client with a certificate can resume its session |
+| Helpers (0.12.0) | `response-body-length` (Content-Length of a Clack body, or NIL), `wait-until-stopped` |
+| Gaps | A body that times out over HTTP/1.1 is a 500, 408 is right (#132). Woo keeps the connection open after a streamed reply to a `Connection: close` request (#130) |
+| Demo | `cl-stack-demos/harness/http-server-cleartext` |
 
 ---
 

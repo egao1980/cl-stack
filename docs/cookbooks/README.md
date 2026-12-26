@@ -7,7 +7,7 @@ Recipes organised by task. Each one shows which stack packages do the job you wo
 | Cookbook | Package(s) |
 |----------|------------|
 | [HTTP client](http-client.md) | `cl-stack-http` / `http-protocol` (requests · httpx) |
-| [JSON](json.md) | `json-protocol` / jzon · yason · `cl-stack-http` |
+| [JSON](json.md) | `json-protocol` (built in) · jzon · yason · `cl-stack-http` |
 | [XML](xml.md) | `xml-protocol` / `xml-backend-native` (Infoset · events · `:xml`) |
 | [CSV](csv.md) | `csv-protocol` (`:csv` / `:tsv` · dialects) |
 | [Serdes](serdes.md) | `serdes-protocol` / formats incl. MIME · CBOR · msgpack · Avro · `encoding-protocol` (JSONL · events) |

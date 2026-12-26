@@ -1,6 +1,6 @@
 # Logic, SAT and policy: logic-protocol, sat-protocol, policy-protocol (Track L)
 
-**Status:** **published**: `logic-protocol` **0.8.1** + `logic-backend-datalog` **0.8.1** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.8.1** (`policy-relations`), `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
+**Status:** **published**: `logic-protocol` **0.8.1** + `logic-backend-datalog` **0.8.1** (stratified aggregates; 0.8.0: `copy-program`, fast small models from one rule set), `policy-protocol` **0.9.0** (0.8.0: `policy-relations`; 0.9.0: a threshold on a value that is not a number forbids), `sat-protocol` **0.6.1** (DRAT proof logging, certificates, a Quint model of sessions) + `sat-backend-dpll` **0.2.0** (DRAT proofs) + `sat-backend-cdcl` **0.5.0** (DRAT proofs, a Quint model of the search). ASP and Prolog backends are not started. Track **L**, slices L0–L6.
 
 Logic 0.8.1 uses `atomic-protocol` 0.2.0 for the read and write barriers
 that publish both sorted delta lists to concurrent readers. Stratification
@@ -21,7 +21,7 @@ list traversal and numeric identity comparisons.
 | `logic-backend-prolog` | new `egao1980/logic-backend-prolog` + a cl-stack-systems import | Full Prolog through an existing CL Prolog, imported unmodified | **L6** (when a consumer needs it) |
 | `sat-protocol` 0.2 / 0.3 | [`egao1980/sat-protocol`](https://github.com/egao1980/sat-protocol) | 0.2: cardinality and pseudo-Boolean constraints, `minimize` strategies, budgets, hints, lexicographic objectives, final-conflict cores. 0.3: incremental `sat-session` ([L2b](#l2b--sat-protocol-02-optimisation-cardinality-cores-sessions-cdcl)) | **L2b-1**, **L2b-2** |
 | `sat-backend-cdcl` | new `egao1980/sat-backend-cdcl` | Conflict-driven clause learning (MiniSat-style): watched literals, 1UIP learning, final-conflict cores, incremental sessions ([cl-stack#370](https://github.com/egao1980/cl-stack/issues/370)) | **L2b-3** |
-| `optimize-protocol` and backends | new repos, see [optimize.md](optimize.md) | Linear and quadratic programming: real, integer and Boolean variables, constraints with strengths, cores, certificates, sessions. Bridges: `optimize-protocol/sat` (built, OP3), `logic-protocol/optimize` (OP4) | **OP0–OP6**. OP0 published 2026-12-24: `optimize-protocol` 0.1.0, `optimize-backend-simplex` 0.1.0. OP3 published 2026-12-25: `optimize-protocol` 0.5.0 (with `optimize-protocol/sat`), `optimize-backend-simplex` 0.2.0 |
+| `optimize-protocol` and backends | new repos, see [optimize.md](optimize.md) | Linear and quadratic programming: real, integer and Boolean variables, constraints with strengths, cores, certificates, sessions. Bridges: `optimize-protocol/sat` (built, OP3), `optimize-protocol/logic` (OP4) | **OP0–OP6**. OP0 published 2026-12-24: `optimize-protocol` 0.1.0, `optimize-backend-simplex` 0.1.0. OP3 published 2026-12-25: `optimize-protocol` 0.5.0 (with `optimize-protocol/sat`), `optimize-backend-simplex` 0.2.0 |
 | `constraint-logic-protocol` and backend | new repos, see [constraint-logic.md](constraint-logic.md) | Constraint Datalog: rules with linear constraints in their bodies, constrained facts, answers as constraint sets. An extension on top of logic-protocol and optimize-protocol; plain Datalog is unchanged | **CL0–CL4** (brief draft, 2026-12-24) |
 
 **`decision-protocol` stays separate.** It makes probabilistic LLM decisions, not rule decisions. A policy may take its answer as one context fact (`(decision :looks-destructive 0.9)`), never the other way round.
@@ -490,6 +490,7 @@ Probability thresholds and other non-integer cut-offs ([logic-protocol#18](https
 - **Order:** rationals by value < strings < symbols.
 - **Datalog** (0.6.0) compares rationals. There is no ASP or Prolog backend yet; they share the protocol's terms when they land.
 - **policy-protocol 0.5.0:** in `(OP (REL ARG...) N)` both N and the context value may be any finite real, from the DSL, JSON or TOML. Explanations print a ratio a double holds exactly as that double (`0.9`). `policy-to-json` refuses a ratio no double holds (`1/3`), so a round trip never moves a threshold.
+- **A value that is not a number (policy-protocol 0.9.0, [#30](https://github.com/egao1980/policy-protocol/issues/30)):** a threshold that meets a present fact whose value is not a number (`(amount "5")`) makes its layer decide `:forbid`, whatever the kind of the rule, with the rule's id and feedback that names the fact and not its value. Until 0.8.1 the rule was skipped, so a `forbid` over a limit did nothing. A fact that is absent is an ordinary non-match. The code `policy-to-lisp` writes does the same.
 - **First user:** capability-protocol 0.4.0's `decision-interceptor` (blackboard-protocol#18): deny / ask / allow p-cuts are a policy; `decision-evidence` explains the decision.
 
 ```lisp
@@ -650,6 +651,7 @@ Layer B of [#615](https://github.com/egao1980/cl-stack/issues/615): each model i
 - [ ] **L2** sat-protocol + sat-backend-dpll 0.1.0, bridge, policy analysis (cl-repository deferred)
 - [ ] **L2b-1** sat-protocol 0.2.0 (contracted: [sat-protocol#3](https://github.com/egao1980/sat-protocol/pull/3)) · **L2b-2** sat-protocol 0.3.0 sessions · **L2b-3** sat-backend-cdcl 0.1.0
 - [ ] **L3** canvas forms on fact deltas
-- [ ] **L4a** ai-agent-protocol · **L4b** cl-stack-code (+ Quint / MBT) · **L4c** agent-tools · **L4d** compute-protocol · **L4e** lisp-mcp · **L4f** cl-stack-pathlib, mcp-backend-streamable-http, cl-stack-oauth2
+- [x] **L4a** ai-agent-protocol (0.28.0)
+- [ ] **L4b** cl-stack-code (+ Quint / MBT) · **L4c** agent-tools · **L4d** compute-protocol · **L4e** lisp-mcp · **L4f** cl-stack-pathlib, mcp-backend-streamable-http, cl-stack-oauth2
 - [ ] **L5** logic-backend-asp 0.1.0 (scheduled after L2)
 - [ ] **L6** logic-backend-prolog (import, on demand)

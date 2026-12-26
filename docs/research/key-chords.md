@@ -4,7 +4,7 @@
 **Question (user, 2026-12-25):** on keeping `key-chord`'s refusal of a literal `+` and a space (spelled `Plus`, `Space`): "yes, look at how it's done in Emacs, Zed etc".
 **Issue:** [canvas-protocol#41](https://github.com/egao1980/canvas-protocol/issues/41)
 **Date:** 2026-12-25
-**Status:** R1 kept by the owner. R2 decided by the owner on 2026-12-25 ("allow unicode chords") and published in canvas-protocol 0.10.0 ([contract](../capabilities/canvas.md#canvas-protocol-0100--unicode-chords-canvas-protocol42)). The text below describes 0.9.0. R3 to R7 are open.
+**Status:** R1 kept by the owner. R2 decided by the owner on 2026-12-25 ("allow unicode chords") and published in canvas-protocol 0.10.0 ([contract](../capabilities/canvas.md#canvas-protocol-0100--unicode-chords-canvas-protocol42)). R3 (`key-sequence`), R4 (`Mod`) and R6 (`vectors/key-chords.json`) are published in canvas-protocol 0.15.0. The text below describes 0.9.0. R5 waits for raw key events; R7 is open.
 **Method:** one pass over primary pages and source files, listed under [Sources](#sources). Each page was read through a fetch tool that answers questions about the page, so a detail the tool did not report is marked **(unconfirmed)** and collected under [Not confirmed](#not-confirmed). Our own code was read at canvas-protocol 0.9.0 (commit `6e7d2c3`) and ui-protocol's `agent/ui-un-5c1a` branch, both in lane worktrees, and in the ui-backend-tui, ui-backend-webview, ui-backend-iup, command-protocol and ui-wire checkouts. Nothing was built or run.
 
 Readings marked **(mine)** are the author's (the survey lane), not a source's and not the owner's. Recommendations are numbered **R1–R7**. R1 is the owner's decision as it stands; the others are proposals, each with its own queue item.

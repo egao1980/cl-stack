@@ -8,7 +8,7 @@
 |-------|------|-----|
 | [`serdes-protocol`](https://github.com/egao1980/serdes-protocol) (`stack-serdes`) | The format registry (GCF), Gray streams, JSONL, the event generic functions, media types | **0.2.2** |
 | `sexp-protocol` (same repo) | The `:sexp` implementor | **0.2.2** |
-| [`json-protocol`](https://github.com/egao1980/json-protocol) + `json-backend-jzon` | The `:json` implementor (values, JSONL and events) | **0.2.1** |
+| [`json-protocol`](https://github.com/egao1980/json-protocol) | The `:json` implementor (values and JSONL). Events need `json-backend-jzon` | **0.22.0** |
 | `yaml-protocol` (same repo) | `:yaml` (JSON⊂YAML, the same Lisp mapping) | **0.2.1** |
 | [`csv-protocol`](https://github.com/egao1980/csv-protocol) (`stack-csv`) | `:csv` / `:tsv` (dialects, row streams, events) | **0.1.0** |
 | [`xml-protocol`](https://github.com/egao1980/xml-protocol) + `xml-backend-native` | The `:xml` implementor (Infoset, events and a writer) | **0.1.0** |
@@ -23,7 +23,7 @@
 The capability brief is [serdes.md](../capabilities/serdes.md). For the JSON-only API see the [json cookbook](json.md). For the XML-only API see the [xml cookbook](xml.md). For object streams with no formats see the [io cookbook](io.md).
 
 ```lisp
-(cl-repo:load-system "json-backend-jzon" :version "0.2.1")  ; pulls json-protocol + serdes
+(cl-repo:load-system "json-protocol" :version "0.22.0")  ; pulls serdes-protocol
 ;; optional:
 (cl-repo:load-system "yaml-protocol" :version "0.2.1")
 (cl-repo:load-system "sexp-protocol" :version "0.2.2")
@@ -35,8 +35,8 @@ The capability brief is [serdes.md](../capabilities/serdes.md). For the JSON-onl
 (cl-repo:load-system "cbor-protocol" :version "0.1.0")
 (cl-repo:load-system "messagepack-protocol" :version "0.1.0")
 (cl-repo:load-system "avro-protocol" :version "0.1.2")
-(cl-repo:load-system "encoding-protocol" :version "0.2.0")
-(asdf:load-system "encoding-protocol/serdes")
+(cl-repo:load-system "serdes-protocol" :version "0.7.0")
+(asdf:load-system "serdes-protocol/encoding")
 ```
 
 Loading an implementor with ASDF registers its formats: `:json` / `:yaml` / `:sexp` / `:csv` / `:tsv` / `:xml` / `:arrow` / `:parquet` / `:protobuf` / `:mime` / `:multipart` / `:cbor` / `:messagepack` / `:avro` / `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` / `:quoted-printable` / `:rle`.
@@ -61,7 +61,7 @@ SEXP uses the same shape, with `:object` lists under the hood. Decoding binds `*
 ## 1. Whole-value encode / decode
 
 ```lisp
-(asdf:load-system "json-backend-jzon")
+(asdf:load-system "json-protocol")
 
 (let ((ht (make-hash-table :test 'equal)))
   (setf (gethash "msg" ht) "hi"
@@ -95,7 +95,7 @@ Call sites that only need JSON can keep using `stack-json:encode` / `decode`. Se
 ## 2. JSONL (one value per line)
 
 ```lisp
-(asdf:load-system "json-backend-jzon")
+(asdf:load-system "json-protocol")
 
 (let ((raw (with-output-to-string (o)
              (let ((out (stack-serdes:make-output-stream o :format :json)))

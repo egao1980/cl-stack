@@ -228,7 +228,6 @@ A deny does not abort the run. The model gets an error result with your feedback
 ## 7. Background subagents
 
 ```lisp
-(asdf:load-system "json-backend-jzon")            ; the subagent tool parses JSON arguments
 (let ((researcher (make-ai-agent :name "researcher" :backend *claude*
                                  :instructions "Find one source for the claim.")))
   (make-ai-agent :name "lead" :backend *claude*

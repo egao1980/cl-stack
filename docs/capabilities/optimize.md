@@ -16,7 +16,7 @@ The logic family answers questions over facts (Datalog) and over Booleans (SAT, 
 | `optimize-backend-qp` | `egao1980/optimize-backend-qp` | Convex quadratic objectives and squared levels: a primal active-set method, pure Lisp, exact | **OP2** |
 | integer variables | in `optimize-backend-simplex` | Branch and bound over the simplex; `:integer` and `:boolean` variables. Built: `optimize-backend-simplex` 0.2.0 on `optimize-protocol` 0.5.0 | **OP3** |
 | `optimize-protocol/sat` | in `egao1980/optimize-protocol` (separate system) | The bridge to [sat-protocol](logic.md): a 0–1 problem as a pseudo-Boolean `minimize`, and back. Built: in `optimize-protocol` 0.5.0, the backend `sat-bridge-backend` | **OP3** |
-| `logic-protocol/optimize` | in `egao1980/logic-protocol` (separate system) | The bridge to Datalog: variables, constraints and objective terms derived as facts; the delta of facts becomes add and remove in a session | **OP4** |
+| `optimize-protocol/logic` | in `egao1980/optimize-protocol` (separate system; `logic-protocol/optimize` until 2026-12-26) | The bridge to Datalog: variables, constraints and objective terms derived as facts; the delta of facts becomes add and remove in a session | **OP4** |
 | `optimize-backend-local-search` | `egao1980/optimize-backend-local-search` | Heuristic search as seeded anytime runs: hill climbing with restarts, simulated annealing, late acceptance; black-box objectives. Proves nothing. Built: 0.1.0 on `optimize-protocol` 0.7.0 | **OP8** |
 | native backends | a binding and a backend repo per library, see [Native libraries](#native-libraries) | Existing solvers wrapped behind the same protocol (user, 2026-12-24: "wrap existing native optimization libraries too"): HiGHS first, then OSQP; Clarabel, SCIP, Ipopt and NLopt after. Built: `cl-stack-highs` 1.16.1.0 and `optimize-backend-highs` 0.1.0 (OP5a, linear problems) | **OP5a–OP5f** |
 | ui-protocol layout | [ui.md](ui.md#layout-constraints) | Layout constraints as data, solved here | **UY** in ui.md |
@@ -105,7 +105,7 @@ optimize-budget-exceeded (restart STORE-VALUE, as in sat-protocol)
 - **Statuses are values, not errors.** An infeasible layout is a normal answer with a core, as an unsatisfiable formula is in sat-protocol.
 - **`update` returns a delta**, like `update` in logic-protocol. A consumer re-renders only the rectangles that moved.
 - **Certificates.** Optimal: a dual solution (by duality the two objectives are equal). Infeasible: Farkas multipliers (a combination of the constraints that reads `0 <= -1`). `check-certificate` is a few sums over rationals. This is the counterpart of sat-protocol's DRAT proofs and certificates: an answer from any backend, native ones included, can be checked without trusting it.
-- **Explanations.** The core names constraints by id. A consumer with its own names (ui-protocol: "the minimum width of `sidebar`") maps ids to text. With `logic-protocol/optimize` the ids are facts, so `explain` continues into the rules that produced the constraint.
+- **Explanations.** The core names constraints by id. A consumer with its own names (ui-protocol: "the minimum width of `sidebar`") maps ids to text. With `optimize-protocol/logic` the ids are facts, so `explain` continues into the rules that produced the constraint.
 
 ---
 
@@ -1187,6 +1187,8 @@ optimize-not-zero-one                   ; an optimize-unsupported (missing: NIL)
 ---
 
 ## OP4 contract: logic-protocol/optimize (logic-protocol 0.9.0)
+
+> **Moved (2026-12-26, [cl-stack#1281](https://github.com/egao1980/cl-stack/issues/1281)).** The system is `optimize-protocol/logic` since optimize-protocol 0.10.0 (package `optimize-protocol/logic`, nickname `stack-optimize-logic`, same symbols), and its tests are `optimize-backend-cassowary/logic/tests`. logic-protocol 0.10.0 depends on no optimize system. `optimize-protocol/acceptance` loads no logic backend since 0.10.0: it runs on `logic-protocol:*logic-backend*`, so a system that judges depends on logic-backend-datalog itself. The contract below is unchanged otherwise.
 
 Problems from facts, fact deltas into sessions, an infeasible core explained back to the rules and facts that produced it. Queue item [cl-stack#1135](https://github.com/egao1980/cl-stack/issues/1135). It adds a system; nothing of logic-protocol 0.8.1 or optimize-protocol 0.5.0 changes. The tests in `logic-protocol/optimize/tests` are the specification where this text is silent. Everything here is a locked decision of this slice.
 
@@ -2643,11 +2645,28 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 
 ---
 
+## Short form: `with-solution` (0.9.0)
+
+**Built (2026-12-26)**, [optimize-protocol#32](https://github.com/egao1980/optimize-protocol/issues/32).
+
+```lisp
+(with-solution (((x :lower 0) (y :lower 0) (z :lower 0)) total)
+    (:constraints '((<= (+ (* 2 x) y) 8)
+                    (<= (+ y z) 7))
+     :objective '(:maximize (+ x (* 4 y) (* 3 z))))
+  (list x y z total))   ; => (1/2 7 0 57/2)
+```
+
+- `(with-solution (variables [objective-value [solution]]) (&key constraints objective backend) body…)`. Names are bound as given; bounds and kinds are evaluated, and the keys are ordinary arguments of `make-problem` and `solve`, so there is no second grammar.
+- A variable without `:lower` is free, as in `make-problem`.
+- `:optimal` and `:feasible` answers are bound. Any other status signals `optimize-no-values` (`optimize-no-values-solution`), with the restart `use-value`: another problem. `solve` still returns statuses as values.
+- The other keys (levels, violation, budget, seed and so on) stay with `make-problem` and `solve`.
+
 ## With the rest of the logic family
 
 - **Rules with constraints inside** are their own protocol on top of this one and logic-protocol: [constraint-logic](constraint-logic.md) (decided 2026-12-24). It needs projection and entailment from here (OP7).
 
-- **Datalog builds the problem** (`logic-protocol/optimize`, OP4). Rules derive `(variable …)`, `(constraint …)` and `(objective-term …)` facts from the application's facts: which panels are visible, which mode is on, which parts are composed. When facts change, the delta of derived constraints is applied to a session as add and remove. So "when the sidebar is hidden the editor takes its space" is a rule, not code that rebuilds a constraint list.
+- **Datalog builds the problem** (`optimize-protocol/logic`, OP4). Rules derive `(variable …)`, `(constraint …)` and `(objective-term …)` facts from the application's facts: which panels are visible, which mode is on, which parts are composed. When facts change, the delta of derived constraints is applied to a session as add and remove. So "when the sidebar is hidden the editor takes its space" is a rule, not code that rebuilds a constraint list.
 - **SAT chooses, this solves.** A problem with alternatives (the toolbar goes on one row if it fits, else two) is a choice over Booleans with a numeric problem inside. OP3's bridge covers the 0–1 case in both directions. The general combination is branch and bound (OP3), or SAT proposing a choice and a session checking it, with the infeasible core returned to SAT as a learned clause. The second is a later slice, built when a consumer needs it.
 - **policy-protocol** is unchanged. A numeric answer may be a context fact for a policy, as a decision's probability is.
 

@@ -2,7 +2,7 @@
 
 **Decided (user, 2026-12-24):** linear constraints inside rule bodies (constraint Datalog) are added "as an extension protocol that builds on top of logic and optimization".
 **Builds on:** [logic-protocol](logic.md) (terms, rules, facts, `update`, `explain`) · [optimize-protocol](optimize.md) (linear expressions, constraints, exact solving, cores, certificates)
-**Status:** **CL0 is built and published:** `constraint-logic-protocol` 0.1.1 and `constraint-logic-backend-datalog` 0.1.0, see [As built](#as-built). **CL1 is built and published:** `constraint-logic-protocol` 0.2.0 and `constraint-logic-backend-datalog` 0.2.0, see the [CL1 contract](#cl1-contract-constraint-logic-protocol-020-constraint-logic-backend-datalog-020) and [As built (CL1)](#as-built-cl1). CL2 to CL4 are not built. Everything below the decision line is this brief's proposal, and the readings in the CL0 contract are the lane's, for review. Built with **team-solve**, in its own repositories.
+**Status:** **CL0 is built and published:** `constraint-logic-protocol` 0.1.1 and `constraint-logic-backend-datalog` 0.1.0, see [As built](#as-built). **CL1 is built and published:** `constraint-logic-protocol` 0.2.0 and `constraint-logic-backend-datalog` 0.2.0, see the [CL1 contract](#cl1-contract-constraint-logic-protocol-020-constraint-logic-backend-datalog-020) and [As built (CL1)](#as-built-cl1). **CL3 is built and published:** `constraint-logic-protocol` 0.3.0 and `constraint-logic-backend-datalog` 0.3.0, see the [CL3 contract](#cl3-contract-constraint-logic-protocol-030-constraint-logic-backend-datalog-030) and [As built (CL3)](#as-built-cl3). **CL2 is built and published**, after CL3: `constraint-logic-protocol` 0.4.0 and `constraint-logic-backend-datalog` 0.4.0, see the [CL2 contract](#cl2-contract-constraint-logic-protocol-040-constraint-logic-backend-datalog-040) and [As built (CL2)](#as-built-cl2). CL4 is not built. Everything below the decision line is this brief's proposal, and the readings in the CL0 contract are the lane's, for review. Built with **team-solve**, in its own repositories.
 
 Datalog derives facts about known values. optimize-protocol finds values for unknown numbers. Neither can state a relation that holds for a *range* of numbers and reason with it. This protocol can:
 
@@ -25,9 +25,9 @@ Datalog derives facts about known values. optimize-protocol finds values for unk
 | `constraint-logic-protocol` (nick `stack-clp`) | [`egao1980/constraint-logic-protocol`](https://github.com/egao1980/constraint-logic-protocol) | Rules with `:where` constraint literals; constrained facts (a fact pattern plus a constraint set); queries whose answers are constraint sets; `explain`; conditions. The constraint-store generic functions. No backend inside | **CL0** |
 | `constraint-logic-backend-datalog` | [`egao1980/constraint-logic-backend-datalog`](https://github.com/egao1980/constraint-logic-backend-datalog) | Bottom-up evaluation over constrained facts, on logic-protocol's terms and stratification and on an optimize-protocol backend for the constraint store | **CL0** |
 | optimize-protocol minor | [`egao1980/optimize-protocol`](https://github.com/egao1980/optimize-protocol) | What the store needs and OP0 lacks: `project` (eliminate variables), `entails-p`, `implied-bounds` | **OP7** in [optimize.md](optimize.md) |
-| incremental evaluation | the protocol and backend | `update` with deltas of constrained facts. Contract sealed, not built | **CL1** |
+| incremental evaluation | the protocol and backend | `update` with deltas of constrained facts | **CL1** |
 | optimisation in queries | the protocol and backend | `(:minimize e)` / `(:maximize e)` over an answer's constraint set; strengths | **CL2** |
-| integer and Boolean variables | the backend | Through optimize-protocol's integer support and the SAT bridge | **CL3** |
+| integer and Boolean variables | the protocol and backend | `(:integer x)` and `(:boolean x)` as constraints; store questions over the integer points through optimize-protocol's integer support, 0-1 questions on the SAT bridge when the store is given it | **CL3** |
 
 It is a separate protocol, not a logic-protocol minor: plain Datalog keeps its guarantee that every program terminates, and a program that uses no `:where` literal never loads a solver.
 
@@ -113,7 +113,7 @@ Decided (user, 2026-12-24): heuristic optimization is part of this design too. T
 
 ## With the rest
 
-- **OP4 stays.** `logic-protocol/optimize` (rules derive a problem's constraints as facts; the solution may come back as facts between strata) is the simple bridge and covers layout as planned. This protocol is for reasoning *about* ranges: which compositions can fit at all, for which window sizes a layout is feasible, what a part's interface must guarantee.
+- **OP4 stays.** `optimize-protocol/logic` (rules derive a problem's constraints as facts; the solution may come back as facts between strata) is the simple bridge and covers layout as planned. This protocol is for reasoning *about* ranges: which compositions can fit at all, for which window sizes a layout is feasible, what a part's interface must guarantee.
 - **ui-protocol.** Candidate uses, none committed: the composition check ("do these parts' required constraints fit together for every window width in the view class?") as a query; breakpoints derived instead of declared ("the widths at which the sidebar no longer fits").
 - **policy-protocol.** Numeric conditions in policies today compare known values. With this, "may spend up to the remaining budget" can be analysed for ranges of values, which [agent-policy](agent-policy.md) lists as needing more than the finite domain.
 - **SAT.** Boolean structure over constraint atoms beyond what rules give is SMT and stays out; CL3 covers integer and Boolean variables through optimize-protocol.
@@ -598,6 +598,326 @@ The sealed bound of [constraint-logic-backend-datalog#2](https://github.com/egao
 
 **Demo.** `cl-stack-demos/harness/constraint-logic/`, sections 9 to 14, captured from a fresh process on the published versions.
 
+## CL3 contract: constraint-logic-protocol 0.3.0, constraint-logic-backend-datalog 0.3.0
+
+**Built and published** ([cl-stack#1195](https://github.com/egao1980/cl-stack/issues/1195)), see [As built (CL3)](#as-built-cl3). The text was sealed on 2026-12-25, before the build; the sentences the reviews found too wide are corrected where they stand, each marked. The CL0 and CL1 contracts stay in force. Where this section is silent, the sealed tests decide: `tests/kinds.lisp`, `tests/kinds-store.lisp` and `tests/conformance/kinds.lisp` of the protocol.
+
+**What the owner said.** On the extension (2026-12-24): "3. yes add as an extension protocol that builds on top of logic and optimization" and "we can include optimization based on heuristics too into the design of both protocol". On a search stopped early: "On inexact optimization - have logical checker for "good enough"", "That could be simple interval of values as facts etc", "Acceptance criteria". On a proven solution: "Leave proven alone". On the four comparisons ordering two strings as well: "Confirm it". The owner also said that sealed tests stay as they are. (Corrected: this paragraph first gave the replacement of the version pin `the-systems-are-0-2-0` as approved by the owner. The approval came from the session coordinator, for pure version pins only, each in a test-only commit of its own.)
+
+Everything else in this section is the lane's reading, for the owner's review. Three of the lane's first decisions did not survive the prototype and were decided again by the lane before the seal; they are listed under [Open with the owner](#open-with-the-owner-cl3) so that the review sees them.
+
+### What CL3 adds
+
+A variable of a rule or a fact may be declared an integer or a Boolean. The declaration is a constraint. Facts, answers, proofs, reasons and deltas carry it as they carry the other constraints, and every store question is answered over the integer points.
+
+`constraint-logic-protocol` 0.3.0, new surface:
+
+```
+(:integer x)  (:boolean x)                       ; in any constraint list; x a variable or a constant
+(make-store &key backend budget zero-one-backend) → linear-store
+(store-zero-one-backend store) → an optimize-protocol backend | NIL
+(store-optimize store constraints sense expression &key budget) → optimize-protocol solution
+(fact-optimum fact sense expression &key store budget) → optimize-protocol solution
+                                                 ; over the variables x, y for ?x, ?y (item 31)
+```
+
+and the feature `:integer-elimination` of `constraint-logic-unsupported`. `sense` is `:minimize` or `:maximize`; anything else is a `type-error`. No export of 0.2.0 changes its lambda list or its values.
+
+### Kinds are constraints (D1, D2)
+
+1. A kind declaration is written wherever constraints are written: `:where` of a rule, of a fact form, of `query`, of `assert-fact` and `update`, the constraints of `canonical-fact` and of every store function. `(:boolean x)` means `(:integer x) (>= x 0) (<= x 1)` and nothing else. A variable with no declaration is real, as in CL0.
+2. A fact with integer variables stands for the ground atoms obtained by giving every variable a number that satisfies the constraints, integer variables taking integers. Real and integer variables may be together in one fact.
+3. The argument is exactly one variable or constant. Anything else (a compound, no argument, two arguments, a dotted form) is `:malformed`, with the form CL0 carries for a malformed constraint there: the rule for `parse-rule`, the constraint list elsewhere. A number that is not a finite real is `:non-linear` with the declaration as the form, as in a comparison.
+4. Over a constant, a declaration holds exactly when the constant is an integer (0 or 1 for a Boolean). Floats are read exactly: `2.0` is an integer. Over another number or over what is no number (a symbol, a string) it does not hold, and nothing is signalled. A declaration over a constant is decided on reading and asks no store.
+5. A declaration makes its variable safe as a constraint does. `rule-constraints` and `rule-form` keep declarations as written, `:boolean` included.
+6. The open positions and the static termination check do not read kinds. Counting up over the integers needs a budget as counting over the reals does.
+
+### The canonical form (D3)
+
+7. A fact with no integer variable, after declarations over constants are decided, takes exactly the CL0 path and asks the store exactly what 0.2.0 asks.
+8. **Which variables are integers.** Those declared, and those an equality makes integers: in an equality that, scaled to coprime integer coefficients, has an integer right-hand side and exactly one variable that is not an integer variable, with coefficient 1 or -1, that variable is an integer variable too; repeated until nothing changes. So `y = x + 1` with `x` an integer makes `y` one, and `2y = 2x + 1` does not. (Added to the lane's first decision, which named the unit rule alone: see [Open with the owner](#open-with-the-owner-cl3), item 1.)
+9. **Variables that are not in the pattern are eliminated exactly, or the fact is refused.** Real variables first, by projection of the rows that mention them. Then each integer variable, the first in first-occurrence order that passes one of these: it has one value by its own rows and is substituted; an equality over integer variables only, with an integer right-hand side after scaling and coefficient 1 or -1 on it, defines it, and it is substituted; the **unit rule**: every row that mentions it mentions integer variables only and, scaled to coprime integer coefficients with the right-hand side rounded to the integer the row then means, has coefficient 1 or -1 on it, and it is projected. When none passes: `constraint-logic-unsupported` with the feature `:integer-elimination` and the constraints as given as the form. No approximation and no enumeration in this slice. Why: the projection of the integer points of a set is not the set of integer points of its projection (`x = 2y`: `x` is even), and the store has no congruences. `store-project` has the same law and the same refusal.
+10. **Emptiness is decided over the integer points**, before anything is eliminated. A set that has points and no integer point is `:infeasible`: such a fact is never derived, never a base fact (`:infeasible-fact`), never an answer.
+11. **The two bounds of an integer variable of the pattern are the least and the greatest value it takes**, found by exact search over the constraints as given, and they are always written, also when other rows imply them. A real variable of a fact with integer variables gets the bounds it takes over the integer points, written as CL0 writes bounds. A variable with one value becomes that number in the pattern. An integer and a real variable that are always equal are one integer variable.
+12. **Written form:** `(:integer v)` for each integer variable of the pattern, in first-occurrence order, never `:boolean` (a Boolean is written as an integer with the bounds 0 and 1); then, for each variable in that order, its lower and its upper bound; then the rows of several variables, as CL0 writes them, over the relaxation.
+13. **Not unique.** The form is deterministic, and the canonical form of a canonical fact is itself. But two forms may stand for the same ground atoms: the rows of several variables are the relaxation's, not those of the integer hull (`2x + 2y <= 5` and `x + y <= 2` over non-negative integers). CL0's sentence "equal constraints exactly when the same ground atoms" holds in one direction only for facts with integer variables. `constrained-fact=` is what it was. Such two facts cover each other when their patterns match. (Corrected after the build: the sealed text said that they always do, and that the canonical form of a canonical fact is itself without a condition. Two variables that are equal at every integer point, but not in the relaxation, stay two: `|2x - 2y| <= 1` over the integers is `x = y`, and `(p ?x ?y)` with those rows and `(p ?x ?x)` stand for the same atoms, but the second does not cover the first. And the canonical form of a canonical fact is itself when its searches end: with an integer variable that has no bound, a search over the written rows may stay undecided where the one over the rows first given was decided.)
+14. **Cost:** at most one search for emptiness and two for each variable of the pattern, 1 + 2k integer searches for k variables, each under the budget of the call; a variable that is eliminated costs no search; a set with no integer point costs one.
+15. **Under a budget:** a search that ends without a proof leaves the fact undecided, status `:budget`. A point from a stopped search shows the fact is not empty; a bound it did not prove is not written.
+
+### The store (D4)
+
+16. `(make-store)` answers kinds, and its value is a `linear-store`: the class serves kinds itself. The position of a constraint in the list stays its id; a declaration has a position and is never a member of a core.
+17. **Exact or undecided, never a guess**, over the integer points:
+    - `store-satisfiable-p`: a point found decides yes, also from a stopped search; a proof decides no; a search stopped with neither is undecided.
+    - `store-entails-p`: the relaxation is asked first, and when it entails the answer is true with its evidence and no search. Otherwise one search for the largest violation (for an `=`, which can be violated on two sides, up to two): a point that violates decides no, also from a stopped search, with the evidence `(:not-entailed :values point)`, a point of the constraints with integer variables integral; a proven bound that shows no violation decides yes, with no evidence; otherwise undecided.
+    - `store-subsumes-p`: D5 below.
+    - `store-bounds`: bounds over the integer points; `:bounds` only when both sides are proven, NIL on a side with no bound; `:infeasible`; otherwise `:budget`.
+    - `store-sample`: an integer point, also from a stopped search.
+    - `store-core`: rows that cannot hold together over the integer points, by `optimize-protocol:infeasible-core` with its `:budget`, the store's budget, handed to each of its searches. It returns under any finite budget. A row is left out only when the rest is proven empty within the budget, so a core may keep a row that a search without a budget would drop; when every search ends, the core is irreducible. When the constraints cannot be proven empty within the budget the values are NIL, NIL (budget 0: always). (Corrected after the build: this is for constraints in which a variable has a kind. With no kind the budget is not handed on, as in 0.2.0, by item 7; the sealed CL1 cases that answer `:store` signals at small store budgets rest on it.) It is asked of the exact backend, with the kinds the caller declared and no others: a variable that only an equality makes an integer is real once a core leaves the equality out. So with integer variables that have no bound a core can be undecided although `store-satisfiable-p` proves the constraints empty. The protocol has no loop of its own over `store-satisfiable-p` for this: `infeasible-core :budget` is optimize-protocol's, and the protocol requires the optimize-protocol release that has it (0.8.0).
+    - `store-project`: item 9; the declarations of the variables kept come first.
+18. **Undecided goes where it went in CL0 and CL1:** the status `:budget` or `decided-p` NIL from the store, the `:store` signal in evaluation and in writes, `store-value n` asks again with the budget `n`; unhandled, an evaluation stops and a write of a base fact signals `constraint-logic-undecided`. The budget is handed to each optimize-protocol operation as it is.
+19. **Integer variables with no bound.** Every store question returns under a finite store budget, decided or undecided. With an integer variable that the constraints do not bound, a search may not end on its own (`2x - 2y = 1`); the budget stops it and the answer is undecided.
+
+### Covering (D5)
+
+20. `general` covers `specific` when the pattern of `specific` is an instance of the pattern of `general`, every declaration of `general` falls on an integer (0 or 1 for a Boolean) or on an integer variable of `specific` (declared, or made one by an equality), and every point of `specific` satisfies the constraints of `general`. A true answer means every ground atom of `specific` is one of `general`.
+21. **Not complete in two cases** (corrected after the build: the sealed text named the first one only). Two variables of `specific` that are equal at every integer point but not in the relaxation are not accepted for one variable of `general` (item 13). And a real variable of `specific` that takes only integers for another reason (`2 <= x <= 2`) is not accepted for an integer variable of `general`. So a model may keep a fact whose atoms another fact has. "No fact of a model covers another" is about `fact-covers-p`, as before.
+22. A kind that `specific` does not have is seen without a question to a backend. Otherwise covering asks the store once.
+23. `holds-p` of a ground atom: the number at an integer variable's place must be an integer.
+
+### Answers, proofs, reasons, deltas (D6)
+
+24. Answers of `query` are canonical facts with their kinds; a declaration in `:where` of a query narrows the answer. `holds-p`, `explain`, `program-delta`, `apply-delta`, `delta-form` and `constrained-fact-form` keep their laws; a fact form with kinds reads back to the same fact when its searches end (item 13).
+25. Every proof replays on a program with kinds: `proof-constraints` include the declarations the step added.
+26. `why-not`, kind `:constraints`: the core cannot hold over the integer points and can with any one row left out. After its rows come the declarations of the variables that occur in them, each with its origin as a row has one: `((:integer ?t) :rule 0)`, `((:integer ?a) :premise 1 fact)`. A core over the relaxation alone would be wrong: the rows may hold together there.
+
+### Booleans and the zero-one backend (D7)
+
+27. The protocol never loads `optimize-protocol/sat`. A store may be given a second optimize-protocol backend, `(make-store :zero-one-backend b)`, in practice `(make-instance 'optimize-protocol/sat:sat-bridge-backend)`. A store that wraps another answers `store-zero-one-backend` with the other's.
+28. **The rule.** An integer search goes to the zero-one backend exactly when the store has one and the question is 0-1: every variable of it is an integer variable that `:boolean` or its own single-variable rows keep within 0 and 1. A bound that only follows from rows of several variables does not count. Every other search, everything asked of the relaxation, every question with no kind and every core go to the store's exact backend. The zero-one backend is asked nothing else.
+29. **The answer does not depend on which is used:** satisfiability, entailment, bounds, cores, the canonical form, models, deltas and proofs are the same with and without a zero-one backend. The point `fact-sample` picks, the unit of the budget and the time may differ.
+
+### A search stopped early (D8)
+
+30. Inside the store a stopped search is a witness or nothing (item 17). There is no tolerance anywhere.
+31. `store-optimize` and `fact-optimum` give the caller the answer of the search itself: the solution object the optimize-protocol backend returned, untouched. `:optimal` is proven. `:feasible` has `solution-bound` and `solution-gap` when the search was stopped with a point. Then `:infeasible`, `:unbounded`, `:budget`. "Leave proven alone": nothing is rounded, and a `:feasible` solution is never made `:optimal`. A declaration over a constant that does not hold gives `:infeasible`. Without kinds it is the linear program. **The variables of the problem solved are not logic variables:** for each variable `?name` of the constraints and the expression, in the order of first occurrence, the problem's variable is the symbol `name`, the name without the question mark, interned in the variable's package. So `solution-value` and `solution-values` are asked and answered with `x` for `?x`. Why: acceptance reads a solution into logic-protocol facts, and its contract says that a name logic-protocol reads as a logic variable cannot be a constant.
+32. `fact-optimum` checks the fact and the expression as `fact-bounds` does (a variable that is not the fact's is `:non-linear`). `fact-bounds` stays exact.
+33. Whether a `:feasible` answer is good enough is the caller's, by `optimize-protocol/acceptance:judge` and its own criteria. The protocol does not depend on the acceptance system; its tests do. Sealed: a search stopped at a gap of 1 is accepted by the default criteria, by `*bounded-criteria*`, and by the purposes `(:at-most :gap 0 2)` and `(:at-most :gap 0 1)`; it is refused by `(:at-most :gap 0 1/2)` and by criteria whose goal is `(:status :optimal)`; a proven optimum is accepted by all of these. A stopped search with no bound is an answer and is not accepted by `*bounded-criteria*`. A point the backend gave that is none of the problem's is refused by the criteria, not by the store.
+34. CL3 adds no objective to `query`.
+
+### constraint-logic-backend-datalog 0.3.0
+
+As far as can be said before the protocol is built. The conformance additions were run on the backend's 0.2.0 sources with a throwaway prototype of this protocol: of the 62 new cases, 60 pass unchanged and 2 fail.
+
+35. **Why-not** (item 26): 0.2.0 lists the rows of a core and not the declarations. The two cases `why-not-lists-the-kinds-of-a-core-after-its-rows` and `why-not-lists-the-kind-a-premise-declares` are the backend's work.
+36. **The pre-filter of covering and the bounds check in joins stay on.** They read written bounds, and item 11 makes a written bound of a fact with integer variables a value the fact takes. Sealed: 12 integer slots joined with themselves ask the store at most 320 times (measured 252 on the prototype). (Found after the build: that join has two different variables tied by an equality, so the bounds check in joins has nothing to cut in it and the case does not show whether the check works. The backend's `tests/review-cl3.lisp` has cases that do.)
+37. **Zero-one.** A program whose every question is over Booleans sends every integer search to the zero-one backend and none to the exact one; a question that is not 0-1 goes to the exact one.
+38. **Both stores, one model.** Fixed and generated programs give the same facts on a store with and without a zero-one backend.
+39. A rule whose head leaves out an integer variable that cannot be eliminated exactly stops the evaluation with `:integer-elimination`. (Added after the build: whether an evaluation meets such a fact can depend on the order of the rules and of the writes, because a wider fact that can be eliminated may cover it first. So a write can succeed where an evaluation from nothing refuses. When both answer, the models are the same.)
+40. The backend's sealed case `the-backend-needs-the-protocol-0-2-0` is a version pin of the same kind as the protocol's and is replaced in the same way. The backend's test system gets `optimize-protocol/sat` and its two SAT systems through the conformance system.
+
+### Conformance (CL3)
+
+`tests/conformance/kinds.lisp`, 62 cases beside the 371. The oracle is brute force and shares nothing with the store: constraints with kinds are evaluated on points of a half-integer grid, and each program has a grounded plain-Datalog twin whose facts say what holds.
+
+- Fixed: integer slots of windows and their join, on both stores; a set with points and no integer point; a kind on a constant; an integer with no upper bound; real and integer variables together (a count of pieces and a real weight), on both stores; a schedule with integer start slots and a Boolean choice of machine, on both stores; the refusal; the two why-not cases; covering; the two cost cases; routing.
+- Generated: 12 programs against the oracle, 8 programs compared between the two stores.
+- Writes: the CL1 oracle (every write compared with a program made from nothing) on integer points of intervals, 16 generated sequences on programs with kinds and 8 on the schedule.
+
+The whole suite, 433 cases, takes about 15 s on backend 0.2.0 with the prototype, on the lane's machine; the protocol's own 420 cases about 1 s.
+
+### Where we follow or differ (D10)
+
+No source was opened in this lane. Each paragraph is from what the author knows of the systems and their manuals, and none claims a reading.
+
+- **CLP(FD) and CLP(Z)** (SWI-Prolog, SICStus): propagation and labeling. An answer may carry residual constraints and is not decided until its variables are labeled. Here every store question is decided or said to be undecided, and variables are eliminated, not labeled.
+- **MiniZinc, Gecode:** a model is solved for one assignment, the best one when there is an objective. There are no rules and no projection. Choosing a solver for a model is what the zero-one backend is here, with the law that the answer is the same.
+- **ECLiPSe `ic`:** integer and real intervals are propagated together, and the propagation is incomplete by design. Here a written bound is a value the fact takes.
+- **Constraint databases** (Kanellakis, Kuper, Revesz): evaluation in closed form needs quantifier elimination in the constraint class. Linear constraints over the integers are not closed under projection without congruences (Presburger), hence item 9 and its refusal. Revesz's integer gap-order programs terminate; the static check does not recognise the class, as it does not recognise dense order in CL0.
+
+### For the next slice (CL2)
+
+- `(:minimize e)` in a query is `fact-optimum` over an answer. The seam is the solution object: status, bound and gap are what acceptance criteria read.
+- An objective over a fact that needed `:integer-elimination` cannot be asked, because the fact is not made. Enumeration or congruences are a follow-up, not CL2's.
+- Acceptance reads the solution as it is (item 31): an objective in a query hands the caller a solution that `judge` takes.
+
+### Open with the owner (CL3)
+
+No sealed CL0 or CL1 expectation changes beyond the two version pins, which the session coordinator approved (not the owner): `the-systems-are-0-2-0` in the protocol's `tests/review2.lisp` is now `the-systems-are-0-3-0`, and `the-backend-needs-the-protocol-0-2-0` in the backend's `tests/review.lisp` is now `the-backend-needs-the-protocol-0-3-0`, each in a test-only commit of its own.
+
+Three of the lane's first decisions were changed by the lane when the prototype showed they could not hold as written. None was the owner's sentence. They are listed for the review:
+
+1. **Integers by equality, and elimination by a defining equality** (items 8 and 9). The first decision named the unit rule alone. The sealed CL0 conformance helper that replays a proof step ties a premise's variables to the rule's by equalities such as `?a = ?premise-1`, with the rule's variable undeclared; under the unit rule alone such a step is refused, and CL0's law that every proof replays could not hold on a program with kinds. Both additions are exact.
+2. **`store-core` under a budget** (item 17). The first decision asked for cores through optimize-protocol's `infeasible-core`, which in 0.7.1 takes no budget; on an integer problem its searches may then not end (five rows over two integer variables exhaust the heap). That is a gap of optimize-protocol and is closed there: `infeasible-core` gets `:budget`, handed to each solve, and drops a row only when the rest is proven infeasible within it. `store-core` is that function with the store's budget, and the protocol requires the release that has it (0.8.0).
+3. **Acceptance reads the solution** (items 31 and 33). `judge` refuses a solution whose variables are logic variables, as its contract says. So `store-optimize` and `fact-optimum` solve over the names without the question mark, and the sealed cases judge their answers.
+
+### As built (CL3)
+
+**Published.** `constraint-logic-protocol` 0.3.0 (requires `optimize-protocol` 0.8.0) and `constraint-logic-backend-datalog` 0.3.0 (requires the protocol 0.3.0). Built with team-solve, the protocol first, then the backend on the published protocol.
+
+**Tests.** The protocol's own: 432 (352 before). The conformance suite: 433 (371 before; the 249 update cases are unchanged). The backend's own: 130 (90 before). All pass in a fresh process with `cl-repo.cmd test`, on SBCL 2.6.11, Windows x86-64, with optimize-protocol 0.8.0. The demo ran on 0.9.0.
+
+**No CI leg ran.** The test workflows are switched off by the owner.
+
+**Three readings of the lane that a user notices**, for the owner's review:
+
+1. **The unit rule and its refusal (item 9).** A rule may leave out an integer variable only when that is exact. `?t = 30 * ?s` with `?s` left out is refused with `:integer-elimination`, because "a multiple of 30" cannot be written in the store. The way out is to keep the variable in the head.
+2. **Canonical forms are not unique for facts with integer variables (item 13).** Two facts with the same atoms may be written differently, so `constrained-fact=` can say no where the atoms are the same.
+3. **Covering is incomplete in two cases (item 21):** a real variable that takes only integers, and two variables equal at every integer point but not in the relaxation. A model may then keep a fact whose atoms another fact has. No atom is wrong or missing.
+
+**What the reviews found.** Each repository had an independent review on generated input, against an oracle that shares no code with the store.
+
+- Protocol: 12,000 constraint systems through every store function, 11,000 through the canonical form, 12,472 covering answers, budgets 0 to 50, 3000 systems without kinds compared with 0.2.0 call by call. One wrong answer: a core could leave out the equality that makes a variable an integer. Fixed before the publish.
+- Backend: about 25,000 programs with 98,000 writes on the exact store and on the SAT bridge, 37,000 why-nots. No wrong model, delta, proof or reason came from a kind. The bounds check in joins had been lost while this slice was built, with right answers and too many store calls. Fixed before the publish.
+- Older than this slice: a built-in or a ground negation written before the atom that fixes its number lost facts, in 0.2.0 too. Fixed in 0.3.0 ([constraint-logic-backend-datalog#5](https://github.com/egao1980/constraint-logic-backend-datalog/issues/5)).
+- Two defects in the why-not of 0.2.0 that kinds bring out: a kind that failed on a constant gave an empty core, and a core the store left undecided was reported as `:incomplete`. Fixed.
+
+**Measured** (seconds, least of three on a shared machine; from nothing / one write):
+
+| Program | Store calls | Integer searches | Exact store | SAT bridge |
+|---|---|---|---|---|
+| Schedule, 8 jobs | 74 / 11 | 56 / 8 | 0.0019 / 0.0004 | 0.0020 / 0.0005 |
+| Schedule, 16 jobs | 152 / 7 | 120 / 6 | 0.0045 / 0.0005 | 0.0049 / 0.0005 |
+| Schedule, 32 jobs | 307 / 7 | 242 / 6 | 0.0091 / 0.0008 | 0.0098 / 0.0009 |
+| Booleans only, 32 | 463 / 15 | 461 / 15 | 0.0180 / 0.0021 | 0.0272 / 0.0024 |
+
+These were taken before the bounds check of joins was repaired; the store calls of the first three can only be fewer now. The SAT bridge was not faster on any of them. A canonical fact with 8 integer variables takes 17 searches and 1.7 ms; with 8 Booleans 1.6 ms on the exact store and 14.7 ms on the bridge. A join of 48 by 48 intervals asks the store 144 times, of integer ones 576 times. The closure of the CL1 table is unchanged: 44 / 152 / 560 store calls.
+
+**Known limits.**
+
+- With integer variables that have no bound, a question can stay undecided at every budget: a core of a set proven empty, and the reading back of a canonical fact (1 of 1202 generated facts; none of 6243 with bounded integer variables). The search is branch and bound's: [optimize-backend-simplex#12](https://github.com/egao1980/optimize-backend-simplex/issues/12). A handler that answers `store-value` for ever on such a question does not end.
+- The order of rules and writes can decide whether `:integer-elimination` refuses (item 39).
+- `store-optimize` and `fact-optimum` cannot be asked over a variable named `?nil`, `??x` or an uninterned one.
+- A fact form that is circular through a car exhausts the stack: [logic-protocol#39](https://github.com/egao1980/logic-protocol/issues/39).
+
+**Demo.** `cl-stack-demos/harness/constraint-logic/`, sections 15 to 20, captured from a fresh process on the published versions: whole slots and a choice of machine, the SAT bridge, a write, a why-not that needs the kind, an optimum proven and one stopped early and judged by acceptance criteria, the refusal.
+
+## CL2 contract: constraint-logic-protocol 0.4.0, constraint-logic-backend-datalog 0.4.0
+
+Queue item [cl-stack#1210](https://github.com/egao1980/cl-stack/issues/1210). **Built and published**, see [As built (CL2)](#as-built-cl2). The CL0, CL1 and CL3 contracts stay in force. Where this section is silent, the sealed tests decide: `tests/optima.lisp` and `tests/conformance/optima.lisp` of the protocol.
+
+**What the owner said.** On heuristics and early stops: "we can include optimization based on heuristics too into the design of both protocol"; "On inexact optimization - have logical checker for "good enough""; "Acceptance criteria"; "Usually numerical optimization engines optimise for a specific set of values to be maximum or minimum, they can give suboptimal solution but that solution can be still acceptable for original purpose of optimization"; "Criteria for coarseness should be relative to expected estimate"; "Leave proven alone". The order of the slices is the owner's too. Everything else in this section is the lane's reading, for the owner's review; the ones a user notices are under [Open with the owner](#open-with-the-owner-cl2).
+
+### Two questions
+
+1. An objective can be asked of a query in two ways, and they are different questions.
+   - **Of each answer:** "for every panel and slot, how wide can the panel be?" One optimum per answer. `query-optima`.
+   - **Of the whole relation:** "which panel in which slot is widest, and how wide?" One optimum over all ground atoms the query answers. `query-best`.
+2. `constraint-logic-protocol` 0.4.0, new surface:
+
+   ```
+   (query-optima program pattern objective &key where soft levels budget) → optima, complete-p
+   (query-best   program pattern objective &key where soft levels budget) → best-answer
+
+   objective ::= (:minimize e) | (:maximize e) | NIL            ; NIL only with :soft
+   soft      ::= ((:constraint id relation :strength strength)…) ; optimize-protocol's form
+   strength  ::= level | (level weight)                          ; not :required: that is :where's
+   levels    ::= NIL | (level…)                                  ; strongest first; NIL: (:strong :medium :weak)
+
+   optimum                       (optimum-answer o)   → constrained fact, the answer
+                                 (optimum-solution o) → optimize-protocol solution, as the backend gave it
+                                 (optimum-atom o)     → ground atom, the answer at the solution's point | NIL
+                                 (optimum-form o)     → plist
+   best-answer                   (best-answer-solution b)   → optimize-protocol solution, for the whole relation
+                                 (best-answer-optima b)     → the optima that attain it, in query order
+                                 (best-answer-undecided b)  → the optima that might beat or equal it, in query order
+                                 (best-answer-complete-p b) → boolean
+                                 (best-answer-form b)       → plist
+
+   (fact-optimum fact sense expression &key store budget soft levels)      ; two new keys
+   (store-solve store constraints objective &key soft levels budget) → solution   ; generic function
+   ```
+
+   and two features of `constraint-logic-unsupported`: `:strengths` and `:variable-name`. No export of 0.3.0 changes its values; `query` has no objective and is what it was.
+
+### The question
+
+3. `pattern` and `:where` are those of `query`. The variables of `e` and of the soft relations are variables of `pattern`; any other is `:non-linear`, as in `fact-optimum`, with the expression or the relation as the form.
+4. `:where` decides which atoms answer; `:soft` only ranks them. A soft constraint never removes an answer.
+5. **What is refused.** An objective that is none of the three forms (`:lex` included), and NIL without a soft constraint: `:malformed`, with the objective as the form. In `:soft`: a list that is no proper list, `:malformed` with the list; an element that has not the form above, whose id is not a symbol other than NIL or is a logic variable, whose id occurs twice, whose strength is `:required` or a level that is not among the levels, or whose weight is not a finite positive real: `:malformed` with the element. A kind declaration is no relation. A strict relation is `constraint-logic-unsupported`, `:strict-inequality`, one that is not linear `:non-linear`, each with the relation. A malformed `:levels` is `:malformed` with the levels. Everything is checked before any answer is computed, also when there is none.
+6. The ids are symbols because the solution's rows have the position of a constraint as their id, and because an id is what `solution-violations` and acceptance facts name.
+7. **A variable that cannot be named in a problem.** The variables of a solution are named without the question mark (CL3, item 31). A variable of `pattern` with no such name, or one acceptance cannot read (`?nil`, `??x`, an uninterned one, and the second of two that get one name, as `a::?list` and `b::?list`, both `cl:list`), is refused by both functions with the feature `:variable-name` and the variable as the form, before any answer is computed. (`fact-optimum` is as CL3 left it.)
+8. **Only numbers are optimised.** An answer that has a symbol or a string where the objective or a soft relation has a variable is left out, by both functions, as an answer is whose `:where` meets a non-number.
+
+### Each answer: `query-optima`
+
+9. The value is a list with one optimum for each answer of `(query program pattern :where where)`, less those of item 8, in the order of `query`; the second value is `query`'s, `complete-p`.
+10. `optimum-answer` is the answer. `optimum-solution` is what optimize-protocol answered for the objective over the constraints of the answer, untouched: `:optimal`, `:feasible` with `solution-bound` and `solution-gap` when it has them, `:unbounded`, `:budget`. A variable of the pattern that has one value in the answer is that number in the problem; of two that are equal in the answer the first stands for both. So a solution may have fewer variables than the pattern.
+11. `optimum-atom` is the pattern of the answer at the point of the solution; a variable the problem does not mention, which is free, is 0, as in `fact-sample`. NIL when the solution has no values. `holds-p` is true of it.
+12. **A ground answer asks no backend.** Its solution is `:optimal`, with the objective and the violations at the only point there is. So a program that uses no constraint can be asked for optima with no optimize backend loaded.
+13. **Budget.** `:budget`, or the store's, is the budget of each search; a question with strengths is several, one for each stage. A search that ends early is an answer with a status, not an undecided question: there is no `:store` signal for it. optimize-protocol's `optimize-budget-exceeded` with `store-value` is signalled as by any solve. The questions `query` itself asks signal as in `query`.
+
+### The whole relation: `query-best`
+
+14. **Definition.** The question is the optimum over the union of the ground atoms of all answers (item 8 applied): lexicographically the totals of the levels, strongest first, then the objective in its sense. `best-answer-solution` is a solution of that question and its status says what is proven of the *relation*, not of one answer:
+    - `:optimal`: no atom of the relation is better. Proven.
+    - `:feasible`: the best atom known; something better is not excluded. `solution-bound` is a proven bound over the relation when there is one.
+    - `:unbounded`: proven.
+    - `:infeasible`: the relation has no atom that answers, those left out by item 8 not counted. Only when that is certain: the program is complete and no answer was left undecided.
+    - `:budget`: no point is known, and `:infeasible` is not certain. Answers whose searches stopped with nothing are among the undecided.
+15. **What counts as proven.** An answer whose optimum is not proven, or an answer that may be missing (`complete-p` NIL), can hold something better, unless its bound excludes it: an unproven answer with a bound cannot be better than its bound, and nothing is better than an unbounded objective with every level at 0, or than every level at 0 when there is no objective. So the best is `:optimal` when one answer is proven and the bounds of the unproven others are no better than it; and it is only `:feasible` when the program stopped at its budget, although every answer that was derived is proven. An answer is *proven* when its solution is `:optimal`, or `:feasible` with a point as good as its bound (a gap of 0; every level at 0 when there is no objective). A solution that is not exact (`solution-exact-p`) proves nothing here, and its bound is not read.
+16. **The bound.** With one objective, no soft constraint and `complete-p` true: the best of the values of the proven answers and the bounds of the others, when each of the others has one. Otherwise NIL. optimize-protocol has no bound for a problem with soft rows, so an unproven best with strengths has none.
+17. **The solution object.** When the status is `:optimal` or `:unbounded` and the first *proven* one of `best-answer-optima` (item 15: an inexact solution proves nothing) has a solution with that status, it is that solution (`eq`). Otherwise it is made for the problem of the answer it comes from, with the status and the bound of the relation: a proven optimum of *one* answer is not handed out as one of the relation. With no answer to take a problem from, the problem has the objective and the soft constraints over the variables they mention and, for `:infeasible`, the row `(<= 0 -1)` that `store-project` writes for what cannot hold. There is always a solution, so `judge` can always be asked.
+18. **Ties.** `best-answer-optima` has every optimum whose point is as good as the best known, not one of them; the list is empty for `:infeasible` and `:budget`. For `:unbounded` it has the unbounded ones. Two answers may have ground atoms in common, so the same atom may be there twice.
+19. **Undecided.** `best-answer-undecided` has every optimum that is not proven and may hold an atom better than *or as good as* the best. So `:optimal` with undecided optima means: the value is proven, the list of ties may lack one. A `:feasible` optimum can be in both lists. An answer that `query` could not decide, or a fact that was not derived, is in no list: `best-answer-complete-p` is NIL then, the second value of `query`.
+20. **Unbounded, with strengths.** An answer whose objective has no bound is the best only if no other answer has lower totals: a level comes before the objective in the relation as in one problem. The totals of such an answer are found by asking it once more, with the soft constraints and no objective. When its being unbounded does not make it the proven best, the solution of the relation is `:feasible` at the point of that second question, a variable it does not mention being 0.
+
+### Strengths
+
+21. A strength belongs to the question, not to the program. A rule or a fact has no soft constraints: a derived fact would then hold "preferably", covering, negation and deltas would need a meaning for that, and the brief leaves soft rules to a later slice.
+22. The meaning is optimize-protocol's: the total of a level is the sum of weight times violation, totals are minimised strongest level first, then the objective. No amount of a weaker level outweighs a stronger one, in one answer and across the answers of a relation.
+23. `solution-violations` of a solution has the ids and the amounts of the soft constraints that do not hold at its point. An `:unbounded` solution has no point and so names none, also when some cannot hold; the same question with the objective NIL has them.
+24. `store-solve` is the one question behind both functions: the solution of `objective` (NIL for none) and `soft` over `constraints`, with the variables named as `store-optimize` names them. On a store of another class it is `store-optimize` when there is an objective and no soft constraint, and otherwise signals `constraint-logic-unsupported` with the feature `:strengths` and the soft constraints as the form. This is the one refusal that is not made before the answers are computed (item 5): it comes when the first answer that is not ground is asked. `linear-store` asks `store-optimize` in the same case.
+25. **A question with a soft constraint goes to the store's exact backend**, also when it is 0-1 and the store has a zero-one backend: the stages of optimize-protocol add real error variables, which are not 0-1. The answers do not depend on the zero-one backend, as in CL3.
+
+### Good enough
+
+26. Neither function has a tolerance or criteria of its own. A caller judges `optimum-solution` or `best-answer-solution` with `optimize-protocol/acceptance:judge` and its own criteria: `(:at-most :gap 0 2)`, the goal `(:status :optimal)`, a limit on a soft row by its id. For the relation the gap is the relation's (item 16). The protocol does not depend on the acceptance system.
+
+### Answers as data
+
+27. `optimum-form` is `(:answer FORM :atom ATOM :status S :value V :bound B :gap G :violations ((id . amount)…))`, `FORM` as `constrained-fact-form` gives it, the others NIL when there is none. `best-answer-form` is `(:status S :value V :bound B :gap G :complete-p C :optima (…) :undecided (…))` with the forms of the optima. Both print and read back.
+28. **An optimum is of the program as it was.** A delta carries facts and no optima, and a write changes neither an optimum nor a best answer that was handed out. Ask again after a write; `delta-added` and `delta-removed` say whether the relation changed.
+
+### constraint-logic-backend-datalog 0.4.0
+
+29. The two questions are the protocol's, over the model a backend keeps; a backend has nothing to add. 0.4.0 requires the protocol 0.4.0 and passes its conformance suite, whose oracle for the new cases is brute force over a grid of points.
+
+### optimize-protocol
+
+30. The floor stays 0.8.0. 0.9.0 adds one macro, `with-solution`, which signals for a status without values where this protocol hands statuses on; nothing here uses it. The suites run on 0.9.0, which the resolver picks.
+
+### Seam for CL4
+
+31. Every optimisation of a query goes through `store-solve` and comes back as an optimize-protocol solution, and `query-best` reads only status, exactness, values and bound. A heuristic backend answers `:feasible` or `:budget`; item 15 then gives `:feasible` for the relation with no change here.
+
+### As built (CL2)
+
+**Published.** `constraint-logic-protocol` 0.4.0 (requires `optimize-protocol` 0.8.0) and `constraint-logic-backend-datalog` 0.4.0 (requires the protocol 0.4.0). The protocol was built with team-solve; the backend needed the new floor only.
+
+**Tests.** The protocol's own: 539 (432 before). The conformance suite: 505 (433 before). The backend's own: 130. All pass in a fresh process with `cl-repo.cmd test`, on SBCL 2.6.11, Windows x86-64, with optimize-protocol 0.9.0. **No CI test leg ran:** the workflows are switched off by the owner.
+
+**What the review found.** An independent review asked about 133,000 generated questions against an exact oracle of its own (vertices of the arrangement of the rows, integers enumerated): 38,000 as they are, 48,000 with searches stopped or made inexact at random, 24,000 on programs stopped at a step budget, 23,000 under small search and store budgets, 900 over Booleans with and without the SAT bridge. No wrong value, status, bound, tie or undecided list. Two limits of that check: a question with strengths and an unbounded answer was checked under interference for soundness only, and 159 interfered questions ended in an error of which four were looked at (three were optimize-protocol's own error for a stage that contradicts an inexact earlier one, one the oracle's). Fixed before the publish: a weight and a pattern that are circular lists did not return (the pattern in `query` and `holds-p` of 0.3.0 too); now `:malformed`. The contract was made precise in items 7, 13, 14, 17, 23 and 24.
+
+**Measured** (backend solves / seconds, least of three on a shared machine):
+
+| Answers | `query` | `query-optima` | `query-best` | `query-best`, one soft constraint |
+|---|---|---|---|---|
+| 100 ground | 0 / 0.0012 | 0 / 0.0019 | 0 / 0.0017 | 0 / 0.0021 |
+| 1000 ground | 0 / 0.179 | 0 / 0.180 | 0 / 0.171 | 0 / 0.178 |
+| 10 constrained | 60 / 0.0005 | 70 / 0.0006 | 70 / 0.0006 | 90 / 0.0009 |
+| 100 constrained | 600 / 0.011 | 700 / 0.011 | 700 / 0.010 | 900 / 0.013 |
+| 300 constrained | 1800 / 0.056 | 2100 / 0.063 | 2100 / 0.065 | 2700 / 0.074 |
+
+One solve for each constrained answer, three with one soft constraint, none for a ground one. The quadratic part is `query`'s own.
+
+**Known limits.**
+
+- An unproven unbounded answer with strengths gives `:feasible` at a point of the second question (item 20). Another answer with the same totals may have a point with a better known objective; the unbounded one is still at least as good.
+- The violations of an `:unbounded` solution are not in it (item 23).
+- `query-best` asks every answer. It does not use the best known so far to skip or cut a search.
+- A form circular through a car, or nested 100,000 deep, exhausts the stack: [logic-protocol#39](https://github.com/egao1980/logic-protocol/issues/39).
+
+**Demo.** `cl-stack-demos/harness/constraint-logic/`, sections 21 to 24, captured from a fresh process on the published versions: both questions, ties, a write, strengths by level, a relation proven and one stopped early and judged, a stopped program, no optimum, refusals.
+
+### For the next slice (CL4)
+
+- **A heuristic backend** plugs in below `store-solve`: a store of another class with a method on it, or an optimize-protocol backend in a `linear-store`. `query-best` reads status, exactness, values and bound of what comes back and needs no change for `:feasible` and `:budget`.
+- **It must not say `:infeasible`** when it found nothing. An answer of `query` is never empty, so `query-best` does not believe it and lists the answer as undecided, but `optimum-solution` hands it to the caller as it came.
+- **Do not assume** that an objective is there (NIL with soft constraints), that a solution has every variable of the pattern (item 10), that a bound comes with strengths, or that `store-optimize` is called when there are soft constraints.
+- **Which backend a question goes to is not a choice of the question yet.** The store has an exact and a zero-one backend; a question with strengths always goes to the exact one (item 25). A heuristic backend needs a place in that rule, or a key of the question: the owner's to settle.
+- **Widening** makes facts that may hold too much. An optimum over an `:approximate` fact is then a bound and not an attained value: `:optimal` must not be said of it, `optimum-atom` may not hold, and `query-best` needs a third state beside `complete-p`, which today means only that something may be missing.
+### Open with the owner (CL2)
+
+Readings a user notices. None is the owner's sentence.
+
+1. Two functions rather than a key of `query`, and their names.
+2. Strengths in the question only (item 21).
+3. An answer with a non-number under the objective is left out in silence (item 8).
+4. A stopped program never has an `:optimal` best (item 15), although every answer it has may be proven.
+
+No sealed expectation changes beyond the two version pins, which the session coordinator approved (not the owner): `the-systems-are-0-3-0` is now `the-systems-are-0-4-0`, and the backend's `the-backend-needs-the-protocol-0-3-0` is now `the-backend-needs-the-protocol-0-4-0`.
+
 ## Slices
 
 | Slice | Delivers | Needs |
@@ -605,8 +925,8 @@ The sealed bound of [constraint-logic-backend-datalog#2](https://github.com/egao
 | **OP7** | optimize-protocol minor: `project`, `entails-p`, `implied-bounds`; on the simplex backend. **Built (2026-12-25):** `optimize-protocol` 0.6.0 and `optimize-backend-simplex` 0.3.0. For CL0: `store-entails-p` is `entails-p` (its evidence names the row ids, for `explain`); `store-project` is `project`, whose result is canonical, so two answers are the same exactly when their `problem-form`s are `equal` (subsumption of one by another is `entails-p` per row); `fact-bounds` is `implied-bounds`; give projections a `:budget`. With integer variables all three answer about the relaxation (CL3). See [optimize.md](optimize.md#op7-contract-optimize-protocol-060-optimize-backend-simplex-030) | OP0 |
 | **CL0** | **Shipped:** `constraint-logic-protocol` 0.1.1 (after 0.1.0) and `constraint-logic-backend-datalog` 0.1.0: `:where`, constrained facts, `query`, `holds-p`, bounds and samples, `explain`, `why-not`, subsumption, the static termination check, the step budget and the size limit. Demo. See [As built](#as-built) | OP7; logic-protocol |
 | **CL1** | **Shipped:** `constraint-logic-protocol` 0.2.0 and `constraint-logic-backend-datalog` 0.2.0: `update` as one write, deltas as data (`program-delta`, `apply-delta`, `delta-form`), `backend-update` and the capability `:incremental`, the backend evaluating every write on a complete program from the change, the covering pre-filter and the join index. Demo. No optimize session. See [As built (CL1)](#as-built-cl1) | CL0 |
-| **CL2** | optimisation in queries, strengths | CL0; OP1 |
-| **CL3** | integer and Boolean variables. OP3 is built (2026-12-25: `optimize-protocol` 0.5.0, `optimize-backend-simplex` 0.2.0): `:integer` and `:boolean` variables by branch and bound on the simplex backend, 0-1 problems on the bridge `optimize-protocol/sat`, the status `:feasible` with a bound for a search stopped early; cores of integer problems are irreducible through the default method, at one search per dropped row. See [optimize.md](optimize.md#as-built-op3-2026-12-25). For a store too large to search exactly, a point may come from a heuristic run (OP8, built): `:feasible` or `:budget`, never "no solution" | CL0; OP3 (built) |
+| **CL2** | **Shipped:** `constraint-logic-protocol` 0.4.0 and `constraint-logic-backend-datalog` 0.4.0: `query-optima` (the optimum of each answer), `query-best` (the optimum of the relation, with what is proven of it, ties and undecided answers), soft constraints by strength in both and in `fact-optimum`, `store-solve`. Demo. See [As built (CL2)](#as-built-cl2) | CL0; OP1 |
+| **CL3** | **Shipped:** `constraint-logic-protocol` 0.3.0 and `constraint-logic-backend-datalog` 0.3.0: integer and Boolean variables as constraints, store questions over the integer points, the zero-one backend, `fact-optimum`. Demo. See [As built (CL3)](#as-built-cl3). OP3 is built (2026-12-25: `optimize-protocol` 0.5.0, `optimize-backend-simplex` 0.2.0): `:integer` and `:boolean` variables by branch and bound on the simplex backend, 0-1 problems on the bridge `optimize-protocol/sat`, the status `:feasible` with a bound for a search stopped early; cores of integer problems are irreducible through the default method, at one search per dropped row. See [optimize.md](optimize.md#as-built-op3-2026-12-25). For a store too large to search exactly, a point may come from a heuristic run (OP8, built): `:feasible` or `:budget`, never "no solution" | CL0; OP3 (built) |
 | **CL4** | widening with the `:approximate` mark; heuristic backends in optimisation queries | CL2; OP8 (built) |
 
 ### Tests (Rove)

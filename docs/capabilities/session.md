@@ -63,7 +63,7 @@ The middleware that calls them is a mixin on middleware-protocol (S0b). Login, C
 | **Conditions** | `session-error` is the root. `session-value-error` (restarts `use-value`, `skip-value`, at SETF time and at the commit). `session-store-error` (RETRY / CONTINUE around every store call, in both phases). `session-write-error` (CERROR, CONTINUE ignores the change). | cl-stack-conditions: restarts where recovery is possible, policy with the caller |
 | **Secrets** | No report, message, `print-object` output or condition slot contains a session id. A wrapped cache error's report (which prints its key) is not repeated. | Ids are bearer credentials; logs leak |
 | **Defaults** | `idle-ttl` 86400, no absolute lifetime, refresh interval as above. The store defaults to an in-memory cache, process-local (lost on restart, not shared). | Zero-configuration development. Production passes a Redis-backed store. |
-| **Not in 0.1.0** | CSRF tokens (SameSite=Lax covers cross-site POSTs; tokens, if needed, are session values). Signed cookies. Data in the cookie. Login. A fresh session in the same request after `end-session`. | Later slices or separate briefs |
+| **Not in 0.1.0** | CSRF tokens (SameSite=Lax covers cross-site POSTs, not another port or subdomain of the same site: `session-handler` refuses those since 0.3.0, [middleware-cross-origin](middleware.md); tokens, if needed, are session values). Signed cookies. Data in the cookie. Login. A fresh session in the same request after `end-session`. | Later slices or separate briefs |
 
 ---
 
@@ -141,6 +141,8 @@ Restart functions `skip-value` and `retry` follow CLHS style: they invoke the re
 - no id in any report.
 
 ### S0b: the middleware binding (session-protocol/middleware 0.2.0)
+
+**0.3.0 (2026-12-26, [session-protocol#9](https://github.com/egao1980/session-protocol/issues/9)):** `session-handler` is a `cross-origin-handler` ([middleware.md](middleware.md)). A cross-origin POST, or a Host that is not the server's, is a 403 before the session is begun. Options `:cross-origin-trusted-origins`, `:cross-origin-allowed-hosts`. Breaking behind a proxy on the same machine: list the public name.
 
 The middleware binding is a **`session-handler` mixin** on [middleware-protocol](middleware.md) 0.1.0. It lives in the secondary system **`session-protocol/middleware`** (package `session-protocol/middleware`, nickname `stack-session-middleware`), which depends on session-protocol, `middleware-protocol` and its Clack adapter (0.2.0: `middleware-protocol` 0.1.0 and `middleware-protocol/clack` 0.1.0; 0.2.1: `middleware-protocol` 0.3.0 and `middleware-backend-clack` 0.1.0). The core system `session-protocol` does not depend on middleware-protocol. Every system in the `.asd` is 0.2.0, and S0's behaviour does not change. rpc-backend-htmx#19 (S1) uses the mixin. `begin-session` and `finish-session` stay the transport-neutral core.
 

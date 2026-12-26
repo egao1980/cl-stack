@@ -71,6 +71,7 @@ component component-id component-attrs
 ;; forms
 (form children &key link id target swap attrs)
 (text-input name &key label value placeholder required error id attrs)   ; also number-input
+;   0.17.0: text-input also takes :secret and :autocomplete, a password field
 (date-input …) (checkbox name &key label checked value error) (select-input name options &key …)
 (textarea name &key label value rows error) (submit-button label &key name value)
 (coerce-param value type &key field default required min max choices)
@@ -147,13 +148,13 @@ Tests (`canvas-protocol/tests`, Rove; crypto-backend-ironclad only for checksums
 
 - `csp-violations` reports a `<style>` element (any namespace, empty too) as `:inline-style-element`. `style-src 'self'` blocks it, so engine SVG whose drawing needs its `<style>` (Verovio) is caught before the browser drops the rules. `page` refuses it; `strip-violations` removes it.
 - `(csp-violations tree :policy header)` and `(page body :csp header)` take the server's CSP header text and decide `<style>` and `style=` as CSP Level 3 does: `style-src-elem` / `style-src-attr` → `style-src` → `default-src`; `'nonce-…'` (elements only); `sha256/384/512` hashes, base64 or base64url, padding optional; hashes on attributes only with `'unsafe-hashes'`; `'unsafe-inline'` ignored next to a nonce or hash; comma-separated policies all enforced. Default `+canvas-csp+` (`script-src 'self'; style-src 'self'`).
-- The decision is the policy-protocol policy `*style-src-policy*`. Script kinds do not read the policy.
+- The decision is the policy-protocol policy `*csp-inline-policy*` (`*style-src-policy*` before 0.15.0). Script kinds follow `script-src` since 0.15.0.
 - Reference: headless Chrome's `securitypolicyviolation` events on 31 frozen cases (`tests/fixtures/csp-style`, generator included): 31 of 31 agree.
 
 ### canvas-protocol 0.8.0 — `el` and `<style>` (canvas-protocol#30, #31)
 
 - `(el :style nil css)` signals `canvas-csp-error` (`:inline-style-element`) at construction, as `style=` does. No restart, same as the other `el` refusals.
-- `*canvas-csp*`: the server's CSP header text (NIL = `+canvas-csp+`). `el`, component `:attrs`, `csp-violations` (default `:policy`) and `page` (default `:csp`) decide both style kinds by it, through `*style-src-policy*`. Bind it to build a nonced or hashed `<style>`: `(let ((*canvas-csp* "style-src 'self' 'nonce-n1'")) (el :style '(:nonce "n1") css))`. Script kinds stay fixed.
+- `*canvas-csp*`: the server's CSP header text (NIL = `+canvas-csp+`). `el`, component `:attrs`, `csp-violations` (default `:policy`) and `page` (default `:csp`) decide both style kinds by it, through `*csp-inline-policy*`. Bind it to build a nonced or hashed `<style>`: `(let ((*canvas-csp* "style-src 'self' 'nonce-n1'")) (el :style '(:nonce "n1") css))`. Script kinds stay fixed.
 - `(with-app-assets () body)` runs BODY with an empty app asset table; `(app-asset-names)` lists registered app assets in order.
 
 ### canvas-protocol 0.9.0 — the wider vocabulary (slice UN, cl-stack#1130)
@@ -218,7 +219,7 @@ Tests: `vocabulary-test` (exact HTML and checks of the leaves and containers), `
 
 **As built (0.9.0).** 559 tests, locally on SBCL 2.6.11 on Windows. All 245 exported names of 0.8.1 remain, with the same lambda lists but for the added `:read-only` and `:description` keywords; 53 names are new. 62 calls of the 0.8.1 API give the same strings on 0.9.0, except the stylesheet `freeze` inlines. ui-protocol 0.8.0 is built on it; its suite and the published ui backends pass on it ([UN as built](ui.md#un-as-built-080)). What the code does where the contract was silent:
 
-- The `link` target rule is an internal policy-protocol policy (one permit per prefix, default forbid), like `accept-policy` and `*style-src-policy*`. The match is case-sensitive: `HTTP://a` is refused. It adds no dependency: canvas-protocol has depended on policy-protocol, logic-protocol and logic-backend-datalog since 0.5.0.
+- The `link` target rule is an internal policy-protocol policy (one permit per prefix, default forbid), like `accept-policy` and `*csp-inline-policy*`. The match is case-sensitive: `HTTP://a` is refused. It adds no dependency: canvas-protocol has depended on policy-protocol, logic-protocol and logic-backend-datalog since 0.5.0.
 - `field-error` checks FIELD with the input-name rule: it becomes the id `<field>-error`.
 - `cell-text`: a real from a column's `:format` prints as `table` prints it, NIL is `""`, anything else (a node, a list, a keyword) is a `canvas-error`.
 - A `slider`, `radio-group` or `combobox` VALUE is not checked, as in `number-input`: a rejected request string renders again. `:label` of `progress`, `icon`, `toolbar`, `scroll` and `tree` is NIL or a string.
@@ -420,14 +421,14 @@ Worked example: `"hello big world"` at size 10 and width 40 (advance 5, 8 cluste
 
 **Rendering.** A renderer draws a draw list onto a target of its own kind.
 
-- Class `draw-renderer`. `(render-draw-list renderer draw-list target &key &allow-other-keys)` is the one drawing entry. `(renderer-measurer renderer)` → the measurer whose layouts match what the renderer draws. `(renderer-unsupported-features renderer)` → a list of entries, each a feature (an operation kind or a paint feature, on every kind) or a list `(feature kind …)`, that feature on those kinds only; the default is NIL, and any other entry is a `canvas-error`.
-- `(render-unsupported renderer operation index &key feature)` is the one place that refuses an operation: every backend calls it and none writes its own restarts. It signals `unsupported-draw-operation` (a `canvas-error`; readers `unsupported-draw-operation-operation`, `-index`, `-renderer`, `-feature`; FEATURE defaults to the operation's kind) with two restarts and answers the draw list to draw instead: `skip-operation` → nothing (a layer: `((:save))`); `use-placeholder` → `draw-operation-placeholder` measured with the renderer's measurer; for `:clip-path` and `:clip-rounded-rect` the `:clip-rect` of their bounds; nothing when the renderer cannot draw what would stand in. A clip that becomes nothing no longer cuts what follows it: the condition is always signalled first, and a handler for which that is not acceptable declines. The first restart is named `skip-operation`, not `skip` (*lane*): Rove exports `skip`, and a test package uses both.
+- Class `draw-renderer`. `(render-draw-list renderer draw-list target &key &allow-other-keys)` is the one drawing entry. `(renderer-measurer renderer)` → the measurer whose layouts match what the renderer draws. `(renderer-unsupported-features renderer)` → a list of entries, each a feature (an operation kind or a paint feature, on every kind) or a list `(feature kind …)`, that feature on those kinds only; the default is NIL, and any other entry is a `canvas-error`, `:save` and `:restore` included since 0.13.0: a list without them no longer balances.
+- `(render-unsupported renderer operation index &key feature)` is the one place that refuses an operation: every backend calls it and none writes its own restarts. It signals `unsupported-draw-operation` (a `canvas-error`; readers `unsupported-draw-operation-operation`, `-index`, `-renderer`, `-feature`; FEATURE defaults to the operation's kind) with two restarts and answers the draw list to draw instead: `skip-operation` → nothing (a layer: `((:save))`); `use-placeholder` → `draw-operation-placeholder` measured with the renderer's measurer; for `:clip-path` and `:clip-rounded-rect` the `:clip-rect` of their bounds; nothing when the renderer cannot draw what would stand in or (0.13.0) when its measurer cannot lay the text out. A clip that becomes nothing no longer cuts what follows it: the condition is always signalled first, and a handler for which that is not acceptable declines. The first restart is named `skip-operation`, not `skip` (*lane*): Rove exports `skip`, and a test package uses both.
 - `(resolve-draw-list renderer draw-list)` validates the list and answers it with every operation that has one of the renderer's unsupported features replaced through `render-unsupported`. The kind of a shadow's shape counts as a feature of the shadow here, although `draw-operation-features` does not list it. A backend may call it first and then draw only what it knows.
 - The recording renderer draws nothing and remembers: `(make-recording-renderer &key (measurer (make-fixed-measurer)) unsupported)` → a `recording-renderer` (UNSUPPORTED has the shape above; what it records and answers are copies); `render-draw-list` on it resolves the list, records and answers what it would have drawn; `(recording-renderer-calls r)` → `((target draw-list) …)` as given, oldest first; `(recording-renderer-operations r)` → one flat list of what was drawn; `(reset-recording-renderer r)` → R, empty. An invalid list signals and is not recorded.
 
 **Conformance of a renderer: data and a judge.** No test framework is involved, so a backend runs it from its own tests, a demo or a REPL, on any target that can give pixels back.
 
-- `(draw-conformance-cases &key (measurer (make-fixed-measurer)) (image #'identity))` → a list of cases, each `(:name keyword :width w :height h :draw-list … :probes …)`. There are 41 (the names are in `tests/draw-conformance-test.lisp`): shapes, strokes (caps, joins, dashes), paths (both fill rules, every segment kind), every transform and their order, save and restore, every clip and their intersection, a layer, alpha, gradients (two and three stops, the ends, radial), shadow, blur, text, images. Every case first fills its picture with opaque white, so every pixel is opaque. MEASURER is the renderer's: the two text cases put their probes where it says the text is. IMAGE turns the description of a source image, `(:width 4 :height 4 :pixels ((r g b a) …))` with rows from the top, into the renderer's own source.
+- `(draw-conformance-cases &key (measurer (make-fixed-measurer)) (image #'identity))` → a list of cases, each `(:name keyword :width w :height h :draw-list … :probes …)`. There are 41 (the names are in `tests/draw-conformance-test.lisp`): shapes, strokes (caps, joins, dashes), paths (both fill rules, every segment kind), every transform and their order, save and restore, every clip and their intersection, a layer, alpha, gradients (two and three stops, the ends, radial), shadow, blur, text, images. Every case first fills its picture with opaque white, so every pixel is opaque. MEASURER is the renderer's: the two text cases put their probes where it says the text is, and since 0.13.0 a probe of a part of a glyph names it in `:about` (see *Text must be glyphs* below). IMAGE turns the description of a source image, `(:width 4 :height 4 :pixels ((r g b a) …))` with rows from the top, into the renderer's own source.
 - `(run-draw-conformance render &key measurer image cases)` calls `(funcall render draw-list width height)` once a case; RENDER answers a function of a pixel's x and y that returns its red, green, blue and alpha as integers 0–255, row 0 the top. The result is the list of failures, each `(:case name :probe probe :refusals (…))`; NIL means the renderer conforms.
 - A probe states what is measured and which rule judges it. No solid or mixed probe lies within 2 pixels of an edge, so antialiasing never decides (the reference picture is uniform that far around each).
 
@@ -439,13 +440,26 @@ The judge has five rules. Each turns a probe and the pixels into measured values
 | `:mix` | `(:rule :mix :at (x y) :from (r g b) :to (r g b) :amount a)` | each channel from floor(e) − 1 to ceiling(e) + 1, e = from + a·(to − from) exactly (`:rounding`) |
 | `:between` | `(:rule :between :at (x y) :from (r g b) :to (r g b))` | each channel from the smaller − 1 to the larger + 1 (`:between-stops`): a gradient may interpolate as it likes, but not leave its stops |
 | `:ordered` | `(:rule :ordered :points ((x y) …) :channel :red :direction :increasing)` | each point not more than 1 back from the one before (`:not-before-previous`), and the last differs from the first by 3 or more (`:changes-more-than-rounding`) |
-| `:ink` | `(:rule :ink :rect (x y w h) :background (r g b) :expect :some)` | the number of pixels in the rectangle that differ from the background by more than 1 in a channel: 1 or more for `:some`, 0 for `:none` (`:ink`). Text is judged this way: glyph shapes differ between engines, where the ink is does not. |
+| `:ink` | `(:rule :ink :rect (x y w h) :background (r g b) :expect :some)` | the number of pixels in the rectangle that differ from the background by more than 1 in a channel: 1 or more for `:some`, 0 for `:none` (`:ink`). Text is judged this way: glyph shapes differ between engines, where well-known letters have ink and where they have none does not. |
 
 Solid, mixed and between probes also require alpha 254–255 (`:opaque`). An answer whose first four values are not all integers 0–255 is refused with `:four-bytes`: the facts are `(:value id sample :bytes n)` and `(:allowed id sample :bytes 4 4 :four-bytes)` for the first such pixel. A malformed probe is a `canvas-error`.
 
 The rules are a logic program, not code: `(draw-probe-facts probe pixels &key (id 0))` → facts `(:probe id)`, `(:value id sample channel value)`, `(:allowed id sample channel low high why)`; `(draw-judge-program)` → a `logic-protocol` program (built once, Datalog backend) that derives `(:refused probe sample channel value low high why)` when a value lies outside an interval, `(:failed probe)`, and `(:accepted probe)` for a probe with no refusal. `(judge-draw-probe probe pixels)` → `(values accepted-p refusals)`, each refusal `(:sample s :channel c :value v :low l :high h :why w)`. Because a verdict is a derivation, `logic-protocol:explain` answers why a probe was refused, and a later rule (a wider interval for a named backend, say) is one more rule and not a changed number.
 
 The tests prove the judge without a GPU: the reference rasteriser passes every case, also one unit off in every channel; twenty-four deliberately wrong ones (ignores clips, swaps red and blue, flips the rows, ignores the transform, opacity on each operation of a layer and not on the whole, no dashes, wrong caps and joins, …) each fail the cases named for them.
+
+**Text must be glyphs (0.13.0, [canvas-protocol#55](https://github.com/egao1980/canvas-protocol/issues/55)).** Up to 0.12.0 the text cases asked only for some ink in the measured box, so a box, an outline or a bar passed. Now `:text` draws "Hg" at size 16 and `.` `'` `L` `O O` at size 32, `:text-wrap` "hello hello" on two lines, and `:ink` probes ask where these letters have ink and where they have none. Heights are font sizes above the baseline, widths parts of the measured width:
+
+| Text | Must have ink | Must be empty | What it catches |
+|------|---------------|---------------|-----------------|
+| `.` | below 1/5 | above 3/10 | a box, a frame, a hatch; with `'`, any picture that is the same for both |
+| `'` | above 2/5 | below 3/10 | the same |
+| `L` | left half above 2/5, right half below 1/5 | right of 7/10 above 3/10 | a box or frame around the glyph's ink, mirrored glyphs |
+| `O` (twice) | left 2/5 at 1/4–9/20, right 1/5 at 2/5–3/5 | the middle fifth at 3/10–2/5 | one shape for every letter (it has ink where `L` has none), filled counters |
+| `O O` | the second `O` where it was measured | the space, 1/20 of the size clear of each `O` | glyphs closer or wider than measured, a mark for a space |
+| `hello`, each line | "hell" above 3/5, "o" below 1/2 | "o" above 13/20, from 1/10 of its width | patterns and the wrong glyph on a wrapped line |
+
+As before, every line of "Hg" and "hello hello" has ink, and none lies farther than half the font size outside the bounds. Empty zones are cut to whole pixels and inked ones grown, so antialiasing and hinting do not decide; an inked and an empty zone never share an edge, or a rule one pixel high on it would satisfy both. The zones are a table in `src/draw-cases.lisp`; the judge and its five rules are unchanged. The pictures grow when a measurer's text needs more room. Checked with real text: canvas-backend-impeller 0.1.0 passes, and so do 28 of 30 other fonts, weights and slants through it (not Impact, whose `O` has a 2-pixel slit, nor bold italic Times); the cases ask for upright regular text. A renderer that knows the shapes of these letters and draws no others still passes. As built: 1072 tests (1016 before), SBCL on Windows only, no CI leg ran.
 
 **Conformance of a measurer.** `(measurer-conformance-samples)` → an alist of nine fixed strings: `:latin`, `:cyrillic`, `:cjk`, `:arabic`, `:emoji-family` (a ZWJ family between two letters), `:emoji-flag`, `:emoji-skin-tone`, `:astral` (a character above U+FFFF), `:multiline`. `(run-measurer-conformance measurer &key (style (make-text-style)) samples)` → failures `(:sample name :property keyword :detail string)`, NIL when the measurer conforms. It checks only what the measurer declares:
 
@@ -480,7 +494,41 @@ The chart tests are structural: the list is valid and `equal` on every call, wha
 
 **Not in 0.12.0:** animation; hit testing of shapes; a retained scene graph; re-expressing canvas-backend-svg through draw lists; any pixel renderer (the Impeller one is the next slice); ellipsis and decoration geometry in the fixed measurer; bidirectional text in it.
 
-**As built (0.12.0, published 2026-12-25).** 1016 tests (664 before): 268 sealed for the draw lists and 84 after an independent review (`tests/draw-review-test.lisp`), which led to the per-kind unsupported entries, the wrap floor of the measurer conformance, the `:four-bytes` refusal, the copies and the refusals stated above. Floors: cl-stack-unicode 0.1.1 (break positions as string indices), logic-protocol 0.9.0 and logic-backend-datalog 0.8.1 (what the judge was tested on), datetime-protocol 0.1.3. Open: the text cases pass a renderer that draws a box for text ([#55](https://github.com/egao1980/canvas-protocol/issues/55): the sealed tests pin the probes, so it is the owner's to decide); a renderer cannot declare a refusal of its own ([#57](https://github.com/egao1980/canvas-protocol/issues/57)); canvas-backend-svg still defines the eight tick and format functions ([canvas-backend-svg#8](https://github.com/egao1980/canvas-backend-svg/issues/8)). SBCL on Windows only; no CI leg ran. First renderer: canvas-backend-impeller 0.1.0 ([ui.md, UI2](ui.md)); demo: [ui-impeller-canvas](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-canvas).
+**As built (0.12.0, published 2026-12-25).** 1016 tests (664 before): 268 sealed for the draw lists and 84 after an independent review (`tests/draw-review-test.lisp`), which led to the per-kind unsupported entries, the wrap floor of the measurer conformance, the `:four-bytes` refusal, the copies and the refusals stated above. Floors: cl-stack-unicode 0.1.1 (break positions as string indices), logic-protocol 0.9.0 and logic-backend-datalog 0.8.1 (what the judge was tested on), datetime-protocol 0.1.3. The text cases passed a renderer that draws a box for text until 0.13.0 ([#55](https://github.com/egao1980/canvas-protocol/issues/55)). Open: a renderer cannot declare a refusal of its own ([#57](https://github.com/egao1980/canvas-protocol/issues/57)); canvas-backend-svg still defines the eight tick and format functions ([canvas-backend-svg#8](https://github.com/egao1980/canvas-backend-svg/issues/8)). SBCL on Windows only; no CI leg ran. First renderer: canvas-backend-impeller 0.1.0 ([ui.md, UI2](ui.md)); demo: [ui-impeller-canvas](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-canvas).
+
+### canvas-protocol 0.15.0 — chords, script-src, engels, clean-up
+
+Published 2026-12-26 ([PR 64](https://github.com/egao1980/canvas-protocol/pull/64)). 1104 tests on SBCL 2.6.11.
+
+- **Chords.** `Mod` is Meta on Apple platforms and Ctrl elsewhere; it stays in the chord and `resolve-key-chord chord :apple|:other` settles it. `key-sequence` is a separate type, chords with single spaces between. `key-event-chord` writes a chord from an event. `vectors/key-chords.json` holds the event and match vectors for every view end; the page script runs them too.
+- **CSP.** Inline scripts, event attributes and `javascript:` URLs follow `script-src` as styles follow `style-src`, 36 cases checked in Chrome. The policy is `*csp-inline-policy*`. `el` still refuses to build a script.
+- **Theme.** The system `canvas-protocol/engels` has the `:engels` theme. The default stays the theme of canvas-protocol: it is what drawn backends read (H4h-0b said otherwise).
+- **HTML.** `safe-html` reads through `stack-html:parse`; html-backend-plump is needed when the text has a tag.
+- **Refusals.** `skip-operation` and `use-placeholder` are functions. A renderer names a feature it cannot draw with `renderer-operation-unsupported-feature`.
+- **Smaller.** `sse-swap` takes a list; `coerce-param` choices are `:choice :choices`, with `:test`; `component-missing-options`.
+
+### canvas-protocol 0.16.0 — chart kinds and grids (canvas-protocol#22)
+
+Published 2026-12-26 with canvas-backend-svg 0.3.0. 1128 and 49 tests on SBCL 2.6.11. Demo: [cl-stack-demos `harness/canvas`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas), section 10.
+
+- `:stacked-bar`: points as for `:bar`, negative values below 0, a linear y axis.
+- `:box`: points `("name" . samples)`. Quartiles as NumPy's default, whiskers to 1.5 times the box, outliers as dots.
+- `:heatmap`: one series, points `(("x" . "y") . value)`; `:color-axis` is the scale of `*chart-sequential-palette*` (viridis).
+- `make-chart-grid charts :columns :title :share-x :share-y`: a shared axis has one domain, set as `:min` and `:max` of each chart, so every backend draws the same. `render` gives a figure, `chart-grid-draw-list` one draw list.
+- For a backend: `chart-categories`, `chart-stacks`, `box-summary`, `chart-color-scale`.
+- json-protocol's built-in backend is used; json-backend-jzon is no longer a dependency.
+- canvas-backend-svg takes its tick and label functions from canvas-protocol and exports them again.
+- Open: PNG and PDF files ([canvas-protocol#66](https://github.com/egao1980/canvas-protocol/issues/66)).
+
+### canvas-protocol 0.17.0 — the password field (canvas-protocol#71)
+
+Published 2026-12-26. Demo: [cl-stack-demos `harness/canvas`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas), section 12.
+
+- `(text-input name … :secret t)`: `<input type="password" name [placeholder] autocomplete="current-password" …>`. No output has the value: page, fragment, SSE event, frozen page, or the form drawn again after an error. The constructor does not keep it, so `input-value` is NIL.
+- `:autocomplete` is `:current-password` (the default), `:new-password` or `:one-time-code`; only with `:secret`. Readers `input-secret-p`, `input-autocomplete`.
+- `(textarea … :secret t)` is a `canvas-error` that names `text-input`: HTML has no password form of a textarea.
+- `:type` in `:attrs` is a `canvas-error` on every control that writes its own type (the inputs and `submit-button`). It was written twice, and a browser keeps the first. So are `:value` and `:autocomplete` in the `:attrs` of a secret field. The report never shows the value.
+- The other attributes a component writes itself are still written twice when `:attrs` repeats them.
 
 ## H4h-0b — theme (locked; contract when the run starts)
 
@@ -489,7 +537,7 @@ The chart tests are structural: the list is valid and `equal` on every call, wha
 | **LASS** | Imported into cl-stack-systems unmodified (third party). No fork |
 | **css-protocol** | A new `egao1980/css-protocol`: stylesheet values (rules, declarations, media queries), units with arithmetic, colour values and functions (mix, lighten/darken, contrast), `:include` of rule sets, serialize. `css-backend-lass` compiles LASS forms to it. classie's helpers move here, and classie becomes a thin consumer or is retired |
 | **engels** | `egao1980/engels` gets `.asd` `:cl-repo` metadata and the canned CI, builds its CSS through css-protocol, and ships the sheet as bytes |
-| **canvas-protocol minor** | A `theme-stylesheet` `(eql :engels)` method (depends on engels), and `*canvas-theme*` defaults to `:engels`. The asset name `canvas.css` and the function API are unchanged. The placeholder theme stays for zero-dependency use |
+| **canvas-protocol minor** | A `theme-stylesheet` `(eql :engels)` method (depends on engels), and `*canvas-theme*` defaults to `:engels` (as built in 0.15.0: the method is in the system `canvas-protocol/engels` and the default is not changed). The asset name `canvas.css` and the function API are unchanged. The placeholder theme stays for zero-dependency use |
 
 ## H4h-1 — canvas-backend-svg 0.1.0 (locked; contract when the run starts)
 
@@ -527,7 +575,7 @@ This is slice S1 of [session.md](session.md#s1-rpc-backend-htmx-050-rpc-backend-
 | **Sessions** | `:sessions` on `make-htmx-transport`, `make-canvas-htmx-transport` and `htmx-app` is NIL, T or a session-protocol `session-manager`. NIL is the default on both transports, so 0.4.0's responses are unchanged byte for byte. The layer is S0b's `session-handler` on middleware-protocol. Canvases read the visitor's session with `htmx-session` / `htmx-session-value` like any handler |
 | **Gate and CSP** | The rules are unchanged and the order is fixed: CSP outermost, then the token gate, then sessions. The gate runs first: an unauthenticated request never begins a session or has its body read. The CSP header is on every response (the gate's 303 and 403, the cross-origin 403, streams, assets) and stays the last header, after a session's Set-Cookie. The gate's cookie (`canvas-token`, SameSite=Strict, the run's secret) and the session cookie (`sid`, SameSite=Lax, the visitor's id) coexist. One name for both is an error at `htmx-app`. The gate and the CSP stay closures until rpc-backend-htmx#20 |
 | **Assets** | The asset route gets no session: no store read, no Set-Cookie |
-| **CSRF** | With sessions on, an unsafe request from another origin is a 403 (`htmx-cross-origin`), checked with Sec-Fetch-Site and then Origin against Host (Go's `CrossOriginProtection`). htmx requests are same-origin (`selfRequestsOnly`), so canvases are unaffected |
+| **CSRF** | With sessions on (every app since 0.9.0, below), an unsafe request from another origin is a 403 (`htmx-cross-origin`), checked with Sec-Fetch-Site and then Origin against Host (Go's `CrossOriginProtection`). htmx requests are same-origin (`selfRequestsOnly`), so canvases are unaffected |
 | **Request context** | `htmx-message-client-address` (`:trusted-proxies`, the right-most untrusted `X-Forwarded-For` hop) and `:last-event-id` in the metadata for a reconnecting `:call-stream` |
 
 ### rpc-backend-htmx 0.8.0: per-app context (implemented)
@@ -540,6 +588,30 @@ This is slice S1 of [session.md](session.md#s1-rpc-backend-htmx-050-rpc-backend-
 | **Reader** | `(htmx-context)`, or `htmx-message-context` of `*htmx-request*`. NIL outside a request or when the app has none |
 | **Scope** | The context belongs to the app, not the transport or the table: two apps over one transport and one table each see their own. It travels on the message, so every mode reads it: `:call-response`, `:notify`, a plain GET, function handlers, the `:call-stream` writer and JSON-RPC. Behind the token gate and sessions too |
 | **Demo** | [`harness/htmx-context`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/htmx-context) |
+
+### rpc-backend-htmx 0.9.0: the cross-origin check in every app (implemented)
+
+[rpc-backend-htmx#42](https://github.com/egao1980/rpc-backend-htmx/issues/42). Until 0.8.0 the check ran only with sessions on. The default app ran a handler for a form posted by any web page. Behind the token gate, a page on another port of the same host or on a sibling subdomain could post with the gate's cookie: `SameSite=Strict` stops other sites, and those are the same site.
+
+| Decision | Choice |
+|----------|--------|
+| **Default** | On in every app. The order is CSP, token gate, cross-origin check, sessions, handler |
+| **Option** | `:trusted-origins` on both transports and `htmx-app`: NIL (default), a list of origins (`"https://app.example"`), or `t` for no check |
+| **Not checked** | A GET that is a navigation (a link, `window.open`). A handler that changes something declares `:methods (:post)`. Other GETs are checked since 0.11.0, below. A request with neither `Sec-Fetch-Site` nor `Origin` (not a browser) passes |
+| **Page state** | None. A POST to the handler of a disabled or hidden button runs it; the handler checks for itself. Options: [canvas-protocol#69](https://github.com/egao1980/canvas-protocol/issues/69) |
+| **Demo** | [`harness/htmx-context`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/htmx-context), sections 6 and 7 |
+
+### rpc-backend-htmx 0.10.0: a rebound name (implemented)
+
+[rpc-backend-htmx#45](https://github.com/egao1980/rpc-backend-htmx/issues/45). A page whose name resolves to 127.0.0.1 ran every handler of an app without a token, GET and POST. Now a loopback peer must ask for `localhost`, `127.0.0.1` or `[::1]`, else 403 (`htmx-host-not-allowed`). `:allowed-hosts` on both transports and `htmx-app` lists other names; `:any` turns it off. Behind a proxy on the same machine that passes the public Host, list that name. The rules are [middleware-cross-origin](middleware.md)'s.
+
+### rpc-backend-htmx 0.11.0: GET from another page (implemented)
+
+[rpc-backend-htmx#43](https://github.com/egao1980/rpc-backend-htmx/issues/43). `<img src="http://127.0.0.1:8080/rpc/delete?id=1">` on any page ran a handler that answers GET.
+
+- **`:notify` entries take POST only** by default (`:methods (:post)`): they have no answer to show, so they exist for their effect. An `hx-get` to one needs `:methods (:get)`, or better `hx-post`. Other modes keep GET and POST.
+- **A cross-origin GET that is not a navigation is a 403** (`htmx-cross-origin`): `<img>`, `fetch`, a stream or a WebSocket from another origin or port. Links and `window.open` work.
+- **Assets stay public:** `htmx-public-paths` (a generic function on the transport, default `()`) lists the paths other sites may load; the canvas transport adds its asset prefix.
 
 ## H4h-2 — harness server (later, cl-stack-code with H8d-1)
 

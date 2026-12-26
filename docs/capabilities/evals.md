@@ -115,7 +115,7 @@ compare-runs run-comparison comparison-rows -wins -ties -losses -mean-delta -tok
 
 The exact rules are in the E0 contract's file headers (`src/*.lisp`, `src/podman/environment.lisp`), and the Rove tests in `tests/` are the spec.
 
-**Dependencies:** `eval-protocol` ≥ 0.3.0, `compute-protocol` ≥ 0.2.0, `json-protocol` ≥ 0.2.1 + `json-backend-jzon`, `toml-protocol` ≥ 0.1.0 + `toml-backend-tomlet`, `crypto-protocol` ≥ 0.2.0 + `crypto-backend-ironclad`. `agent-eval/podman` adds `compute-backend-podman` (≥ 0.3.0 at run time). Tests use `rove`. All of these are cl-stack libraries. There are no new third-party dependencies.
+**Dependencies:** `eval-protocol` ≥ 0.3.0, `compute-protocol` ≥ 0.2.0, `json-protocol` ≥ 0.22.0, `toml-protocol` ≥ 0.1.0 + `toml-backend-tomlet`, `crypto-protocol` ≥ 0.2.0 + `crypto-backend-ironclad`. `agent-eval/podman` adds `compute-backend-podman` (≥ 0.3.0 at run time). Tests use `rove`. All of these are cl-stack libraries. There are no new third-party dependencies.
 
 ---
 

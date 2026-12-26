@@ -1,7 +1,7 @@
 # rpc-protocol (P1)
 
 **Issues:** [#170](https://github.com/egao1980/cl-stack/issues/170) · related [#106](https://github.com/egao1980/cl-stack/issues/106)  
-**Current** `rpc-protocol` **0.4.0**, `rpc-protocol-json` **0.2.0**, stdio **0.8.0**, http **0.3.0**, sse **0.3.0**.
+**Current** `rpc-protocol` **0.4.0**, `rpc-protocol-json` **0.2.0**, stdio **0.9.0**, http **0.3.0**, sse **0.3.0**.
 **Status:** wave-1 **done**: modes **0.2.0**, JSON-RPC codec **0.1.0**, in-process **0.1.0**, stdio/http/sse **0.1.1**. Cookbook: [rpc.md](../cookbooks/rpc.md)
 
 `rpc-protocol` defines the shapes a remote call can take (its modes). Codecs and transports are separate packages:
@@ -115,6 +115,13 @@ executed the request, so check that repeating the call is safe.
 Stdio 0.8.0 keeps its existing condition names. `stdio-rpc-timeout`
 inherits from `rpc-timeout` and `stdio-rpc-peer-closed` inherits from
 `rpc-transport-error`. The [stdio demo](https://github.com/egao1980/cl-stack-demos/tree/main/harness/rpc-stdio-serve) exercises all three handlers.
+
+Stdio 0.9.0: `rpc-notify` to a peer that is gone signals
+`stdio-rpc-peer-closed`, as `rpc-call` does. Under `rpc-serve :dispatch
+:reader` an `rpc-call` on the same transport is refused at once, from any
+thread; use `:serial` or `:concurrent`. Failing handlers, refused lines and
+read or write failures are logged through `log-protocol`, without params or
+line text.
 
 ## Who is calling (rpc-protocol 0.3.0)
 

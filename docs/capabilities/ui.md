@@ -464,7 +464,28 @@ any backend (headless, webview, IUP)
 - **State** is the mirror's current props, echoed values included, with defaults left out: `:value`, `:checked`, `:open`, `:active`, `:options` (select options, tab list, alert button labels), `:text`, `:pairs`, the table's `:columns` `:rows` `:sort` `:page` `:page-count`, the file chooser's `:mode` and `:multiple`, `:required`, `:error`, `:enabled nil`, `:visible nil`. Focus is view-local and not in the mirror, so there is no `:focused` yet.
 - **Actions** (`node-actions`) lists what the node takes right now, in a fixed order: `:click :change :toggle :select :sort :page :activate :submit :choose :cancel :dismiss :close :focus`. An event with a NIL handler is absent. A disabled or invisible node has none, and neither has a node under a disabled or invisible ancestor.
 - **Layout containers** with no name and no handler stay in the tree (paths must match), marked `:role :group`.
-- **Secrets.** `:a11y (:secret t)` marks an input's value as a secret: its `:value` is `:redacted`, and its payload is `(:redacted)` in logs and conditions. (The vocabulary has no password input class; O7 and O26 refine this.)
+- **Secrets.** `:a11y (:secret t)` marks an input's value as a secret: its `:value` is `:redacted` in every read (props, node state, trees, facts), and its payload is `(:redacted)` in logs and conditions (ui-protocol 0.10.2). The program still gets the value in its messages, and with `(ui-restoration run view :secrets t)` for what a view owns. No view is sent it (next item). (The vocabulary has no password input class; O7 and O26 refine this.)
+- **Secrets and views (ui-protocol 0.12.0, [#65](https://github.com/egao1980/ui-protocol/issues/65)).** A password goes from the view it is typed in to the program and never to a view, that one included. The run cannot tell a remote view from a local one, so the rule holds for every attached view; only the backend's own display is exempt, which draws the mask itself.
+
+  | Where | `:value`, `:initial-value`, `:text` of a secret node |
+  |-------|------------------------------------------------------|
+  | `:create` ops (first tree, `:tree` frames, resync) | NIL |
+  | `:set` ops (frames, resync, reported values owed to other views) | left out; a `:set` to NIL or `""`, which clears the field, is sent |
+  | `ui-restoration` of a view, what a view is handed when it attaches or returns, `ui-hand-off` to a view | left out; the other keys (`:caret`) stay |
+  | results and refusals (`:current`), logs, trees | `:redacted` (0.10.2) |
+  | the backend's own display: its ops, `ui-resync` without `:view`, the record of `:display` | the value |
+
+  - A view that returns, and a new one, shows an empty field. The program keeps its value: an empty field is not an event. What the view says it saw (`:saw`) is not compared for these props; the commit it knew still is.
+  - What the user typed stays in the view's own field until the program clears it. A program that changes the value to another one tells no view.
+  - A node whose `:secret` mark is removed is an ordinary one: the next change of its value is sent, and a new tree has it.
+  - A record given to `:restoration` for a node that is not mounted cannot be recognised as a secret until it is.
+- **Secrets on screen.** Each backend hides the text of a secret node from who looks at the screen, too:
+
+  | Backend | One-line fields | `textarea`, `select-input`, `date-input` | `:text` of badge, code-block, alert |
+  |---------|-----------------|------------------------------------------|-------------------------------------|
+  | `ui-backend-tui` 0.1.1 | one mark per character; 8 marks in `ui-capture`, so the length stays unknown | the same | the same |
+  | `ui-backend-iup` 0.1.3 | the platform's password control (`PASSWORD=YES`) | refused with `iup-unmaskable-secret`, the cause of a `ui-backend-error`: IUP cannot hide them | `********` |
+  | `ui-backend-webview` 0.1.3 | `type="password"`, no `value` in the page | textarea: marks by the static script's style; date: a password field; select: no option marked as chosen | `********` |
 - **Hidden and merged.** `:a11y (:hidden t)` hides a node and its subtree from screen readers and from agents alike. `:a11y (:merge t)` makes a subtree one node (F9): a leaf whose name, when it has none, is its descendants' names.
 - `(ui-tree-text tree)` prints the outline form models read best, one node per line: role, name, path, `= value`, flags (`checked`, `open`, `required`, `invalid`, `disabled`, `hidden`, `N children not shown`):
 
@@ -668,7 +689,7 @@ UD keeps one mirror and one op stream per run. It adds what the run must know ab
 1. Ids are the view's own. `:commit` NIL or absent means the current commit; `:payload` absent means none.
 2. **At most once.** The run remembers the result of each `(view, id)` until it gives the view up. An id it has seen gets that result again and is not applied again, in a later send or in the same one.
 3. **Applied** means the event went through `ui-dispatch`: the echo is recorded and the message queued, exactly as for a native event. Nothing runs until the next batch.
-4. **Refused** carries a reason. The default rules give `:gone` (the handle is not mounted), `:stale`, `:disabled` (the node is disabled now) and `:no-handler` (it has no handler for the event now), in that order of precedence.
+4. **Refused** carries a reason. The default rules give `:gone` (the handle is not mounted), `:stale`, `:disabled` (the node, or one above it, is disabled now), `:hidden` (the same for `:visible nil`; since 0.10.1) and `:no-handler` (it has no handler for the event now), in that order of precedence. Up to 0.10.0 only the node's own `:enabled` counted, and the handler of a hidden node ran ([ui-protocol#61](https://github.com/egao1980/ui-protocol/issues/61)). `ui-dispatch` drops the same events.
 5. **`:stale`** is rule 5 of [Async and distributed](#async-and-distributed). An event made against an older commit is applied only while its node is still mounted under the same handle and no commit since set the prop that holds that event's handler. A change of the node's other props does not count. An event older than the commits the run keeps is `:stale`, since the run cannot tell; so is one that names a commit the run has not reached.
 6. A view the run does not have gets `(:id … :status :refused :reason :detached)` for every event: a result, not a condition. An `:away` view that sends is back first (`:back` is reported before its events' messages).
 7. `ui-dispatch` is unchanged: a backend's own event that cannot be delivered is still dropped with NIL.
@@ -684,7 +705,7 @@ UD keeps one mirror and one op stream per run. It adds what the run must know ab
 | `(:handler HANDLE NAME)` | the node has a handler for that event now |
 | `(:handler-set HANDLE NAME N)` | kept commit N set the prop that holds that handler |
 
-The rules derive `(:refused ID RANK REASON)`. No such fact: the event is applied. Else the reason with the lowest rank is the result's. The default ranks are 10 `:gone`, 20 `:stale`, 30 `:disabled`, 40 `:no-handler`. A program adds its own rules and reasons this way, and UR adds `:if-unchanged` here.
+The rules derive `(:refused ID RANK REASON)`. No such fact: the event is applied. Else the reason with the lowest rank is the result's. The default ranks are 10 `:gone`, 20 `:stale`, 30 `:disabled`, 35 `:hidden` (since 0.10.1), 40 `:no-handler`. A program adds its own rules and reasons this way, and UR adds `:if-unchanged` here.
 
 **Offline rules.** What a view does with an event while its link is away: `:queue`, `:drop` or `:block`.
 
@@ -1093,7 +1114,7 @@ The run keeps one record per view and never interprets it. A record is not in th
 | Function (UI thread) | Does |
 |----------|------|
 | `(ui-report-restoration run view entries &key replace)` | put ENTRIES into VIEW's record → the record. An entry replaces the entry of its key path, whole, in its place; a new key path goes at the end; an entry with no state removes its key path. `:replace t`: ENTRIES are the record. A malformed entry (not a pair, no key path, a state that is no plist of keyword keys, data that is not readable) is a `type-error` and changes nothing. VIEW is `:display` or a view the run has, else `ui-unknown-view` |
-| `(ui-restoration run view)` | the record: a fresh alist in the order the key paths were first reported; NIL when there is none, also for a view the run never saw. It answers for a view the run gave up on: the record outlives the view |
+| `(ui-restoration run view &key secrets)` | (`:secrets`, 0.12.0: a view's record leaves out the values of secret nodes unless it is true) the record: a fresh alist in the order the key paths were first reported; NIL when there is none, also for a view the run never saw. It answers for a view the run gave up on: the record outlives the view |
 | `(ui-forget-restoration run view)` | drop the record → true when there was one |
 | `(ui-hand-off run from to)` | TO's record becomes FROM's entries laid over TO's own: FROM wins per key path, in its place; FROM's other entries follow, in FROM's order → TO's record. FROM has no record: NIL, and nothing happens. TO is `:display` or a view the run has, else `ui-unknown-view`; FROM is any view designator, given up or not |
 
@@ -2136,7 +2157,7 @@ This is not U5 (`ui-backend-rfw`). rfw replaces whole widget libraries and has n
 |------|----------|-------|------------|
 | `packages/ui_wire` | Dart, no Flutter | wire values and messages, the version rule, the admission table read from `protocol.json`, channels (memory pair, JSON Lines over streams, WebSocket), the view end (`WireView`), the conformance player and its harness | the Dart SDK only. The core uses no `dart:io`, so it runs in a browser; the WebSocket transport is picked by a conditional import (`dart:io`, or the browser's `WebSocket` through `dart:js_interop`). `test`, `lints` and `stream_channel` for development |
 | `packages/ui_flutter` | Dart, Flutter | the node store, the catalog (class → widget builder), the `UiView` widget, events, view facts, restoration, the widget harness | `ui_wire`, the Flutter SDK (`material`); `flutter_test` for development |
-| `app/` | Dart, Flutter | the shell: a connect screen and one `UiView`; Windows desktop and the web first, then Android | `ui_flutter` |
+| `app/` | Dart, Flutter | the shell: a connect screen and one `UiView`; the Windows, macOS and Linux desktops and the web, then Android | `ui_flutter` |
 | `ui-flutter` (ASDF, at the root) | Lisp | `launch-shell` (starts the built shell on a listener's URL), the generator of the golden sessions and of `catalog.json`'s check, the Lisp harness that puts the Dart end under ui-wire's player | ui-wire 0.1.0 with `ui-wire/ws` ([ui-wire#3](https://github.com/egao1980/ui-wire/issues/3)), ui-protocol 0.9.0, `ui-protocol/gallery`, `ui-protocol/headless`, json-protocol, process-protocol, pathlib-protocol |
 | `ui-flutter/tests` | Lisp | the Rove tests of [Tests (slice UFL)](#tests-slice-UFL) | the above, ui-layout 0.1.0, Rove, rove-fixtures |
 
@@ -2151,6 +2172,8 @@ This is not U5 (`ui-backend-rfw`). rfw replaces whole widget libraries and has n
 |--------|-------|----------------------------|
 | every target | the Flutter SDK, which brings Dart; Git for Windows | Git is there. The SDK is `flutter_windows_3.50.4-stable.zip`, 1 874 685 287 bytes, from `storage.googleapis.com/flutter_infra_release/releases/stable/windows/`. `C:` has 11 GB free and `D:` 259 GB: the SDK and `PUB_CACHE` go on `D:` |
 | Windows desktop | Visual Studio 2019 or later, the IDE with "Desktop development with C++" or Build Tools with the C++ build tools workload, with the components "MSVC x64/x86 build tools" and "C++ CMake tools for Windows" (read from `flutter_tools`' `visual_studio.dart`) | Build Tools 2019, 2022 and 2026 are installed with the `VCTools` workload. Whether "C++ CMake tools for Windows" is among their components is not confirmed until `flutter doctor -v` runs |
+| macOS desktop | a full Xcode; the Command Line Tools alone do not build it | built and run in CI, see [The desktop shells on macOS and Linux](#the-desktop-shells-on-macos-and-linux-ui-flutter-050) |
+| Linux desktop | `clang cmake ninja-build pkg-config libgtk-3-dev` (Debian's names) | built and run in CI, the same section |
 | Android | Android Studio (the docs' route), SDK Platform API 36, Build-Tools, Command-line Tools, Platform-Tools, Emulator, CMake, NDK; the SDK licences accepted; an emulator image with hardware acceleration, or a device with USB debugging | none of it is installed. JDK 17 is. Sizes and whether the command-line tools alone suffice were not confirmed |
 | iOS | a Mac with Xcode, CocoaPods for plugins, an Apple ID for a device | not possible on this machine |
 | web | nothing more than the SDK and a browser | a target (the owner). Chrome and Edge are installed. See "The web shell" below |
@@ -2651,6 +2674,279 @@ The policy, one line: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval';
 - **An error of the files app** answers 500, a fixed text, `no-store`, with the three headers (middleware-protocol's `error-handler` inside the headers handler). An error after the head of a streamed file is sent cannot be answered.
 - **Limits.** The real opener of the system is run by no test. A request the policy blocks is never sent and CDP reports none, so the request log cannot show it; the console log does. `:etag :stat` has the file system's time resolution. A taken port is not refused on Windows (http-server-protocol#105). Firefox and Safari are unchecked.
 
+### ui-wire pairing and credentials contract (`ui-wire` 0.3.0, wire 1.1)
+
+**Contract (2026-12-25, written before the code).** Issue: [ui-wire#2](https://github.com/egao1980/ui-wire/issues/2) item 7 (the attach decision as rules) and the owner's decision of 2026-12-25 on credentials and pairing. Scope: the **run end**, in `ui-wire` (Lisp). The Dart end (`ui_wire`, the shells) follows in a slice of its own and implements the wire text fixed here. Lines marked *(lane's reading)* are the contract author's choices where the owner's words left room; [Owner questions](#owner-questions-pairing) collects the ones with security weight. What exists stays: `:authenticate` callers and ends of wire 1.0 are served as in 0.2.0.
+
+**What the owner decided (binding).** One credential model: the run issues a token with a name, a principal, an expiry and a revoked flag and keeps only its hash. Preshared tokens are issued ahead (desktop: stdin or a user-only file; web page: in memory). A one-time pairing code on top: short, single use, about two minutes, tries counted, sent in `hello`, answered by `welcome` with a fresh credential. A code, never a token, may travel in a URL fragment. Typed entry stays as the fallback. The attach decision is policy-protocol rules. Hashes, comparison and randomness come from the stack. Refusal reasons `expired` and `revoked`. Wire 1.1, with 1.0 ends still served.
+
+**Built on the stack (checked 2026-12-25, SBCL 2.6.11, Windows 11; exported names only).**
+
+| Need | Call | Note |
+|------|------|------|
+| Random octets | `(secrets-protocol:random-bytes n)`, secrets-protocol 0.4.0 | The operating system's source. Signals `secrets-error` when the system cannot give the octets; never a weaker source, never fewer octets. Called with no `:backend`, so `secrets-protocol:*secrets-backend*` in force at the call decides |
+| Digest | `(crypto-protocol:digest octets)`, crypto-protocol 0.11.0 | SHA-256, 32 octets; through `crypto-protocol:*crypto-backend*`, built in when there is none |
+| Comparison | `(secrets-protocol:constant-time-equal a b)` | Octet vectors only: the two digests |
+| Text of octets | `(encoding-protocol:encode-base16 octets :case :lower)`, `(encoding-protocol:encode-utf-8 string)` | |
+| Rules | `policy-protocol` 0.8.1: `parse-policy`, `evaluate-policy`, `make-layered-policy`, `policy-to-lisp` | As `ui-wire/ws` uses it for origins |
+
+No private generator, hash, comparison or rule table. Nothing was missing for this slice; what was noticed is under "Not in this slice, and what to file".
+
+**Threat model.** The run end is a listener that a view dials. Who can be at the other end, and what stops each:
+
+| Peer | Can | Stopped by |
+|------|-----|-----------|
+| A page of another origin in the user's browser | dial a loopback listener | the origin and host rules of `ui-wire/ws`; and it has no token and no code |
+| Another local user or process | dial loopback; read a process's command line, its environment, a world-readable file | a token is never an argument, never in a URL, never in a file others can read (stdin, a user-only file, memory); the store holds hashes; a code dies in two minutes and after five wrong tries |
+| A peer on the LAN (a listener bound off loopback) | dial; read and replay what crosses a cleartext channel | `wire-listener-open` unless the endpoint authenticates, and `wire-listener-cleartext` when it has a store and the listener no TLS (0.4.0); a token is 256 random bits; `wss` is the mounting server's (W6). **The wire has no channel binding: who reads a hello has its token.** Off loopback without TLS a token is as good as public |
+| Someone who sees the screen, the URL bar, the history or a screenshot | read a code, or a pairing URL | a code is single use, lives two minutes and is of no use after the pairing; a token is never shown after issue and never in a URL: `pairing-url` refuses anything that is no code |
+| Someone who gets the store's memory or a saved copy of it | read every stored value | of a token only the SHA-256 digest is there: 256 random bits cannot be searched, and a digest is not accepted as a token (the run hashes what a hello presents). The digest of a **live code** is there too, and is worth the code for its two minutes: 40 bits can be searched, and a salt would not change that. It is dropped with the code |
+| A replayed `hello` | present a recorded code or token again | a code is spent by the hello that said it; a recorded token is the token: see the LAN row; revoke it |
+| A guesser | try codes or tokens | five tries per code against 2^40 codes; every failure is answered alike; a token needs 2^256 tries, each answered alike whatever its mismatch |
+| A peer that floods wrong codes | kill the live code (five tries) | nothing: a denial, not an entry. The person issues a new code |
+
+**Systems.** `ui-wire` 0.3.0 (and `ui-wire/ws` 0.3.0, unchanged in behaviour) gains the dependencies policy-protocol 0.8.1, secrets-protocol 0.4.0, crypto-protocol 0.11.0 and encoding-protocol 0.22.2: stack protocols, no third-party system. New names are exported from `ui-wire`.
+
+**The store.**
+
+| Name | Contract |
+|------|----------|
+| `credential-store` | The class. One store holds the credentials and the pairing code of whatever endpoints are given it. Any thread may call its functions |
+| `(make-credential-store &key clock random)` | → a store with nothing in it. CLOCK: a function of no arguments → the time in whole seconds, an integer; default `get-universal-time`. Every time the store tells or compares comes from it, so a test moves time without sleeping. RANDOM: a function of N → N octets as a `(vector (unsigned-byte 8))`; **for tests**; without it the store calls `secrets-protocol:random-bytes` each time it needs octets. An argument that is no function: `type-error` |
+| `(issue-credential store name &key principal life)` | → the **token** and the `credential`, two values. NAME: a string, what the person calls the device. PRINCIPAL: `(kind name)`, a name string (the person of that name) or NIL (the run's default principal). LIFE: seconds, a positive integer, default 2592000 (thirty days) *(lane's reading)*; NIL: no expiry, only when the issuer says so. A NAME or LIFE of another kind: `type-error`. This is the one moment the token exists outside the hello that presents it: the store does not keep it |
+| `(list-credentials store)` | → a fresh list of the `credential` objects, in the order of issue; revoked and expired ones stay on it |
+| `(revoke-credential store credential-or-id)` | → the credential, now revoked. Again: the same answer, nothing signalled. An id the store lacks, or a credential of another store: `wire-credential-error`, reason `:unknown`, restart `continue` (nothing is revoked, NIL) |
+| `credential` | The record of one credential. Readers: `credential-id` (a positive integer, 1 for the first; no secret), `credential-name`, `credential-principal` (`(kind name)` or NIL), `credential-issued` and `credential-expires` (times of the store's clock; `expires` NIL for none), `credential-revoked-p` |
+| `(credential-state credential)` | `:revoked`, `:expired` (the clock is at or past `expires`) or `:live`; revoked wins. A credential once seen expired stays so, whatever the clock says later *(the owner's, Q4)*. `list-credentials` looks at each and so reads the clock |
+| `(issue-pairing-code store name &key principal life)` | → the **code** as it is shown, `XXXX-XXXX`, and the time it dies, two values. NAME, PRINCIPAL and LIFE are those of the credential a pairing with this code makes: the issuer's, not the view's. A new code takes the place of the one before: a store has at most one live code *(lane's reading)* |
+| `(pairing-code-live-p store)` | True while a code is live: issued, not used, not taken back, younger than 120 seconds, fewer than five failed tries. A code once seen dead stays dead when the clock goes back |
+| `(revoke-pairing-code store)` | Takes the live code back → T, or NIL when none was live. For a pairing dialog that is closed |
+| `(pairing-url base code)` | → `BASE#pairing=XXXX-XXXX`: the URL a person opens or scans. See "The URL rule" |
+
+- **A token** is 32 octets of the random source, written as 64 characters of lower-case hex: one call for 32 octets per credential. 256 bits; no salt and no slow hash are needed for a secret of that size.
+- **What the store keeps** of a credential: the record above and the SHA-256 digest of the token's UTF-8 octets (`crypto-protocol:digest`). Of a code: the digest of its eight characters, when it dies, the tries, and what the issuer said. Never a token, never a code: no slot, no closure, no saved form holds one. `print-object` of a store and of a credential (unreadable, `#<CREDENTIAL 1 "laptop" live>` style: id, name, state) shows no secret; `describe` shows none either.
+- **Looking a token up**: the digest of what was presented is compared with the digest of **every** credential by `secrets-protocol:constant-time-equal`, with no early exit and no table keyed by the digest. A code likewise.
+- **A code** is eight characters of Crockford's base 32, `0123456789ABCDEFGHJKMNPQRSTVWXYZ` (no I, L, O, U), shown as two groups of four: one call for 8 octets, each character the low five bits of an octet, so every code is equally likely. 40 bits.
+- **Entry.** What a person types is taken leniently, at the run end, so every view end may send the text as typed: case is ignored, spaces and hyphens are dropped, `O` reads as `0`, `I` and `L` as `1`. After that it is a code when it is eight characters of the alphabet.
+- **Entropy against tries.** A code lives 120 seconds and dies at the fifth failed try. One code at a time, so a guesser has at most five tries against 2^40 values: a chance of about 4.5 in 10^12 per code issued. Six characters would give 4.7 in 10^9; eight was taken *(lane's reading)*.
+- **Tries.** Every hello of a 1.1 end with a `pairing` that is not the live code is a try against the live code: a wrong code, a text that is no code, a code of before. At five the code is dead, as if used; the right code is then refused too. With no live code there is nothing to count. A new code starts at nought.
+- **A random source that gives something else than N octets** (fewer, NIL, a list): `wire-credential-error`, reason `:random`; nothing is issued. A `secrets-error` of the stack's source passes through as it is.
+
+**Wire 1.1.** Two optional keys in `hello`, two in `welcome`, three reasons. No new message type; the admission table is the one of 1.0.
+
+| Message | New key | Type | Meaning |
+|---------|---------|------|---------|
+| `hello` | `minor` | integer, 0 or more | the highest minor of major 1 the view speaks. Absent: 0 |
+| `hello` | `pairing` | string | a pairing code, as typed or as read from the URL fragment |
+| `welcome` | `credential` | string | the token of the credential this pairing made. Only in the welcome that answers an accepted `pairing`; told once |
+| `welcome` | `expires` | integer | the whole seconds that credential lives, counted from this welcome. Absent: it does not expire. Only beside `credential` |
+
+They are written after the keys of 1.0, in this order (`minor`, `pairing`; `credential`, `expires`). A value of another kind makes the message malformed, as for any key; null is an absent key, as for any optional key. Example lines, exactly as written:
+
+```json
+{"type":"hello","versions":[1],"minor":1,"pairing":"K7QX-2M9D"}
+{"type":"welcome","version":[1,1],"run":"run-1","view":1,"class":"full","commit":1,"credential":"9f2c…(64 hex)","expires":2592000}
+{"type":"hello","versions":[1],"view":1,"run":"run-1","token":"9f2c…(64 hex)","minor":1}
+{"type":"welcome","version":[1,1],"run":"run-1","view":1,"class":"full","commit":4}
+{"type":"refused","reason":"pairing","text":"pairing: the code is not accepted"}
+{"type":"refused","reason":"expired","text":"expired: the credential has expired"}
+{"type":"refused","reason":"revoked","text":"revoked: the credential is revoked"}
+{"type":"refused","reason":"token","text":"token: not accepted"}
+{"type":"link","link":"detached","reason":"revoked"}
+{"type":"link","link":"detached","reason":"expired"}
+```
+
+- **Versions.** `(wire-versions)` → `((1 1))`. `versions` in `hello` still lists majors. The run answers `welcome` with `[major, the lower of the hello's minor and its own]`: `[1,0]` to a hello with no `minor` (every 1.0 end), `[1,1]` to `minor` 1 or more *(lane's reading: 1.0 said the run answers its own minor; a run that answered `[1,1]` to everyone would change the text 1.0 ends are sent, and 8 tests and 3 run scripts of 0.2.0 that pin it)*.
+- **A 1.0 end never sees 1.1.** A channel whose hello said no `minor` (or 0) gets no key and no reason of 1.1: its `pairing`, if it sent one, is not looked at (no try, the code is not spent); an expired or revoked token is refused with `token`; a session that ends with its credential is told `link detached` with `closed`. Its welcome is the text of 0.2.0 to the character.
+- **A 1.1 end facing a 1.0 run** (for the Dart slice): the run drops `minor` and `pairing` as keys it does not know and answers `welcome` with `[1,0]` and no `credential`, or `refused token`. Either way no pairing happened and the code was not spent; the view says so and falls back to a typed token.
+- **Refusals.** `expired` and `revoked` are told only to the peer that presented that very token: they tell a holder why to pair again, and tell a guesser nothing. Every way a code can fail (wrong, no code, used, too old, taken back, tried too often, none live) is answered with the one line above, reason `pairing`: a refusal that told a dead code from a wrong one would confirm a guess of an old code and tell a guesser when the tries are spent. A wrong token is refused alike whatever it shares with a real one. No refusal text repeats what the peer sent.
+- `protocol.json`: `version` `[1,1]`, the new keys in `messages`, and a member `minors` that says which keys and reasons each minor added (`{"1": {"keys": {"hello": ["minor","pairing"], "welcome": ["credential","expires"]}, "reasons": {"refused": ["pairing","expired","revoked"], "link": ["expired","revoked"]}}}`). `reasons` stays the list of 1.0.
+
+**The run end.**
+
+| Name | Contract |
+|------|----------|
+| `(make-wire-endpoint run &key … credentials attach-rules)` | CREDENTIALS: a `credential-store`, or NIL. ATTACH-RULES: a policy-protocol policy of the program's, or NIL; see "The attach decision". Anything else: `type-error`. The other keys are as they were |
+| `(wire-endpoint-credentials endpoint)` | The store, or NIL |
+| `(wire-endpoint-authenticated-p endpoint)` | True when the endpoint was made with `:authenticate` **or** `:credentials`: either way no hello's own claim is taken (so `wire-listener-open` of `ui-wire/ws` is satisfied by a store; without TLS off loopback a store has a signal of its own, `wire-listener-cleartext`) |
+| `(wire-connection-credential connection)` | The `credential` the connection attached with, or NIL (no store, a hello accepted by `:authenticate`, before the attach) |
+| `(wire-attach-policy)` | The built-in attach rules, a `policy-protocol:policy` |
+
+**How a hello is judged** (the credential fact of the rules below), when there is a version in common; with none, nothing is judged, no function is called and no code is tried.
+
+1. The endpoint has a store, the hello is of a 1.1 end and has `pairing`: the code decides alone; a `token` beside it is not looked at. Accepted: the code is spent, and the view's principal is the one the issuer gave the code. Else `bad-code`, and a try is counted.
+2. The endpoint has a store and the hello has a `token` the store knows: `accepted` with the credential's principal when it is live, else `expired` or `revoked`. `:authenticate` is **not** asked: a function cannot rescue a dead credential.
+3. The endpoint has `:authenticate`: the function decides, as in 0.2.0 (a principal, a name, T, or NIL: `refused`). It sees the hello as decoded. So tokens a program checks itself keep working beside a store.
+4. The endpoint has a store only: `refused`. An endpoint with a store never takes a hello's own `principal`.
+5. Neither: `open`; the hello's own claim is taken, as in 0.2.0.
+
+**A pairing.** A code that is accepted is spent by that hello whatever comes after. When the hello is then welcomed, the endpoint issues a credential with the code's name, principal and life and writes its token and `expires` in that welcome; `wire-connection-credential` is that credential. When the hello is refused after all (the run has ended, the id is `:display`, the run denies the view), no credential stays in the store and the code stays spent: the credential stays only when a welcome told its token. When the random source fails at a pairing the hello is refused with `denied`, nothing is attached and the code stays spent *(lane's reading)*. A pairing hello that names a view which a credential attached is refused with `denied` and spends its code: a view end that pairs again leaves `view` out. The paired credential is not renewable: when it expires the person pairs again *(lane's reading)*.
+
+**A session lives as long as its credential** *(lane's reading)*. A connection that attached with a credential is judged again whenever it is pumped, whenever a message of its peer is to be handled and whenever a frame is to be handed to its view. When the credential is revoked or expired by then: the message is not handled and the frame is not written; the view is told `link detached` with reason `revoked` or `expired` (a 1.0 end: `closed`), the channel is closed, and the run gives the view up (`ui-detach-view`), no later than its next step. Sessions of other credentials go on. *(As built, lane's reading:)* a connection served by `wire-serve` also looks at its own session four times a second, so a silent peer is disconnected too. And each pump, message, hello or ended frame of **any** connection of the endpoint gives up every view of that endpoint whose credential is dead, also one that is away; each end is told its own reason. The idle look of a served connection is for its own session only, so an away view with a dead credential can stay on the run's list until something else happens at the endpoint; nobody can return to it. A frame handed over before the revocation is still sent (Q1).
+
+**The attach decision** (ui-wire#2 item 7). The hand-written chain of 0.2.0 is replaced by one policy-protocol policy, `(wire-attach-policy)`, evaluated on the request action `"attach"` with these context facts:
+
+| Fact | Values |
+|------|--------|
+| `(:version V)` | `:common`, `:none` |
+| `(:minor N)` | 0, 1: the minor of this channel |
+| `(:credential C)` | `:open`, `:accepted`, `:refused`, `:expired`, `:revoked`, `:bad-code` (above); absent with no common version |
+| `(:run R)` | `:live`, `:ended` |
+| `(:view W)` | `:display` (the hello's `view` is `:display`); `:own` (it names a view this endpoint attached with the credential this hello presents, or with none, and `run` is absent or this run's id); `:anothers` (such a view that another credential attached, *the owner's, Q2*); `:foreign` (a view of the run this endpoint did not attach, same condition on `run`); `:new` (anything else) |
+| `(:principal P)` | `:same`, `:other`: for an `:own` view, whether the hello's principal is the view's |
+
+The rules, in their order. The policy combines `:forbid-overrides`; among forbids the first that holds decides, so the order is the precedence:
+
+| # | Id | Effect | When | Feedback (the refusal's text) |
+|---|----|--------|------|-------------------------------|
+| 1 | `version` | forbid | `(:version :none)` | no version in common |
+| 2 | `pairing` | forbid | `(:credential :bad-code)` | the code is not accepted |
+| 3 | `expired` | forbid | `(:credential :expired)` and `(:minor 1)` | the credential has expired |
+| 4 | `revoked` | forbid | `(:credential :revoked)` and `(:minor 1)` | the credential is revoked |
+| 5 | `token` | forbid | `(:credential :refused)`, `:expired` or `:revoked` | not accepted |
+| 6 | `ended` | forbid | `(:run :ended)` | the run has ended |
+| 7 | `display` | forbid | `(:view :display)` | the view is not one of this wire |
+| 8 | `foreign-view` | forbid | `(:view :foreign)` or `(:view :anothers)` | the view is not one of this wire |
+| 9 | `other-principal` | forbid | `(:view :own)` and `(:principal :other)` | the view belongs to another principal |
+| 10 | `return` | permit | `(:view :own)` and `(:principal :same)` | |
+| 11 | `new-view` | permit | `(:view :new)` | |
+| | `denied` | forbid (the default) | no rule permits | the run does not admit this view |
+
+- **Carrying a decision out.** Forbid: `refused`, and the channel is closed. The reason is the rule's id when that is a refusal reason of the wire (`version`, `pairing`, `expired`, `revoked`, `token`, `ended`, `denied`, `malformed`, `not-attached`), else `denied`; on a channel of minor 0 `pairing`, `expired` and `revoked` are told as `token`, a program's rule of that id included; the text is `reason: feedback` (the `version` refusal keeps its text of 0.2.0, "this run speaks …", and its `versions`). Permit `return`: the view is brought back as in 0.2.0; one that a credential attached, for that credential only. Permit `new-view`: `ui-attach-view` as in 0.2.0. What the run itself then refuses (`ui-view-denied`, an id it gave up, a hello that asks for a view that cannot be) is the run's answer and stays as it was.
+- **The outcomes of 0.2.0 stand**, case by case: version, then the token, then the end of the run, then `:display`, then a return (for the view's principal only, and at an endpoint with a store for the credential that attached the view), a view the wire did not attach, a new view. A test table walks them at an endpoint with a store and at one with a function.
+- **`:attach-rules`** *(lane's reading; as `:admission-rules` lets a program change admission)*: a policy of the program's, laid on the built-in one with `policy-protocol:make-layered-policy` as an inner layer. An inner layer only tightens: its forbid refuses (with `denied` and its feedback, or with its id when that is a reason of the wire, `token` in the place of a reason of 1.1 on a channel of minor 0); its permit opens nothing the built-in rules forbid. It reads the same facts.
+- The rules stay in the subset `policy-protocol:policy-to-lisp` compiles (no resource, no obligation), so an endpoint may run generated code; the rules are the source of truth and a test holds the generated function equal to `evaluate-policy` on the table.
+
+**The URL rule.** `(pairing-url base code)` is the only function of ui-wire that writes a secret into a URL, and the secret is a code: `BASE#pairing=XXXX-XXXX`, the code in its shown form whatever way it was typed, after any query and never in it (a fragment is not sent to a server and not in a referrer). BASE is a web address: `http` or `https`, a host, no user or password, no `#`, no space, backslash or control character, which a browser drops or rewrites (else `wire-credential-error`, reason `:url`; a BASE that is no string: `type-error`). A query in BASE is taken as it is: put no secret there. A CODE that is not eight characters of the alphabet after the entry rule, which every token is, signals `wire-credential-error`, reason `:not-a-code`, restart `use-value` (a code in its place). Nothing in the API takes a token for a URL, a header or a command line. For the Dart slice: the page reads `pairing` from the fragment, removes the fragment from the address at once (`history.replaceState`), and sends the code in `hello`.
+
+**Conditions and restarts.**
+
+| Condition | Reason | Signalled by | Restarts |
+|-----------|--------|--------------|----------|
+| `wire-credential-error` (a `wire-error`) | `:unknown` | `revoke-credential` | `continue` |
+| | `:not-a-code` | `pairing-url` | `use-value` |
+| | `:url` | `pairing-url` | |
+| | `:random` | `issue-credential`, `issue-pairing-code` | |
+| `type-error` | | an argument of the wrong kind (`check-type`: `store-value`) | `store-value` |
+| `secrets-protocol:secrets-error` | | the stack's random source failed; passes through | |
+
+No report repeats what the function was handed: not a token, not a code, not a part of one. Nothing a peer sends signals out of `wire-pump`: a bad code, a dead token and a malformed `minor` are answered as data.
+
+**What is logged or printed.** ui-wire writes no log line and prints nothing for any of this. A token leaves `issue-credential` as its first value and a paired token leaves in one `welcome`; a code leaves `issue-pairing-code` as its first value. Where the program shows or writes them is the program's act: a token to a child's stdin, a user-only file or a page's memory, never an argument, a URL or a log; a code to the screen.
+
+**Limits.**
+
+- The wire has no channel binding and no proof of possession: a token is a bearer secret, as safe as the channel (loopback, or TLS by the mounting server).
+- The store lives in memory, as long as its Lisp object: credentials do not outlive the image.
+- Failed token tries are not counted or slowed: 256 bits need no limit.
+- A peer that can dial can spend the five tries of a live code: pairing can be denied, not broken.
+- The constant-time comparison and the absence of the token from memory cannot be shown through the public interface; the tests check what can be (see Tests).
+
+**Not in this slice, and what to file.**
+
+- The view end: `wire-view` stays an end of 1.0 (it sends no `minor`). The Dart `ui_wire` and the shells are the next slice; so are conformance scripts for 1.1 (`run/` scripts need a `credentials` member in the harness's `setup`; `view/` scripts a view that pairs).
+- Saving a store, renewing a credential, an audit of refused hellos, limits on the rate of hellos.
+- **secrets-protocol:** `constant-time-equal` given strings signals a bare `type-error` from `replace` rather than a checked argument (the docstring says octet vectors). Not needed here; worth a `check-type`.
+- **cl-stack#1194** (a seeded or secure random API): the secure one exists (`secrets-protocol:random-bytes`), and a test seam exists (a `secrets-backend` subclass with `backend-random-bytes`, bound in `*secrets-backend*`). A seeded generator was not needed.
+
+<a id="owner-questions-pairing"></a>
+
+**Owner questions.** Each has the stricter choice as the default the contract and the tests use.
+
+| # | Question | Default taken |
+|---|----------|---------------|
+| P1 | The default life of a credential | 30 days; none only by an explicit `:life nil` |
+| P2 | May a credential be issued with no expiry at all | Yes, only when the issuer says `:life nil` |
+| P3 | Is a paired credential renewable (a fresh token before it expires) | No: pair again |
+| P4 | Code length, life and tries | 8 characters (40 bits), 120 seconds, 5 tries; no option changes them |
+| P5 | Several live codes at once | No: one per store, a new one replaces the old |
+| P6 | Does revoking or expiry end a session that is attached, or only refuse the next hello | It ends the session |
+| P7 | Do refusals tell a wrong code from an expired or used one | No: one answer |
+| P8 | May a store be saved and loaded (hashes only) so a paired device outlives a restart | Not built |
+| P9 | A token in browser storage, a token in a URL, a longer code life | Not offered; each needs the owner |
+| P10 | The `minor` key of `hello` against a run that answers `[1,1]` to every end | `minor`: a 1.0 end is sent the text of 0.2.0 |
+| P11 | `expires` as seconds from the welcome, against a time of day | Seconds from the welcome: no clock of the view is trusted |
+
+**Whose decision, as built** (`ui-wire` 0.3.0, 2026-12-25; Q3 in 0.4.0). The owner's: the list "What the owner decided" at the top of this section, and the answers to these four questions of the independent review (2026-12-26). Everything else is the lane's.
+
+| # | Question | The owner's answer |
+|---|----------|----------|
+| Q1 | Must a revocation reach frames that already wait, and sessions nobody pumps, at once | No: frames that already wait are not dropped, since a served session ends within a quarter of a second. A session ends at the next pump, message or frame; a frame handed over before that is still sent |
+| Q2 | Is a view bound to its principal, or to the credential that attached it | To the credential, as built. A view that `:authenticate` admitted has no credential and returns for its principal; so give codes and credentials a principal where both are used |
+| Q3 | Should an endpoint with a store and a cleartext listener off loopback signal, as one with no authentication does | Yes: `start-wire-listener` signals `wire-listener-cleartext`, restart `continue` (`ui-wire` 0.4.0, [ui-wire#16](https://github.com/egao1980/ui-wire/issues/16); see "In clear" in the `ui-wire/ws` contract) |
+| Q4 | Is expiry final when the clock goes back | Yes, as built |
+
+**Tests** (`ui-wire/tests`, Rove; 50 sealed tests in three files, 180 with those of 0.2.0; 32 more after the reviews, 212 as published; exported names only; no sleeping but for a served connection's reader thread).
+
+| Suite | Checks |
+|-------|--------|
+| `credential-test` (16) | issue, list, revoke and their values; lives and the clock; revoke by id, again, of another store, `continue`; no token and no code in what a store or a credential prints or `describe`s, nor from any reader; the default source is `secrets-protocol:random-bytes` under the backend in force (a noting `secrets-backend`), 32 octets a token and 8 a code; a given source is the only one asked; a source that gives too little; the digest goes through `crypto-protocol` (a noting `crypto-backend`) over the token's UTF-8 octets; the code's shape, alphabet (every character, no other), life; 200 codes differ; a code taken back; `pairing-url` (fragment only, after a query, the shown form, a URL with a fragment); a token or anything that is no code signals, the report repeats nothing, `use-value` |
+| `pairing-test` (29) | the texts of the 1.1 keys both ways and what is malformed; a token of the store attaches with the credential's principal; no principal is the run's default; an endpoint without a store; a wrong token refused alike at any mismatch position, shorter, longer, in upper case; expired and revoked, to a 1.1 end and to a 1.0 end; the last second of a life; revoking ends sessions (pumped and served, at a message and at a frame), expiry too, others go on; a code accepted once, the welcome's credential and `expires`, the credential then attaching alone, the code again; the issuer's life; typed forms of a code; every way a code fails answered with one message; the code's 120th second; four tries and five, a text that is no code as a try, a new code at nought; one code at a time; a code spent by a hello that is then refused (three ways) with no credential left; a 1.0 hello cannot pair and costs no try; a code beside a token; the welcome of 0.2.0 to the character; the minor answered; the exact texts of the welcome and of each refusal; `:authenticate` beside a store, not asked for a store's token, a code or a dead credential; arguments that are no store and no policy; nothing signals from the pump |
+| `pairing-review-test` (32) | what two independent reviews found: no reason of 1.1 to an end of 1.0 through a program's rule; a silent served session and an away view end with their credential; a return is for the credential that attached the view; dead is final when the clock goes back; no credential without a welcome that told it; what base `pairing-url` takes; no message is handled once its session is over, at whatever reading of the clock the credential dies |
+| `attach-policy-test` (5) | the rules as data through policy-protocol's readers (ids in order, effects, feedback, the default, the relations read); a table of 27 fact sets and what is decided; the same table through the function `policy-to-lisp` writes; the outcomes of 0.2.0 at an endpoint with a store and at one with a function; a program's rules tighten and never open |
+
+Two expectations of 0.2.0's tests change with the wire's version, and nothing else of them: `the-message-table-is-data` (the four new keys, `(wire-versions)` → `((1 1))`) and the data file `protocol.json`.
+
+**Proved before sealing** (2026-12-25, a throwaway prototype loaded into one image, never in `src/`): with it all 180 tests of `ui-wire/tests` and all 122 of `ui-wire/ws/tests` pass; without it the 50 new tests and the 2 changed ones fail. Twenty wrong prototypes were each caught by at least one test (a reusable code, code and token expiry ignored, the revoked flag ignored, tries not counted, the token kept, a token accepted for a URL, 1.1 members to a 1.0 end, a refusal that tells an old code from a wrong one, a private random source, a digest outside crypto-protocol, the program's rules ignored, sessions not ended, a credential left behind, a function rescuing a dead credential, a report or a refusal that repeats a secret). Not detectable through the public interface, and so not tested: that the comparison is `constant-time-equal` and has no early exit, and a token kept where neither a slot nor a printed form shows it.
+
+### UFL pairing contract (the view end pairs, `ui-flutter` 0.3.0)
+
+**Contract (2026-12-25, written before the code; corrected to what was built after an independent review).** The Dart half of the section above: `ui_wire` speaks wire 1.1, and the shell takes a pairing code. Every line is the lane's reading, except where it repeats what the owner decided there. No new Dart package: `flutter_web_plugins`, which the shell names now, is part of the Flutter SDK.
+
+**`ui_wire`.** `wireVersion` is `[1, 1]`, and the message table has the four keys of 1.1.
+
+| `WireView` | Contract |
+|------------|----------|
+| `hello` | Always says `minor` 1. A run of 1.0 drops the key |
+| `WireView(pairing: CODE)` | The code, sent as it was typed. A hello that says it has no `token`, `view`, `run` or `commit`: a view that pairs is a new view, and the code decides alone. Said on one channel only: a view that is connected again after the link broke does not repeat it, since it may be spent. `retry` after a `version` refusal does repeat it, since the run judged nothing; `retry` before any answer does nothing |
+| `askedToPair` | True when the last hello said a code |
+| `paired` | True when `token` is a credential that a pairing gave |
+| `token` | The token of the next hello: the one given at the start, then the `credential` of the welcome that answered the code. A `credential` in any other welcome is ignored |
+| `credentialLife` | The `expires` of that welcome, in seconds; null when it said none |
+| `detachReason` | The reason of the `link detached` that ended the last session, or null |
+| what it keeps | The code until it is answered, the token while the view lives. Neither is in `state()`, in an error's text or on standard output |
+
+**Words** (`ui_flutter`: `closedWords(view)` gives a title and a text; `UiView`'s closed page and the shell's connect screen both show them).
+
+| The run said | Title | Text |
+|--------------|-------|------|
+| refused `pairing` | Not paired | The pairing code is not accepted. It may be mistyped, used or too old: ask for a new one. |
+| refused `token` to a hello with a code | Not paired | This run takes no pairing codes. Type a token instead. |
+| refused `token` to a device that paired (a run that was started again has an empty store) | Not paired | The run does not know this device (any more). Pair again with a new code. |
+| refused `expired`, or `link detached` with it | Credential expired | This device has to pair again, with a new code. |
+| refused `revoked`, or `link detached` with it | Credential revoked | The run no longer accepts this device. To come back, pair again with a new code. |
+| any other refusal | Refused: REASON | the run's text, and the versions it speaks |
+| the end, or another `link detached` | Closed | The run closed this view. |
+
+**The shell.**
+
+- The connect screen has a field for a pairing code beside the token's. Given both, the code is used. The field says what becomes of the credential: *kept in memory until you disconnect, not stored*.
+- **Storage: none.** The credential is in the memory of the process or the page. A shell that is closed pairs again. The platform's own store (Credential Manager, Keychain, Keystore) needs a plugin, which needs the owner; browser storage is not used (P9).
+- When the link drops, the shell returns as the same view with the credential the welcome gave it.
+- The link breaks after the code was said and before an answer: the shell does not try again; it says that the code may be spent. No run answers at all: the code was not said and stays in the field.
+- Welcomed with no credential although a code was said (a run that authenticates nobody, or one of 1.0): the shell shows the view and says that the run gave no credential.
+- **The page's fragment.** `#pairing=CODE` is taken before the first widget is built, and removed from the address with `history.replaceState`; the rest of the address stays. **The code then waits in its field for Connect** *(the owner's, 2026-12-26; `ui-flutter` 0.4.0)*: the connect screen shows it with the page's own address, says that a link brought it, and nothing is sent, neither a dial nor a hello, before the person presses Connect (or Enter in a field). Anybody can write a link: one could spend a try of the live code, or attach the person to a view that acts for another principal. A reload does not bring the code back; the page is then one without a link and connects by itself. When such an address is opened in a page that is already there (`hashchange`) the same holds, also when it comes between the page's start and its first frame: a connection the page begins by itself never says a code. A connected shell does not take it. A fragment that speaks of a pairing and holds no code (`#pairing=HELLO`, `#/pairing=X`, a bad escape) is removed too: the page waits, with an empty field, and says so in words; the text is not shown. What has the form of a code is what the run's entry rule accepts. What a connection says that ended after a link came is marked "Before this link". Flutter's own URL strategy is switched off (`setUrlStrategy(null)`): with it the fragment would be taken for a route, and a route that does not exist is printed with its name.
+- A command line takes no code, and its `--url` neither query nor fragment; the desktop shell takes the code on the connect screen.
+
+**Limits.** The browser's own history may keep the address as it was opened: the code in it is spent. Until the program runs (about a second), the address bar shows the code. Whoever holds the device's memory has the token. A link still brings a code of its writer's choosing: a person who presses Connect on a link they did not ask for spends a try, or attaches to a view that acts for the writer's principal. The screen says so.
+
+**Tests.** `dart test`: the keys both ways; the hello of a pairing; the credential kept, used for the return, ignored unasked; the code not repeated; no secret in `state()`. `flutter test`: each row of the words; the shell's typed code, its return, each refusal, a break before the answer, no credential, a code from the page, which waits for Connect, and one that comes later (before the first frame, idle, dialling, away, connected), a link with no code, two presses of Connect, a channel that is closed at once. Rove `page-test`, in the built page over a real listener with a credential store: a link sends nothing by itself (no dial, no view, the code still live), a reload does not bring it back, what is no code is said in words; after Connect a code in the fragment attaches the page and is gone from the address, the storage, the requests and the console; a revoked credential ends the view with its words; a typed code pairs again.
+
+### The desktop shells on macOS and Linux (`ui-flutter` 0.5.0)
+
+Issue: [ui-flutter#16](https://github.com/egao1980/ui-flutter/issues/16). `app/macos` and `app/linux` are the template of Flutter 3.50.4, with no new package. The macOS application is sandboxed; its entitlements add dialling out and the files the person picks. `(built-shell-pathname)` names the place of this machine's build (`flutter build windows`, `macos` or `linux`), NIL on a platform without one, and `find-shell` and so `launch-shell` start it.
+
+| Platform | State | Where |
+|---|---|---|
+| Windows x86-64 | built and run, live tests | a Windows 11 workstation, by hand |
+| macOS arm64 | built and run, live tests | GitHub's hosted `macos-latest`, `desktop.yml` |
+| Linux x86-64 | built and run, live tests | GitHub's hosted `ubuntu-latest` in the stack's CI container, `desktop.yml`: Xvfb, no window manager, software GL |
+| Intel Macs, Linux arm64, Wayland, a Linux desktop session | not run | |
+| signing, notarisation, store packages, installers | not done | |
+
+- **`desktop.yml`** is started by hand and by nothing else. It checks the size and the SHA-256 of the Flutter archive before it unpacks it, builds the shell, and runs the whole Rove suite with `UI_FLUTTER_LIVE=1`. It uses hosted machines only: the live tests open the shell's window, the build needs a full Xcode, and a sandboxed application leaves a container in the home directory. None of that belongs on a personal Mac.
+- **The live tests** (`tests/live-test.lisp`) run the shell against runs in the same Lisp, on 127.0.0.1: `launch-shell` starts the built shell with a token on its standard input, its view attaches, `stop-shell` ends it; clicks, a form, a typed pairing code, and the code of a link that dials only after Connect; a shell that returns by itself when another run takes the port. Where they were asked for, a missing toolchain or a shell that is not built fails. [Run 51885483761](https://github.com/egao1980/ui-flutter/actions/runs/51885483761) (2026-12-26): 133 tests passed on macOS 26.7.3 and in the Linux container; the tests of the web page were skipped there, for want of a web build. Films of both: cl-stack-demos `harness/ui-flutter`.
+
 ### `ui-wire/ws` contract (the wire over a WebSocket)
 
 Issue: [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). ui-wire **0.2.0**. Part of slice UFL0. It is the channel the Flutter shells use, and any other view outside the image.
@@ -2675,12 +2971,13 @@ Issue: [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). ui-wire **0.2.
 | `(wire-dial url &key backend headers verify ca-path)` | A `ws-channel` to the listener at URL (`ws://` or `wss://`), offering `+wire-subprotocol+`. A failure to connect, or an answer that does not select the subprotocol, signals `wire-dial-error` |
 | `wire-dial-error` | A `wire-error`: `wire-error-reason` is `:unreachable`, `wire-dial-error-url` the URL, `wire-dial-error-cause` the ws-protocol condition |
 | `(make-wire-listener endpoint &key host port path origins app on-accept backend)` | A stopped listener for ENDPOINT. HOST `"127.0.0.1"`, PORT 0 (a free one), PATH `"/ws"`. Signals `wire-listener-open` when HOST is not loopback and ENDPOINT has no `:authenticate` |
-| `(start-wire-listener listener)` | Binds and listens; returns LISTENER. Started twice: no second server |
+| `(start-wire-listener listener)` | Binds and listens; returns LISTENER. Started twice: no second server. Signals `wire-listener-cleartext` first (0.4.0), see "In clear" |
 | `(stop-wire-listener listener)` | Stops accepting and closes the channels it accepted, so each view reads `:eof` and is away. Idempotent |
 | `(with-wire-listener (var endpoint &rest keys) &body)` | Make, start, BODY, stop |
 | `wire-listener-port`, `wire-listener-url`, `wire-listener-running-p`, `wire-listener-endpoint`, `wire-listener-on-accept` | The bound port (the real one after a start with port 0); `ws://HOST:PORT/PATH`; a boolean; the endpoint; the function below |
 | `(wire-listener-app listener)` | The listener as a Clack app, to mount in a server of one's own. The listener's own server runs exactly this |
 | `wire-listener-open` | An `error` (a `wire-error`, reason `:open`): a listener anyone on the network can reach, in front of an endpoint that takes each hello's own claim. Restart `continue` makes the listener anyway |
+| `wire-listener-cleartext` | An `error` (a `wire-error`, reason `:cleartext`, 0.4.0): a listener known off loopback, without TLS, in front of an endpoint with a credential store. Reader `wire-listener-cleartext-hosts`. Restart `continue` listens anyway |
 | `(wire:wire-endpoint-authenticated-p endpoint)` | True when ENDPOINT was made with `:authenticate`. New in ui-wire 0.2.0 |
 
 **What the app answers**
@@ -2705,6 +3002,14 @@ Issue: [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). ui-wire **0.2.
 
 **Hosts (added after the independent review).** `make-wire-listener` takes `:hosts`, the names the listener is known by (no port, no brackets, case ignored), or `:any`; reader `wire-listener-hosts`. Default: the loopback names when HOST is loopback, else HOST itself; a wildcard bind knows no name until `:hosts` is given, and a given list is the whole list. A listed origin or `:any` origins do not excuse a foreign `Host`. `wire-listener-open` (reader `wire-listener-open-hosts`) is decided at make time from HOST and HOSTS. `:origins`, `:path` and `:hosts` are checked at make time (a `type-error` with `store-value`). A failed bind is http-server-protocol's `http-server-bind-error` and leaves the listener stopped and startable. `stop-wire-listener` closes every channel even when one close fails and forgets the server only once it stopped. Known limit: a default loopback listener mounted with `wire-listener-app` in a server bound off loopback cannot see that bind; give it `:hosts` and an endpoint that authenticates. An app beside a loopback listener checks `Host` itself.
 
+**In clear** *(the owner's, Q3, 2026-12-26; `ui-wire` 0.4.0)*. The listener's own server has no TLS (W6), and a pairing tells the token to whoever reads the network. So `start-wire-listener` signals `wire-listener-cleartext` when the endpoint has a credential store and HOST, or one of HOSTS, is not loopback, before anything is bound and at each opening. As built (the lane's):
+
+- Loopback is `localhost`, `::1` and a dotted address in `127.0.0.0/8`, by spelling; no name is ever looked up. A wildcard bind (`0.0.0.0`, `::`), `:hosts :any`, any other name and another spelling of a loopback address (`127.1`) are off loopback: the mistake is a question too many, never one too few.
+- A public name in HOSTS counts on a loopback bind as well: that is a listener behind a proxy. When the proxy ends TLS, `continue` is the right answer, and what the restart is for.
+- It is signalled at the start, not when the listener is made: `wire-listener-app` mounted in a TLS server of one's own opens nothing in clear and is not asked about. A mount in a server without TLS is not seen.
+- An endpoint with only `:authenticate` signals nothing, as before: its tokens are the caller's, and the listener does not know what they are. The same cleartext warning applies to them.
+- It is its own type beside `wire-listener-open`, so a handler that waves one through does not wave the other. `serve-shell` handles neither.
+
 A message that is not text (a binary frame) is not a wire message: the channel closes the connection (status 1003) and reads `:eof`.
 
 **Locked decisions**
@@ -2725,6 +3030,7 @@ A message that is not text (a binary frame) is not a wire message: the channel c
 |-------|--------|
 | `ws-channel-test` | the channel rules over a socket, both ends: order both ways, text outside ASCII, close then `:eof` after what was sent, send on a closed channel, the receive timeout, a binary message, the subprotocol on both ends; `wire-dial` to nothing and to a server that selects no subprotocol |
 | `ws-listener-test` | port 0 and the URL; start twice, stop twice; the answers of the app (403, 426, 404, APP); the four origin rules; `wire-listener-open` and its restart; `wire-endpoint-authenticated-p`; stop makes the view away |
+| `ws-cleartext-test` | what is loopback, host by host; the signal and its restart, on a stand-in server that binds nothing; `:authenticate` alone; a mounted app; a start that waits for a stop |
 | `ws-review-test` | what the independent review asked to pin: the hosts and the `Host` rule, stop and start on failure paths, argument validation, the 400, 500 and 503 answers, origin edge cases |
 | `ws-session-test` | check 5 of "What a Lisp-side test checks": a `wire-view` over `wire-dial` against a headless run behind a listener attaches and follows, the offline story with a real broken socket, at most once across it, a refused view, the end, and the differential test against a headless view |
 
@@ -2746,7 +3052,7 @@ The contract of slice U1: `egao1980/ui-backend-webview`, the first backend of ui
 
 | System | Depends on | Holds |
 |--------|------------|-------|
-| `ui-backend-webview` | ui-protocol 0.3.0, canvas-protocol 0.8.1, html-protocol 0.7.1, rpc-backend-htmx 0.7.1 (+ `/canvas`), sse-protocol 0.2.0, http-server-protocol 0.9.0 with http-server-backend-hunchentoot, secrets-protocol 0.4.0 with crypto-backend-ironclad, json-protocol 0.15.0 with json-backend-jzon, process-protocol 0.14.0 with process-backend-uiop, bordeaux-threads | the backend class, every backend generic function, the loopback server, the static script, the `:browser` mode. No native library |
+| `ui-backend-webview` | ui-protocol 0.3.0, canvas-protocol 0.8.1, html-protocol 0.7.1, rpc-backend-htmx 0.7.1 (+ `/canvas`), sse-protocol 0.2.0, http-server-protocol 0.9.0 with http-server-backend-hunchentoot, secrets-protocol 0.4.0 with crypto-backend-ironclad, json-protocol 0.22.0, process-protocol 0.14.0 with process-backend-uiop, bordeaux-threads | the backend class, every backend generic function, the loopback server, the static script, the `:browser` mode. No native library |
 | `ui-backend-webview/window` | the core, [cl-stack-webview](cl-stack-webview.md) 0.12.0.1, image-protocol 0.4.0 with image-backend-lisp 0.1.0, cl-stack-pathlib | the `:helper` and `:in-process` modes and `backend-capture`. Loading it is what makes the two modes available |
 | `ui-backend-webview/tests` | the core (not `/window`), ui-protocol/headless and /gallery, the stack HTTP client (http-protocol, http-backend-async, event-backend-libuv), sse-protocol, html-protocol with html-backend-plump, browser-protocol/launch, Rove 0.15.1, rove-fixtures 0.1.2 | the sealed tests; `cl-repo test --system ui-backend-webview` |
 
@@ -3023,6 +3329,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 | `(iup-control-class backend node)` → string or NIL | generic. The IUP class of `node`'s `:control` (the table below); NIL for a node the backend does not show. Specialise it on a subclass to map a class to another IUP class |
 | `(iup-choose-files backend handle)` → list of strings | generic. Called for a mounted `file-chooser` when `native-dialogs` is true: `handle` is its `filedlg`. The default method runs `IupPopup` and returns the chosen paths, NIL when cancelled. A subclass may answer some other way |
 | `iup-call-error` (`error`), reader `iup-call-error-function` | an IUP call failed; the reader gives the C name (`"IupCreate"`) |
+| `iup-unmaskable-secret` (`error`), reader `iup-unmaskable-secret-class` | 0.1.3: a secret node of a class IUP can only show in clear; the reader gives the node class |
 
 Parts of a node: `:outer` (the element that sits in the parent), `:control` (the element that carries its value, title and callbacks), `:container` (the element whose IUP children are the `:outer` elements of the node's in-flow children, in order) and `:label` (the caption of a labelled input; the text of an alert). Where the mapping names no other element, `:outer` is the control, and `:container` is the control for `stack`, `grid`, `form`, `menu-bar` and a tray's `menu`. A part a node does not have is NIL: `:container` of a leaf, `:label` of an unlabelled node. In-flow children are all children but `menu-bar`, `dialog`, `alert` and `file-chooser`, which become elements of their own; a tray's menu is its `MENU`, not a child.
 
@@ -3696,7 +4003,7 @@ Decision 27. The solver is [optimize-protocol](optimize.md) (built: the protocol
 - **Content sizes are view facts.** The view measures a node's natural, minimum and maximum size (text in its font, an image's size) and reports them, like the breakpoint and theme facts. They enter the problem as constraints with strengths: Auto Layout's content hugging and compression resistance.
 - **Priorities are strengths.** Required constraints must hold. `:strong`, `:medium` and `:weak` give way in that order. This is where "if it does not fit, drop the equal widths first" is said.
 - **An impossible layout is reported, not guessed.** The infeasible core names the constraints by node and attribute ("`main` at least 400, `nav` equal to 240, window 500 wide"). It goes to the gallery's lints, to the restart window in development, and to an agent as text. In a shipped app the last feasible layout stays and the failure is logged.
-- **Rules produce constraints.** Which constraints apply depends on facts: the view class, a breakpoint, a mode, which parts are composed. With `logic-protocol/optimize` those are Datalog rules, and a changed fact adds and removes constraints in the solver's session. Responsive layout is then rules over view facts, not a second set of trees.
+- **Rules produce constraints.** Which constraints apply depends on facts: the view class, a breakpoint, a mode, which parts are composed. With `optimize-protocol/logic` those are Datalog rules, and a changed fact adds and removes constraints in the solver's session. Responsive layout is then rules over view facts, not a second set of trees.
 - **Recomposition.** A part brings its own constraints, over its own keys and the slot it fills. The composition check (SAT for slots and bindings) gains a feasibility check: do the parts' required constraints fit together at the view classes declared?
 - **Agents.** An agent reads the constraints as data, proposes a change as a suggestion, and sees its preview by speculation. A layout an agent breaks is refused with the core.
 - **Interaction.** Dragging a divider or resizing a window is one `suggest-value` and `update` on the session; the delta is the set of rectangles that moved.
@@ -5281,7 +5588,7 @@ collection-total collection-offset collection-indices (ui-row collection-path in
 choose-alternatives alternative-node alternative-when alternative-name
 (ui-set-view-fact run view name value) (ui-view-facts run &optional view) (set-fact name value) (view-fact name message)
 (ui-choose-rules) (ui-run-view-rules run) (ui-run-choose-rules run) (ui-choices &key run)
-(ui-report-restoration run view entries &key replace) (ui-restoration run view) (ui-forget-restoration run view)
+(ui-report-restoration run view entries &key replace) (ui-restoration run view &key secrets) (ui-forget-restoration run view)
 (ui-hand-off run from to) (hand-off from to) (backend-view-restoration backend run view record)
 (ui-error-collection condition)
 (run-ui program &key … restoration view-rules choose-rules)   ; make-ui-run and make-headless-ui too
