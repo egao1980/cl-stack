@@ -106,6 +106,27 @@ Anthropic on vLLM or llama-server uses the same `anthropic-backend`. The constru
 
 ---
 
+## Telemetry
+
+`llm-protocol/telemetry` 0.5.0 (llm-protocol **0.15.0**, [llm-protocol#26](https://github.com/egao1980/llm-protocol/issues/26)) puts a span around each model call and records metrics. Load the system and set a telemetry backend. Names follow the OpenTelemetry GenAI semantic conventions **v0.1.0** (2026-11-21); `llm.*` and `gen_ai.usage.cost` are our own. All names are in the [README](https://github.com/egao1980/llm-protocol#readme).
+
+| Question | Metric |
+|---|---|
+| How long do calls take, and how many fail? | `gen_ai.client.inference.duration` (with `error.type`), `llm.client.errors` |
+| How long until the first output? | `gen_ai.client.inference.time_to_first_chunk` |
+| How many tokens? | `gen_ai.client.inference.usage.*`, `gen_ai.client.inference.operation.*` |
+| What did it cost? | `llm.client.cost` (USD; absent when a price is unknown) |
+
+- **Input tokens include cached ones** on spans and metrics; `cache_read` and `cache_write` are parts of them. `llm-usage-input-tokens` leaves cached tokens out: the Anthropic backend passes on the provider's count, the OpenAI backend subtracts the cached share. `llm-usage-prompt-tokens` is the sum for both.
+- **One span per attempt**, `llm.request.attempt` from the second on. A call that passes through several spans (router, `stream-respond`) is counted once.
+- **No error messages**, since a provider can echo the prompt. Failures are told apart by `llm-error-type`.
+- **Prompts and answers are off by default.** `*capture-llm-content*` (`:event`, `:span`, `:both`) turns them on in the program; they go through the redaction policy, then `*llm-content-size-limit*` cuts them on a character boundary.
+- A backend names its provider with `backend-provider-name`.
+
+Demo: [`harness/llm-telemetry`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/llm-telemetry).
+
+---
+
 ## Native llama.cpp
 
 Lisp binds **`include/llama-stack.h`** (`libllamastack`). The overlay also stages `libllama` and `libggml*`. Never ship `libcuda` or a Vulkan ICD: the host provides those.

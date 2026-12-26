@@ -1,7 +1,7 @@
 # telemetry-protocol
 
 **Issues:** [telemetry-protocol#4](https://github.com/egao1980/telemetry-protocol/issues/4) (random ids, fixed in 0.2.1) · [telemetry-protocol#5](https://github.com/egao1980/telemetry-protocol/issues/5) (Prometheus exposition) · [telemetry-protocol#8](https://github.com/egao1980/telemetry-protocol/issues/8) (scoped attributes, 0.5.0) · epic [#587](https://github.com/egao1980/cl-stack/issues/587)  
-**Status:** **published**. `telemetry-protocol` OCI **0.5.0** has scoped attributes, traces, instruments, Prometheus text exposition and a thread-safe id fallback. `telemetry-backend-otlp` is at **0.4.0**.
+**Status:** **published**. `telemetry-protocol` OCI **0.6.0** has scoped attributes, text redaction, traces, instruments, Prometheus text exposition and a thread-safe id fallback. `telemetry-backend-otlp` is at **0.4.0**.
 
 `telemetry-protocol` provides traces, spans and metric instruments for libraries and applications. Libraries call `with-span` and `record` unconditionally, and the default backend does nothing. Logs stay in [log-protocol](logging.md). To correlate them, put `current-trace-id` and `current-span-id` into `log-protocol:with-context`.
 
@@ -101,6 +101,19 @@ Fixes from the 2026-12-17 review ([#19](https://github.com/egao1980/telemetry-pr
 - Past the series limit, points go to one `otel_metric_overflow="true"` series per instrument.
 - A histogram attribute `le` is exported as `exported_le`; empty label names are dropped.
 - `telemetry-unix-nano` reads `datetime-protocol:now` once (sub-second on SBCL), so timestamps do not go back.
+
+### Text redaction and exception messages (0.6.0)
+
+[telemetry-protocol#28](https://github.com/egao1980/telemetry-protocol/issues/28).
+
+```lisp
+(defgeneric redact-text (policy text))   ; secrets inside a text: JSON members, key=value, Key: value lines
+(defvar *record-exception-messages* t)   ; NIL: with-span stores the exception type only
+```
+
+- `redact-attributes` works on keys; `redact-text` is for a value that is itself a document, such as a prompt. It finds a secret by the key before it, not a bare one in running text.
+- Bind `*record-exception-messages*` to NIL where an error text may repeat user input. LLM providers do this.
+- The model call itself: [llm.md, Telemetry](llm.md#telemetry).
 
 ### Conditions
 
