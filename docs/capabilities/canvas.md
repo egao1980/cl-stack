@@ -564,7 +564,7 @@ This is slice S1 of [session.md](session.md#s1-rpc-backend-htmx-050-rpc-backend-
 | **Sessions** | `:sessions` on `make-htmx-transport`, `make-canvas-htmx-transport` and `htmx-app` is NIL, T or a session-protocol `session-manager`. NIL is the default on both transports, so 0.4.0's responses are unchanged byte for byte. The layer is S0b's `session-handler` on middleware-protocol. Canvases read the visitor's session with `htmx-session` / `htmx-session-value` like any handler |
 | **Gate and CSP** | The rules are unchanged and the order is fixed: CSP outermost, then the token gate, then sessions. The gate runs first: an unauthenticated request never begins a session or has its body read. The CSP header is on every response (the gate's 303 and 403, the cross-origin 403, streams, assets) and stays the last header, after a session's Set-Cookie. The gate's cookie (`canvas-token`, SameSite=Strict, the run's secret) and the session cookie (`sid`, SameSite=Lax, the visitor's id) coexist. One name for both is an error at `htmx-app`. The gate and the CSP stay closures until rpc-backend-htmx#20 |
 | **Assets** | The asset route gets no session: no store read, no Set-Cookie |
-| **CSRF** | With sessions on, an unsafe request from another origin is a 403 (`htmx-cross-origin`), checked with Sec-Fetch-Site and then Origin against Host (Go's `CrossOriginProtection`). htmx requests are same-origin (`selfRequestsOnly`), so canvases are unaffected |
+| **CSRF** | With sessions on (every app since 0.9.0, below), an unsafe request from another origin is a 403 (`htmx-cross-origin`), checked with Sec-Fetch-Site and then Origin against Host (Go's `CrossOriginProtection`). htmx requests are same-origin (`selfRequestsOnly`), so canvases are unaffected |
 | **Request context** | `htmx-message-client-address` (`:trusted-proxies`, the right-most untrusted `X-Forwarded-For` hop) and `:last-event-id` in the metadata for a reconnecting `:call-stream` |
 
 ### rpc-backend-htmx 0.8.0: per-app context (implemented)
@@ -577,6 +577,18 @@ This is slice S1 of [session.md](session.md#s1-rpc-backend-htmx-050-rpc-backend-
 | **Reader** | `(htmx-context)`, or `htmx-message-context` of `*htmx-request*`. NIL outside a request or when the app has none |
 | **Scope** | The context belongs to the app, not the transport or the table: two apps over one transport and one table each see their own. It travels on the message, so every mode reads it: `:call-response`, `:notify`, a plain GET, function handlers, the `:call-stream` writer and JSON-RPC. Behind the token gate and sessions too |
 | **Demo** | [`harness/htmx-context`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/htmx-context) |
+
+### rpc-backend-htmx 0.9.0: the cross-origin check in every app (implemented)
+
+[rpc-backend-htmx#42](https://github.com/egao1980/rpc-backend-htmx/issues/42). Until 0.8.0 the check ran only with sessions on. The default app ran a handler for a form posted by any web page. Behind the token gate, a page on another port of the same host or on a sibling subdomain could post with the gate's cookie: `SameSite=Strict` stops other sites, and those are the same site.
+
+| Decision | Choice |
+|----------|--------|
+| **Default** | On in every app. The order is CSP, token gate, cross-origin check, sessions, handler |
+| **Option** | `:trusted-origins` on both transports and `htmx-app`: NIL (default), a list of origins (`"https://app.example"`), or `t` for no check |
+| **Not checked** | GET, as in Go. A handler that changes something declares `:methods (:post)`. Stricter GET rules: [#43](https://github.com/egao1980/rpc-backend-htmx/issues/43). A request with neither `Sec-Fetch-Site` nor `Origin` (not a browser) passes |
+| **Page state** | None. A POST to the handler of a disabled or hidden button runs it; the handler checks for itself. Options: [canvas-protocol#69](https://github.com/egao1980/canvas-protocol/issues/69) |
+| **Demo** | [`harness/htmx-context`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/htmx-context), sections 6 and 7 |
 
 ## H4h-2 — harness server (later, cl-stack-code with H8d-1)
 
