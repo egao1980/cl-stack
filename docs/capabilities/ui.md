@@ -5479,6 +5479,229 @@ It lacks, and has to add:
 - a way for the core to tell its host that a text field got or lost the focus, so that the input method is on only there;
 - cut, paste, undo, and any change of a value by typing.
 
+### UI4 contract (text input)
+
+For [cl-stack#1239](https://github.com/egao1980/cl-stack/issues/1239), 2026-12-26. It covers both systems: the core `ui-backend-impeller/core` (package `ui-backend-rendered`) and the window `ui-backend-impeller`. The core is solved first, then the window. Everything here is *lane* unless it quotes the owner. The owner's words that bind it: "look and text input first"; "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"; "allow unicode chords". The UI3 contracts hold where this one says nothing.
+
+New dependency of the core: `cl-stack-unicode` 0.1.1 (package `unicode-protocol`; it is in the closure already, through canvas-protocol). Floors: ui-protocol 0.12.0, canvas-protocol 0.17.0; in the window cl-stack-sdl3 3.4.22.2.
+
+#### API
+
+New exports of `ui-backend-rendered`. The readers want the UI thread, as the others do, and answer NIL for a path that is no text field.
+
+| Name | Answer |
+|------|--------|
+| `(rendered-caret-rectangle run key-path)` | `(x y width height)` in the window, in units, scrolling applied; also inside a composition. NIL when the field has not the focus or the caret is scrolled away |
+| `(rendered-selection-rectangles run key-path)` | a list of such rectangles, top to bottom and left to right, cut to the room of the text: one for each line, more where directions mix. NIL for no selection, without the focus, and while composing |
+| `(rendered-composition run)` | NIL, or `(:key-path P :text T :start S :length L)`. For a secret field `:text` is `:redacted` and `:start` and `:length` are NIL |
+| `(rendered-undo-counts run key-path)` | `(UNDO . REDO)`, counts only; also without the focus |
+| `(host-set-text-input host type &key multiline)` | the host is to take text: TYPE is `:text`, `:number`, `:password`, or NIL for none |
+| `(host-cancel-composition host)` | the core ended the composition by itself: the input method forgets it |
+
+The defaults of the two host functions do nothing, so an IUP host needs no method. The recording host records `(:text-input TYPE MULTILINE)`, MULTILINE being T or NIL, and `(:cancel-composition)`. `rendered-text-selection`, `rendered-scroll` and `host-place-input-method` keep their meaning.
+
+The editing model (a text, a selection and an edit in; a text, a selection and an undo record out) is one or two files of the core that know no node, no run and no drawing. It is not exported.
+
+#### Events
+
+| Event | What it does now |
+|-------|------------------|
+| `:text` | enters its text into the focused field that takes text, in place of the selection |
+| `:composition` | `:start` and `:length` may be NIL now, which is the same as absent: the caret at the end, no clause. A negative number stays a `type-error` |
+| `:key` | never enters a character by itself. It edits, moves, or is the program's, as the rules say |
+| `:window-focus` | text input stops without the focus and comes back with it. The core takes the window as focused until it is told otherwise |
+
+**A character is entered once.** It arrives as a `:key` and as a `:text`, and only the `:text` enters it. A `:text` is dropped when the event just before it was a `:key` that performed an intent other than `:edit` and `:input-method`, and whose chord writes that same character (case ignored; `Space` and `Plus` by name). So the space that pressed a button, whose dialog put the focus into a field, is not typed there. AltGr and input methods give only the `:text`.
+
+**What is entered.** One filter for typed, pasted and committed text: CR LF and CR become a line break; in a field of one line each run of line breaks becomes one space; the other control characters but Tab are left out. If nothing is left, nothing happens. If the value does not change, there is no event.
+
+**What the program hears**, one event for each edit, with the whole new value:
+
+| Class | Event |
+|-------|-------|
+| `text-input`, `textarea` | `:change` |
+| `number-input` | `:change` with the string as typed, also when it is no number. ArrowUp and ArrowDown step from it |
+| `combobox` | `:search`; with `:free` also `:change`, after it. With neither handler, none. The typed text shows, the empty one too, until an option is chosen or the program sets another `:text` or `:value` |
+| `file-chooser` | none: the path is the core's own until `:choose` |
+| `date-input` | not in this slice. It shows, selects, copies and steps; it takes no text, no cut, paste or undo, and asks the host for none |
+
+ui-protocol has no maximum length, so there is none here. `text-input`, `textarea`, `number-input`, `combobox` and `file-chooser` are no longer `:partial`; `date-input` stays so.
+
+#### Rules
+
+`+text-bindings+` and `+edit-bindings+` in `rules.lisp` are written for real, as part of this contract, and are in `rendered-rules`. A key that writes or deletes stays the intent `(:intent 60 :edit H)`. Which edit it is, is a second answer: `(:edit-what WHAT H)`, derived from the facts `(:edit-binding KIND CHORD WHAT)`. WHAT is one of `:delete-back :delete-forward :delete-word-back :delete-word-forward :line-break`. Another word in a program's `:edit-binding` is a `type-error` when the backend is made, as an unknown intent is.
+
+| Keys | Where | Intent |
+|------|-------|--------|
+| Ctrl+ArrowLeft, Ctrl+ArrowRight; with Shift | all fields | `:word-left :word-right`; `:extend-word-left :extend-word-right` |
+| Ctrl+Home, Ctrl+End; with Shift | all | `:text-first :text-last`; `:extend-text-first :extend-text-last` |
+| Shift+ArrowUp, Shift+ArrowDown | `textarea` | `:extend-up :extend-down` |
+| PageUp, PageDown; with Shift | `textarea` | `:caret-page-up :caret-page-down`; `:extend-page-up :extend-page-down` |
+| Ctrl+Insert | all | `:copy` |
+| Ctrl+X, Shift+Delete | all but `date-input` | `:cut` |
+| Ctrl+V, Shift+Insert | all but `date-input` | `:paste` |
+| Ctrl+Z; Ctrl+Y, Ctrl+Shift+Z | all but `date-input` | `:undo`; `:redo` |
+| Backspace, Shift+Backspace; Delete | all but `date-input` | `:edit`, `:delete-back`; `:delete-forward` |
+| Ctrl+Backspace; Ctrl+Delete | all but `date-input` | `:edit`, `:delete-word-back`; `:delete-word-forward` |
+| Enter, Shift+Enter | `textarea` | `:edit`, `:line-break` |
+
+- **The field comes first.** While a field that takes text has the focus, these chords are the field's, even when there is nothing to undo or paste; a menu item's shortcut or a subscribed chord of the program on the same keys gets nothing. Other chords go on to the program.
+- **Read-only:** cut, paste, undo, redo and `:edit` are refused; `rendered-explain` names `:read-only`. Moving, selecting and copying work.
+- **Composing:** `(:composing H)` is a fact while H composes, and `(:intent 5 :input-method H)` follows for every key. It does nothing and beats everything, Escape and Tab too: the key is the input method's.
+- **Unicode chords.** A program binds any chord canvas-protocol takes, `Ctrl+ж` or `Ctrl+語`, to one of these actions with a rule or an `:edit-binding` in `:rules`.
+- **A Cyrillic keyboard needs nothing.** SDL's default for `SDL_HINT_KEYCODE_OPTIONS` is `french_numbers,latin_letters`: on a layout without Latin letters a key event names the key of a US keyboard, so Ctrl with the key of `с` is `Ctrl+c`. For the same reason `Ctrl+ж` does not come from SDL as it is set here; it reaches the core from another host, or with that hint changed. *Read in SDL's source, not tried on such a layout.*
+
+#### The caret and moving
+
+A caret is an index and the cluster it leans on. At a change of direction one index has two places, and the leaning says which. Typing and End lean on the cluster before; Home, and a field that never had the caret, on the one after; a press on the cluster it hit.
+
+| | |
+|---|---|
+| Segments | `unicode-protocol:map-breaks`, `:grapheme` and `:word`. No other table, and `word-around` goes |
+| ArrowLeft, ArrowRight | cross the next cluster *on screen*: to its end when it goes the way of the arrow, else to its start, leaning on it. In one line, n presses to the right are undone by n to the left |
+| At the edge of a line | on to the next or the line before, as the paragraph's direction says. At a soft wrap End stands before the space it wraps at, and one step from there is the start of the next line. In a word cut in two, End and the next line's start are one index and two places |
+| With a selection | an arrow goes to its edge on screen; over several lines to its start or end, by the paragraph's direction |
+| By word | logical, in the paragraph's direction. A word is a segment that is not white space, so a punctuation mark is one. Forward to the start of the next, back to the start of this or the one before. A line break is white space |
+| Home, End | the line on screen |
+| Up, Down, pages | keep the x they started from, until another key. A page is the lines that show less one, at least one. On the first and last line, Up and Down stay |
+| Pointer | a press places; with Shift it extends; a drag selects, and scrolls when it leaves the field; a double press takes a word and a drag from it whole words; a triple press a line, or all of a field of one line. A segment of spaces is a word for this |
+
+**Direction.** A paragraph goes the way of its first strong character (`bidi-class` `:L`, `:R` or `:AL`), and from left to right when it has none. Only fields: labels and texts stay as they are. A line from right to left ends at the right end of the room less the caret's width, so that the caret at its beginning shows. A measurer without `:bidi` is all left to right and is never asked for `:rtl`. A picture without a character from right to left is the one of UI3, to the last number. Each `:text` of a field is drawn where its caret places are, with its direction in the style.
+
+**In view.** After an edit or a move the caret is in view, by the smallest scroll: sideways in one line, down in an area. A line never scrolls further than its text and the caret need. The wheel may take the caret out of view, and it stays there until the next edit or move. The caret does not blink.
+
+**Deleting.** Backspace takes the selection, else the cluster before the caret; of a cluster with combining marks only the last mark. A cluster with a pictograph or U+FE0F goes whole. Delete takes the selection, else the whole cluster after. Both are logical in every direction. The word keys delete to where the word keys move.
+
+#### Undo and the program's answer
+
+- A record is a text with its selection. Undo and redo put both back and give one `:change`.
+- One record: a typed word with the white space behind it; a run of the same deletion; a paste; a cut; a commit of an input method; a value the program or an agent sets by itself.
+- A move of the caret, the loss of the focus and an undo end a run. A new edit after an undo drops the redos.
+- **The answer belongs to the edit.** What the program sets after a `:change` and before the next input is part of that edit's record; when it puts the old text back, the record goes. An answer to an undo makes none.
+- At most 100 records and 1,000,000 characters taken out and put in. The oldest go first; the newest always stays.
+- **The caret after a set.** The same text changes nothing. Else, by the common beginning and end of the old and the new: a caret in the common beginning stays; one in the common end keeps its distance from the end; between them it keeps its index when the texts are as long as each other, else it goes to the end of what changed. Then to the end of the cluster it falls into. The other end of a selection goes the same way.
+- Several `:text` events before one commit lose nothing.
+
+#### Composition
+
+- Its text is drawn at the caret in place of the selection, with a line of the theme's border width in the text's colour along the bottom of the text line. The clause, when `:length` is above 0, has a line twice as thick. The caret is at `:start`. Both numbers are characters and are held to the text.
+- The value, the selection, the undo records and the program know nothing of it. `:text ""` ends it and the field is as before.
+- A `:text` during it or after it enters its text: one `:change`, one record of its own. SDL sends an empty composition and then the text for a commit, and only the empty one, perhaps twice, when it is given up.
+- **The core ends it** on a press anywhere, a change of focus, and the window's loss of focus: the host is told first, then the text is entered as it stands, as a commit.
+- It is **dropped**, the host told and no event sent, when the field goes away or becomes disabled or read-only.
+- A value set meanwhile changes the text under it; the composition stays at the caret.
+- With no field that takes text it is ignored.
+
+#### The host
+
+| Call | When |
+|------|------|
+| `host-set-text-input` | when type or multiline changes, never twice the same. `:password` for a secret field of any class, `:number` for `number-input`, else `:text`; multiline for `textarea`. NIL without a field that takes text, or without the window's focus |
+| `host-place-input-method` | when the caret's rectangle changes, also while composing, and again when the scale changes: the units are the same then, the pixels not |
+| `host-cancel-composition` | once for each composition the core ends |
+
+**The restoration record.** When a field loses the focus its entry under `:display` is `:caret N`, `:selection (ANCHOR CARET)` when there is one, and `:scroll (X Y)` when it is scrolled, all in one entry, since ui-protocol replaces an entry whole. `:caret` is ui-flutter's word. `backend-view-restoration` sets them, held to the text. Nothing for a secret field.
+
+#### Secrets
+
+- One mark a character on screen, eight in a capture, whatever is typed, selected or composed: the capture stays equal. A composition shows as marks.
+- In a secret field a character is a cluster of its own, the whole text is one word, and it goes from left to right, so that no movement tells what it is.
+- It keeps no undo records. A field that becomes secret forgets those it had.
+- Pasting into it works. Nothing copies or cuts out of it, with any of the keys.
+- Its text and its composition are in none of: a capture, `ui-tree`, facts and proofs, the layout report, the host's calls, a condition made here, `print-object` of anything exported, the restoration record, `rendered-composition`, the clipboard. A typed `:key` is named in the explanation of that key and nowhere else.
+- `rendered-snapshot` has the props and so the value, as the headless backend's; no more than that.
+
+#### Work for each key
+
+A key does not lay out or segment a whole `textarea`: the paragraph it changes and the lines that show. In an area of 2,000 lines of 30 characters, five shown, one edit, move, composition or undo lays out and segments fewer than 3,000 of the 60,000 characters. Finding the first key's lines may take all of it once. UI3 lays the whole text out for each new value (`text-lines` in the arrangement of a `textarea`); this has to go by paragraph.
+
+#### The window
+
+| | |
+|---|---|
+| Hint | `SDL_IME_IMPLEMENTED_UI` is `composition` before SDL's text input first starts. SDL sends the composition and draws none; the list of candidates stays the system's |
+| Text input | off when the session opens. `host-set-text-input` starts it with `sdl3:start-text-input window :type … :multiline …` or stops it. It is stopped before the window is destroyed, on every way out |
+| `host-cancel-composition` | `sdl3:clear-composition` |
+| The area | `sdl3:set-text-input-area` with the caret's rectangle times scale over density: x and y rounded down, width and height up and at least 1, cursor 0 |
+| `impeller-event` | `:text-editing` gives `(:composition :text T :start S :length L)` with the same three values, NIL where SDL does not know; `:text-editing-candidates` gives NIL |
+
+The hint is set with SDL's ordinary priority, so that a person's environment variable wins.
+
+#### Conditions
+
+No new class. A malformed event is a `type-error`, as in UI3, and has no text of a field in it. An unknown edit in a rule is a `type-error` at once. An SDL call that fails goes the way of the other host calls.
+
+#### What other libraries lack
+
+| Where | What | Here |
+|-------|------|------|
+| ui-protocol | a node's state has no caret and no selection, and no action sets them. An agent needs to read both, to set them, and to insert at the caret; `:change` sets the whole value | read with the core's readers; nothing for an agent |
+| ui-protocol | `ui-report-restoration` replaces an entry whole, so a caret and a scroll reported apart lose each other | one entry with all of it |
+| canvas-backend-impeller | known, [cl-stack-impeller#6](https://github.com/egao1980/cl-stack-impeller/issues/6): the boxes of a wrapped mixed line that ends in a space are one space off | no case on it |
+
+#### Tests
+
+New files, sealed with the old ones; no file of UI3 is changed.
+
+| File | Cases | What |
+|------|------:|------|
+| `tests/core/text-support`, `text-measurer` | | a field written as `o^ne\|`, scripts of steps; a measurer of both directions, 10 units a cluster |
+| `text-edit-test` | 77 | typing in each class, deleting, clusters, the clipboard, what is left out, a character once, read-only |
+| `text-undo-test` | 48 | records, bounds, the program's answers, an agent |
+| `text-move-test` | 75 | keys, words, wrapped lines, pages, the pointer, places, scrolling |
+| `text-bidi-test` | 40 | the double itself; arrows, words, selections, hits, editing and drawing in both directions |
+| `text-composition-test` | 34 | showing, committing, giving up, ending, dropping |
+| `text-secret-test` | 21 | every place a secret could be read |
+| `text-host-test` | 42 | the host's calls, chords and rules, menus, the restoration record, the work of a key by counting |
+| `tests/window/text-support`, `text-paragraph-test` | 7 | the rules of moving, selecting and hitting on real paragraphs in eleven scripts and mixtures, without a window |
+| `text-input-test` | 19 | on and off, the area read back from SDL at three scales, compositions through SDL's queue, a waiting loop, the end |
+
+On the stubs, in fresh processes: core 1271 cases, 991 pass. 280 fail: 279 of the 337 new ones, and one of UI3 (below). Window 205 cases, 182 pass, 23 of the 26 new ones fail. Each new failure is "not implemented" or a stated expectation; two are the event table of UI3, which takes no NIL yet. The new cases that pass say what UI3 does already, what must not happen, or what the measurer double is.
+
+**A sealed case of UI3 in the way.** `cffi-comes-with-canvas-protocol-only` in `tests/core/closure-test.lisp` lists the allowed direct dependencies and does not have `cl-stack-unicode`. The proposed change is that one name in the list. It is not made here.
+
+**How the numbers were proven.** Every expected value was written by hand from the geometry of UI3: text from 30 (an area's lines from 27 down), a character 13/2 wide, places rounded half up, lines 20 high; in both directions from the order on screen written beside the case. Then a throwaway prototype in a live image, not kept, ran them: 327 of the 337 core cases and 25 of the 26 window cases pass with it, the window's on real fonts and real SDL. The cases that differed at first were decided by hand, not copied: one expectation was wrong (a number at the start of a paragraph from right to left begins at its own left), the other differences were the prototype's. It did not do these eleven: the underline (core and window), the drawing in both directions, the two numbers of a secret composition, a field that becomes secret, the unknown edit, and five of the eight counting cases. Their places follow from the caret places that did pass. For the five, all but about 200 of the 60,000 characters counted for a typed letter came from UI3's layout of the whole area.
+
+**A person's check** with a real input method is the owner's, and the row stays open until then. On the demo, with a Japanese or Chinese input method:
+
+1. The composition shows in the field at the caret, underlined, the clause thicker, and nowhere else.
+2. The list of candidates opens at the caret, also after scrolling, after moving the window, and on a second display with another scale.
+3. Enter or Space commits once; the event log shows one `:change`.
+4. Escape gives it up; nothing is sent.
+5. A click elsewhere, Tab after the commit, and another window in front leave no text twice and none lost.
+6. In the password field no composition opens, or it shows only marks.
+7. Backspace, the arrows and Enter during a composition act in the input method, not in the field.
+8. Dead keys and AltGr on a European layout, and Ctrl+C, X, V and Z on a Cyrillic one.
+9. The emoji panel (Windows and the full stop) enters one emoji, and Backspace takes it whole.
+
+#### Decisions (UI4)
+
+| # | Decided | Why |
+|---|---------|-----|
+| 1 | One contract for both systems, the core solved first | The window adds five calls and one event |
+| 2 | Deleting stays the intent `:edit`; which one is a second answer | A sealed case of UI3 wants `(60 :edit 8)`, and a program can add a chord as one fact |
+| 3 | Only `:text` enters; a used key's character is dropped | A key alone does not say what it writes; a character typed twice, or into a dialog just opened, is the known fault |
+| 4 | Arrows go by the screen, words and deletions by the text | An arrow points; a word and a deletion have an order. A caret by index alone sticks at a change of direction |
+| 5 | The caret leans on a cluster | One index has two places there |
+| 6 | Backspace takes one mark, and an emoji whole | As the platforms do |
+| 7 | The direction of a paragraph is that of its first strong character | As `dir="auto"` in HTML |
+| 8 | A line from right to left leaves the caret's width free at the right | Else its caret stands outside the room |
+| 9 | The program's answer belongs to the edit it answers | *Changed from the coordinator's rule that any set is a record.* A program that writes capitals would add a record for each letter, and undo would never get behind it |
+| 10 | Texts as long as each other keep the caret's index | *Added.* Capitals in the middle would else throw the caret to the end of the change |
+| 11 | `:grapheme`, not `:character` | *Corrected.* That is the name unicode-protocol 0.2.2 has |
+| 12 | A secret composition tells no `:start` and no `:length` | *Tightened.* They are a length |
+| 13 | A secret field has one word, one character a step, one direction | Else moving in it tells what it holds |
+| 14 | The core ends a composition by entering it | What a person sees stays; a press elsewhere must not lose text |
+| 15 | All keys are the input method's while it composes | Some input methods let a key through as well |
+| 16 | NIL in a `:composition` is allowed | SDL does not always know the places |
+| 17 | The place of the input method is told again after a change of scale | *Added.* The units stay and the pixels do not |
+| 18 | `:rtl` is asked only of a measurer that has `:bidi` | The fixed measurer refuses it |
+| 19 | Bounds of 100 records and a million characters | One paste of a large file must not stay a hundred times |
+| 20 | Work is tested by counting | A time differs between machines |
+| 21 | No blinking caret | An idle window draws nothing |
+
+Not in this slice: typing a date, spelling, completion, a caret for agents, drag and drop of text, Command keys on macOS (UI6).
+
 ### The look and the core's home (2026-12-25)
 
 The owner on questions 4 and 5: "Impeller - there's a new look in canvas - check that or mimic zed. Keep native free core in impeller for now but check if it can be reused in IUP - then extract it to ui-backend-rendered". What follows is the check; the choices marked *lane* are this contract's. Read for it: canvas-protocol at `93b9a15` (0.9.1), ui-backend-iup at `c2c72fd`, cl-stack-iup at `09c26c5`, and IUP's public headers and documentation at the commit cl-stack-iup pins. Nothing was built or run.
