@@ -147,13 +147,13 @@ Tests (`canvas-protocol/tests`, Rove; crypto-backend-ironclad only for checksums
 
 - `csp-violations` reports a `<style>` element (any namespace, empty too) as `:inline-style-element`. `style-src 'self'` blocks it, so engine SVG whose drawing needs its `<style>` (Verovio) is caught before the browser drops the rules. `page` refuses it; `strip-violations` removes it.
 - `(csp-violations tree :policy header)` and `(page body :csp header)` take the server's CSP header text and decide `<style>` and `style=` as CSP Level 3 does: `style-src-elem` / `style-src-attr` → `style-src` → `default-src`; `'nonce-…'` (elements only); `sha256/384/512` hashes, base64 or base64url, padding optional; hashes on attributes only with `'unsafe-hashes'`; `'unsafe-inline'` ignored next to a nonce or hash; comma-separated policies all enforced. Default `+canvas-csp+` (`script-src 'self'; style-src 'self'`).
-- The decision is the policy-protocol policy `*style-src-policy*`. Script kinds do not read the policy.
+- The decision is the policy-protocol policy `*csp-inline-policy*` (`*style-src-policy*` before 0.15.0). Script kinds follow `script-src` since 0.15.0.
 - Reference: headless Chrome's `securitypolicyviolation` events on 31 frozen cases (`tests/fixtures/csp-style`, generator included): 31 of 31 agree.
 
 ### canvas-protocol 0.8.0 — `el` and `<style>` (canvas-protocol#30, #31)
 
 - `(el :style nil css)` signals `canvas-csp-error` (`:inline-style-element`) at construction, as `style=` does. No restart, same as the other `el` refusals.
-- `*canvas-csp*`: the server's CSP header text (NIL = `+canvas-csp+`). `el`, component `:attrs`, `csp-violations` (default `:policy`) and `page` (default `:csp`) decide both style kinds by it, through `*style-src-policy*`. Bind it to build a nonced or hashed `<style>`: `(let ((*canvas-csp* "style-src 'self' 'nonce-n1'")) (el :style '(:nonce "n1") css))`. Script kinds stay fixed.
+- `*canvas-csp*`: the server's CSP header text (NIL = `+canvas-csp+`). `el`, component `:attrs`, `csp-violations` (default `:policy`) and `page` (default `:csp`) decide both style kinds by it, through `*csp-inline-policy*`. Bind it to build a nonced or hashed `<style>`: `(let ((*canvas-csp* "style-src 'self' 'nonce-n1'")) (el :style '(:nonce "n1") css))`. Script kinds stay fixed.
 - `(with-app-assets () body)` runs BODY with an empty app asset table; `(app-asset-names)` lists registered app assets in order.
 
 ### canvas-protocol 0.9.0 — the wider vocabulary (slice UN, cl-stack#1130)
@@ -218,7 +218,7 @@ Tests: `vocabulary-test` (exact HTML and checks of the leaves and containers), `
 
 **As built (0.9.0).** 559 tests, locally on SBCL 2.6.11 on Windows. All 245 exported names of 0.8.1 remain, with the same lambda lists but for the added `:read-only` and `:description` keywords; 53 names are new. 62 calls of the 0.8.1 API give the same strings on 0.9.0, except the stylesheet `freeze` inlines. ui-protocol 0.8.0 is built on it; its suite and the published ui backends pass on it ([UN as built](ui.md#un-as-built-080)). What the code does where the contract was silent:
 
-- The `link` target rule is an internal policy-protocol policy (one permit per prefix, default forbid), like `accept-policy` and `*style-src-policy*`. The match is case-sensitive: `HTTP://a` is refused. It adds no dependency: canvas-protocol has depended on policy-protocol, logic-protocol and logic-backend-datalog since 0.5.0.
+- The `link` target rule is an internal policy-protocol policy (one permit per prefix, default forbid), like `accept-policy` and `*csp-inline-policy*`. The match is case-sensitive: `HTTP://a` is refused. It adds no dependency: canvas-protocol has depended on policy-protocol, logic-protocol and logic-backend-datalog since 0.5.0.
 - `field-error` checks FIELD with the input-name rule: it becomes the id `<field>-error`.
 - `cell-text`: a real from a column's `:format` prints as `table` prints it, NIL is `""`, anything else (a node, a list, a keyword) is a `canvas-error`.
 - A `slider`, `radio-group` or `combobox` VALUE is not checked, as in `number-input`: a rejected request string renders again. `:label` of `progress`, `icon`, `toolbar`, `scroll` and `tree` is NIL or a string.
@@ -495,6 +495,30 @@ The chart tests are structural: the list is valid and `equal` on every call, wha
 
 **As built (0.12.0, published 2026-12-25).** 1016 tests (664 before): 268 sealed for the draw lists and 84 after an independent review (`tests/draw-review-test.lisp`), which led to the per-kind unsupported entries, the wrap floor of the measurer conformance, the `:four-bytes` refusal, the copies and the refusals stated above. Floors: cl-stack-unicode 0.1.1 (break positions as string indices), logic-protocol 0.9.0 and logic-backend-datalog 0.8.1 (what the judge was tested on), datetime-protocol 0.1.3. The text cases passed a renderer that draws a box for text until 0.13.0 ([#55](https://github.com/egao1980/canvas-protocol/issues/55)). Open: a renderer cannot declare a refusal of its own ([#57](https://github.com/egao1980/canvas-protocol/issues/57)); canvas-backend-svg still defines the eight tick and format functions ([canvas-backend-svg#8](https://github.com/egao1980/canvas-backend-svg/issues/8)). SBCL on Windows only; no CI leg ran. First renderer: canvas-backend-impeller 0.1.0 ([ui.md, UI2](ui.md)); demo: [ui-impeller-canvas](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-canvas).
 
+### canvas-protocol 0.15.0 — chords, script-src, engels, clean-up
+
+Published 2026-12-26 ([PR 64](https://github.com/egao1980/canvas-protocol/pull/64)). 1104 tests on SBCL 2.6.11.
+
+- **Chords.** `Mod` is Meta on Apple platforms and Ctrl elsewhere; it stays in the chord and `resolve-key-chord chord :apple|:other` settles it. `key-sequence` is a separate type, chords with single spaces between. `key-event-chord` writes a chord from an event. `vectors/key-chords.json` holds the event and match vectors for every view end; the page script runs them too.
+- **CSP.** Inline scripts, event attributes and `javascript:` URLs follow `script-src` as styles follow `style-src`, 36 cases checked in Chrome. The policy is `*csp-inline-policy*`. `el` still refuses to build a script.
+- **Theme.** The system `canvas-protocol/engels` has the `:engels` theme. The default stays the theme of canvas-protocol: it is what drawn backends read (H4h-0b said otherwise).
+- **HTML.** `safe-html` reads through `stack-html:parse`; html-backend-plump is needed when the text has a tag.
+- **Refusals.** `skip-operation` and `use-placeholder` are functions. A renderer names a feature it cannot draw with `renderer-operation-unsupported-feature`.
+- **Smaller.** `sse-swap` takes a list; `coerce-param` choices are `:choice :choices`, with `:test`; `component-missing-options`.
+
+### canvas-protocol 0.16.0 — chart kinds and grids (canvas-protocol#22)
+
+Published 2026-12-26 with canvas-backend-svg 0.3.0. 1128 and 49 tests on SBCL 2.6.11. Demo: [cl-stack-demos `harness/canvas`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas), section 10.
+
+- `:stacked-bar`: points as for `:bar`, negative values below 0, a linear y axis.
+- `:box`: points `("name" . samples)`. Quartiles as NumPy's default, whiskers to 1.5 times the box, outliers as dots.
+- `:heatmap`: one series, points `(("x" . "y") . value)`; `:color-axis` is the scale of `*chart-sequential-palette*` (viridis).
+- `make-chart-grid charts :columns :title :share-x :share-y`: a shared axis has one domain, set as `:min` and `:max` of each chart, so every backend draws the same. `render` gives a figure, `chart-grid-draw-list` one draw list.
+- For a backend: `chart-categories`, `chart-stacks`, `box-summary`, `chart-color-scale`.
+- json-protocol's built-in backend is used; json-backend-jzon is no longer a dependency.
+- canvas-backend-svg takes its tick and label functions from canvas-protocol and exports them again.
+- Open: PNG and PDF files ([canvas-protocol#66](https://github.com/egao1980/canvas-protocol/issues/66)).
+
 ## H4h-0b — theme (locked; contract when the run starts)
 
 | Decision | Choice |
@@ -502,7 +526,7 @@ The chart tests are structural: the list is valid and `equal` on every call, wha
 | **LASS** | Imported into cl-stack-systems unmodified (third party). No fork |
 | **css-protocol** | A new `egao1980/css-protocol`: stylesheet values (rules, declarations, media queries), units with arithmetic, colour values and functions (mix, lighten/darken, contrast), `:include` of rule sets, serialize. `css-backend-lass` compiles LASS forms to it. classie's helpers move here, and classie becomes a thin consumer or is retired |
 | **engels** | `egao1980/engels` gets `.asd` `:cl-repo` metadata and the canned CI, builds its CSS through css-protocol, and ships the sheet as bytes |
-| **canvas-protocol minor** | A `theme-stylesheet` `(eql :engels)` method (depends on engels), and `*canvas-theme*` defaults to `:engels`. The asset name `canvas.css` and the function API are unchanged. The placeholder theme stays for zero-dependency use |
+| **canvas-protocol minor** | A `theme-stylesheet` `(eql :engels)` method (depends on engels), and `*canvas-theme*` defaults to `:engels` (as built in 0.15.0: the method is in the system `canvas-protocol/engels` and the default is not changed). The asset name `canvas.css` and the function API are unchanged. The placeholder theme stays for zero-dependency use |
 
 ## H4h-1 — canvas-backend-svg 0.1.0 (locked; contract when the run starts)
 
