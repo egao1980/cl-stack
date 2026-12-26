@@ -1,6 +1,6 @@
 # xml-protocol (wave-2 data)
 
-[`xml-protocol` and `xml-backend-native`](https://github.com/egao1980/xml-protocol) **0.8.0** · [XML cookbook](../cookbooks/xml.md)
+[`xml-protocol` and `xml-backend-native`](https://github.com/egao1980/xml-protocol) **0.9.0** · [XML cookbook](../cookbooks/xml.md)
 
 A CLOS **XML Infoset** with pull events and a streaming writer. It hard-implements [`serdes-protocol`](serdes.md) `:xml`. It checks well-formed syntax only. XSD validation is in [`schema-protocol-xsd`](https://github.com/egao1980/schema-protocol-xsd) **0.1.4**, where `decode-validating` decodes and then calls `validate-instance`.
 
@@ -23,6 +23,12 @@ restart to keep the doctype and its identifiers and parse the document.
 The condition inherits the message and location readers. Unknown entities
 and external entity declarations still signal their own `xml-entity-error`
 and bypass this handler. These distinctions are part of the contract.
+
+## Writing a doctype
+
+`(make-xml-doctype name &key public-id system-id)` (0.9.0) makes the DOCTYPE node. A name, public id or
+system id that cannot be written is an `xml-encode-error`; a public id needs a system id. The native
+writer runs the same check on a node made with `make-instance`.
 
 ## Locked decisions
 
