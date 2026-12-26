@@ -465,6 +465,13 @@ any backend (headless, webview, IUP)
 - **Actions** (`node-actions`) lists what the node takes right now, in a fixed order: `:click :change :toggle :select :sort :page :activate :submit :choose :cancel :dismiss :close :focus`. An event with a NIL handler is absent. A disabled or invisible node has none, and neither has a node under a disabled or invisible ancestor.
 - **Layout containers** with no name and no handler stay in the tree (paths must match), marked `:role :group`.
 - **Secrets.** `:a11y (:secret t)` marks an input's value as a secret: its `:value` is `:redacted` in every read (props, node state, trees, facts), and its payload is `(:redacted)` in logs and conditions (ui-protocol 0.10.2). The program still gets the value in its messages, and in `ui-restoration` for what a view owns. Ops, frames and restoration records carry it, since a display needs it; what another view may see of it is open (ui-protocol#65). (The vocabulary has no password input class; O7 and O26 refine this.)
+- **Secrets on screen.** Each backend hides the text of a secret node from who looks at the screen, too:
+
+  | Backend | One-line fields | `textarea`, `select-input`, `date-input` | `:text` of badge, code-block, alert |
+  |---------|-----------------|------------------------------------------|-------------------------------------|
+  | `ui-backend-tui` 0.1.1 | one mark per character; 8 marks in `ui-capture`, so the length stays unknown | the same | the same |
+  | `ui-backend-iup` 0.1.3 | the platform's password control (`PASSWORD=YES`) | refused with `iup-unmaskable-secret`, the cause of a `ui-backend-error`: IUP cannot hide them | `********` |
+  | `ui-backend-webview` 0.1.3 | `type="password"`, no `value` in the page | textarea: marks by the static script's style; date: a password field; select: no option marked as chosen | `********` |
 - **Hidden and merged.** `:a11y (:hidden t)` hides a node and its subtree from screen readers and from agents alike. `:a11y (:merge t)` makes a subtree one node (F9): a leaf whose name, when it has none, is its descendants' names.
 - `(ui-tree-text tree)` prints the outline form models read best, one node per line: role, name, path, `= value`, flags (`checked`, `open`, `required`, `invalid`, `disabled`, `hidden`, `N children not shown`):
 
@@ -3308,6 +3315,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 | `(iup-control-class backend node)` → string or NIL | generic. The IUP class of `node`'s `:control` (the table below); NIL for a node the backend does not show. Specialise it on a subclass to map a class to another IUP class |
 | `(iup-choose-files backend handle)` → list of strings | generic. Called for a mounted `file-chooser` when `native-dialogs` is true: `handle` is its `filedlg`. The default method runs `IupPopup` and returns the chosen paths, NIL when cancelled. A subclass may answer some other way |
 | `iup-call-error` (`error`), reader `iup-call-error-function` | an IUP call failed; the reader gives the C name (`"IupCreate"`) |
+| `iup-unmaskable-secret` (`error`), reader `iup-unmaskable-secret-class` | 0.1.3: a secret node of a class IUP can only show in clear; the reader gives the node class |
 
 Parts of a node: `:outer` (the element that sits in the parent), `:control` (the element that carries its value, title and callbacks), `:container` (the element whose IUP children are the `:outer` elements of the node's in-flow children, in order) and `:label` (the caption of a labelled input; the text of an alert). Where the mapping names no other element, `:outer` is the control, and `:container` is the control for `stack`, `grid`, `form`, `menu-bar` and a tray's `menu`. A part a node does not have is NIL: `:container` of a leaf, `:label` of an unlabelled node. In-flow children are all children but `menu-bar`, `dialog`, `alert` and `file-chooser`, which become elements of their own; a tray's menu is its `MENU`, not a child.
 
