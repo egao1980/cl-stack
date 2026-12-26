@@ -156,7 +156,8 @@
   ("middleware-metrics" "0.1.1")
   ("middleware-rate-limit" "0.1.1")
   ("middleware-token-gate" "0.1.0")
-  ("session-protocol" "0.2.3")
+  ("middleware-cross-origin" "0.1.0")
+  ("session-protocol" "0.3.0")
   ;; Crypto / secrets / auth
   ("crypto-protocol" "0.11.0")
   ("secrets-protocol" "0.4.0")

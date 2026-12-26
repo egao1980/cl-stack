@@ -590,6 +590,10 @@ This is slice S1 of [session.md](session.md#s1-rpc-backend-htmx-050-rpc-backend-
 | **Page state** | None. A POST to the handler of a disabled or hidden button runs it; the handler checks for itself. Options: [canvas-protocol#69](https://github.com/egao1980/canvas-protocol/issues/69) |
 | **Demo** | [`harness/htmx-context`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/htmx-context), sections 6 and 7 |
 
+### rpc-backend-htmx 0.10.0: a rebound name (implemented)
+
+[rpc-backend-htmx#45](https://github.com/egao1980/rpc-backend-htmx/issues/45). A page whose name resolves to 127.0.0.1 ran every handler of an app without a token, GET and POST. Now a loopback peer must ask for `localhost`, `127.0.0.1` or `[::1]`, else 403 (`htmx-host-not-allowed`). `:allowed-hosts` on both transports and `htmx-app` lists other names; `:any` turns it off. Behind a proxy on the same machine that passes the public Host, list that name. The rules are [middleware-cross-origin](middleware.md)'s.
+
 ## H4h-2 — harness server (later, cl-stack-code with H8d-1)
 
 What the harness server does:

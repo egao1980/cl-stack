@@ -314,8 +314,9 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `middleware-metrics` | **0.1.1** | `/metrics` from telemetry-protocol, request duration per route and status, `/healthz` and `/readyz` |
 | `middleware-rate-limit` | **0.1.1** | token-bucket rate limits on cache-protocol, decided on policy-protocol, 429 with Retry-After |
 | `middleware-token-gate` | **0.1.0** | one-time bootstrap token exchanged for an HttpOnly session cookie, decided on policy-protocol · [middleware](capabilities/middleware.md) |
+| `middleware-cross-origin` | **0.1.0** | refuses requests from another origin and rebound Host names (DNS rebinding) · [middleware](capabilities/middleware.md) |
 | `middleware-static` | **0.2.1** | 0.2.1: security fix, a link inside the root no longer serves a hidden or policy-refused file (#5). static files from a pathlib directory as a mixin or a Clack app: media types, ETag, ranges, index files, hidden names on policy-protocol, nothing outside the root · [middleware](capabilities/middleware.md) |
-| `session-protocol` | **0.2.3** | server-side sessions for Clack apps: store over cache-protocol, cookie policy · [session](capabilities/session.md) |
+| `session-protocol` | **0.3.0** | server-side sessions for Clack apps: store over cache-protocol, cookie policy · [session](capabilities/session.md) |
 | `cli-protocol` | **0.7.0** | CLI parse/run + Windows dialects; typed conditions with restarts; `emit-completion` for bash / zsh / fish / pwsh (Click bash 23/23); dynamic completion (`complete-words`, callbacks at TAB time); exported completion model for new shells (`completion-nodes`, `register-completion-shell`) ([cookbook](cookbooks/cli.md)) |
 | `cli-backend-clingon` | **0.5.0** | default CLI backend |
 | `cli-backend-adopt` | **0.4.0** | alternate CLI backend |
