@@ -32,7 +32,7 @@ Binary-to-text and related encodings in one library:
 - decoding a buffer cut mid-character, every text encoding (0.20.0)
 - replacement characters for ill-formed input, every text encoding (0.24.0)
 
-The core depends only on Babel. Load `encoding-protocol/serdes` to register these [`serdes-protocol`](serdes.md) formats: `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` (`:hex`) / `:quoted-printable` / `:rle`.
+The core depends only on Babel. Load `serdes-protocol/encoding` (serdes-protocol 0.7.0; `encoding-protocol/serdes` before) to register these [`serdes-protocol`](serdes.md) formats: `:base64` / `:base64url` / `:base32` / `:base32hex` / `:base16` (`:hex`) / `:quoted-printable` / `:rle`.
 
 Two things are out of scope. HTTP `Content-Encoding` (gzip/br/zstd/snappy) stays on [`http-protocol`](http-protocol.md). MIME parsing and printing belongs to [`mime-protocol`](mime-protocol.md), which uses this library for the content transfer encoding (CTE).
 

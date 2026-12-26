@@ -113,7 +113,7 @@ Decided (user, 2026-12-24): heuristic optimization is part of this design too. T
 
 ## With the rest
 
-- **OP4 stays.** `logic-protocol/optimize` (rules derive a problem's constraints as facts; the solution may come back as facts between strata) is the simple bridge and covers layout as planned. This protocol is for reasoning *about* ranges: which compositions can fit at all, for which window sizes a layout is feasible, what a part's interface must guarantee.
+- **OP4 stays.** `optimize-protocol/logic` (rules derive a problem's constraints as facts; the solution may come back as facts between strata) is the simple bridge and covers layout as planned. This protocol is for reasoning *about* ranges: which compositions can fit at all, for which window sizes a layout is feasible, what a part's interface must guarantee.
 - **ui-protocol.** Candidate uses, none committed: the composition check ("do these parts' required constraints fit together for every window width in the view class?") as a query; breakpoints derived instead of declared ("the widths at which the sidebar no longer fits").
 - **policy-protocol.** Numeric conditions in policies today compare known values. With this, "may spend up to the remaining budget" can be analysed for ranges of values, which [agent-policy](agent-policy.md) lists as needing more than the finite domain.
 - **SAT.** Boolean structure over constraint atoms beyond what rules give is SMT and stays out; CL3 covers integer and Boolean variables through optimize-protocol.
