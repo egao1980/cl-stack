@@ -266,7 +266,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `terminal-backend-lisp` | **0.2.2** | pure-Lisp VT core backend. UTF-8 through encoding-protocol (one U+FFFD per maximal subpart). Same parity corpus |
 | `pty-protocol` | **0.1.0** | run programs on pseudo-terminals: spawn, read/write, resize, signal (`stack-pty`) · [cookbook](cookbooks/terminal.md) |
 | `pty-backend-native` | **0.2.1** | forkpty-style on Unix, ConPTY on Windows (`libpty-cl`) |
-| `tui-protocol` | **0.4.0** | Elm-architecture TUIs on a cell canvas (`stack-tui`). 0.3.0: progress bar (tqdm `format_meter`) + table (`rich.table` layout); 406/406. 0.4.0: control characters never reach the terminal (tab stops, U+FFFD) · [tui](capabilities/tui.md) |
+| `tui-protocol` | **0.8.0** | Elm-architecture TUIs on a cell canvas (`stack-tui`). 0.3.0: progress bar (tqdm `format_meter`) + table (`rich.table` layout); 406/406. 0.5.0–0.8.0: `suspend`, `tui-end`, table footers and styles, `bar_format`, tick ids, logging. 0.4.0: control characters never reach the terminal (tab stops, U+FFFD) · [tui](capabilities/tui.md) |
 | `tui-backend-terminal` | **0.1.0** | headless TUI driver on any `terminal-protocol` emulator (tests, agents) |
 | `tui-backend-tty` | **0.1.1** | Real terminal for `tui-protocol`: termios raw mode + `SIGWINCH` (Unix), console VT mode (Windows), CFFI into libc / kernel32. Restores on any exit · [tui](capabilities/tui.md) |
 | `markdown-protocol` | **0.5.0** | CommonMark 0.31.2 (652/652) + GFM tables, strike, autolinks, task lists, footnotes (23/23); opt-in code block metadata and source-style round trips with `write-markdown` (`stack-markdown`) · [brief](capabilities/markdown.md) |
