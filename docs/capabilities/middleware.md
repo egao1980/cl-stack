@@ -668,6 +668,8 @@ Open, the owner's to decide (0.1.0 keeps the contract's behaviour): `If-Modified
 
 **As built in 0.2.1** ([middleware-static#5](https://github.com/egao1980/middleware-static/issues/5); 705 tests): a link that stays in the root is followed only when the policy also permits the target's own name. Refused: reason `:policy`, and an index file is passed over. 0.1.0 and 0.2.0 asked about the requested name only, so a link served a hidden or forbidden file.
 
+**As built in 0.2.2** ([middleware-static#7](https://github.com/egao1980/middleware-static/issues/7); 707 tests): entity-tags and byte ranges are read by http-protocol 0.14.0. A malformed member of `If-None-Match` is dropped and the rest still counts; white space around a range is allowed.
+
 ### Follow-ups
 
 - [rpc-backend-htmx#20](https://github.com/egao1980/rpc-backend-htmx/issues/20): the token gate moved to middleware-token-gate 0.1.0 (rpc-backend-htmx 0.7.0); the CSP stays per entry in rpc-backend-htmx.

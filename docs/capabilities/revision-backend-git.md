@@ -239,9 +239,10 @@ Five new files in `revision-backend-git/tests`, plus `v1-support`. That makes **
 - All three parse git's `--porcelain` output into `remote-update` values: `ref`, `old`, `new`, `status` (`:new :fast-forward :forced :deleted :up-to-date`). Fetch lists only changed refs; push lists up-to-date ones too.
 - Push: `:refspecs` required; `ls-remote` records the remote's ids first. A rejected ref signals `push-rejected` (a `revision-error`: `remote`, `ref`, `reason`).
 - Restart `revision-protocol:force` on `push-rejected`, only when `permit-force-p` holds for the refspec destination; it retries with `--force-with-lease=<ref>:<id seen>`, never bare `--force`.
+- 0.7.0 ([revision-backend-git#20](https://github.com/egao1980/revision-backend-git/issues/20)): every rewrite or deletion of a remote ref asks `permit-force-p`. `+main` is pushed without the `+`, then forced with a lease if permitted, else `push-rejected`. `:main` without the permit is `push-rejected` before anything is pushed. A `+` in `remote.<name>.push` never forces. A refspec that matches nothing is a `git-command-error`.
 - `:progress` is `(phase done total)` from git's `--progress` lines, called after git exits (live progress: [revision-backend-git#21](https://github.com/egao1980/revision-backend-git/issues/21)).
-- Tests: `remote-test`, 9 cases against a local bare remote over `file://`.
-- Open: credentials through secrets-protocol and an auth-failure condition ([revision-backend-git#18](https://github.com/egao1980/revision-backend-git/issues/18)); a `+` refspec skips the force gate ([revision-backend-git#20](https://github.com/egao1980/revision-backend-git/issues/20)).
+- Tests: `remote-test`, 13 cases against a local bare remote over `file://`.
+- Open: credentials through secrets-protocol and an auth-failure condition ([revision-backend-git#18](https://github.com/egao1980/revision-backend-git/issues/18)).
 
 ---
 
