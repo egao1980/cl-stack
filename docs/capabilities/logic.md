@@ -650,6 +650,7 @@ Layer B of [#615](https://github.com/egao1980/cl-stack/issues/615): each model i
 - [ ] **L2** sat-protocol + sat-backend-dpll 0.1.0, bridge, policy analysis (cl-repository deferred)
 - [ ] **L2b-1** sat-protocol 0.2.0 (contracted: [sat-protocol#3](https://github.com/egao1980/sat-protocol/pull/3)) · **L2b-2** sat-protocol 0.3.0 sessions · **L2b-3** sat-backend-cdcl 0.1.0
 - [ ] **L3** canvas forms on fact deltas
-- [ ] **L4a** ai-agent-protocol · **L4b** cl-stack-code (+ Quint / MBT) · **L4c** agent-tools · **L4d** compute-protocol · **L4e** lisp-mcp · **L4f** cl-stack-pathlib, mcp-backend-streamable-http, cl-stack-oauth2
+- [x] **L4a** ai-agent-protocol (0.28.0)
+- [ ] **L4b** cl-stack-code (+ Quint / MBT) · **L4c** agent-tools · **L4d** compute-protocol · **L4e** lisp-mcp · **L4f** cl-stack-pathlib, mcp-backend-streamable-http, cl-stack-oauth2
 - [ ] **L5** logic-backend-asp 0.1.0 (scheduled after L2)
 - [ ] **L6** logic-backend-prolog (import, on demand)
