@@ -4862,6 +4862,193 @@ Nine files in `tests/core/`, every sealed name exported from its owner.
 | 12 | A dialog is half the window wide at least | No token for the stylesheet's 26rem |
 | 13 | `rendered-counts` counts layouts and rule programs too | "Does not run the program" can only be tested by counting |
 
+### UI3 contract, the window (`ui-backend-impeller`)
+
+**Contract (slice UI3, run B, 2026-12-26; written before the code, sealed when the solve starts; [cl-stack#1238](https://github.com/egao1980/cl-stack/issues/1238)).** The native half of the self-drawn backend: one SDL3 window, OpenGL ES 3.0 and Impeller around the core of run A. It opens the window, waits for events, gives them to the core, draws the core's picture and reads it back. It has no look, no layout and no input rule of its own. Choices marked with a number in the decisions table are *lane*.
+
+| | |
+|---|---|
+| Repository | `egao1980/ui-backend-impeller` |
+| System, package | `ui-backend-impeller` (`src/window/`); tests `ui-backend-impeller/tests` (`tests/window/`) |
+| Needs | the core; canvas-backend-impeller 0.1.1, cl-stack-impeller 1.4.0.1, cl-stack-sdl3 (the release with the names under "What cl-stack-sdl3 must have"), image-protocol 0.4.0, bordeaux-threads 0.9.4 |
+| Unchanged | `ui-backend-impeller/core` loads and is tested with no native library |
+| Built and run on | Windows 11 x86-64, SBCL. macOS and Linux: not run |
+
+Nicknames: `ui` ui-protocol, `core` ui-backend-rendered, `canvas` canvas-protocol, `sdl3` cl-stack-sdl3.
+
+#### API
+
+8 exports.
+
+| Name | Does |
+|------|------|
+| `impeller-backend` | class, a `core:rendered-backend`. Every function of the core works on its run |
+| `(make-impeller-backend &key (visible t) width height theme (scheme :system) images rules frame-hook)` | Opens nothing. VISIBLE: a boolean; NIL keeps the window hidden for good, and everything else works as with a shown one, frames too. WIDTH, HEIGHT, THEME, IMAGES, RULES: as the core's. SCHEME: `:system`, `:light`, `:dark`. FRAME-HOOK: a function of the run, or NIL. A wrong value is a `type-error`. There is no `:clock` (always real), `:measurer`, `:scale` or `:host`: they are the window's |
+| `(impeller-backend-visible-p backend)` | the VISIBLE it was made with |
+| `impeller-host` | class, a `core:rendered-host`; `core:rendered-backend-host` answers one. Its capabilities are `:redraw :cursor :clipboard :appearance` |
+| `(impeller-event event &key (scale 1) (density 1))` | an event plist of cl-stack-sdl3 as one of the core's events, or NIL. Pure: no window, no call into SDL |
+| `(impeller-window backend)` | the `SDL_Window` pointer, or NIL when none is open. For tests and for UI5 |
+| `(impeller-backend-resources backend)` | a fresh plist of how many native things are alive: `:windows` `:gl-contexts` `:contexts` (Impeller's) `:renderers` `:measurers` `:cursors`. All 0 before the start and after the stop |
+| `(impeller-frame-statistics backend)` | a fresh plist: `:frames` drawn, `:wakes` (how often the wait ended with an event), and `:update` `:draw` `:swap`, each `(LAST WORST)` in milliseconds. Any thread. It survives the stop |
+
+`ui:backend-capabilities` are the core's and `:capture :image`. `ui:tray` stays refused. `ui:backend-requires-main-thread-p` is true on macOS only. `ui:backend-ui-thread-p` is true on the run's UI thread and nowhere else.
+
+#### A session
+
+1. **Start.** `ui:backend-start` opens SDL, a hidden window with an OpenGL ES 3.0 context (stencil 8, two buffers, vertical sync on), the Impeller context, renderer and measurer. Then the core gets the window's scale, the measurer and, with `:system`, the system's scheme. All of it on the UI thread: the thread of `run-ui`.
+2. **Show.** The window gets its title, limits and size from the first commit. Only then is it shown, when VISIBLE is true.
+3. **Stop.** In this order: event watch, renderer, measurer, Impeller context, framebuffers left over (`delete-leftover-framebuffers`, with the GL context current), GL context, cursors, window, SDL. Another order can end the process after a translucent layer (cl-stack-impeller#4). `ui:backend-stop` answers NIL and can be called at any time: before a start, after a failed one, twice, while the run is live.
+4. **Again.** A stopped backend can be started again, in the same process, and has the WIDTH and HEIGHT it was made with.
+
+**Ways out:** the program's `:quit`; `ui-stop` from any thread; closing the window when the window node has no `:on-close`. After each, `run-ui` answers the model, the resources are all 0 and SDL is closed. `SDL_EVENT_QUIT` is ignored: SDL sends it after the last close request, which the program may refuse.
+
+#### The loop
+
+One turn: wait; take every queued SDL event, each through `impeller-event` and `core:rendered-input`; fire the timers that are due; one `ui:ui-run-step`; the window's props; at most one frame. `ui:backend-wait` is such a turn: SECONDS bounds the wait, the answer is true when anything was taken. `ui:backend-run-loop` repeats it with no bound while the run is live.
+
+- **The wait** is SDL's, until the next timer or without end. It is skipped when the run has something queued or a frame is owed. Nothing is polled: an idle window has no wakes.
+- **Wakes.** `ui:backend-wake` and `ui:backend-call` push one SDL user event. While one is under way no second one is pushed; the mark is cleared when it is taken, before the step. From the UI thread nothing is pushed. SDL does not join user events by itself.
+- **Threads.** Every call into SDL, GL, Impeller and the measurer is on the UI thread; `SDL_PushEvent` is the one exception. `ui-send`, `ui-act`, `ui-tree`, `ui-capture` and `ui-stop` work from any other thread while the loop is blocked.
+- **Float traps** are masked around the loop, the callbacks and the ops, and are the caller's own again after each.
+
+#### Frames
+
+A frame is owed when `core:rendered-damage` is not empty, and after the window was exposed, shown, restored, sized or got another scale. The whole window is drawn each time, since Impeller clears the framebuffer: damage decides whether, not where. The viewport is the window's size in pixels. A burst of messages and events is one frame. While the window is minimised no frame is drawn; what was missed comes in one frame.
+
+FRAME-HOOK is called on the UI thread after each frame. It may call `ui-capture`, and this is how a demo's video is recorded.
+
+**Live resize.** Windows runs a loop of its own while a person drags the edge, inside SDL's wait. SDL calls its event watches there. The watch lays out and draws in the new size, with no commit and no message. When the loop goes on, the window's `:resize` is sent once, with the last size. The watch does nothing while an op of the backend is running, or on another thread. An error in it does not cross C: it is kept and signalled in the next turn, as a frame's.
+
+#### Events
+
+SCALE is the pixels a unit (`core:rendered-backend-scale`), DENSITY the pixels one SDL coordinate has (`SDL_GetWindowPixelDensity`; 1 on Windows). A place is `coordinate × density / scale`, a rational. SDL's display scale is rounded to 1/96.
+
+| SDL (`:type`, `:event`) | The core's event |
+|---|---|
+| `:key-down` | `:key` with the chord below; `:action :repeat` for `:repeat` |
+| `:key-up` | NIL |
+| `:text-input` | `:text`; NIL when empty |
+| `:mouse-motion` | `:pointer-move` |
+| `:mouse-button-down`, `-up` | `:pointer-down`, `:pointer-up`; buttons 1, 2, 3 are `:left` `:middle` `:right`, others NIL; `:clicks` held to 1 to 3 |
+| `:mouse-wheel` | `:wheel` at `:mouse-x` `:mouse-y`. A notch is three text lines, 60 units: `:dy` is −60 × `:y`, `:dx` 60 × `:x`. `:direction` changes nothing: the amounts are what the person's setting made of them. NIL when both are 0 |
+| `:window` `:mouse-leave` | `:pointer-leave` |
+| `:window` `:focus-gained`, `:focus-lost` | `:window-focus` |
+| `:window` `:close-requested` | `:close` |
+| `:window` `:pixel-size-changed` | `:resize`, pixels / SCALE; DENSITY has no part. NIL for no size |
+| `:window` `:display-scale-changed` | `:scale` with SCALE. The event carries no scale, so the caller passes the window's new one |
+| `:system-theme-changed` | `:appearance`; NIL for an unknown theme. With SCHEME `:light` or `:dark` the backend leaves the event out |
+| `:window` `:resized`, `:exposed`, `:shown`, `:minimized`, `:restored`; `:quit`, `:user`, anything else | NIL. The loop itself looks at some of them |
+
+Modifiers of the pointer events: `:control` `:shift` `:alt` `:meta`. An event that is no list, or a SCALE or DENSITY not greater than 0, is a `type-error`.
+
+**Chords.**
+
+- The key is what the keyboard layout calls it, a letter in lower case: `Ctrl+Shift+z`, `Ctrl+ж`.
+- Shift stays on letters, Space and named keys. On any other character it is used up: the chord is the character the layout gives (`:character`), so Shift with 1 is `!`. canvas-protocol has no `Shift+1`.
+- `+` is `Plus`. The Windows and Command key is `Meta`. Caps Lock and Num Lock are no modifiers.
+- Keypad: with Num Lock digits and the point, without it Home, the arrows and so on; 5 is then nothing. Its Enter is `Enter`.
+- AltGr (SDL's MODE bit) gives no chord. The character still comes as text.
+- No chord: a modifier alone, F13 and up, the menu key and others canvas-protocol has no name for.
+
+#### Window, clipboard, cursors
+
+- **Size.** The core's window in units, times the scale, rounded up to a pixel. When the program changes `:width` or `:height` the window follows, and nothing is reported back.
+- **Props:** `:title`, `:width`, `:height`, `:min-width`, `:min-height`, `:resizable`. They follow the commits. They are those of the window node shown; F6 changes the title too. ui-protocol 0.10.0 has no others (decision 7).
+- **Clipboard:** text through SDL. No text is NIL, and so is the empty string.
+- **Cursors:** SDL's system cursors `DEFAULT`, `POINTER`, `TEXT`, `EW_RESIZE`, `NS_RESIZE` for the core's five shapes. Each is made at its first use and freed at the stop.
+- **Text input** is on from the start, so that committed text reaches the core. The place of an input method's window comes with UI4.
+- **Files dropped** from the desktop do nothing yet: the core has no event for them.
+
+#### Capture
+
+`ui-capture` answers an `image:image`, rgba, 8 bits, first row at the top. It is rendered from the current draw list with `render-draw-list-image`, not read from the screen: a hidden or minimised window has one too.
+
+- A window's key path gives the whole window, of its size in pixels.
+- Another node gives the part of that picture that its rectangle covers, in whole pixels: left and top rounded down, right and bottom up. What is scrolled out or cut off by a container is not in it.
+- A node of which nothing shows: `ui:ui-not-actionable`, reason `:hidden`. A key path of nothing, NIL too: `:missing`, from ui-protocol itself.
+- A secret field shows bullets, as the core draws it.
+
+#### Conditions
+
+| What | Signalled |
+|------|-----------|
+| SDL, the window, the GL context or Impeller does not open | `ui:ui-backend-error`, operation `ui:backend-start`, cause the library's own error. What was open is closed before it is signalled |
+| A frame cannot be drawn, or FRAME-HOOK fails | `ui:ui-backend-error`, operation `:frame`, cause the error. Restarts: `continue` leaves the frame out; `ui:abort-run` ends the run. It is signalled inside `ui-run-step` (queue the frame with `ui:ui-run-enqueue-call`), so ui-protocol's own `abort-run` is there. The same picture is not tried again; the next change is drawn. A frame that fails is not counted |
+| Nobody handles it | it leaves `run-ui`, and everything is closed on the way |
+| The GL context is lost | the swap fails, so a frame's error. Nothing is made again; the program can start a new run. Not tested: nothing here can cause it |
+
+No new class.
+
+#### What cl-stack-sdl3 must have
+
+The section is written as if these exist. They are built there first.
+
+| Name | Meaning |
+|------|---------|
+| `(add-event-watch function)`, `(remove-event-watch token)` | FUNCTION gets each event as its plist when SDL queues it, on the thread that queues it, with the traps masked. Answers a token. A second remove does nothing; `close-sdl3` removes what is left. An error in FUNCTION does not cross C |
+| event plists | `:mod` on `:mouse-motion`, `:mouse-button-down`, `-up` and `:mouse-wheel` (`SDL_GetModState`). `:character` on key events: the layout's character with the modifiers held, or NIL. `(:type :system-theme-changed :theme :light)`, `:dark` or NIL |
+| `(system-theme)` | `:light`, `:dark` or NIL |
+| `(window-display-scale window)`, `(window-pixel-density window)` | rationals, to 1/96; `sdl3-call-error` when SDL says 0 |
+| `(window-size-in-pixels window)` | width and height, two values |
+| `(clipboard-text)`, `(setf clipboard-text)` | a string or NIL; frees SDL's copy |
+| `(check-sdl3-call value function)` | VALUE; `sdl3-call-error` with `SDL_GetError` when it is NIL or a null pointer |
+
+Everything else is in `cl-stack-sdl3.ffi`, which is public. The tests use only names that cl-stack-sdl3 3.4.22.0 has.
+
+#### What the core must have
+
+| Change | Why |
+|--------|-----|
+| the seconds until the next timer, or NIL | the loop has to know how long to wait; the timers are the core's own |
+| at `backend-start`, what the maker did not give is asked of the host again: scale, scheme, theme, and a measurer (a new `host-measurer`, default NIL: the fixed one) | they exist only once the window is open |
+| `(:resize … :live t)`: layout and picture, no event and no facts; the next plain `:resize` sends the event even when the size is the same | live resize |
+| the part of a node that shows, clipped by its containers, from a handle | `backend-capture` gets a handle; `rendered-rectangle` is not clipped |
+| `backend-ui-thread-p` is NIL on the UI thread itself: it compares a thread of bordeaux-threads 2 with one of version 1 | a defect; `ui:check-ui-thread` is not affected |
+| later: an event for dropped files | `:on-drop` from the desktop |
+
+#### Measured
+
+On one machine: Windows 11, SBCL 2.6.11, a display at scale 2. Throwaway code in a live image, not kept.
+
+- A 320 × 200 window is 320 × 200 pixels: SDL's coordinates are pixels on Windows, the density is 1, the display scale 2.
+- `SDL_SetWindowSize` calls the event watch before it returns. So a test runs the real watch path. **The drag of a real edge was not made**: the modal loop is SDL's documented behaviour, not observed here.
+- `:display-scale-changed` carries no scale. Mouse events carry no modifiers. A restored window takes the focus from the person, so no test restores a shown one. With the hint `SDL_WINDOW_ACTIVATE_WHEN_SHOWN` 0 the window in front stays in front.
+- `SDL_VIDEO_DRIVER` `no-such-driver` makes the opening of SDL fail, `dummy` that of an OpenGL window.
+- A prototype over the core, with the core's missing parts reached by force, passed every case but the child process, which cannot see a prototype. The child's sessions ran in the image instead, five times over, with a translucent layer each. The child's harness was run up to the first call of a stub.
+
+#### Tests
+
+Seven files in `tests/window/`, 162 cases. Each opens and closes a whole session on one thread, with hidden windows, but one case. No case measures time.
+
+| File | Cases | Holds |
+|------|-------|-------|
+| `event-test` | 101 | `impeller-event` as tables: keys, pointer, window, scales 1, 5/4, 3/2 and 2; the core takes every answer. No window |
+| `window-test` | 20 | options, props, sizes, a resize through the watch, SDL's queue, closing, cursors, clipboard, appearance. The clipboard's text is put back; when it holds something else the case is skipped |
+| `frame-test` | 6 | when a frame is drawn, a burst, exposure, minimised, statistics, the hook |
+| `capture-test` | 16 | ten gallery programs with their scripts, light and dark: right size, not blank, different; a part of a window; glyphs through canvas-protocol's judge; secrets |
+| `loop-test` | 10 | `run-ui` on one thread, the case on another: messages, actions, tree, capture; the ways out; an idle second; 1000 messages to a busy thread; timers; one window that is shown |
+| `failure-test` | 6 | no display, no OpenGL, a bad frame, a bad hook, nobody handles it, float traps |
+| `teardown-test` | 3 | stop twice, start twice, a child process that closes right after a translucent layer |
+
+On the stubs 161 fail with "not implemented". One passes: it guards that the gallery's list is complete. The gallery's own checks are not repeated here: those of `:windows` need the refused tray.
+
+#### Decisions (UI3, the window)
+
+| # | Decided | Why |
+|---|---------|-----|
+| 1 | `impeller-event` takes scale and density and is exported | The whole translation is tested with no window |
+| 2 | Shift is used up on characters that are no letters | canvas-protocol has no chord `Shift+1`; `!` is what a program writes |
+| 3 | A notch is 60 units, a flipped wheel is not turned back | Windows' own three lines; the direction is the person's setting |
+| 4 | `:resize` comes from the pixel size, not from `:resized` | One source, right for every density |
+| 5 | A hidden window draws frames | Tests and recordings run without a visible window |
+| 6 | `backend-wait` is one whole turn | A run driven by hand and `run-ui` take the same path |
+| 7 | No window state, always-on-top or position | `ui:window` of 0.10.0 has no such props; they are an issue for ui-protocol first |
+| 8 | A node that does not show is `:hidden`, not an empty image | The protocol names no answer for no picture; an agent can read a reason |
+| 9 | The frame's error has the operation `:frame` | No op of the protocol draws |
+| 10 | The resources and the window pointer can be read | "Nothing is alive" is tested by counting, and against SDL itself |
+| 11 | A lost context is not made again | It cannot be caused here, so a recovery could not be tested |
+| 12 | The run's width and height are given back at the stop | A second start is as the first |
+
 ### The look and the core's home (2026-12-25)
 
 The owner on questions 4 and 5: "Impeller - there's a new look in canvas - check that or mimic zed. Keep native free core in impeller for now but check if it can be reused in IUP - then extract it to ui-backend-rendered". What follows is the check; the choices marked *lane* are this contract's. Read for it: canvas-protocol at `93b9a15` (0.9.1), ui-backend-iup at `c2c72fd`, cl-stack-iup at `09c26c5`, and IUP's public headers and documentation at the commit cl-stack-iup pins. Nothing was built or run.
