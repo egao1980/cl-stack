@@ -137,7 +137,7 @@ MCP sampling is `ai-agent-protocol/mcp:make-mcp-sampling-handler`. It is **not**
 - `pty-protocol`: spawn a program on a pseudo-terminal, then read and write octets, resize, signal and wait. It has one native backend over a small C ABI (forkpty-style on Unix, ConPTY on Windows).
   **Brief:** [capabilities/pty.md](capabilities/pty.md) ([#270](https://github.com/egao1980/cl-stack/issues/270))
 
-- `tui-protocol` (OCI **0.2.0**): full-screen terminal programs. `init` / `update` / `view` work over a canvas of `terminal-protocol` cells. It has a diff renderer and an input decoder, and headless (`terminal-protocol`) and real-tty backends.
+- `tui-protocol` (OCI **0.8.0**): full-screen terminal programs. `init` / `update` / `view` work over a canvas of `terminal-protocol` cells. It has a diff renderer and an input decoder, and headless (`terminal-protocol`) and real-tty backends.
   **Brief:** [capabilities/tui.md](capabilities/tui.md) ([#274](https://github.com/egao1980/cl-stack/issues/274))
 
 - `tui-markdown` (OCI **0.2.1**): markdown and diff rendering for `tui-protocol` (`stack-tui-md`). It has a CommonMark-subset parser (plain-list AST) and a renderer to styled runs, a `markdown-stream` whose completed blocks never re-render, and a unified / side-by-side diff renderer for `diff-protocol` values and unified text, with word-level highlighting. H1c contract.

@@ -2643,6 +2643,23 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 
 ---
 
+## Short form: `with-solution` (0.9.0)
+
+**Built (2026-12-26)**, [optimize-protocol#32](https://github.com/egao1980/optimize-protocol/issues/32).
+
+```lisp
+(with-solution (((x :lower 0) (y :lower 0) (z :lower 0)) total)
+    (:constraints '((<= (+ (* 2 x) y) 8)
+                    (<= (+ y z) 7))
+     :objective '(:maximize (+ x (* 4 y) (* 3 z))))
+  (list x y z total))   ; => (1/2 7 0 57/2)
+```
+
+- `(with-solution (variables [objective-value [solution]]) (&key constraints objective backend) body…)`. Names are bound as given; bounds and kinds are evaluated, and the keys are ordinary arguments of `make-problem` and `solve`, so there is no second grammar.
+- A variable without `:lower` is free, as in `make-problem`.
+- `:optimal` and `:feasible` answers are bound. Any other status signals `optimize-no-values` (`optimize-no-values-solution`), with the restart `use-value`: another problem. `solve` still returns statuses as values.
+- The other keys (levels, violation, budget, seed and so on) stay with `make-problem` and `solve`.
+
 ## With the rest of the logic family
 
 - **Rules with constraints inside** are their own protocol on top of this one and logic-protocol: [constraint-logic](constraint-logic.md) (decided 2026-12-24). It needs projection and entailment from here (OP7).
