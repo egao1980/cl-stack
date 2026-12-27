@@ -14,7 +14,8 @@ without it the report has no queue or work-stream sections.
 
 Only public repositories are written to data/: items of any other repository
 are dropped before anything is saved. A snapshot is committed with its report,
-so `render` reproduces the report without GitHub.
+so `render` reproduces the report without GitHub. The charts are drawn by
+canvas-backend-svg: `render` runs charts.lisp through `cl-repo run`.
 """
 import argparse
 import collections
@@ -22,6 +23,7 @@ import datetime as dt
 import html
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import time
@@ -30,6 +32,7 @@ OWNER = "egao1980"
 UPSTREAM_SINCE = "2026-11-01"   # the cl-stack era of upstream work
 WEEKS = 8                       # weekly activity window
 STREAM_DAYS = 14                # a lane is a current work stream if it got items this recently
+STREAMS = 18                    # work streams in the chart and its table
 SITE = pathlib.Path(__file__).resolve().parent.parent
 
 # ---------------------------------------------------------------- collect
@@ -129,13 +132,25 @@ def summarize_queue(items, day):
 
 
 # ---------------------------------------------------------------- charts
-# Static SVG, one light surface, so a chart reads the same in the light and the
-# dark theme. Colours: categorical slots in fixed order; tiers are one blue
-# ramp (darker = more urgent); "closed without merge" is neutral grey.
 
-INK, INK2, GRID, SURFACE = "#191919", "#666666", "#e4e4e4", "#ffffff"
-BLUE, ORANGE, AQUA, GREY = "#257de0", "#f47230", "#00b894", "#b4b4b4"
-TIER = {"P0": "#0b3c7a", "P1": "#257de0", "P2": "#7fb3ee", "P3": "#c9def7"}
+
+def draw_charts(day):
+    """Draw the charts of data/D.json with charts.lisp.
+
+    The forms hold no double quotes: cl-repo.cmd on Windows would lose them.
+    """
+    call = (f"(cl-stack-site:draw-charts :{day} :stream-days {STREAM_DAYS} :streams {STREAMS}"
+            f" :upstream-since :{UPSTREAM_SINCE})")
+    subprocess.run([shutil.which("cl-repo") or "cl-repo", "run", "--",
+                    "sbcl", "--non-interactive", "--no-userinit", "--eval", "(require :asdf)",
+                    "--eval", "(asdf:load-system :cl-stack-site)", "--eval", call],
+                   check=True, cwd=SITE)
+
+
+# The process diagram (`flow`): static SVG on one light surface.
+
+INK, INK2, SURFACE = "#191919", "#666666", "#ffffff"
+BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 FONT = "font-family=\"system-ui, -apple-system, 'Segoe UI', sans-serif\""
 
 
@@ -149,88 +164,6 @@ def svg_open(width, height, title, desc):
             f"<title>{esc(title)}</title><desc>{esc(desc)}</desc>",
             f'<rect width="{width}" height="{height}" rx="8" fill="{SURFACE}"/>',
             f'<text x="20" y="30" font-size="16" font-weight="600" fill="{INK}">{esc(title)}</text>']
-
-
-def legend(parts, x, y, entries):
-    for label, colour in entries:
-        parts.append(f'<rect x="{x}" y="{y - 10}" width="12" height="12" rx="2" fill="{colour}"/>')
-        parts.append(f'<text x="{x + 17}" y="{y}" font-size="12" fill="{INK2}">{esc(label)}</text>')
-        x += 30 + 6.6 * len(label)
-
-
-def nice_max(value):
-    """-> (axis maximum, tick step): five or fewer steps of 1, 2 or 5 times a power of ten."""
-    step = min(m * 10 ** e for e in range(7) for m in (1, 2, 5) if m * 10 ** e * 5 >= value)
-    top = step
-    while top < value:
-        top += step
-    return top, step
-
-
-def hbar_chart(title, desc, rows, series, label_width=170, width=760):
-    """rows: [(label, {series: n})]; series: [(key, legend label, colour)]. Stacked horizontal bars."""
-    bar, gap, top, left = 18, 10, 78, 20 + label_width
-    plot = width - left - 70
-    height = top + len(rows) * (bar + gap) + 34
-    total_max = max((sum(v.get(k, 0) for k, _, _ in series) for _, v in rows), default=1) or 1
-    axis_max, step = nice_max(total_max)
-    p = svg_open(width, height, title, desc)
-    legend(p, 20, 54, [(lab, col) for _, lab, col in series])
-    tick = 0
-    while tick <= axis_max:
-        x = left + plot * tick / axis_max
-        p.append(f'<line x1="{x:.1f}" y1="{top - 6}" x2="{x:.1f}" y2="{height - 30}" stroke="{GRID}"/>')
-        p.append(f'<text x="{x:.1f}" y="{height - 14}" font-size="11" fill="{INK2}" text-anchor="middle">{tick}</text>')
-        tick += step
-    for n, (label, values) in enumerate(rows):
-        y = top + n * (bar + gap)
-        p.append(f'<text x="{left - 10}" y="{y + 13}" font-size="12" fill="{INK}" text-anchor="end">{esc(label)}</text>')
-        x = left
-        total = 0
-        for key, lab, colour in series:
-            value = values.get(key, 0)
-            if not value:
-                continue
-            w = plot * value / axis_max
-            total += value
-            p.append(f'<rect x="{x:.1f}" y="{y}" width="{max(w - 2, 1):.1f}" height="{bar}" rx="3" fill="{colour}">'
-                     f"<title>{esc(label)}: {value} {esc(lab)}</title></rect>")
-            x += w
-        p.append(f'<text x="{x + 5:.1f}" y="{y + 13}" font-size="12" fill="{INK}">{total}</text>')
-    p.append("</svg>")
-    return "\n".join(p)
-
-
-def column_chart(title, desc, labels, series, width=760, height=340, note=None):
-    """series: [(legend label, colour, [values])]. Grouped columns, one group per label."""
-    top, left, bottom = 78, 52, 46
-    plot_w, plot_h = width - left - 20, height - top - bottom
-    axis_max, step = nice_max(max((max(vals) for _, _, vals in series), default=1) or 1)
-    p = svg_open(width, height, title, desc)
-    legend(p, 20, 54, [(lab, col) for lab, col, _ in series])
-    tick = 0
-    while tick <= axis_max:
-        y = top + plot_h - plot_h * tick / axis_max
-        p.append(f'<line x1="{left}" y1="{y:.1f}" x2="{width - 20}" y2="{y:.1f}" stroke="{GRID}"/>')
-        p.append(f'<text x="{left - 8}" y="{y + 4:.1f}" font-size="11" fill="{INK2}" text-anchor="end">{tick}</text>')
-        tick += step
-    group = plot_w / len(labels)
-    col = min(26, (group - 14) / len(series))
-    for g, label in enumerate(labels):
-        x0 = left + g * group + (group - col * len(series)) / 2
-        for s, (lab, colour, vals) in enumerate(series):
-            h = plot_h * vals[g] / axis_max
-            x, y = x0 + s * col, top + plot_h - h
-            p.append(f'<rect x="{x + 1:.1f}" y="{y:.1f}" width="{col - 2:.1f}" height="{max(h, 0.5):.1f}" rx="3" '
-                     f'fill="{colour}"><title>{esc(label)}: {vals[g]} {esc(lab)}</title></rect>')
-            p.append(f'<text x="{x + col / 2:.1f}" y="{y - 4:.1f}" font-size="10" fill="{INK2}" '
-                     f'text-anchor="middle">{vals[g]}</text>')
-        p.append(f'<text x="{left + g * group + group / 2:.1f}" y="{height - bottom + 18}" font-size="11" '
-                 f'fill="{INK}" text-anchor="middle">{esc(label)}</text>')
-    if note:
-        p.append(f'<text x="{width - 20}" y="{height - 8}" font-size="11" fill="{INK2}" text-anchor="end">{esc(note)}</text>')
-    p.append("</svg>")
-    return "\n".join(p)
 
 
 def flow_chart():
@@ -294,11 +227,9 @@ def short_week(iso):
 
 def render(day):
     snap = json.loads((SITE / "data" / f"{day}.json").read_text(encoding="utf-8"))
-    images = SITE / "static" / "images" / "progress"
-    images.mkdir(parents=True, exist_ok=True)
+    draw_charts(day)
 
-    def save(name, svg):
-        (images / f"{day}-{name}.svg").write_text(svg + "\n", encoding="utf-8", newline="\n")
+    def chart(name):
         return f"images/progress/{day}-{name}.svg"
 
     weekly = snap["weekly"]
@@ -334,15 +265,7 @@ def render(day):
 
     add("## Weekly activity")
     add("")
-    path = save("weekly", column_chart(
-        "Weekly activity, public repositories",
-        "Pull requests merged, issues opened and issues closed per week.",
-        [short_week(w["week"]) + ("*" if w["partial"] else "") for w in weekly],
-        [("PRs merged", BLUE, [w["prs_merged"] for w in weekly]),
-         ("issues opened", ORANGE, [w["issues_opened"] for w in weekly]),
-         ("issues closed", AQUA, [w["issues_closed"] for w in weekly])],
-        note="* week not finished" if any(w["partial"] for w in weekly) else None))
-    add(f"![Weekly activity: PRs merged, issues opened and closed]({path})")
+    add(f"![Weekly activity: PRs merged, issues opened and closed]({chart('weekly')})")
     add("")
     add("| Week of | PRs merged | Issues opened | Issues closed |")
     add("|---|---:|---:|---:|")
@@ -352,19 +275,14 @@ def render(day):
 
     queue = snap.get("queue")
     if queue:
-        status_series = [("done", "done", BLUE), ("claimed", "in progress", ORANGE), ("ready", "ready", AQUA)]
         add("## Work streams")
         add("")
         add(f"A work stream is a lane: one agent session working queue items on one topic. "
             f"These lanes took items in the last {STREAM_DAYS} days.")
         add("")
-        streams = queue["streams"][:18]
+        streams = queue["streams"][:STREAMS]
         if streams:
-            path = save("streams", hbar_chart(
-                f"Work streams, last {STREAM_DAYS} days",
-                "Queue items per lane: done, in progress, ready.",
-                [(s["lane"], s) for s in streams], status_series))
-            add(f"![Work streams: queue items per lane by status]({path})")
+            add(f"![Work streams: queue items per lane by status]({chart('streams')})")
             add("")
             add("| Lane | Repos | Done | In progress | Ready | Last item |")
             add("|---|---:|---:|---:|---:|---|")
@@ -379,12 +297,7 @@ def render(day):
             add("")
         add("## Backlog")
         add("")
-        kinds = sorted(queue["backlog"].items(), key=lambda kv: -sum(kv[1].values()))
-        path = save("backlog", hbar_chart(
-            "Open queue items by kind and tier",
-            "Open items per kind, split by priority tier P0 (most urgent) to P3.",
-            kinds, [(t, t, TIER[t]) for t in ("P0", "P1", "P2", "P3")], label_width=90))
-        add(f"![Open queue items by kind and priority tier]({path})")
+        add(f"![Open queue items by kind and priority tier]({chart('backlog')})")
         add("")
         add("| Track | Done | In progress | Ready |")
         add("|---|---:|---:|---:|")
@@ -394,16 +307,7 @@ def render(day):
 
     add("## Upstream pull requests")
     add("")
-    per_repo = collections.defaultdict(collections.Counter)
-    for p in prs:
-        per_repo[p["repo"]][p["state"]] += 1
-    rows = sorted(per_repo.items(), key=lambda kv: (-sum(kv[1].values()), kv[0].lower()))
-    path = save("upstream", hbar_chart(
-        f"Upstream pull requests since {UPSTREAM_SINCE}",
-        "Pull requests to third-party projects, per project: merged, open, closed without merge.",
-        rows, [("merged", "merged", BLUE), ("open", "open", ORANGE), ("closed", "closed, not merged", GREY)],
-        label_width=200))
-    add(f"![Upstream pull requests per project by state]({path})")
+    add(f"![Upstream pull requests per project by state]({chart('upstream')})")
     add("")
     if open_prs:
         add("Waiting for a maintainer, oldest first:")
