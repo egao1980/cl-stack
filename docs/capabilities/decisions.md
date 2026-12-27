@@ -1,6 +1,6 @@
 # Decisions: typed questions, probabilities back
 
-**Status (2026-12-27):** published. `decision-protocol` 0.3.0, `decision-backend-http` 0.3.0, `eval-protocol` 0.4.0.
+**Status (2026-12-27):** published. `decision-protocol` 0.3.0, `decision-backend-http` 0.3.1, `eval-protocol` 0.4.0.
 
 A decision model scores a fixed set of answers and returns a probability for each. It writes no text. `decision-protocol` is the API; rules that must hold go into [policy-protocol](logic.md), which can use the probabilities.
 
@@ -20,7 +20,7 @@ A decision model scores a fixed set of answers and returns a probability for eac
                  :criteria (:refund "Send the money back" :nothing "No action")))))
 ```
 
-Run live on 2026-12-27: Gemini, Jev (with images and boxes), llama.cpp. OpenAI has been tested with canned replies only.
+Run live on 2026-12-27: Gemini, OpenAI, Jev (with images and boxes), llama.cpp. Keys in a `.env` file: call `cl-stack-config:load-dotenv` first.
 
 ## Before you act on a probability
 
