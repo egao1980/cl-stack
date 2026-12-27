@@ -111,14 +111,14 @@ Light or dark stays the view's: it reports the view fact `theme`, and picks the 
 
 | Slice | What | Depends on |
 |-------|------|------------|
-| T1 | `theme-protocol` 0.1.0: the move, the table, the text rules' vectors | — |
-| T2 | `canvas-protocol` 0.22.0 on it. Its users change nothing; `canvas.css`, charts and goldens stay as they are | T1 |
+| T1 (built) | `theme-protocol` 0.1.0: the move, the table, the text rules' vectors | — |
+| T2 (built) | `canvas-protocol` 0.22.0 on it. Its users change nothing; `canvas.css`, charts and goldens stay as they are | T1 |
 | T3 | `ui-backend-rendered` reads the shared table; its `widget-theme` works out `:selected` and calls the shared one | T1, T2 |
-| T4 | the facts of canvas-protocol#73 | T1 |
-| T5 | ui-wire carries the theme | T1 |
+| T4 | the facts of canvas-protocol#73 ([theme-protocol#1](https://github.com/egao1980/theme-protocol/issues/1)) | T1 |
+| T5 | ui-wire carries the theme ([ui-wire#45](https://github.com/egao1980/ui-wire/issues/45)) | T1 |
 | T6 | `:theme` for ui-backend-webview ([#46](https://github.com/egao1980/ui-backend-webview/issues/46)) | T2 |
-| T7 | ui-flutter: theme document, vectors, table | T5 |
-| T8 | ui-backend-tui: the theme's colours as a terminal has them | T1 |
+| T7 | ui-flutter: theme document, vectors, table ([ui-flutter#43](https://github.com/egao1980/ui-flutter/issues/43)) | T5 |
+| T8 | ui-backend-tui: the theme's colours as a terminal has them ([ui-backend-tui#35](https://github.com/egao1980/ui-backend-tui/issues/35)) | T1 |
 
 ## Decisions (owner, 2026-12-27)
 
