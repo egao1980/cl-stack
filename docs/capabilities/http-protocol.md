@@ -467,7 +467,12 @@ For server backends on the stack's own sockets (http-server-protocol#49). Binary
 - Log: request, response, retry at debug; a failed request at warn.
 - Never recorded: headers, userinfo, path, query, condition text.
 - `*http-telemetry*` NIL: neither. An exporter over http-protocol binds it (telemetry-backend-otlp 0.4.2).
-- Not yet: the `traceparent` header.
+
+### 0.16.0: trace context, redaction (http-protocol#135, cl-stack#1357)
+
+- `:trace-context` on a client and on a request: NIL (default) sends nothing, T sends `traceparent` and `tracestate` to every host, a list of host names to those only. `:trace-baggage`: only the keys the caller names, only where `:trace-context` allows.
+- On a redirect to another origin the headers go, like `Authorization`. A backend says so with `backend-drops-trace-context-p` (async 0.10.0, dexador 0.4.0). With another one it is an `unsupported-operation` error unless `:max-redirects` is 0.
+- `protect-headers` and `redact-headers` take the secret names from [redaction-protocol](redaction.md). `secret-header-name-p` and its list are gone.
 
 ---
 

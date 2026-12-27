@@ -1,7 +1,7 @@
 # telemetry-protocol
 
 **Issues:** [telemetry-protocol#4](https://github.com/egao1980/telemetry-protocol/issues/4) (random ids, fixed in 0.2.1) · [telemetry-protocol#5](https://github.com/egao1980/telemetry-protocol/issues/5) (Prometheus exposition) · [telemetry-protocol#8](https://github.com/egao1980/telemetry-protocol/issues/8) (scoped attributes, 0.5.0) · epic [#587](https://github.com/egao1980/cl-stack/issues/587)  
-**Status:** **published**. `telemetry-protocol` OCI **0.8.0** has scoped attributes, W3C trace context, text redaction, traces, instruments, Prometheus text exposition and a thread-safe id fallback. `telemetry-backend-otlp` is at **0.4.0**.
+**Status:** **published**. `telemetry-protocol` OCI **0.9.0** has scoped attributes, W3C trace context, text redaction, traces, instruments, Prometheus text exposition and a thread-safe id fallback. `telemetry-backend-otlp` is at **0.4.0**.
 
 `telemetry-protocol` provides traces, spans and metric instruments for libraries and applications. Libraries call `with-span` and `record` unconditionally, and the default backend does nothing. Logs stay in [log-protocol](logging.md). To correlate them, put `current-trace-id` and `current-span-id` into `log-protocol:with-context`.
 
@@ -89,7 +89,6 @@ noop-telemetry-backend · recording-telemetry-backend   ; in tree
 Fixes from the 2026-12-17 review ([#19](https://github.com/egao1980/telemetry-protocol/issues/19), [#20](https://github.com/egao1980/telemetry-protocol/issues/20), [#21](https://github.com/egao1980/telemetry-protocol/issues/21)).
 
 ```lisp
-*default-redaction-patterns*   ; password passwd secret authorization api-key token cookie set-cookie credential
 ;; provider initargs / accessors (OTel SDK defaults)
 :attribute-count-limit         tracer-provider-attribute-count-limit          ; 128
 :attribute-value-length-limit  tracer-provider-attribute-value-length-limit   ; NIL
@@ -97,7 +96,7 @@ Fixes from the 2026-12-17 review ([#19](https://github.com/egao1980/telemetry-pr
 (make-aggregating-telemetry-backend &key series-limit)  backend-series-limit  ; *default-series-limit* 2000
 ```
 
-- Every stored attribute (start, end, set, event, `record`) is redacted, truncated and count-limited the same way. Keys match with camelCase split (`apiKey`, `accessToken`).
+- Every stored attribute (start, end, set, event, `record`) is redacted, truncated and count-limited the same way. The rules are redaction-protocol's ([redaction.md](redaction.md)). 0.9.0: values are searched too, in strings, lists and vectors; a `…tokens` key stays only with a number.
 - Past the series limit, points go to one `otel_metric_overflow="true"` series per instrument.
 - A histogram attribute `le` is exported as `exported_le`; empty label names are dropped.
 - `telemetry-unix-nano` reads `datetime-protocol:now` once (sub-second on SBCL), so timestamps do not go back.
@@ -111,7 +110,7 @@ Fixes from the 2026-12-17 review ([#19](https://github.com/egao1980/telemetry-pr
 (defvar *record-exception-messages* t)   ; NIL: with-span stores the exception type only
 ```
 
-- 0.7.0: a value may be on the next line, in a YAML block, a folded header, a PEM block or JSON inside JSON; the password in `scheme://user:password@host` goes too. When the end of a value is in doubt, more is redacted: `password=a,b` to the end of the line. Not found: `--password p1`, a printed plist, XML.
+- 0.7.0: a value may be on the next line, in a YAML block, a folded header, a PEM block or JSON inside JSON; the password in `scheme://user:password@host` goes too. When the end of a value is in doubt, more is redacted: `password=a,b` to the end of the line. 0.9.0: also `--password p1`, printed Lisp and XML (telemetry-protocol#33).
 - 0.7.0: `record-span-exception` passes the message through `redact-text` with the policy in force.
 - `redact-attributes` works on keys; `redact-text` is for a value that is itself a document, such as a prompt. It finds a secret by the key before it, not a bare one in running text.
 - Bind `*record-exception-messages*` to NIL where an error text may repeat user input. LLM providers do this.
@@ -126,7 +125,7 @@ Fixes from the 2026-12-17 review ([#19](https://github.com/egao1980/telemetry-pr
 - **Baggage** can be private and receivers pass it on: only what the caller names in `:baggage` is sent, secret keys never. Received baggage is used for nothing.
 - A backend that keeps no spans (`records-spans-p` NIL: noop, aggregating) sends the context it got, or nothing.
 - Tests: the W3C trace-context suite at strict level 2, the examples of the baggage specification. Demo: `cl-stack-demos/harness/trace-propagation`.
-- Not there yet: the HTTP client and server, MCP and cl-stack-code (http-protocol#135, http-server-protocol#150, mcp-protocol#45, cl-stack-code#127).
+- The HTTP client and server do it when told to: `:trace-context` (http-protocol 0.16.0) and `:trust-trace-context` (http-server-protocol 0.17.0), both off by default. Not there yet: MCP and cl-stack-code (mcp-protocol#45, cl-stack-code#127).
 
 ### Conditions
 
