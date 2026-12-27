@@ -261,7 +261,7 @@
   ("task-backend-sql" "0.3.1")
   ("memory-protocol" "0.1.1")
   ("decision-protocol" "0.3.0")
-  ("decision-backend-http" "0.3.0")
+  ("decision-backend-http" "0.3.1")
   ("compute-protocol" "0.7.0")
   ("compute-backend-podman" "0.4.1")
   ("agent-runtime-protocol" "0.1.1")
