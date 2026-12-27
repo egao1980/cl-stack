@@ -968,11 +968,45 @@ Each invariant is shown to be able to fail: `*faults*` names a rule to break and
 | Replay on ui-protocol 0.24.0: 460 fresh traces of `ui-views-model` | conform |
 | Replay on ui-wire 0.9.0: 1,000 fresh traces of `ui-wire-model` as built | conform |
 | The suite on ui-protocol 0.25.0 and ui-wire 0.10.0 | 47 tests pass, none skipped |
-| Replay on ui-wire 0.9.0: traces of the contract where a view lost its first frame | diverge ([ui-wire#29](https://github.com/egao1980/ui-wire/issues/29)) |
 
 A simulation proves nothing about the runs it did not take; a bounded check proves nothing past its steps. No check of `UiWireTest` was exhaustive.
 
-The one divergence was in ui-wire up to 0.10.0: a returning view that said no commit and had acknowledged none got ops from the last frame the run sent, not the tree. ui-wire 0.11.0 gives the tree: 200 of 200 fresh traces of the contract conform. The traces that ui-spec 0.2.0 froze from the old rule diverge there now, so two of its tests fail with ui-wire 0.11.0 ([ui-spec#12](https://github.com/egao1980/ui-spec/issues/12)).
+The one divergence was in ui-wire up to 0.10.0 ([ui-wire#29](https://github.com/egao1980/ui-wire/issues/29)): a returning view that said no commit and had acknowledged none got ops from the last frame the run sent, not the tree. ui-wire 0.11.0 gives the tree. ui-spec 0.3.0 has the old rule as one more fault that must diverge, and freezes and simulates the wire from the contract alone.
+
+### UM: drops (ui-spec 0.3.0)
+
+ui-spec 0.3.0 (2026-12-27) needs ui-wire 0.11.0 and adds **`ui-spec.drops:ui-drops-model`** ([ui-spec#10](https://github.com/egao1980/ui-spec/issues/10)): who may drop what where, as in [Drops: the source, and a dropped text](#drops-the-source-and-a-dropped-text-0230). Two cards and a bin that can be dragged itself; view 1 is shown everything and may drop on the desk only, view 2 is shown the desk and may drop anywhere; the display and an agent drop too. The program has a rule about drops, or none. At most four drops and six commits, a history of two.
+
+| Invariant | No drop is applied | The fault that breaks it |
+|-----------|--------------------|--------------------------|
+| `rules-need-a-source` | that names no source, where the program has a rule about drops | `:unnamed-passes` |
+| `source-drags-the-payload` | whose source drags something else, where the program has such a rule | `:other-source-passes` |
+| `locked-stays` | that the program's rule refuses for its source as it is when the drop lands | `:rules-when-made` |
+| `not-on-itself` | of a node named as the source on itself | `:dropped-on-itself` |
+| `source-is-mounted` | from a node that is gone, or from the one in its place | `:follows-a-remount` |
+| `source-was-sent` | from a node the view was never sent | `:foreign-source` |
+| `target-is-shown` | on a node outside the view's tree | `:outside-target` |
+| `access-when-it-lands` | that the view may not do when the drop lands | `:access-when-made` |
+| `kept-commits-only` | made on a commit the run no longer keeps | `:old-drop-applied` |
+
+The model has what is built, also where the contract is open or silent. It decides none of these:
+
+- A drop that names no source is applied where the program has no rule about drops ([ui-protocol#112](https://github.com/egao1980/ui-protocol/issues/112)); a view gets a node dropped on itself that way.
+- A source that is switched off can be dropped unless a rule of the program refuses it.
+- A handle that a view guessed while it was away, of a node its next frame shows, is not told from one it knows.
+
+`make-drops-driver` replays the traces on ui-protocol, `make-wire-drops-driver` through ui-wire. A view behind a wire cannot name a node it does not show; such a step ends the replay with `not-on-the-wire`.
+
+| Check (Windows, SBCL 2.6.11, quint 0.35.1) | Result |
+|-------|--------|
+| Simulation, `UiDropsTest`, all invariants, two steps, 20,000 runs of 20 steps each | no violation found |
+| Apalache 0.62.4, `UiDropsTest`, all invariants | no violation to 4 steps (4 minutes) |
+| Replay on ui-protocol 0.26.0: 800 fresh traces | conform |
+| The same 800 through ui-wire 0.11.0 | 742 conform to the end, 58 conform up to a step a wire cannot say |
+| The nine faults | each breaks its invariant and diverges on ui-protocol; eight diverge on ui-wire, `:foreign-source` cannot be said there |
+| The suite on ui-protocol 0.26.0 and ui-wire 0.11.0 | 55 tests pass, none skipped |
+
+No divergence was found. A headless view cannot name the source of a drop ([ui-protocol#122](https://github.com/egao1980/ui-protocol/issues/122)); the driver sends those events itself. Left out: positions and keys, files and texts dropped on a window, resends, secrets.
 
 ### UR contract
 
