@@ -1551,7 +1551,7 @@ Decided by the UN contract where the proposals left it open, or against them whe
 
 - **ui-backend-webview** answers true for every class, so the fourteen canvas-first nodes show as canvas HTML at once. To add: their events in the page script (`range`, the switch, radios, the split divider, links), the extension props (`title`, `aria-busy`, `aria-readonly`, the description), `popover` and the context menu, HTML drag and drop, the collection-based nodes as real lists (until then they are the stacks they inherit from), and view-owned values through `backend-view-restoration`.
 - **ui-backend-iup** answers false for an unknown class, so each new node is `ui-unsupported-node` with `use-placeholder` until mapped. Natural mappings: `slider` `IupVal`, `progress` `IupProgressBar`, `switch` `IupToggle`, `radio-group` `IupRadio`, `link` `IupLink`, `image` and `icon` a `label` with `IMAGE`, `separator` a separator label, `scroll` `IupScrollBox`, `split` `IupSplit`, `listbox` `IupList`, `tree` `IupTree`, `combobox` `IupList` with `EDITBOX`, `:tooltip` `TIP`. It may keep `popover` unsupported.
-- **ui-backend-tui**: text forms for all but `image` and `icon`, which it may declare unsupported (the placeholder shows the alt text); a `split` is two cell ranges; drag and drop cannot be delivered by a terminal and stays an agent action.
+- **ui-backend-tui**: text forms for all but `image` and `icon`, which it may declare unsupported (the placeholder shows the alt text); a `split` is two cell ranges; drag and drop cannot be delivered by a terminal and stays an agent action. Built in 0.5.0, `image` and `icon` too: [The wider vocabulary in a terminal](#the-wider-vocabulary-in-a-terminal).
 - Any backend: an unknown extension prop in `backend-set` is ignored, not an error. Support for the anchored and dragging props is stated in `backend-capabilities`: `:tooltip`, `:context-menu`, `:popover`, `:drag-and-drop`.
 
 **What UY (layout constraints, [cl-stack#1134](https://github.com/egao1980/cl-stack/issues/1134)) may assume.**
@@ -4684,6 +4684,24 @@ None of these blocks 0.1.0.
 - **No CI test leg ran**: CI tests were disabled when it landed. Linux, macOS, CCL, ECL and ABCL were never run, and neither was any real console (a Linux or macOS terminal, Windows Terminal or conhost through tui-backend-tty): [ui-backend-tui#4](https://github.com/egao1980/ui-backend-tui/issues/4).
 - Choices of the implementation no test covers: nested menus open beside their row; `Page p/n` shows only above one page; a field in a horizontal row asks for its text plus one cell; a mouse press also focuses a focusable target; a key with text but no chord name (non-ASCII) is judged as `(:key text)`, so it still reaches the focused field; a shortcut `canvas:key-chord` rejects is not bound.
 - Found after the seal: a `text` in a horizontal row took the row, so a button after it got one cell ([ui-backend-tui#2](https://github.com/egao1980/ui-backend-tui/issues/2), fixed in 0.4.0); a timer that re-arms itself with 0 seconds on the real clock never let the loop go ([ui-backend-tui#3](https://github.com/egao1980/ui-backend-tui/issues/3), reproduced and fixed in 0.4.0); `key-chord` and `parse-sort` gaps ([canvas-protocol#36](https://github.com/egao1980/canvas-protocol/issues/36)).
+
+### The wider vocabulary in a terminal
+
+`ui-backend-tui` **0.5.0** ([ui-backend-tui#6](https://github.com/egao1980/ui-backend-tui/issues/6)) draws every node, prop and event of the [UN contract](#un-contract) and works it from the keyboard; 0.5.1 takes a key typed right after Tab ([#21](https://github.com/egao1980/ui-backend-tui/issues/21)). The table of forms and keys is in the [README](https://github.com/egao1980/ui-backend-tui#the-wider-vocabulary) of the repo. `backend-supports-p` is true for all twenty classes, `image` (`▢` and the alt text) and `icon` (its label) among them.
+
+- **Capabilities:** `:tooltip`, `:context-menu` and `:popover` are `T`, `:drag-and-drop` is `NIL`: no key or mouse gesture drags a node. An agent's `:drop` works. A program offers people a menu or a button instead.
+- **Rows.** The cursor of a listbox, a tree or a table is not the selection: arrows, Home and End move it, Space chooses, Enter activates. With `:multiple`, Shift+arrow extends and Ctrl+a takes every row that is loaded and enabled. ArrowRight and ArrowLeft open and close a branch. Moving past the edge of a windowed list sends `:range`, and the cursor goes to the new row when it is there. A selection that the event rules refuse is put back.
+- **A table** with a `:selection-mode` has a column for `✓`, Space chooses and `s` sorts. With `:none` it keeps Space for the sort, as in 0.1.0.
+- **Popovers and the list of a combobox** float over the flow, below their anchor or above it, and stay on the screen. The focus goes into a popover and may leave it. Escape closes the list first, then the popover, then the dialog.
+- **Context menus** open with Shift+F10, F8 or the right button; `:open` has the key path of the node, for a row without a menu of its own that of its list. A press elsewhere closes the menu and does nothing else.
+- **`:dismiss`:** a left press outside a popover or dialog with `:any` sends `:close` and then goes on; a press on the anchor is not outside. `:none` takes Escape away too.
+- **The status row** shows the tooltip of the row or node with the focus, else the address of a focused link. The backend opens no address itself.
+- **Notes:** `:error`, `:description` and `:busy` are lines below the node. Before 0.5.0 a field did not show the first two.
+- **Room:** a `scroll` pane takes at most half the content rows and scrolls the focus into view; nothing scrolls sideways. The divider of a `split` moves by 5%.
+- **Secrets:** below a secret node the value of a slider, a switch, a progress bar or a radio group, the chosen rows, their number and the address of a link are neither on the screen nor in a capture.
+- **Rules:** new facts `:mode`, `:light`, `:firm` and `:anchor`, the table `:mode-binding` for keys that change with what a node does, the derived `:dismissed`, and one rule of rank 22 for Escape on a popover.
+
+Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.22.0: 329 tests, with `vocabulary` and `selection` among the gallery probes. No CI test leg, no other Lisp, no other OS and no real console ([ui-backend-tui#4](https://github.com/egao1980/ui-backend-tui/issues/4)).
 
 ### U6 contract decisions
 
