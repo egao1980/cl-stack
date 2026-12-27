@@ -1516,7 +1516,7 @@ Status (O7, O9) is the model's, as plain props: `:required`, `:read-only`, `:err
 
 - Standing fact `(:drag H)`. Assumed for a drop whose source is known: `(:drop ID SOURCE-H POSITION)`. The default rule refuses a drop of a node on itself with reason `:drop`, rank 45; a program adds its own (what may be dropped where).
 - Agent: the action `:drop`, `(ui-act target :drop :value (source-path position &optional key))`. The run reads the payload from the source's `:drag`. A source that is not mounted or has no `:drag`: `ui-not-actionable` with reason `:not-draggable`.
-- Its offline default is `:queue`. The keyboard path is declared commands (UC).
+- Its offline default is `:queue`. The keyboard path is declared commands (UC), and since 2026-12-27 also [the keys every backend has for it](#drag-and-drop-without-a-pointer).
 
 **Pickers (O6)** are no nodes: time, date range, colour, rating, tags and one-time codes are chosen from an argument's schema by `ui-protocol/forms` (UF), which is not built yet. UN adds nothing for them.
 
@@ -1723,6 +1723,73 @@ Demo: section 7 of [`harness/ui-vocabulary`](https://github.com/egao1980/cl-stac
 - The text comes from another program and is untrusted. The run passes it as it is, control characters included, to `ui-update` only: in a condition or a log the message is `(:text-dropped :redacted)`. An agent has no action for it.
 - At most `+ui-dropped-text-limit+`, 1,000,000 characters. More is refused whole and never cut: the program gets a `ui-backend-warning`, a view the refusal `:drop-text`. A backend stops reading one character over the limit and dispatches what it has.
 - Offline default: `:drop`.
+### Drag and drop without a pointer
+
+The pattern for every backend that shows `:drag` and `:on-drop` ([ui-flutter#30](https://github.com/egao1980/ui-flutter/issues/30), 2026-12-27). First built in `ui-flutter` 0.10.0. Before it, each backend told programs to offer a command that does the same, which is still good and no longer the only way.
+
+**In short.** A person picks a node up with `Mod+x`, goes through the places that take it with Tab and the arrows, and puts it down with Enter. Escape lets go. The run gets the event a pointer would have caused, `:drop` with `payload position key` and its source, and judges it by the same rules.
+
+**Where the keys come from.** The ARIA Authoring Practices have no pattern for drag and drop, and `aria-grabbed` and `aria-dropeffect` are deprecated since ARIA 1.1. Tab from target to target, arrows from place to place and a live region are React Aria's; arrows, Enter or Space and Escape are Primer's too. Both start with Enter, which here activates a row, a button or a link. So the start is the chord for *cut*, which means "take this away from here" in file managers and spreadsheets, and which no list or tree uses.
+
+| Key | When | Does |
+| --- | --- | --- |
+| `Mod+x` | the focus is on a node with `:drag`, or in one | picks the nearest such node up |
+| Enter, Space | the focus is on a node with `:drag` that has no action of its own | the same |
+| Tab, Shift+Tab | holding | the next or previous target, at its first place; from the last to the first. With one target nothing changes |
+| ArrowDown, ArrowRight | holding | the next place of this target |
+| ArrowUp, ArrowLeft | holding | the previous place |
+| Home, End | holding | the first or last place of this target |
+| Enter, Space, `Mod+v` | holding | puts it down |
+| Escape | holding | lets go; nothing is sent |
+
+- `Mod` is Command on Apple systems and Ctrl elsewhere, as in a chord. No key needs Insert, Caps Lock, a function key or a key pad, and a terminal reports all of them.
+- **What goes first.** In a text field `Mod+x` cuts text. A program's own shortcut on `Mod+x` goes before this one; Enter, Space and the action below still pick up.
+- **Selection stays as it is.** Arrows, Space, Enter, Shift and `Mod+a` keep their meaning in a list or tree until something is held. While something is held, every key is the drag's: one that is not in the table does nothing.
+- **What can take the focus.** A node with `:drag` that has nothing inside for the focus gets it itself. A row of a listbox or a tree uses the row's own. A node whose only stop is a text field gets one of its own too.
+
+**The places.**
+
+- A *target* is a node with `:on-drop` that is shown, enabled and not `:block` while the link is away, and that is not the node held. With a modal surface open, only targets inside it count. They come in tree order. A `window` is none: its `:on-drop` is for files.
+- The places of a target, in order: on the target itself; then, for each child, before it and on it; then after the last child. "After" a child and "before" the next is one gap, and the event says `:before`. On the held node itself is no place.
+- A row that a lazy list has not built is a place too. The view scrolls it into sight.
+- **The first place** is the gap after the held node, when its parent is a target. Else it is the first target, on itself.
+- No target: the view says so, and nothing is held.
+
+**The rules judge it as any drop.**
+
+- The event is `:drop` with the held node as its source: `*ui-drop-source*` for the display's own, `:source` in a view's event.
+- What a rule refuses is refused here too. The view then says that it was not put down, with the text of the refusal where it has one. It must not say "put down" before it knows. Away from the run it says that the drop waits for the link.
+- A view cannot ask beforehand whether a rule would refuse a place ([ui-protocol#116](https://github.com/egao1980/ui-protocol/issues/116)). It therefore offers such a place, as a pointer does. A backend that can ask leaves it out.
+
+**What is said.** One live region has the state, and the same words are on the screen. The place has a mark, the one of a pointer.
+
+| State | Words |
+| --- | --- |
+| the node has the focus | its description ends with "Can be moved: Ctrl+X picks it up." |
+| picked up | "Holding NAME. PLACE. Tab and arrow keys move, Enter puts it down, Escape lets go." |
+| moved | "PLACE." |
+| put down, and no answer yet | "Putting NAME down PLACE.", on the screen only |
+| put down, and the run took it | "NAME was put down PLACE." |
+| refused | "NAME was not put down: TEXT" |
+| away | "NAME will be put down PLACE when the link returns." |
+| Escape, a press of the pointer, the focus taken away | "Let go of NAME." |
+| the held node is gone | "NAME is gone." |
+| no target | "Nothing here takes NAME." |
+
+- PLACE is "on NAME", "before NAME" or "after NAME", and "in TARGET" when the target has a name.
+- NAME is the node's `:a11y :label`, else its label, title, text or alt, else the name of the first node in it that has one, else "an item". What a person typed is no name. A target is called by its own name only, else "the group".
+- **Of a node at or below a secret one only its `:a11y :label` is said**, else "an item". A payload is never said or shown.
+- **An assistive technology needs no keys.** The node has the action "pick up" (its press, when it has no other). While something is held, the focused element says the state and offers next and previous place (increment and decrement), put down (press) and let go (dismiss), where the platform has them.
+
+**While something is held.**
+
+- The tree may change. The place stays while its nodes are there. Else it becomes the target itself, else the first target; the view says the new one.
+- After a drop, a refusal or Escape the focus goes back to the node, or to the target when the node is gone. A run that moves the node by building a new one under another path has the focus on the target.
+- A browser takes the focus off an element that is moved in the document, without giving it to another. A view in a page puts it back, unless the person has pressed elsewhere.
+- One node is held at a time in a view, and nothing goes from one view to another.
+
+`backend-capabilities` says `:drag-and-drop` `T` only when both ways are there, except where there is no pointer: a terminal that has the keys says `T`.
+
 ## Composed models and UIs
 
 Decision 22 (user, 2026-12-12): **models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombining apps, local workers and distribution are all the same move: one thing stands in front of others. What follows is a proposal for review. Models first.
@@ -3173,7 +3240,17 @@ Issues: [ui-flutter#8](https://github.com/egao1980/ui-flutter/issues/8), [ui-flu
 
 **The dial.** `connectWebSocket(uri, {protocols, timeout})` of `ui_wire` gives a server `handshakeTimeout`, 10 seconds, from the dial to its answer. Past it the connection is let go, the error is a `TimeoutException`, and an answer that comes later opens nothing. The shell takes it as any dial that failed: a return follows on the schedule, to the same address and as the same view; a first dial goes back to the connect screen, with a pairing code still in its field, since nothing was said. A redirect of the handshake is an error (dart:io followed it before; a browser never does): the hello may hold a credential, and goes to the address that was dialled or nowhere.
 
-Not covered: a server that opens the WebSocket and never answers the hello.
+A server that opens the WebSocket and never answers the hello was not covered then; it is since 0.10.0, below.
+
+### The answer to the hello has a limit (`ui-flutter` 0.10.0)
+
+Issue: [ui-flutter#25](https://github.com/egao1980/ui-flutter/issues/25). A hello may have carried a pairing code or a credential, so the shell never sends it again by itself. After 20 seconds without an answer (`ShellApp(answerLimit:)`) a bar says that the server took the connection and has not answered, with **Keep waiting** and **Go back**.
+
+- Keep waiting waits another 20 seconds on the same connection. A run that answers late is shown, whatever the bar says.
+- Go back closes the connection, forgets the token and shows the connect screen. It says that a code which was sent may be spent, and to ask for a new one if it is refused.
+- A return after a lost link has the limit too: the shell asks and does not decide.
+
+Drag and drop has [keys](#drag-and-drop-without-a-pointer) since 0.10.0 too.
 
 ### Wire 1.2 in the Dart end (`ui-flutter` 0.9.0)
 
@@ -3182,7 +3259,7 @@ Issue: [ui-flutter#28](https://github.com/egao1980/ui-flutter/issues/28). It spe
 - **Classes.** A class the catalog does not have is shown as the nearest of the ancestors the run tells, and by the degrade rule without one. In ui-protocol 0.23.0 `make-instance` of such a class loses `:on-drop`, `:drag` and the other extension props ([ui-protocol#113](https://github.com/egao1980/ui-protocol/issues/113)); `(change-class (ui:stack children :on-drop …) 'tile)` keeps them.
 - **Pictures.** `image` and `icon` load what the welcome declares under their name, and nothing else; an `image` whose source is a URL is not loaded. The URL is asked as it is given, `http` or `https`, with no cookie, token or referrer. No redirect is followed, not even on the same host. 8 MiB and 20 seconds are the limits. What fails, or is no picture, is a box with the `:alt` or the `:label`.
 - **In the page** the browser asks, so its policy must allow it: `(serve-shell endpoint … :asset-origins '("https://assets.example"))` puts the origins into `connect-src`, and the server of the pictures must allow the page's origin (`Access-Control-Allow-Origin`). What is no origin is `asset-origin-error`, restart `continue` leaves it out. The endpoint has no reader of its assets, so they are named twice ([ui-wire#26](https://github.com/egao1980/ui-wire/issues/26)).
-- **Drag and drop.** Every node but the window takes `:drag` and `:on-drop`. A mouse or a pen drags at once, a finger after a long press. The first and the last quarter of a child are `:before` and `:after` it. The event's `source` is the node dragged, and only a drag that began in the same view is taken. There is no way to drag with the keyboard, and files from the desktop are not taken.
+- **Drag and drop.** Every node but the window takes `:drag` and `:on-drop`. A mouse or a pen drags at once, a finger after a long press. The first and the last quarter of a child are `:before` and `:after` it. The event's `source` is the node dragged, and only a drag that began in the same view is taken. Files from the desktop are not taken. Keys for it came with 0.10.0 ([the pattern](#drag-and-drop-without-a-pointer)).
 - **Idle views keep their connection.** It needs ws-backend-websocket-driver 0.13.0: 0.11.0 to 0.12.0 ended a WebSocket that said nothing for 20 seconds, and the shell dialled again. The server now pings, which the browser and Dart answer by themselves.
 - **The suite is ui-wire's.** `packages/ui_wire/test/conformance/` holds ui-wire 0.9.0's protocol, value vectors, view scripts and gallery sessions, with their sums. The golden session functions of ui-flutter (`record-golden-session` and the rest) are gone: `ui-wire/sessions` has them as `record-gallery-session` and so on. What the sections above say of golden sessions is what 0.8.0 had.
 
