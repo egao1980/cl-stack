@@ -25,7 +25,7 @@ They bind themselves on `#+abcl`. On other implementations they load stubs that 
 | [`unicode-backend-icu4j`](https://github.com/egao1980/unicode-backend-icu4j) | **0.1.2** | `unicode-protocol` on ICU4J |
 | [`i18n-backend-icu4j`](https://github.com/egao1980/i18n-backend-icu4j) | **0.1.1** | `i18n-protocol` on ICU4J |
 | [`l10n-backend-icu4j`](https://github.com/egao1980/l10n-backend-icu4j) | **0.1.2** | `l10n-protocol` on ICU4J |
-| [`http-backend-java`](https://github.com/egao1980/http-backend-java) | **0.1.1** | `http-protocol` / `ws-protocol` on `java.net.http` (HTTP/1.1, HTTP/2, WebSocket) |
+| [`http-backend-java`](https://github.com/egao1980/http-backend-java) | **0.1.4** | `http-protocol` / `ws-protocol` on `java.net.http` (HTTP/1.1, HTTP/2, WebSocket) |
 | [`event-backend-nio`](https://github.com/egao1980/event-backend-nio) | **0.1.2** | `event-protocol` on NIO `Selector`. Prefer it over libuv on ABCL. |
 
 ABCL needs a JDK, and CFFI on ABCL needs the JNA jars on `CLASSPATH`. CI setup and the other ABCL pitfalls are in [multi-impl.md](../multi-impl.md#abcl-pitfalls-agents--ci). A gRPC backend on the JVM (`grpc-backend-java`) is planned ([grpc.md](grpc.md)).
@@ -72,7 +72,7 @@ Two backends call Python objects from Lisp. Both take the interpreter and the pa
 | Need | Route |
 |------|-------|
 | Call Python in-process: objects, callbacks, numpy without copies, asyncio | [`python-backend-cffi`](https://github.com/egao1980/python-backend-cffi) 0.6.0. CPython embedded in the Lisp image through CFFI. SBCL, CCL and ECL on x86-64 or arm64, and ABCL (JVM, through JNA); a C compiler only on ECL. See the tables below. |
-| Call Python from any Lisp, or keep Python in its own process | [`python-backend-py4cl2`](https://github.com/egao1980/python-backend-py4cl2) 0.1.0 over [py4cl2](https://github.com/digikar99/py4cl2) 2.10.0. Python runs as a subprocess; values cross as text (large numpy arrays as `.npy` files). `(:py4cl2-python "py4cl2")` in the `.asd`. |
+| Call Python from any Lisp, or keep Python in its own process | [`python-backend-py4cl2`](https://github.com/egao1980/python-backend-py4cl2) 0.1.1 over [py4cl2](https://github.com/digikar99/py4cl2) 2.10.0.1 (a fork that also starts with the bash 3.2 of macOS). Python runs as a subprocess; values cross as text (large numpy arrays as `.npy` files). `(:py4cl2-python "py4cl2")` in the `.asd`. |
 | Install the Python packages a system needs | [`asdf-python`](https://github.com/egao1980/asdf-python) 0.4.2: `(:python-requirements "python" :packages (…))`. Installs at ASDF load into a venv shared across systems (uv or pip). `:python-version "3.14"` or `"3.14t"` picks a uv-managed interpreter. `:lock "pylock.toml"` installs a lock file. Conflicts, version mismatches and concurrent installs are conditions with restarts. |
 | Run a Python script or tool and read its output | [`process-protocol`](process.md) (`uv run …` as a subprocess), with JSON over stdout via `json-protocol` |
 | Drive a live Python session: eval, debugger, inspector, trace | [`repl-backend-python`](https://github.com/egao1980/repl-backend-python) 0.1.1 ([repl.md](repl.md)). Values come back as printed text. Alpha. |

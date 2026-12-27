@@ -1,6 +1,6 @@
 # browser-protocol: headless browser over CDP
 
-**Repo:** [`egao1980/browser-protocol`](https://github.com/egao1980/browser-protocol), version **0.4.0**. 0.4.0 is egao1980/browser-protocol#20 (page options, plist params, promises, exit hook, recording pause; [below](#040-page-options-event-pump-recording-pause)), 0.3.0 is egao1980/browser-protocol#10 (BR1: page recording with sound), and 0.2.0 is #4.
+**Repo:** [`egao1980/browser-protocol`](https://github.com/egao1980/browser-protocol), version **0.5.0**. 0.5.0 adds page tests and diagnostics ([below](#050-page-tests-diagnostics)), 0.4.0 is egao1980/browser-protocol#20 (page options, plist params, promises, exit hook, recording pause; [below](#040-page-options-event-pump-recording-pause)), 0.3.0 is egao1980/browser-protocol#10 (BR1: page recording with sound), and 0.2.0 is #4.
 **Python counterparts:** Playwright (`chromium.launch()`, `page.goto(wait_until=)`, `connect_over_cdp`), Selenium WebDriver.
 
 browser-protocol drives a headless browser from Lisp over CDP, the Chrome DevTools Protocol. A program can open a page, wait for it to load, run JavaScript in it, take a screenshot, and record the page with its sound.
@@ -35,6 +35,22 @@ browser-protocol drives a headless browser from Lisp over CDP, the Chrome DevToo
 ```
 
 The sandbox story is unchanged: Chromium can run inside a `compute-protocol` sandbox, and the backend accepts a compute backend slot. `launch-browser` is the local-process path.
+
+## 0.5.0: page tests, diagnostics
+
+Demo: `cl-stack-demos/harness/browser/`, sections 13 to 15.
+
+| Topic | Choice |
+|---|---|
+| Waiting | `wait-for` takes a JavaScript expression or a function and returns its value. A `browser-error` on the way counts as "not yet"; `browser-timeout` has the last one as its cause; `browser-disconnected` is signalled at once |
+| Page log | `with-page-log` / `start-page-log`: console messages, uncaught errors, network requests, across navigations. Reading it first makes a round trip, so what the page did before is there |
+| Clicking and typing | `click-element` is a mouse click at the element's middle, after a hit test (a covered element is an error, `:force t` clicks anyway). `type-text :selector` types behind the text that is there through `Input.insertText`; date, colour and range inputs get their value set, with `input` and `change` |
+| Which browser | `installed-browsers`, `launch-browser :browser :edge`. Programs come from process-protocol's `find-program` |
+| Lost connection | `browser-disconnected` has the close code and reason, whether the browser still runs, its exit code, and the end of its log. A failed start quotes the log too |
+| Killed Lisp | A watchdog process (sh, cmd on Windows) waits for the Lisp to go away, then stops the browser's process group and deletes the temporary profile. Exit hooks do not run on SIGKILL |
+| Temporary directories | From cl-stack-pathlib, mode 0700 |
+| Computer use | Each step sees the earlier calls and their results, and the newest screenshot only. Bad arguments and failed actions are error results; a lost connection ends the loop |
+| Logs and spans | log-protocol: started, stopped, connection lost, first dropped event; debug per command. telemetry-protocol: `browser.launch`, `browser.navigate`, `browser.command`. No params, typed text or page data; URLs without user, query and fragment |
 
 ## 0.4.0: page options, event pump, recording pause
 

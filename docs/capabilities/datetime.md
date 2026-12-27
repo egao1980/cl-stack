@@ -38,7 +38,7 @@ Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). Locali
 | **Vocab** | `instant` / `duration` / `period` / `date` / `time-of-day` / `moment` / `zoned-moment`. Not Java names. |
 | **Date** | Rata Die (`date-rd`). RD 1 is proleptic Gregorian 0001-01-01. |
 | **Arithmetic** | Shadowed `+ - < …`. `date-add` is `(date-add date field n &key overflow)`. `field` is one of `:days :weeks :months :years`. `:overflow` is one of `:error` (default) `:clamp` `:carry`. `with-fields` is the wither. |
-| **Zones** | `+utc+` and fixed offsets are always available. Named IANA zones come from `cl-stack-tzdata` (an ASDF soft dependency). `moment-in-zone` defaults to `:on-gap :later` / `:on-overlap :earlier`. `:strict` signals. |
+| **Zones** | `+utc+` and fixed offsets are always available. Named IANA zones come from `cl-stack-tzdata` (an ASDF soft dependency). `moment-in-zone` defaults to `:on-gap :earlier` / `:on-overlap :earlier`: the offset before the change, as java.time and Python zoneinfo do. `:strict` signals. `(local-date-exists-p date zone)` (0.10.0) is false for a date the zone left out by crossing the date line: Samoa, 30 December 2011. |
 | **tzdata ship** | Lisp-loadable TZif plus aliases, with **no** OS zoneinfo package. The OCI version tracks tzdb (`2026c` becomes `2026.3.0`). |
 | **Calendars (computus)** | `datetime-protocol/calendars` covers Easter, Hebrew, Islamic and Chinese. That is enough to drive holiday rules. |
 | **Recurrence** | `schedule` / `event-schedule` live in `datetime-protocol` and work at date level. RFC 5545 RECUR is the interchange format. Sunrise and sunset need an `astro-location`. Holiday and business-day methods live on `cl-stack-calendars`. |
@@ -66,7 +66,8 @@ Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). Locali
 (defgeneric date-diff (date1 date2 field))
 (defgeneric with-field (date field value &key overflow))
 (defgeneric with-fields (object &key &allow-other-keys))
-(defun moment-in-zone (moment zone &key (on-gap :later) (on-overlap :earlier)))
+(defun moment-in-zone (moment zone &key (on-gap :earlier) (on-overlap :earlier)))
+(defun local-date-exists-p (date zone))
 (defun instant-in-zone (instant zone))
 (defun resolve-zone-id (id &optional repository))
 (defgeneric clock-now (clock))

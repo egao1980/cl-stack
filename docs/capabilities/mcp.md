@@ -1,7 +1,7 @@
 # mcp-protocol (P1)
 
 **Issues:** [#185](https://github.com/egao1980/cl-stack/issues/185)  
-**Current (2026-12-06):** `mcp-protocol` **0.6.0**, stdio **0.3.0**, Streamable HTTP **0.4.0**.  
+**Current (2026-12-26):** `mcp-protocol` **0.11.0** (`make-image-content`, `make-audio-content`), Streamable HTTP **0.9.0**.  
 **Status:** wave-1 is **done** (`mcp-protocol` **0.2.0**, stdio **0.1.1**, Streamable HTTP **0.2.0**). Current `mcp-protocol` **0.3.1**, stdio **0.2.0** and Streamable HTTP **0.3.0** add tool annotations, server notifications, templated resources with `resources/subscribe`, and tool-argument repair. The cookbook is [mcp.md](../cookbooks/mcp.md).
 
 `mcp-protocol` implements the Model Context Protocol, for both servers and clients. The current revision of [MCP](https://modelcontextprotocol.io/specification/2026-07-28/) is **`2026-07-28`** (modern, stateless). The last revision with a handshake is **`2025-11-25`** (legacy). JSON-RPC 2.0 comes from [`rpc-protocol`](rpc.md). This is **not** a wrap of `cl-ai-project/cl-mcp`. Do **not** treat `2025-06-18` as a supported era.
@@ -49,7 +49,7 @@ A dual-era **client** prefers modern. It falls back to legacy as described above
 |-------|------|
 | Protocol | [`egao1980/mcp-protocol`](https://github.com/egao1980/mcp-protocol) **0.2.0** |
 | stdio (A) | [`egao1980/mcp-backend-stdio`](https://github.com/egao1980/mcp-backend-stdio) **0.1.1** |
-| Streamable HTTP (B) | [`egao1980/mcp-backend-streamable-http`](https://github.com/egao1980/mcp-backend-streamable-http) **0.8.0** |
+| Streamable HTTP (B) | [`egao1980/mcp-backend-streamable-http`](https://github.com/egao1980/mcp-backend-streamable-http) **0.9.0** |
 | Interop canary | [`egao1980/mcp-parity`](https://github.com/egao1980/mcp-parity): Lisp ↔ FastMCP 3 and the official Node SDK v2 (stdio and Streamable HTTP) |
 
 ## Protocol surface
@@ -136,3 +136,21 @@ Issue [#11](https://github.com/egao1980/mcp-backend-streamable-http/issues/11). 
 | **Closing** | `rpc-protocol:rpc-close` on the transport closes the legacy GET stream and its reader |
 | **Timeouts** | `:timeout` still reaches the POST (`call-tool-timeout-reaches-http-post`); on the legacy transport it bounds the wait for the response on the stream |
 | **Tests** | `tests/stream-test.lisp`: real sockets, hand-written Clack apps on http-server-backend-async (a streamed body is `(lambda (responder) …)`), the client on http-backend-async. 11 cases; 9 fail on the contract stubs (`open-server-stream`, `close-server-stream`, `server-stream-open-p`, `transport-kind` signal "not implemented"); 2 hold already (a stream without the response, the 405 probe without an endpoint). `legacy-405-is-transport-unsupported` is removed: a server with an `endpoint` event is now spoken |
+
+## Streamable HTTP 0.9.0
+
+PR [#42](https://github.com/egao1980/mcp-backend-streamable-http/pull/42), with mcp-protocol 0.10.0 ([#36](https://github.com/egao1980/mcp-protocol/issues/36)). Demo: `cl-stack-demos/harness/mcp-http-stream`.
+
+| Topic | Rule |
+|-------|------|
+| **Server streaming** (#38) | A notification goes out when the handler sends it; the first one opens the SSE answer. On in `mcp-serve`, `:stream t` on `make-mcp-app`. Off by default there: the app then returns a function and the handler runs after the app has returned, without specials bound around the call |
+| **Principals** (#32) | `:principal-test`, default `equal`: is the caller the one who opened the session? For an `:authenticate` that builds a fresh object per request. An error in it refuses |
+| **Sessions** (#37) | Client: a 404 forgets the session id, `mcp-initialize` opens a new one, `rpc-close` sends a DELETE. mcp-protocol: `(mcp-session-live-p server &optional session)`; a method on `mcp-session-ended (server session)` runs once per ended session |
+| **Cancelled requests** (mcp-protocol 0.12.0, [#25](https://github.com/egao1980/mcp-protocol/issues/25)) | A running tool has an event-protocol token in `*mcp-cancel-token*`; `mcp-request-cancelled-p` asks, `check-mcp-cancelled` signals `mcp-request-cancelled`. The token fits `on-cancel`, `:token` and io-socket's `with-io-cancel`. Only the session that sent the request can cancel it. stdio 0.6.0 and streamable HTTP 0.10.0 bind the request id |
+| **2026-07-28 headers** (#34) | `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` must be there and match the body exactly, else 400 / `-32020`; names that are not plain ASCII travel in the Base64 form. Decided by the body's `_meta` or the version header; `modern-protocol-version-p` tells the versions apart |
+| **Tool parameters** (#41) | `x-mcp-header` in an `inputSchema` → `Mcp-Param-*`. The client learns the marks from `tools/list` and leaves out a tool with an invalid one; the server compares header and argument |
+| **Error statuses** (#35) | Unknown method 404, unsupported version or missing capability 400 on 2026-07-28 requests; other errors 200 |
+| **Logs and spans** (#39) | log-protocol and telemetry-protocol; never a token, principal, session id or params |
+| **A client that hangs up** (0.11.0, #46) | 2026-07-28: the request is cancelled, as the specification demands, within 0.2 s on http-server-backend-async; on other servers when a notification cannot be sent. 2025-11-25: nothing happens, as that version asks |
+
+Not there yet: a GET stream on the server.

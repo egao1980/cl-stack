@@ -1,7 +1,7 @@
 # event-protocol (wave-1)
 
 **Issues:** [#2](https://github.com/egao1980/cl-stack/issues/2) · [#13](https://github.com/egao1980/cl-stack/issues/13) · [#14](https://github.com/egao1980/cl-stack/issues/14)  
-**Pinned versions (2026-12-26)** `event-protocol` **0.9.0**, `event-backend-libuv` **0.2.16**, `event-backend-libev` **0.2.8**, `event-backend-nio` **0.1.5**.
+**Pinned versions (2026-12-26)** `event-protocol` **0.10.0**, `event-backend-libuv` **0.2.17**, `event-backend-libev` **0.2.9**, `event-backend-nio` **0.1.5**.
 **Status:** the brief is locked. `#15`–`#17` are done: the libuv and libev backends, their OCI overlays and a clean-container smoke test. The `#18` conformance suite lives in this repo and runs in backend CI.
 
 `event-protocol` is the event loop of the stack, and the loop is pluggable, in the way asyncio policies and the NIO `SelectorProvider` are. Applications get one async interface. Several native backends sit behind it.
@@ -52,7 +52,7 @@ Each backend is scored from **1** (poor) to **5** (excellent) against what cl-st
 | Default backend A | [`egao1980/event-backend-libuv`](https://github.com/egao1980/event-backend-libuv) |
 | Second backend B (Unix) | [`egao1980/event-backend-libev`](https://github.com/egao1980/event-backend-libev) |
 | ABCL / JVM (C) | [`egao1980/event-backend-nio`](https://github.com/egao1980/event-backend-nio) |
-| Optional BT pools (not on the protocol) | [`egao1980/cl-stack-executors`](https://github.com/egao1980/cl-stack-executors) |
+| Optional thread pools (not on the protocol) | [`egao1980/cl-stack-executors`](https://github.com/egao1980/cl-stack-executors) |
 
 ---
 
@@ -91,7 +91,7 @@ This is structured concurrency: a group of tasks that start together, finish tog
 
 | Python / Node | Lisp |
 |---------------|------|
-| `AbortController` / `.abort(reason)` | `(make-cancel-token &key parent timeout)` / `(request-cancel tok reason)` (core `event-protocol`, no deps) |
+| `AbortController` / `.abort(reason)` | `(make-cancel-token &key parent timeout)` / `(request-cancel tok reason)` (core `event-protocol`) |
 | `signal.addEventListener("abort", f)` / `throwIfAborted()` | `(on-cancel tok f)` returns a registration, which `remove-on-cancel` removes / `(check-cancel tok)` |
 | `AbortSignal.timeout` / `asyncio.timeout` | `:timeout` or `(cancel-after tok s)`. The reason is `event-timeout` (an `event-canceled`) |
 | `async with TaskGroup() as tg` | `(with-task-group (g &key token timeout) …)` is sync and awaits / `(task-group fn …)` returns a promise, for nesting |
@@ -107,9 +107,11 @@ This is structured concurrency: a group of tasks that start together, finish tog
 
 - The first failure cancels the siblings. Failures in the same tick are all kept. A canceled child does not count as a failure.
 - `defer-promise`, `sleep-promise`, `submit-promise` and `await` accept `:token`. There is also `link-cancel-token`, and `cancel-promise` takes a reason.
-- Tokens are confined to their loop: another thread cancels through `wake-call`.
+- From any thread (0.10.0, #53): `on-cancel`, `remove-on-cancel`, `check-cancel` and the readers. A worker blocked in a read registers its own way out and needs only the token. The function runs once, on the thread that cancels; on a token already canceled it runs at once on the registering thread. `remove-on-cancel` returns true when the function has not run and never will.
+- `request-cancel` runs the callbacks on its caller's thread, so it belongs on the loop's: another thread calls `request-cancel-on-loop`.
+- The group's states are a `defspec` in the repository (`event-protocol/spec`, #38): traces are replayed on the real `task-group`, and TLC checks every reachable state.
 - Gold files: `event-protocol/tests/conformance/gold/` (recorded from Python 3.13 `asyncio.TaskGroup`). The shared conformance suite replays them on every backend.
-- Next: http-protocol#73 and io-protocol#28 (requests and sockets take the token), then event-protocol#38 (a `defspec` model).
+- Next: io-protocol#28 (sockets take the token).
 
 ### Rejected alternatives
 
@@ -215,7 +217,7 @@ Restarts, where they are useful: `retry`, `abort-loop` and `use-value` (for slee
 
 1. **Affinity:** callbacks run on the loop thread.
 2. **Foreign threads** must use `wake-call` to enter the loop. Never touch libuv/libev handles from another thread. `submit` hops off the loop and back. Do not call `bt:make-thread` per task.
-3. **No sibling pool protocol.** There is one generic function, `submit`. The protocol has **no BT / no pool type**. `:executor` is a function of one thunk, or `NIL` for the backend default. Shared BT pools live in [`cl-stack-executors`](https://github.com/egao1980/cl-stack-executors). Backends *may* use that library (the same relationship as `concurrent.futures` next to asyncio). They can also use a JVM `ExecutorService` or another runner. Do not specialize libuv `submit` onto `uv_queue_work` for blocking I/O (the ForkJoinPool.commonPool footgun). Do not share one process-global pool across loops.
+3. **No sibling pool protocol.** There is one generic function, `submit`. The protocol has **no BT / no pool type**. `:executor` is a function of one thunk, or `NIL` for the backend default. Shared thread pools live in [`cl-stack-executors`](https://github.com/egao1980/cl-stack-executors). Backends *may* use that library (the same relationship as `concurrent.futures` next to asyncio). They can also use a JVM `ExecutorService` or another runner. Do not specialize libuv `submit` onto `uv_queue_work` for blocking I/O (the ForkJoinPool.commonPool footgun). Do not share one process-global pool across loops.
 4. Protocol tests may use a single-threaded model only for wave-1 conformance (#18).
 
 ---

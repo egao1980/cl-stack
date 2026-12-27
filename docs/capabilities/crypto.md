@@ -189,7 +189,8 @@ Package nick: `stack-crypto`.
 
 - **Precedence:** a backend in `*crypto-backend*` (or passed as `:backend`) always does the work. The built-in code runs only when the backend is NIL, so loading `crypto-backend-ironclad` or `-openssl` switches to it.
 - `make-hasher nil :sha256` and `make-mac-ctx nil :sha256 key` give the built-in incremental contexts.
-- Other algorithms still need a backend and signal `crypto-error` without one. SHA-256 and HMAC-SHA256 are the only built-in algorithms.
+- SHA-512, SHA-1 and MD5 (digest only) are built in too. Other algorithms need a backend and signal `crypto-error` without one.
+- `crypto-protocol/digest` (0.12.0, crypto-protocol#40) is this part alone: protocol, conditions, digests and HMACs, no asn1-protocol. 0.56 MB of heap; the rest of crypto-protocol is 1.35 MB (SBCL arm64).
 - Tests: all NIST CAVP SHA-256 vectors (short, long, Monte Carlo) and HMAC `[L=32]`, a JDK + Bouncy Castle gold on random inputs (Python `hashlib` agrees), and a crypto-backend-ironclad test that both paths give the same octets.
 - Users: cl-stack-pathlib (content hashes), doc-extract-protocol (block ids) and object-store-backend-s3 (SigV4) use it with no crypto backend dependency.
 

@@ -81,6 +81,7 @@ Also new in 0.9.0 (Swank, Slynk):
 
 Also new in 0.4.x:
 
+- **`:readtable`** on `repl-compile-string` (0.15.0, Swank and Slynk): the text of a form that gives the readtable the code is written for, `"(named-readtables:find-readtable :x)"`. It is evaluated in the image, in the package of the call, and used for that compile only. A value that is no readtable is an error in the image. Other runtimes ignore it.
 - **`:context`** next to `:package` on every operation that takes one. It is the place names resolve in for one call: a package in Lisp, a module in Python, an execution context in JavaScript, a directory in a shell. `connection-info-language` and `connection-info-context` say what the session is.
 - **`repl-trace conn "name"`** / **`repl-untrace`** (or `:all`). Entries come as `:trace` events where the runtime keeps them apart, else in the output.
 - **`session-connection`**: a mixin for backend writers. It keeps buffered output, queued events, the listener and the debugger stack.
@@ -218,8 +219,6 @@ What each README states:
 | [repl-protocol#19](https://github.com/egao1980/repl-protocol/issues/19) | 0.5.0: `&key` on `repl-load-system`, `repl-compile-file` and `repl-restart-frame`, so they can take `:context` and `:timeout`. Every backend must release with it. |
 | [repl-protocol#20](https://github.com/egao1980/repl-protocol/issues/20) | A backend that uses the package can overwrite exported helpers such as `parse-location`. Two backends did. Each backend carries a test for it until the helpers move. |
 | [repl-protocol#21](https://github.com/egao1980/repl-protocol/issues/21) | Conformance checks the new backends found missing: `:compile-file`, `:reload-unit`, `:kill-thread`, `:trace-values`, `:frame-source` and more. |
-| [repl-backend-python#3](https://github.com/egao1980/repl-backend-python/issues/3) | `repl-trace :all` reports a call that raises as a return. |
-| [repl-backend-shell#2](https://github.com/egao1980/repl-backend-shell/issues/2) | `connection-info` has no version for dash. |
 | [repl-backend-cdp#2](https://github.com/egao1980/repl-backend-cdp/issues/2) | A browser page has no pid and an empty context name. |
 | [repl-backend-shell#11](https://github.com/egao1980/repl-backend-shell/issues/11) | Interrupt the shell's process group with process-protocol 0.13.0 `kill :signal :int` / `:cont` instead of a second `sh` today. |
 

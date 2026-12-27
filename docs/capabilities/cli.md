@@ -150,7 +150,7 @@ The package nickname is `stack-cli` (system `cli-protocol`).
   "Dialect → POSIX tokens for backends.")
 
 (defgeneric parse (command argv &key styles)
-  (:documentation "Normalize then backend-parse → (values options free-args)."))
+  (:documentation "Normalize then backend-parse → (values options free-args subcommand-path)."))
 
 (defgeneric run (command &key argv styles))
 (defun main (command &key (argv (uiop:command-line-arguments))
@@ -202,6 +202,17 @@ The model the built-in writers read is exported, so a new shell needs no interna
 - `emit-completion` resolves names, then aliases (keyword or string, any case). Unknown shell: `cli-usage-error` listing `completion-shells`, `use-value` restart.
 - Built-in static and dynamic writers use the readers; gold scripts byte-identical.
 - Demo: [cl-stack-demos `harness/cli-completion/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/cli-completion) section 12 (a `:lines` shell defined outside cli-protocol).
+
+### 0.9.0 matched subcommand (#42)
+
+- `parse` and `backend-parse` return a third value: the names of the matched subcommands, outermost first, as `("remote" "add")`. `NIL` is the command itself.
+- A word that is no subcommand stays in the free arguments.
+- cli-backend-clingon 0.6.0 fills it in. cli-backend-adopt has no subcommands.
+- Demo: [cl-stack-demos `harness/cli-completion/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/cli-completion) section 13.
+
+### 0.8.1 closest-name (#43)
+
+`(closest-name "lips" '("lisp" "system"))` → `"lisp"`: the name a user most likely meant. The name itself, else the shortest that begins with it, else the fewest edits (a swap counts as one). NIL when nothing is near. cl-repo uses it for unknown options.
 
 ### 0.6.0 dynamic completion (#17)
 

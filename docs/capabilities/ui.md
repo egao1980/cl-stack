@@ -490,7 +490,7 @@ any backend (headless, webview, IUP)
 
   - A view that returns, and a new one, shows an empty field. The program keeps its value: an empty field is not an event. What the view says it saw (`:saw`) is not compared for these props; the commit it knew still is.
   - What the user typed stays in the view's own field until the program clears it. A program that changes the value to another one tells no view.
-  - A node whose `:secret` mark is removed is an ordinary one: the next change of its value is sent, and a new tree has it.
+  - A node whose `:secret` mark is removed is an ordinary one. The commit that removes the mark, from the node or from a container above it, sends the views its value (since 0.16.2, [#78](https://github.com/egao1980/ui-protocol/issues/78); before, only the next change of it was sent). A program that wants the value kept from views clears it before it removes the mark. What a view owns stays the view's.
   - A record given to `:restoration` for a node that is not mounted cannot be recognised as a secret until it is.
   - Since ui-protocol 0.14.0 ([#77](https://github.com/egao1980/ui-protocol/issues/77)) and ui-wire 0.6.0 the rule covers every text, and every node below a secret container:
     - a field marked itself sends no value and no choice (`:checked`, `:selected`, `:active`); its caption, options, placeholder, description and error are sent, so a person can fill it in;
@@ -511,9 +511,10 @@ any backend (headless, webview, IUP)
   |---------|-----------------|------------------------------------------|------------------|--------------------------------------|
   | `ui-backend-tui` 0.2.0 | one mark per character | the same | marks; a checkbox is `[•]` | 8 marks for any text, one entry for any number of rows, pairs, tabs or buttons |
   | `ui-backend-webview` 0.2.0 | `type="password"`, no `value` in the page | textarea: marks by the static script's style; date: a password field; select: no option marked as chosen | `********`; a checkbox drawn again is unchecked | refused with reason `:secret` while a secret node is mounted: it is a picture of the whole window |
-  | `ui-backend-iup` 0.1.3 | the platform's password control (`PASSWORD=YES`) | refused with `iup-unmaskable-secret`, the cause of a `ui-backend-error`: IUP cannot hide them | badge, code block, alert: `********` | none |
+  | `ui-backend-iup` 0.2.0 | the platform's password control (`PASSWORD=YES`) | refused with `iup-unmaskable-secret`, the cause of a `ui-backend-error`: IUP cannot hide them. One on screen that becomes secret is taken away | `********`; a checkbox still shows on or off, IUP has no mark for it | none |
+  | `ui-flutter` 0.6.0 | an obscured field | textarea: one mark a character, not copied; date: an obscured field; select: the run sends no choice | none is sent to a remote view | none |
 
-  The first two cover nodes below a secret container. `ui-backend-iup` 0.1.3 reads only the node's own mark: below a container, and in titles, labels, cells, pairs, tabs and menus, the text is in clear ([#16](https://github.com/egao1980/ui-backend-iup/issues/16)).
+  All of them cover nodes below a secret container, also one that moves there later. `ui-flutter` is a remote view: it relies on the mark ui-protocol 0.14.0 puts on every such node.
 - **Hidden and merged.** `:a11y (:hidden t)` hides a node and its subtree from screen readers and from agents alike. `:a11y (:merge t)` makes a subtree one node (F9): a leaf whose name, when it has none, is its descendants' names.
 - `(ui-tree-text tree)` prints the outline form models read best, one node per line: role, name, path, `= value`, flags (`checked`, `open`, `required`, `invalid`, `disabled`, `hidden`, `N children not shown`):
 
@@ -532,7 +533,7 @@ window "Inspector" [main]
 | Action | Value | On |
 |--------|-------|----|
 | `:click` | — | button, submit-button, menu-item, tray |
-| `:change` | value | text inputs, select, checkbox |
+| `:change` | value | text inputs, select, checkbox and the other inputs, not `:read-only` ones (0.17.1, rule 6) |
 | `:toggle` | open-p | details |
 | `:select` | tab key | tabs |
 | `:sort`, `:page`, `:activate` | sort string, page, row index | table |
@@ -540,6 +541,8 @@ window "Inspector" [main]
 | `:focus` | — | any focusable node (`backend-focus`; no message) |
 | `:close` | — | window, dialog, alert |
 | `:choose` / `:cancel` | pathnames / — | file-chooser |
+| `:select-text` | `(ANCHOR CARET)` | text-input, textarea (0.17.0, [the caret](#the-caret-of-a-text-field)) |
+| `:insert-text` | string | text-input, textarea a person can edit (0.17.0) |
 | `:dismiss` | button label | alert |
 
 Rules:
@@ -548,6 +551,12 @@ Rules:
 3. It returns `(:ops n :changed (key-path …) :closed (key-path …))`: what the commit touched. `:changed` is the minimal set of subtree roots that got a `set` or were inserted; `:closed` the roots of removed subtrees. The agent re-reads only those subtrees.
 4. Native modals (alert, file-chooser) are nodes, so an agent answers them by key path. No screen coordinates, no OS automation.
 5. Agent actions run in the same queue as user events. Order is arrival order. On the UI thread `ui-act` runs the batch itself; from another thread it waits for the run's loop to commit it.
+6. **A read-only field.** The program changes it whenever it likes, and the change reaches every view. User input does not change it (the owner, 2026-12-27, [#92](https://github.com/egao1980/ui-protocol/issues/92)).
+   - An agent (0.17.1, [#91](https://github.com/egao1980/ui-protocol/issues/91)): no `:change`, `:insert-text` or, on a combobox, `:search`. `ui-act` refuses them with `:no-handler`, whether the node has a handler or the view owns the value, also when the field became read-only after the agent's read or while a person was asked to approve. `:focus`, `:select-text`, `:submit`, `:range` and `:drop` stay, as they report no value.
+   - A view, and the backend's own display (0.18.0): `:change` and `:search` are refused with `:read-only` when the event was made at or after the commit that set the mark. `ui-explain` gives the text and `:current`, the value the view puts back (`:redacted` for a secret). An event made before that commit is kept: the person could not know.
+   - A display that is behind the run binds `*ui-display-commit*`, the commit it showed, around `ui-dispatch`.
+   - The rule is data: `(:read-only H)` is a standing fact, `(:edits ID)` is assumed for an event that reports a value, rank 45 in `(ui-event-rules)`.
+   - Native controls: a text is read-only and still takes the focus. A control with no such state (a checkbox, a select, a date picker of IUP) puts back what a person changed and sends no event.
 
 `(ui-wait-for spec &key run (timeout 10))` blocks until `ui-find` with SPEC (a plist of its criteria) matches, and returns the paths; when the timeout passes first it signals `ui-wait-timeout`. On the UI thread it drives the run and lets time pass through `(backend-wait backend run seconds)`; on the headless backend that moves the virtual clock, so due timers fire. From another thread the timeout is real time.
 
@@ -555,6 +564,29 @@ Rules:
 
 `(ui-runs)` lists live runs: `(:name "inspector-1" :title "Inspector" :backend stack-ui-headless:headless-backend :state :running :access :act)`. `run-ui`, `make-ui-run` and `make-headless-ui` take `:name`; the default is the program's class name in lower case plus the smallest free counter. `(find-ui-run name)` finds one.
 
+### The caret of a text field
+
+ui-protocol 0.17.0 ([#83](https://github.com/egao1980/ui-protocol/issues/83)). An agent reads where the caret of a text field is and what is selected, sets both, and writes at the caret. On which backends: those whose `backend-capabilities` say `:text-selection`; today the headless one, when a test asks for it.
+
+```lisp
+(ui-tree :run run :root '("main" "note"))
+;; (:role :textbox :name "Note" :class stack-ui:text-input :path ("main" "note") :value "Meet at the harbour"
+;;  :caret 11 :selection (8 11) :actions (:change :focus :select-text :insert-text))
+(ui-act '("main" "note") :insert-text :value "our" :run run)       ; "Meet at our harbour", the caret at 11
+(ui-act '("main" "note") :select-text :value '(0 0) :run run)      ; the caret before the text
+```
+
+- **State.** `:caret N` after the value, and `:selection (ANCHOR CARET)` when something is selected; `(caret 3)` or `(selection 8-11)` in `ui-tree-text`; also in `ui-node-state` of `:display`. They are the caret of the backend's own display. Where it is in an attached view the run is not told, and it says nothing. An index is never guessed: while the display shows another text than the `:value` an agent is told, there is no `:caret`.
+- **Indices** are Lisp characters of `:value`: a character outside the BMP is one, a user's character made of several is several. A backend whose toolkit counts UTF-16 units or bytes converts. A caret that cannot stand at an index goes to the nearest place where it can.
+- **A caret makes no commit.** `ui-watch` and `ui-changes-since` do not report it; an agent reads again.
+- **`:select-text`** sends no event. An index past the end is refused with the reason `:outside-text`, not moved. A read-only field takes it, as a person can select there to copy.
+- **`:insert-text`** goes in place of the selection, or at the caret, of the text the field shows *at that moment*, as a paste: one step of the field's undo, one `:change` with the whole text, the caret behind it. A letter the person typed after the agent's read stays. (`:change` made of the text that was read would lose it.) It needs what a person needs to type: a `:change` handler or a value the view owns, and no `:read-only`.
+- **Access.** `:select-text` asks the policy for `"select-text"`. `:insert-text` asks for `"change"`, so a rule written for changes holds for an insert too.
+- **With `:commit` or `:saw`** both are judged as a `:change` is. A selection for a text that has changed is `ui-stale-change`.
+- **A secret field** has no `:caret`, no `:selection` and no `:select-text`: a place, or its refusal, would tell how much was typed. **An insert is allowed.** An agent could set the whole value before, so it gets no new power, and it learns nothing: the result, the act log, the log and conditions say `:redacted`, and the result is the same whether something was replaced or not.
+- **Which classes:** `text-input` and `textarea`. `number-input`, `date-input` and `combobox` are left out: their text on the display is not their `:value`.
+
+A backend implements `(backend-text-selection backend handle)` → `(values text anchor caret)` or NIL, says `:text-selection t`, and does both actions in `backend-perform`; the default method signals a `ui-error` for them. Headless: `(make-instance 'headless-backend :capabilities '(:text-selection t))`, and `(ui-fire run path :select-text 8 11)`, `(ui-fire run path :insert-text "x")` are the person.
 ### Access rules
 
 Who may read and act is a policy, written with `policy-protocol` (the workspace rule for allow / deny / ask). Every check is one `evaluate-policy` call.
@@ -1363,7 +1395,7 @@ Everything is an addition. A tree that uses none of the new classes and none of 
 
 | Extension prop | On | Default | Meaning |
 |----------------|----|---------|---------|
-| `:read-only` | inputs | NIL | O7: shown, focusable, not editable |
+| `:read-only` | inputs | NIL | O7: shown, focusable, not editable by a person; the program updates it (rule 6) |
 | `:description` | inputs | NIL | O7: a string of help text |
 | `:dismiss` | `dialog`, `popover` | `:request`, `:any` | O5, below |
 | `:kind` | `menu-item` | `:normal` | O4: `:check` or `:radio` |
@@ -1552,7 +1584,7 @@ Published as `ui-protocol` 0.8.0 on 2026-12-25 ([ui-protocol#42](https://github.
 - **A table that uses nothing of the selection model states no `(:selection-mode …)` fact**, so a 0.7.0 table keeps its facts. The fact is stated for a node whose props have the `:selection-mode` cell: always for a `listbox` and a `tree`, for a `table` only with a mode other than `:none`. The contract's "for each mounted node that has the model" does not hold for a table at the default mode.
 - **`ui-node-state` with no record entry** answers the `:initial-P` the tree gives now. A later `:set` of `:initial-P` therefore shows there until the view reports a value; after that the record wins. The headless native value keeps the first initial until an event.
 - **Tree selections.** A tree's selection keys are key paths (lists), which are not logic-protocol constants: a `:select` on a tree is assumed `(:selects ID N)` only, no `(:selects-key …)`. A program cannot write a `(:selects-key …)` rule on a tree key.
-- **Headless.** A `table`'s `:selected` (an extension prop) has no native cell until the program sets it: the backend keeps 0.7.0's rule that a native value exists where the entry has the prop. `ui-snapshot` shows no selection for a table that gives no `:selected`, against the letter of "The headless backend" above.
+- **Headless.** A `table`'s `:selected` (an extension prop) has no native cell until the program sets it: the backend keeps 0.7.0's rule that a native value exists where the entry has the prop. `ui-snapshot` shows no selection for a table that gives no `:selected`, against the letter of "The headless backend" above. Since 0.16.1 ([#58](https://github.com/egao1980/ui-protocol/issues/58)) the headless tree takes a table's selection all the same, and starts with `:initial-selected`.
 - **Which `:select` and `:drop` the rules judge outside a view's event.** Without `:commit`, an agent's `:select` on a node with the selection model (its reported prop is `:selected`) and an agent's `:drop` are still judged by the event rules, as `:last-wins`: the call names no read, so no stale rule refuses it, and `:selection`, `:drop` or a program's own rule still does. The display's own `:select` and `:drop` are judged on those nodes too. `tabs` and a window's file drop are as in 0.7.0: not judged for the display, and for an agent only with `:commit`. An agent's `:menu` is performed with and without `:commit`.
 - **Per-view echo** of the new reported props follows UV's audience rules (opt-in), like `:value`. Nothing of UN's was built for it. A view-owned value is owed to nobody.
 - **`image` with no alt and `link` with no href** are built without canvas's checks: canvas-protocol 0.9.0's `validate-component` refuses both, and it is the one check canvas exports. A bad `:width`, `:height`, `:id` or `:attrs` goes unrefused on such a node. `a11y-violations` reports the image (`:unnamed-image`). A string `:error` is handed to canvas as a `field-error`; `node-props` gives the text back.
@@ -2311,7 +2343,7 @@ Wire values in Dart: a string, an `int` (a `BigInt` for `$int`), a `double`, `tr
 |------|---------|
 | `enabled` | a disabled control (no callbacks); a container passes it down |
 | `visible` | not built when false |
-| `a11y` | `Semantics`: `:label` its label, `:description` its hint, `:live` a live region, `:hidden` `ExcludeSemantics`, `:merge` `MergeSemantics`, `:secret` an obscured field |
+| `a11y` | `Semantics`: `:label` its label, `:description` its hint, `:live` a live region, `:hidden` `ExcludeSemantics`, `:merge` `MergeSemantics`, `:secret` an obscured field, marks in a `textarea` (0.6.0) |
 | `read-only`, `description`, `error`, `required` (inputs) | `readOnly`, the helper text, the error text, a mark on the label |
 | `tooltip` | `Tooltip` |
 | `context-menu` | a secondary click or a long press shows that menu at the node and fires the menu's `open` |
@@ -2601,8 +2633,7 @@ Slice UFL3, Lisp side: the built web shell and the wire of one endpoint on one o
 | `(with-served-shell (var endpoint &rest keys) &body)` | Serve, BODY, stop, also when BODY is left; the values of BODY |
 | `(shell-cache-control name)` | The `Cache-Control` value of the file NAME of a build (root-relative, `/` separators): `"max-age=86400"` for `favicon.png` and names under `icons/`, `"no-cache"` for every other |
 | `*shell-content-security-policy*` | The value of the `Content-Security-Policy` header, a string, read when `serve-shell` is called. Initial value below |
-| `*url-opener*`, `(find-url-opener)` | NIL, or the program that opens a URL in the user's browser (a pathname, a string, or a list of a program and leading arguments). `find-url-opener`: the variable as a list of strings, else by system: Windows `("rundll32.exe" "url.dll,FileProtocolHandler")`, macOS `("open")`, other `("xdg-open")` |
-| `(launch-shell url … :target :web)` | Opens the page URL in the user's browser: starts `PROGRAM… URL`, the URL the only added argument, with its input closed, and returns a `shell` (`shell-url` the URL, `shell-command` the command, `shell-principal` NIL, the process the opener's, which ends by itself; `stop-shell` does not close a browser). `:executable` defaults to `(find-url-opener)`. Checks, in order: TARGET (`:desktop`, `:web`, else `shell-target-not-built`); `:token`, then `:principal`, not NIL (`shell-option-error`; a token function is not called); URL (`shell-url-error`: a string that begins with `http://` or `https://`, has a host, and no `?`, `#`, `@` or control character); the program (`shell-not-found`). `:desktop` is as before |
+| `(launch-shell url … :target :web)` | Opens the page URL in the user's browser through process-protocol's `open-url` and returns T (0.7.0, [ui-flutter#22](https://github.com/egao1980/ui-flutter/issues/22), decided by the owner 2026-12-27). Checks, in order: TARGET (`:desktop`, `:web`, else `shell-target-not-built`); `:token`, `:principal`, `:executable`, not NIL (`shell-option-error`; a token function is not called); URL (`shell-url-error`: a string that begins with `http://` or `https://`, has a host, and no `?`, `#`, `@` or control character). Then `open-url`: the URL is the only added argument of `process-protocol:*url-opener*` or the system's program; one that is not there or fails is `url-opener-error`, restart `use-value`. `:desktop` is as before |
 
 **What it answers** (`serve-shell` on loopback, read from middleware-static's rules and probed through the listener on a real socket)
 
@@ -2674,7 +2705,7 @@ The policy, one line: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval';
 7. **No `Host` check on the files.** The listener applies its host rule to the wire only. The files of the shell are public and the same for everybody; a page that rebinds a name to the loopback reads them and still cannot dial the wire. Stated on ui-wire as a question (the listener could apply the rule to its app).
 8. **W5 is inherited.** A name off loopback in front of an endpoint without `:authenticate` is `wire-listener-open` from `make-wire-listener`; `serve-shell` adds no rule and handles none.
 9. **`launch-shell :target :web` opens a page URL and carries nothing.** No token and no principal: either would ride in the URL. It is the case the UFL contract names: a loopback run without `:authenticate`. For a run that authenticates the page opens on its connect screen. The browser is the user's: it is not stopped with the handle.
-10. **The opener is the system's program for URLs**, started through process-protocol like the desktop shell. The stack has no "open this URL" call; one is proposed to process-protocol. On Windows `rundll32 url.dll,FileProtocolHandler` takes the URL as one argument with no shell in between.
+10. **The opener is process-protocol's.** `open-url` starts the system's program for URLs with the URL as one argument and no shell in between. Up to 0.6.0 ui-flutter had its own (`*url-opener*`, `find-url-opener`), and `launch-shell :target :web` returned a `shell` around the opener's process.
 11. **The click is a mouse event, the reading is the semantics tree.** The page is one canvas, so the DOM has no button until semantics are on; with them on, the node gives the rectangle and the text, and the event goes the way a user's does.
 12. **Tests that need a build or a browser skip, visibly.** The file rules are tested on any machine against a small build the test writes; the built shell and the page run need `flutter build web --release --no-web-resources-cdn` and Chrome or Edge.
 
@@ -2688,15 +2719,14 @@ The policy, one line: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval';
 |-------|-------|--------|
 | `serve-test` | 14 | a small build written by the test, real loopback sockets, raw request lines. One port for the page and the wire, the URLs, a Lisp view dialled to the wire URL attaches; each file with its octets and type; the cache rule per name; weak tags and 304; the policy's directives; the three headers on 200, 304, 404 and 405, and the variable read at the call; 34 refused paths answer 404 with no octet of a file beside or hidden in the build; HEAD and other methods; `find-web-build`; `web-build-not-found` and `use-value`; `web-build-problems`, `web-build-not-self-contained` and `continue`; stop, twice, and `with-served-shell`; the listener's options and W5 pass through; the built shell served whole, where it is there |
 | `page-test` | 7 | per installed browser: the page attaches by itself; every request is of its origin and the renderer came from the listener; no console error, no exception; clicks on `+` and `-` change the run's model and the page shows it, a screenshot is written; Form: a name typed, a checkbox, Save, the run's model and the page's status; a run with `:authenticate`: refused, the token typed on the connect screen, attached, the token in no URL and no storage; the browser has ended and the port is closed afterwards |
-| `launch-test` | 20 | `:target :web` against the stand-in: the URL is the only argument and nothing is written; `shell-option-error` and `continue`; URLs that are no page; `find-url-opener` and `*url-opener*`. `shell-target-not-built` is now asked of `:android`, in `targets-that-are-not-built` and in `a-failure-does-not-show-the-token` |
+| `launch-test` | 23 | `:target :web`: the URL is the only added argument and nothing is written; `shell-option-error` and `continue`; a refused URL reaches no opener; a missing opener is `url-opener-error` and `use-value` takes another (0.7.0: these replace seven tests of ui-flutter's own opener). `shell-target-not-built` is now asked of `:android`, in `targets-that-are-not-built` and in `a-failure-does-not-show-the-token` |
 
 **Shown by the prototype** (2026-12-25, not in the repository). In Chrome and Edge alike: Counter attached with no input; 13 requests and the WebSocket, all of `127.0.0.1:PORT`; one console line (`debug`, the loader's); a click on `+` at (44, 116) made the run's model 1 and the page showed "Count: 1". In Chrome: Form took "Ada", the checkbox and Save, the run's model held `(:name "Ada" … :news "on")` and the page showed "Saved Ada, , on, red"; a run with `:authenticate` showed "Refused: token. token: not accepted", took the typed token and attached as `(:person "Ada")`, with the address unchanged and storage empty. Not shown: `launch-shell :target :web` with the real opener (it would open the owner's browser), Firefox and Safari, a build served off loopback, the policy with an image node.
 
 **As built** (`ui-flutter` 0.2.0, published 2026-12-25; 125 tests after an independent review and a test-first fix pass). Where the code is stricter than the lines above, the code holds:
 
 - **URL rule of `launch-shell`, both targets.** The host is an ASCII name or an address in brackets; after it only RFC 3986 characters without `&` and `'`, and `%` only before two hex digits. A blank, a quote, a backslash, non-ASCII or a blank host is `shell-url-error`: nothing a command line has to quote reaches the opener.
-- **The opener.** A string with no directory part is a name looked up on the `PATH` (web target only; the desktop target needs a file). A pathname is always a file. A relative program is started by its absolute name. `shell-not-found` for an opener names `*url-opener*` and says nothing of building the shell.
-- **`stop-shell` on a page** kills nothing: it waits (5 s by default) and returns the opener's exit code, or NIL while the opener still runs. The opener is started with no process group.
+- **The opener** is process-protocol's `*url-opener*` (0.7.0): a program, a list with its arguments, or a function of the URL.
 - **`web-build-problems`** asks for `flutter_bootstrap.js`, `main.dart.js`, `flutter.js` and the four `canvaskit/` files (plain and `chromium/`, `.js` and `.wasm`), then `"useLocalCanvasKit":true` outside comments, then reports a set `canvasKitBaseUrl` and each `http(s)` URL of another host in the build configuration.
 - **A wildcard bind** (`0.0.0.0`, `::`): `served-shell-url` and `served-shell-wire-url` name `127.0.0.1` or `[::1]`; list that name in `:hosts`.
 - **An error of the files app** answers 500, a fixed text, `no-store`, with the three headers (middleware-protocol's `error-handler` inside the headers handler). An error after the head of a streamed file is sent cannot be answered.
@@ -3227,7 +3257,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 | 3 | The default tests use a page-like client; headless Chrome or Edge is an opt-in suite | The brief's probe list said browser-protocol against headless Chrome. The verdict must run on machines with no browser; the opt-in suite is still the only check of htmx and the script |
 | 4 | The address is always `127.0.0.1`; there is no `:host` | Rule: loopback only |
 | 5 | `:open` is `t`, `nil` or a function of the open URL | Tests and demos need to take the URL without a browser opening |
-| 6 | The token is good once; the cookie carries a reload and a second page | rpc-backend-htmx's gate as it is |
+| 6 | The token is good once; the cookie carries a reload and a second page. Since ui-backend-webview 0.3.0, with `:open t` it is also good for 120 seconds only, and a second use without the cookie ends the session, because the process list shows the URL | rpc-backend-htmx's gate as it is |
 | 7 | The server binds with `serve :port 0` and reads `server-port`; no free-port probe | Needs the http-server-backend-hunchentoot fix (its `server-port` stays 0 today); a probe is a race and a workaround |
 | 8 | One element per node, `id="ui-<handle>"`; handle 0 (`#ui-0`) is the application | Frames, events and agents address a node the same way |
 | 9 | A frame swaps each top-most changed node whole; insert and remove swap the parent; no `delete` swaps and no nested swaps | Rule 2's "one fragment and one swap"; one code path (render a subtree) for first paint, frames and reconnect |
@@ -3257,7 +3287,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 
 ### cl-stack-iup contract
 
-`egao1980/cl-stack-iup` 4.0.0.2 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
+`egao1980/cl-stack-iup` 4.0.0.3 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
 
 **Source and licence.** IUP is MIT (`iup/external/COPYRIGHT`: "Copyright (C) 1994-2025 Tecgraf/PUC-Rio. Copyright (C) 2022-2026 gen2brain."). The C sources are `iup/external/` of [gen2brain/iup-go](https://github.com/gen2brain/iup-go) at tag `iup/v0.40.0`, commit `a03fb31e19da965695760da8c3fdab20c9bab319` (`VERSION` 4.0.0). The build scripts fetch that commit with git and build it with CMake. The prebuilt binaries in `iup/libs/` are never fetched, used or run.
 
@@ -3332,7 +3362,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 | Platforms | four overlays: `linux-amd64`, `linux-arm64`, `darwin-arm64`, `windows-amd64`. No `darwin-amd64` |
 | Windows CRT | static (`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`): the overlay needs no VC++ runtime |
 | Linux GTK | not bundled: the system's GTK 3 is a documented requirement |
-| Version | `4.0.0.2`: IUP version plus package revision (`.1` was the first release, `.2` adds the Cocoa patches) |
+| Version | `4.0.0.3`: IUP version plus package revision (`.1` was the first release, `.2` adds the Cocoa patches, `.3` one for tabs that move) |
 | Packages | generated `cl-stack-iup.ffi`, hand-written `cl-stack-iup`; no re-export |
 | Generator input | `iup.h` only. `iupkey.h` (key codes), `iupdraw.h`, `iup_config.h`, `iupcbs.h` and string or character macros are not bound in 0.1 |
 | Headers | vendored in the repo, so the generator runs with no network and no build |
@@ -3357,7 +3387,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 | `(iup-control-class backend node)` → string or NIL | generic. The IUP class of `node`'s `:control` (the table below); NIL for a node the backend does not show. Specialise it on a subclass to map a class to another IUP class |
 | `(iup-choose-files backend handle)` → list of strings | generic. Called for a mounted `file-chooser` when `native-dialogs` is true: `handle` is its `filedlg`. The default method runs `IupPopup` and returns the chosen paths, NIL when cancelled. A subclass may answer some other way |
 | `iup-call-error` (`error`), reader `iup-call-error-function` | an IUP call failed; the reader gives the C name (`"IupCreate"`) |
-| `iup-unmaskable-secret` (`error`), reader `iup-unmaskable-secret-class` | 0.1.3: a secret node of a class IUP can only show in clear; the reader gives the node class |
+| `iup-unmaskable-secret` (`error`), reader `iup-unmaskable-secret-class` | 0.1.3, below a secret container too since 0.2.0: a secret node of a class IUP can only show in clear; the reader gives the node class |
 
 Parts of a node: `:outer` (the element that sits in the parent), `:control` (the element that carries its value, title and callbacks), `:container` (the element whose IUP children are the `:outer` elements of the node's in-flow children, in order) and `:label` (the caption of a labelled input; the text of an alert). Where the mapping names no other element, `:outer` is the control, and `:container` is the control for `stack`, `grid`, `form`, `menu-bar` and a tray's `menu`. A part a node does not have is NIL: `:container` of a leaf, `:label` of an unlabelled node. In-flow children are all children but `menu-bar`, `dialog`, `alert` and `file-chooser`, which become elements of their own; a tray's menu is its `MENU`, not a child.
 
@@ -5213,7 +5243,7 @@ All *lane*, after the review of the finished core. Where they differ from the te
 | # | Amended | Now |
 |---|---------|-----|
 | 1 | Open lists and menus | At most as high as the room in the window, on the side with more room. The wheel scrolls them, keys keep the cursor in view, the scroll bar is the usual one. States `:list` (its rectangle) and `:scroll` say so to `draw-widget` |
-| 2 | A table's selection | Kept by the core when the program gives no `:selected`; `:initial-selected` is honoured. `rendered-snapshot` then has a `:selected` that the headless one lacks ([ui-protocol#58](https://github.com/egao1980/ui-protocol/issues/58)) |
+| 2 | A table's selection | Kept by the core when the program gives no `:selected`; `:initial-selected` is honoured. The headless tree does the same since ui-protocol 0.16.1 ([ui-protocol#58](https://github.com/egao1980/ui-protocol/issues/58)) |
 | 3 | Read-only | Fact `(:read-only H)`, answer `(:refused ACTION H)`. Refused: `:check` `:option-next` `:option-previous` `:open-list` `:choose-option` `:step-up` `:step-down` `:value-first` `:value-last` `:grab` `:edit`. An open list closes when its field becomes read-only or disabled |
 | 4 | Disabled or missing rows | Facts `(:cursor-off H)` and, of the event, `(:pointed-off H)`; answer `(:row-off H)`. Refused: `:select` `:activate` `:choose-option` `:toggle-row` `:expand`. The cursor may stand there; Ctrl+A and Shift leave the row out. It is dimmed with `:disabled-opacity`. `draw-widget` takes their indices as the prop `:off-rows` |
 | 5 | `rendered-explain` | `:blocked` also has `:read-only` and `:row-off` |
@@ -5778,7 +5808,7 @@ Published 2026-12-26 ([PR 9](https://github.com/egao1980/ui-backend-impeller/pul
 
 Single letters in 10,000 lines take up to 61 ms, mostly when the garbage collector runs. The time of a whole frame in a hidden window was not steady: 1.4 to 5.3 ms in one run and 16.7 in the next, which looks like waiting for the display. A form beside a log of 24 lines takes 10.7 ms for a letter and 78 at the 95th percentile, nearly all of it in the solver ([ui-layout#10](https://github.com/egao1980/ui-layout/issues/10)).
 
-**Known.** An agent can read a caret only through the core's readers, and cannot set one or insert at it ([ui-protocol#83](https://github.com/egao1980/ui-protocol/issues/83)). Typing while a resize changes a `choose` shows the old text for a frame ([ui-protocol#87](https://github.com/egao1980/ui-protocol/issues/87)). A wrapped mixed line is laid out by itself (see the limit in the contract). A chord such as `Ctrl+ж` works in the core but does not come from SDL as its hint is set.
+**Known.** An agent can read a caret only through the core's readers, and cannot set one or insert at it; ui-protocol 0.17.0 has the interface ([the caret](#the-caret-of-a-text-field)), this backend does not implement it yet ([ui-backend-impeller#10](https://github.com/egao1980/ui-backend-impeller/issues/10)). Typing while a resize changes a `choose` shows the old text for a frame ([ui-protocol#87](https://github.com/egao1980/ui-protocol/issues/87)). A wrapped mixed line is laid out by itself (see the limit in the contract). A chord such as `Ctrl+ж` works in the core but does not come from SDL as its hint is set.
 
 **Not seen by anyone:** a real input method, dead keys and AltGr, a Cyrillic layout, the input method in a password field, a second display with another scale.
 
