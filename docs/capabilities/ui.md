@@ -5325,7 +5325,7 @@ The contract is this section and the Rove tests in the backend repo (`ui-backend
 | `menu` (open) | a box under its label, over the content; a tray's menu opens above the status row | `draw-box` |
 | `menu-item`, `menu-separator` | `✓ ` or two spaces, the label, the shortcut at the right; a `─` line | `draw-text` |
 | `dialog` | a titled box in the middle, `cols − 8` wide (at least 24), over the window | `draw-box`, `fill-rect` |
-| `alert` | a titled box at least 30 wide: the wrapped text, a blank row, the buttons `[ Yes ]  [ No ]`; no buttons: `[ OK ]`; no title: the kind, capitalised | `draw-box` |
+| `alert` | a titled box at least 30 wide: the wrapped text, a blank row, the buttons, the chosen one inverse and with a mark: `> [ Yes ]   [ No ]` ([the rules](#the-choice-in-an-alert), 0.8.1); no buttons: `> [ OK ]`; no title: the kind, capitalised | `draw-box` |
 | `file-chooser` | a titled box `min(cols, 60)` wide with one row `Path: ` and the typed path; no title: the mode, capitalised | `draw-box`, `tw:text-input` |
 | `tray` | `[tooltip]` on the status row | `draw-text` |
 
@@ -5482,7 +5482,20 @@ Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.23.0: 384 tests. Not run: C
   - `:view-class :text` for the first terminal and `:class :text` for a view give terminals their own tree (`ui-view-as`).
   - The shortcuts of `ui-subscriptions` belong to the display; those of menus work in both.
 
-Verified: 401 tests and the 5 console tests, on SBCL on Windows, Linux and macOS, locally and in CI. No other Lisp ran them. On macOS closing a pseudo terminal with unread output hangs ([pty-backend-native#9](https://github.com/egao1980/pty-backend-native/issues/9)); the tests read to the end first.
+Verified: 401 tests and the 5 console tests, on SBCL on Windows, Linux and macOS, locally and in CI. No other Lisp ran them. On macOS closing a pseudo terminal with unread output hung ([pty-backend-native#9](https://github.com/egao1980/pty-backend-native/issues/9)); 0.3.1 closes in bounded time.
+
+### The choice in an alert
+
+`ui-backend-tui` **0.8.1** ([#29](https://github.com/egao1980/ui-backend-tui/issues/29)). Until 0.8.0 every button of an alert was drawn as chosen, so a person could approve a command they meant to refuse.
+
+- The button that Enter presses is the only inverse one, and `>` stands before it for a screen without inverse: `> [ Do not run ]   [ Run ]`. The first button is chosen at the start: a program puts the safe answer first. Tab, Shift+Tab and the arrows move the choice.
+- **Another question starts at the first button**: a new text, title, kind or button list, or the next question after an answer, also when it has the same words.
+- **What was typed before a question was drawn does not answer it.** In a loop, keys, pastes and presses that came before its first drawing are dropped. `ui-tui-input` without a loop takes everything.
+- Buttons that do not fit in a row go on in the next one. A long text is cut with `… N more lines`, so the buttons stay in sight.
+- `ui-capture` of a secret alert does not tell which button is chosen.
+- The same holds on a second terminal over ui-wire.
+
+0.8.2 takes a character of several code points as one in every text field, through `tui-protocol/graphemes`, and a form's submit follows `ui-form-fields` of ui-protocol ([#30](https://github.com/egao1980/ui-backend-tui/issues/30)).
 
 ### U6 contract decisions
 

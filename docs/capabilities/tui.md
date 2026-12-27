@@ -179,7 +179,7 @@ This is the interface a later markdown / diff renderer emits. There is no markdo
 
 - Running the external editor (suspending the tty is `tui-backend-tty`'s job). H1b only emits `edit-event`.
 - The markdown / diff renderers, which emit runs: H1c, [tui-markdown.md](tui-markdown.md).
-- Sticky goal column, kill ring, mouse in `text-input`, grapheme clusters beyond combining marks (ZWJ emoji).
+- Sticky goal column, kill ring, mouse in `text-input`.
 - Layout helpers.
 
 ## Control characters (tui-protocol 0.4.0, #4)
@@ -218,7 +218,7 @@ The widgets:
 - `runs-width`, `wrap-runs` and `truncate-runs` count a tab as it is drawn (`:column`, `:tab-width`). `wrap-runs … :words nil` breaks by cells only. `expand-tabs` turns tabs into spaces.
 - 0.9.0: `text-input` has a selection and undo. `(text-input-selection input)` → the anchor and the caret as character indices, `(text-input-select input anchor &optional caret)` sets them, `text-input-undo` and `text-input-redo`. Shift with a motion key selects; text, a paste and `text-input-insert` go in place of the selection. Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo.
 - 0.10.0: `(key-message-char message)` is the character of a key whose chord types no text, such as Ctrl+é. `key-message-text` stays `NIL` for it, so a field does not take it ([#32](https://github.com/egao1980/tui-protocol/issues/32)).
-- `text-input` keeps a letter and its combining marks together; a skin tone, a family or a flag is taken apart ([#38](https://github.com/egao1980/tui-protocol/issues/38)).
+- 0.12.0: with the system `tui-protocol/graphemes` loaded (it brings `cl-stack-unicode`, 38 MB of ICU), `text-input`, wrapping and cutting take a grapheme cluster as one character: a skin tone, a family, a flag ([#38](https://github.com/egao1980/tui-protocol/issues/38)). Without a Unicode backend a character is a letter with its combining marks. A cluster is as wide as its parts together, as a terminal without mode 2027 draws it.
 - `text-input-refresh-completion` asks the completion function again, for candidates that arrive late.
 - Tables: a footer per column, `:ratio` widths, `:vertical` alignment, `:row-styles`, cells of styled runs.
 - `format-meter` and progress bars take tqdm's `bar_format` as `:bar-format`. A wrong field signals `meter-format-error` with the restart `use-value`.
