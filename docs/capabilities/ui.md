@@ -566,7 +566,7 @@ Rules:
 
 ### The caret of a text field
 
-ui-protocol 0.17.0 ([#83](https://github.com/egao1980/ui-protocol/issues/83)). An agent reads where the caret of a text field is and what is selected, sets both, and writes at the caret. On which backends: those whose `backend-capabilities` say `:text-selection`; today the headless one, when a test asks for it.
+ui-protocol 0.17.0 ([#83](https://github.com/egao1980/ui-protocol/issues/83)). An agent reads where the caret of a text field is and what is selected, sets both, and writes at the caret. On which backends: those whose `backend-capabilities` say `:text-selection`; the headless one, when a test asks for it, and `ui-backend-tui` since 0.6.0 ([how](#text-chords-the-end-of-the-loop-and-constraints-in-a-terminal)).
 
 ```lisp
 (ui-tree :run run :root '("main" "note"))
@@ -4410,7 +4410,7 @@ Published as `ui-layout` 0.1.0 on 2026-12-25 ([ui-layout#1](https://github.com/e
   - `layout-result-rectangles` answers the result's own list; a session's and a report's data are fresh.
 - **Dependencies.** `ui-layout/headless` depends on `ui-protocol/headless` without a floor: the secondary systems of ui-protocol state no version ([ui-protocol#48](https://github.com/egao1980/ui-protocol/issues/48)). View facts take no float, so a view reports rational sizes.
 - **Verification.** 206 tests with `cl-repo test` in a fresh process on SBCL 2.6.11, Windows x86-64, on the newest published dependencies (ui-protocol 0.9.0, optimize-protocol 0.6.0); the suite also passed in a fresh image on the floors (ui-protocol 0.8.0, optimize-protocol 0.4.0). OSQP's native library loaded. **No CI test leg ran** (the test workflows are disabled by the owner): Linux, macOS and other Lisps were never run. Not measured: solve times of layouts through ui-layout (optimize.md has the backends' own numbers).
-- **The backends**: each has its issue for the `constrained` container ([ui-backend-webview#9](https://github.com/egao1980/ui-backend-webview/issues/9), [ui-backend-iup#6](https://github.com/egao1980/ui-backend-iup/issues/6), [ui-backend-tui#7](https://github.com/egao1980/ui-backend-tui/issues/7)); until built, each shows it as a stack. What was deferred is [ui-layout#3](https://github.com/egao1980/ui-layout/issues/3).
+- **The backends**: each has its issue for the `constrained` container ([ui-backend-webview#9](https://github.com/egao1980/ui-backend-webview/issues/9), [ui-backend-iup#6](https://github.com/egao1980/ui-backend-iup/issues/6), [ui-backend-tui#7](https://github.com/egao1980/ui-backend-tui/issues/7)); the terminal lays it out since `ui-backend-tui` 0.7.0 ([how](#text-chords-the-end-of-the-loop-and-constraints-in-a-terminal)); until built, each other shows it as a stack. What was deferred is [ui-layout#3](https://github.com/egao1980/ui-layout/issues/3).
 
 Open for the owner: the home (a repository of its own, or folded into ui-protocol now that it has no writer); the default strengths of content sizes (natural resisted at `:strong`, hugged at `:weak`); the purpose stated by `layout-criteria` (an accuracy limit of half a grid step over the container's extent).
 
@@ -4767,6 +4767,23 @@ None of these blocks 0.1.0.
 - **Rules:** new facts `:mode`, `:light`, `:firm` and `:anchor`, the table `:mode-binding` for keys that change with what a node does, the derived `:dismissed`, and one rule of rank 22 for Escape on a popover.
 
 Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.22.0: 329 tests, with `vocabulary` and `selection` among the gallery probes. No CI test leg, no other Lisp, no other OS and no real console ([ui-backend-tui#4](https://github.com/egao1980/ui-backend-tui/issues/4)).
+
+### Text, chords, the end of the loop and constraints in a terminal
+
+`ui-backend-tui` **0.6.0** ([#17](https://github.com/egao1980/ui-backend-tui/issues/17), [#9](https://github.com/egao1980/ui-backend-tui/issues/9), [#10](https://github.com/egao1980/ui-backend-tui/issues/10)) and **0.7.0** ([#7](https://github.com/egao1980/ui-backend-tui/issues/7)). Demo with two videos: [cl-stack-demos `harness/ui-tui/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-tui).
+
+- **Caret and selection.** The backend says `:text-selection`, and all of [the text rules](#the-caret-of-a-text-field) hold, for a person too: Shift with an arrow, Home or End selects, Ctrl+z undoes, Ctrl+y or Ctrl+Shift+z does it again. A program's own shortcut on these keys goes first. The caret stands between whole grapheme clusters. A `:value` the program sets leaves the caret at its index and ends the undo steps.
+- **Chords** are canvas-protocol's (`key-chord-p`, `key-event-chord`; its `key-chords.json` is part of the tests): `Ctrl+é` and `Alt+ж` are shortcuts, `Mod` is Ctrl. Most terminals report Ctrl only with an ASCII letter.
+- **The end of the loop.** A run hosted with `make-ui-tui-program` ends in `tui-end`, so also when the input is gone or an error went through the loop.
+- **`constrained`** is in a system of its own, `ui-backend-tui/layout`; a program without constraints does not load `ui-layout`. Without that system it is a stack.
+  - Constraints are in logical pixels, a cell is 8 by 16. Each *edge* goes to the nearest cell, a half up (`floor(e + 1/2)`), and a size is the difference of two edges. So neighbours that share an edge neither overlap nor leave a gap, and a child of whole cells keeps its size at any place. (`round` to even would not do the second.)
+  - The sizes are view facts of `:display`, told when the screen is drawn. A program follows the width with the subscription `(view-fact (layout-fact-name '("main" "page") :width) '(:width))`.
+  - The first container of a window fills it. Elsewhere, and where the window is too small, a container is as high as its contents. A child is cut at its rectangle, a `scroll` fills it. A field has a least width and no natural one, so typing moves nothing.
+  - A secret text counts as 8 marks, on the person's screen too: neither a fact nor the place of a neighbour tells its length.
+  - A layout that cannot hold keeps the last rectangles (a stack when there are none) and logs `layout-report-text` as a warning, once until a layout holds again.
+  - A new width takes about 1 ms for `:workbench` and for `:dialog` (median, SBCL on Windows), most of it for measuring the contents; the solve in the session is about 0.2 ms.
+
+Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.23.0: 384 tests. Not run: CI, another Lisp or OS, a real console.
 
 ### U6 contract decisions
 
