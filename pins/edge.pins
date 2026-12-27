@@ -187,7 +187,7 @@
   ("revision-backend-jj" "0.3.5")
   ("diff-backend-lisp-source" "0.2.2")
   ;; Process / RPC / SSE
-  ("process-protocol" "0.19.0")
+  ("process-protocol" "0.20.0")
   ("process-backend-uiop" "0.9.3")
   ("named-readtables" "0.9")
   ("fset" "2.4.4")
@@ -263,7 +263,7 @@
   ("agent-runtime-protocol" "0.1.1")
   ("agent-runtime-backend-ax" "0.1.0")
   ("agent-runtime-backend-podman" "0.1.1")
-  ("browser-protocol" "0.4.5")
+  ("browser-protocol" "0.5.0")
   ("websearch-protocol" "0.2.1")
   ("blackboard-journal" "0.1.0")
   ("blackboard-wire" "0.1.1")
