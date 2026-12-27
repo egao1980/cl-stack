@@ -1549,7 +1549,7 @@ Decided by the UN contract where the proposals left it open, or against them whe
 
 **What the backends get** (each filed on its repository). No published backend breaks: canvas-protocol 0.9.0 and ui-protocol 0.8.0 are additions, and an extension prop reaches a backend only from a program that uses it.
 
-- **ui-backend-webview** answers true for every class, so the fourteen canvas-first nodes show as canvas HTML at once. To add: their events in the page script (`range`, the switch, radios, the split divider, links), the extension props (`title`, `aria-busy`, `aria-readonly`, the description), `popover` and the context menu, HTML drag and drop, the collection-based nodes as real lists (until then they are the stacks they inherit from), and view-owned values through `backend-view-restoration`.
+- **ui-backend-webview** ([#7](https://github.com/egao1980/ui-backend-webview/issues/7), built in 0.6.0: all of it, with keys as in the ARIA patterns) answers true for every class, so the fourteen canvas-first nodes show as canvas HTML at once. To add: their events in the page script (`range`, the switch, radios, the split divider, links), the extension props (`title`, `aria-busy`, `aria-readonly`, the description), `popover` and the context menu, HTML drag and drop, the collection-based nodes as real lists (until then they are the stacks they inherit from), and view-owned values through `backend-view-restoration`.
 - **ui-backend-iup** answers false for an unknown class, so each new node is `ui-unsupported-node` with `use-placeholder` until mapped. Natural mappings: `slider` `IupVal`, `progress` `IupProgressBar`, `switch` `IupToggle`, `radio-group` `IupRadio`, `link` `IupLink`, `image` and `icon` a `label` with `IMAGE`, `separator` a separator label, `scroll` `IupScrollBox`, `split` `IupSplit`, `listbox` `IupList`, `tree` `IupTree`, `combobox` `IupList` with `EDITBOX`, `:tooltip` `TIP`. It may keep `popover` unsupported.
 - **ui-backend-tui**: text forms for all but `image` and `icon`, which it may declare unsupported (the placeholder shows the alt text); a `split` is two cell ranges; drag and drop cannot be delivered by a terminal and stays an agent action. Built in 0.5.0, `image` and `icon` too: [The wider vocabulary in a terminal](#the-wider-vocabulary-in-a-terminal).
 - Any backend: an unknown extension prop in `backend-set` is ignored, not an error. Support for the anchored and dragging props is stated in `backend-capabilities`: `:tooltip`, `:context-menu`, `:popover`, `:drag-and-drop`.
@@ -3295,6 +3295,11 @@ The script posts to the event route, urlencoded, with the header `HX-Request: tr
 | `page` | `value` | `:page` with the integer |
 | `activate` | `index` | `:activate` with the integer row key |
 | `choose` | `value` (a JSON array of strings) | `:choose` with the list |
+| `pick` (0.6.0) | `value` (a JSON array of row handles, of indices in a table), `mode` (`one`, `toggle` or `extend`) | `:select` with the keys the backend computes from the node's selection; an option of a combobox: `:change` with its key |
+| `search` (0.6.0) | `value` | a combobox's `:search` with the string |
+| `range` (0.6.0) | `start`, `count` (at most 1000) | `:range` with two integers |
+| `open` (0.6.0) | `value` (the handle of the node with `:context-menu`) | the menu's `:open` with that node's key path |
+| `drop` (0.6.0) | `value` (the handle of the node dragged), `position` (`on`, `before`, `after`), `child` (a handle, or 0) | `:drop` with the source's `:drag`, the position and the child's key |
 | `resize` | `width`, `height` | `:resize` with two integers; the script reports it for nodes that list it |
 | `app-appearance`, `app-scale`, `shortcut` | `value` | handle 0: `:appearance` (`:dark` / `:light`), `:scale` (a number), `:shortcut` (`Ctrl+s`) |
 
@@ -3302,7 +3307,8 @@ The script posts to the event route, urlencoded, with the header `HX-Request: tr
 - An event for a handle that is not mounted, or of a kind its node does not list now, is dropped: 204, no message, no commit.
 - **Echo.** A user's change is not swapped back into the control the user is in; the backend keeps the value for later renders of an enclosing swap. `backend-perform` (an agent's `:change`, `:toggle`, `:select`) puts the value into the page first, as a commit of its own, then calls the next method.
 - **Secrets.** A secret's value goes from the page to the program and never back: it is in no document, no frame and no log, also when an agent set it.
-- `:drop` has no page form (a page gets no file paths): `webview-inject`.
+- **What a page names is checked** (0.6.0): the rows of a `pick`, the node of an `open` and both nodes of a `drop` must be mounted, enabled and where the event says; a read-only node takes no `pick`; the selection mode decides how many rows. Anything else is dropped as above. A `pick` that the event rules refuse is taken back in the page.
+- **`:drop` of files** has no page form (a page gets no file paths): `webview-inject`. A drop of a node on a node has one since 0.6.0. The rules cannot see its source ([ui-protocol#108](https://github.com/egao1980/ui-protocol/issues/108)), so while the program has a rule about `(:drop ...)` every drop from a page is refused, with one warning for a run.
 
 ### Backend generic functions
 
@@ -3351,7 +3357,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 | 12 | The event POST carries `commit`; U1 checks that it is a number and does not act on it | UD and UW need it on the wire from the start |
 | 13 | An event for an unmounted handle or an unlisted kind is dropped with a 204 | A stale page is not an error and must not stop the run |
 | 14 | `select` and `button` carry a position, `submit` of a form and `choose` carry JSON | Tab keys and labels are Lisp values; a form's submit is one event with all its fields |
-| 15 | `:drop` is injection only | A page gets no file paths; real drops arrive with the window modes' native side later |
+| 15 | `:drop` of files is injection only (a node dropped on a node is a page event since 0.6.0) | A page gets no file paths; real drops arrive with the window modes' native side later |
 | 16 | A user's change is not swapped back; an agent's change is a commit of its own | A swap would replace the input being typed into; ui-protocol's echo emits no op, so `backend-perform` must show the value |
 | 17 | A secret is never sent to the page, also when an agent set it | O26 may add a masked echo later |
 | 18 | `:hidden` nodes stay in the page with `aria-hidden`; `:merge` hides the children from assistive technology only | UA decision 6 is about the agent tree; a sighted user still sees the node |
