@@ -3286,6 +3286,7 @@ As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14
 - `make-wire-view` keeps 1024 facts and 1024 notes (`:max-facts`, `:max-notes`, `NIL` for any number). Beyond that the one reported longest ago is not said again.
 - `make-wire-endpoint` takes `:max-facts` (1024) and `:max-fact-size` (4096 characters of name and value), so that one view cannot hold up the run ([#34](https://github.com/egao1980/ui-wire/issues/34)). A fact beyond them is answered `error malformed`, once for the message; one the view has may still change or go. On a return a fact the run took before costs it nothing.
 - Scripts: `view/return-report` is new; no other changed. A view end that says only what it noted while away fails it.
+- The Dart end does the same from ui-flutter 0.12.0, with one difference: beyond 1024 a *withdrawn* fact goes first, then the one reported longest ago. A view that says sizes of nodes that come and go would else forget its own `width`.
 - Tests: 300 in `ui-wire/tests`, 176 in `ui-wire/ws/tests` (one skipped on Windows).
 
 **0.13.0, wire 1.3** (2026-12-27; [#33](https://github.com/egao1980/ui-wire/issues/33)). Where nodes go, for a view that solves no layout: one message, run to view, [way C](#layout-for-a-view-behind-a-wire-contract-ui-layout-070) as the owner chose it. Nothing else is in 1.3.
@@ -5323,10 +5324,20 @@ Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.26.0 and in headless Chrome
 
 **As built** (0.7.0, 2026-12-27, [ui-layout#19](https://github.com/egao1980/ui-layout/pull/19)). As above. Built directly, tests first; 620 tests in a fresh process.
 
-- The message is in ui-wire 0.13.0 ([ui-wire#33](https://github.com/egao1980/ui-wire/issues/33)). The Dart view does not know it yet ([ui-flutter#34](https://github.com/egao1980/ui-flutter/issues/34)). ui-layout's own tests and demo still go over `wire-view` with a second channel in place of the message ([ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)).
+- The message is in ui-wire 0.13.0 ([ui-wire#33](https://github.com/egao1980/ui-wire/issues/33)). The Dart view takes it from ui-flutter 0.12.0 (below). ui-layout's own tests and demo still go over `wire-view` with a second channel in place of the message ([ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)).
 - **Measured** over TCP on one machine, JSON lines, both ends in Lisp and both polling, from the new width to its rectangles at the view: 0.29 ms with 2 children (95th percentile 0.36), 1.5 ms with 30 (1.7). The answer for 2 children is 34 characters. A network adds its round trip, once for the widths and once more for a height that follows a width. Not measured: a WebSocket, a browser, Flutter.
 - **A flood still harms the run**, not the other views' layouts: 2000 new facts take two seconds of the UI thread ([ui-protocol#124](https://github.com/egao1980/ui-protocol/issues/124)). ui-wire 0.12.0 takes 1024 from a view.
 - The constraints of a secret container: [ui-protocol#125](https://github.com/egao1980/ui-protocol/issues/125).
+
+**The view's half in Flutter** (`ui-flutter` 0.12.0, 2026-12-27; [ui-flutter#34](https://github.com/egao1980/ui-flutter/issues/34)). It speaks wire 1.3: with a run that does too, and that solves (`:after-turn`), the run places the children; with any other a container is a stack and no size is reported. What the contract left open:
+
+- It reports `min-width`, `natural-width` and `natural-height`; no `min-height` and no `max-`. A field has no `natural-width`, so typing moves nothing, and a child that builds itself from its size (`split`, `collection`) has no size at all.
+- The first `constrained` container of the only window is as high as what the window has left. Any other is as high as its children in a stack. Neither depends on an answer, so an answer never makes a container report again.
+- The bound of two counts for each child, and only a height that changed *with its width*. A child that grows by itself is reported each time. After the second the run keeps the height it has; the next resize or frame starts over.
+- One report is under way at a time, in one `facts` message; the next goes when an answer or a frame came, or after 100 ms.
+- The placeholder of a secret is 160 by 24 as here, and 200 by 56 for a secret *field* inside a child. A secret beside the container in its window is measured by it too, or the height left would tell.
+- Names of nodes that are gone are withdrawn first in the next report. Of a layout with more than 1000 facts nothing is reported, for a run takes 1024 from a view: about 330 children.
+- A child is cut off at its rectangle, also for the pointer.
 
 Demo with a film: cl-stack-demos `harness/ui-layout`, section 11.
 
