@@ -384,8 +384,8 @@ The two loop shapes:
 | `ui-wrong-thread` (`ui-error`) | operation, thread, expected | — |
 | `ui-not-main-thread` (`ui-wrong-thread`) | — | `run-on-main-thread` (hand the run to trivial-main-thread when thread 0 is serving) |
 | `ui-no-backend` (`ui-error`) | — | `use-value` |
-| `ui-not-actionable` (`ui-error`, slice UA) | run, key path, action, reason (`:missing` `:hidden` `:disabled` `:no-handler` `:denied` `:unsupported`; slice UL: `:outside-window`, with the reader `ui-error-collection`), payload, decision | `skip-action`, `use-value` |
-| `ui-action-needs-approval` (a `condition`, not an error; slice UA) | run, key path, action, payload, decision | `approve`, `deny` |
+| `ui-not-actionable` (`ui-error`, slice UA) | run, key path, action, reason (`:missing` `:hidden` `:disabled` `:no-handler` `:denied` `:unsupported`; slice UL: `:outside-window`, with the reader `ui-error-collection`; 0.28.0: `:filling-in`, with the reader `ui-error-text`), payload, decision | `skip-action`, `use-value` |
+| `ui-action-needs-approval` (a `condition`, not an error; slice UA) | run, key path, action, payload, decision, and with 0.28.0 reason and text (NIL for the access policy's own question) | `approve`, `deny` |
 | `ui-wait-timeout` (`ui-error`, slice UA) | spec, seconds | — |
 | `ui-unknown-view` (`ui-error`, slice UD) | run, view | — (a view's events never signal: they get a result) |
 
@@ -1764,6 +1764,73 @@ Demo: section 7 of [`harness/ui-vocabulary`](https://github.com/egao1980/cl-stac
 - **Tables and pairs in the outline (0.25.0, [#24](https://github.com/egao1980/ui-protocol/issues/24), [#46](https://github.com/egao1980/ui-protocol/issues/46)).** `(ui-tree-text tree :data t)`, or a number of rows, prints the rows, sort and page of a table and the pairs of a kv-list, bounded, and nothing of a secret node. Without `:data` the text is what it was.
 - **Node classes of a program (0.26.0, [#113](https://github.com/egao1980/ui-protocol/issues/113)).** `make-instance` of a program's own node class takes `:on-drop`, `:drag`, `:tooltip`, `:read-only` and the other extension props as the constructors do, and checks them. Before, they were lost without a word.
 - **Charts (0.27.0, [#117](https://github.com/egao1980/ui-protocol/issues/117)).** `:orientation`, `:value-labels`, `:value-lines`, `:color-axis`, a series' `:mark` and `:markers` and an axis' `:format` are in the props when they are not at their default. A backend says which newer options it draws, `:charts (:horizontal-bars :value-labels :value-lines)` in `backend-capabilities`; a chart that needs another one is a `ui-unsupported-node`, and `ui-error-features` names it. A format that is a function has no wire form: use a string.
+
+### A form a person is filling in (0.28.0)
+
+[ui-protocol#129](https://github.com/egao1980/ui-protocol/issues/129). An agent does not close, or send, what a person is typing in. It is refused with a reason and can ask. This is one more default event rule beside the stale rules ([UR contract](#ur-contract)), not a second mechanism: rank 47, reason `:filling-in`.
+
+**Compared.**
+
+| | Refuse and let the agent ask | Keep the text for the next time | Both |
+|---|---|---|---|
+| The person | goes on typing | the form vanishes under the hands; the text is back if the form opens again under the same key path | goes on typing, and what vanishes another way is kept where it can be |
+| A field the view owns (`:initial-value`) | safe | already so since 0.8.0: a restoration record outlives its node | safe |
+| A field the program holds (`:value`) | safe | the program has each change and decides; a record that put another text over the model's would be two owners of one value | safe |
+| An agent that has to go on | asks, or waits | is never held up | asks, or waits |
+
+**Decided: both, and only the refusal is new.** The record keeps what it kept: when a form does close, by an approval or by the program, a field the view owns shows its text again as soon as the form is back under the same key path.
+
+**What is refused.** An event of an agent (`ui-act`, or a view whose principal is an agent) that *closes* a node, while a person has text that was not sent in a field at or below that node:
+
+- `:close` of a window or a dialog;
+- `:submit` of a form or of a field, and `:click` on a `submit-button` in a form (the form is the node);
+- `:click` of a node whose handler is `equal` to the `:on-close` of a window or dialog: a Cancel button that sends what the close box sends. A button that closes by another message is not known to the run. A program names it with a rule of its own (below).
+
+**What counts as text of a person.**
+
+- A value that a person reported, at the display or in a view: in a text field (`text-input`, `textarea`, `date-input`, `number-input`, `combobox`) anywhere, and in any other field inside a `form`.
+- No longer, when the field has again what it had before the person began, when the program sets it to something else, when an agent's `:change` replaced it (`:insert-text` does not), when the node is gone, or when the view was given up. The program's own spelling of what was just typed (upper case, say) is still the person's text.
+- Text that was sent (a `:submit` that was applied) counts again only while the form, or a field in it, shows an `:error`: the person is still correcting it.
+- A view that is `:away` counts for 600 seconds on the backend's clock. `(ui-event-rules :filling-away SECONDS)` gives the rules with another limit.
+
+**What is never refused.** An event of a person, whoever typed; a message the program sends itself (`ui-send`, a timer, a command), also when it closes the form; an agent's event on a form that nobody touched or that only agents filled in.
+
+`ui-run-command` is therefore a way round the refusal, by design: an agent that may run commands can run one that closes the form, and it is let through. What a command does is the program's to decide. A program that does not want it gives the command an `:effect` its access policy asks about, or a condition of its own ([UC contract](#uc-contract-the-ui-half-ui-protocolcommands-ui-protocol-0270)).
+
+**The agent asks.** `ui-act` first signals `ui-action-needs-approval`, as for an `:ask` of the access policy, now with a reason and a text: `ui-error-reason` is `:filling-in` and `ui-error-text` is `filling-in: a person is filling in main/note`, which the condition's report also has. Both are NIL for a question of the policy alone. When the policy asks as well, it is one question, with the reason, and one `approve` answers both. `approve` performs the action; what was typed may be lost with it, which is why the text says that a person is typing. `deny`, or nobody there, is `ui-not-actionable` with the reason `:filling-in` and the same text (`:denied` when the policy asked too). An agent that is a view gets `:refused` with `:filling-in`; nobody is asked.
+
+**The question takes nothing from the person who types.** It is a condition in the agent's thread. The run shows nothing for it: no commit, no op, no focus. A key the person types at that moment, Enter too, goes to the field as always and answers nothing. Where the question is shown is up to the harness of the agent. A program that shows it itself should not show it over the field, nor with *approve* as its default button; ui-protocol cannot see to that.
+
+**What the agent is told.** The path of the node it wanted to close, and that a person is filling it in. Not which field, not the text, its length, or who; no fact of `ui-explain` names the field either. A secret field counts as soon as it was typed in, also when it was emptied again, and the refusal is the same as for any other.
+
+**The rules.** Assumed for such an event: `(:closes ID H)`, H a node that would go or be sent; and `(:typed ID H SECONDS)` for each node H at or above a field with text of a person, SECONDS being for how long the view it was typed in has been away, 0 while it is there.
+
+```lisp
+(rule (:filling-in ?e ?h) :- (:closes ?e ?h) (:typed ?e ?h ?s) (<= ?s 600))
+(rule (:refused ?e 47 :filling-in)
+      :- (:filling-in ?e ?h) (:author ?e ?a) (:principal ?a :agent) (not (:excused ?e)))
+```
+
+A program adds what the run cannot know. Its own button that closes the dialog `(run-key "note")` by another message, and an exception:
+
+```lisp
+(rule (:closes ?e ?d) :- (:event ?e ?v ?b :click ?c) (:run-key ?b "discard") (:run-key ?d "note"))
+(rule (:excused ?e) :- (:event ?e ?v ?h :close ?c))      ; agents may close windows after all
+```
+
+A run whose `:event-rules` lack the two default rules has no such refusal. What was typed is known to one run: after a hand-off to a new run, text from before it does not count.
+### What the display knew first (0.28.0)
+
+[ui-protocol#118](https://github.com/egao1980/ui-protocol/issues/118). In `backend-perform` a backend may find text that a person typed and the program has not heard of. `(ui-dispatch-display run handle event &rest payload)`, UI thread, reports it: an event of the display, whatever is being performed. Its message has the origin `:user` and the principal `(:person "user")`, it is judged as the display's events are, and it is not what the agent's action did. The backend calls it first, then `ui-dispatch` for the agent's part:
+
+```lisp
+(when (or (equal known shown) (ui-dispatch-display run handle :change shown))
+  (ui-dispatch run handle :change (insert shown string)))
+```
+
+- True when the run took the event, a view-owned value too. NIL when it was refused or dropped: then the action in progress is refused as well, `ui-act` signals `ui-not-actionable` with the reason, and every later `ui-dispatch` in the same `backend-perform` does nothing. The backend puts back what the program has.
+- Outside `backend-perform` it is `ui-dispatch` with that answer.
+- Both messages are of one batch, so of one commit, in this order; `ui-changes-since` names both principals.
 
 ### Drag and drop without a pointer
 
@@ -4056,7 +4123,7 @@ A modal `dialog` `"command-palette"`, titled `"Commands"`: a `text-input` `"line
 Both work from any thread, as `ui-act` does; the caller is `*ui-agent*`. A run whose program is no `command-program` is a `ui-error`.
 
 - **`(ui-commands &key run)`** needs read access. It lists the commands of the context's groups that this agent may run or ask for, by the answer of the gate's step 3, `:availability` `:permit` or `:ask`. What is forbidden, for the person or for the agent, is not there: with `:agent-access :read` the list is empty. A secret argument has `:secret t`, and its default is not told.
-- **`(ui-run-command invocation &key run wait)`**: INVOCATION is a line, read as the palette reads one, or an invocation. First `ui-check-access` for `"command"` on the external name with `(effect …)`: an `:ask` of the access policy signals `ui-action-needs-approval` in the calling thread, as `ui-act` does, and `approve` answers that part for this call. A forbid, or an ask that nobody approves, is refused, `:not-allowed`. Then the gate.
+- **`(ui-run-command invocation &key run wait)`**: INVOCATION is a line, read as the palette reads one, or an invocation. First `ui-check-access` for `"command"` on the external name with `(effect …)`: an `:ask` of the access policy signals `ui-action-needs-approval` in the calling thread, as `ui-act` does, and `approve` answers that part for this call. A forbid, or an ask that nobody approves, is refused, `:not-allowed`. Then the gate. A command is the program's own act: one that closes a form is let through also while [a person is filling it in](#a-form-a-person-is-filling-in-0280), which `ui-act` would refuse. Give such a command an `:effect` that is asked about, if an agent should not run it.
 - It returns `(values PLIST COMMIT)`. `:status` is `:ran`; `:asked`, the alert is shown; `:form`, the person is asked for a secret argument. With `:wait SECONDS`, off the UI thread, it waits for the person: `:ran`, or `:denied`; when the time is over, `:asked` or `:form` as before, and the question stays. On the UI thread WAIT is ignored.
 - A refusal signals `ui-command-refused` (a `ui-error`): `ui-command-refused-reason` (the gate's reason, `:unreadable`, `:secret-argument`, `:unknown-command`, or `:refused` when the program's own update refused the message), `ui-command-refused-text` (for `:incomplete` with the names of the missing arguments), `ui-command-refused-command` (the external name or NIL). An unknown command and one outside the context's groups give the same answer. No value of the invocation is in it.
 - Each call is one log line through log-protocol: the agent, the run, the external name and the outcome. No argument is in it.
@@ -7610,7 +7677,7 @@ ui-node node-key node-enabled-p node-visible-p node-a11y (node-props node) (node
 (ui-view-link run view) (ui-views run) (backend-view-link backend run view link)
 (view-event message)   *ui-event-view*
 (ui-deliver run view events) → results     ; event (:id :commit :handle :event :payload), result (:id :status [:reason])
-(ui-event-rules) (ui-run-event-rules run) (ui-offline-rule run class key-path event) (ui-run-offline-rules run)
+(ui-event-rules &key filling-away) (ui-run-event-rules run) (ui-offline-rule run class key-path event) (ui-run-offline-rules run)
 (ui-run-away-timeout run)
 (run-ui program &key … commit-history away-timeout offline-rules event-rules)   ; make-ui-run and make-headless-ui too
 ;; run keys, collections, choose, restoration (slice UL, 0.6.0)
@@ -7625,6 +7692,9 @@ choose-alternatives alternative-node alternative-when alternative-name
 (ui-report-restoration run view entries &key replace) (ui-restoration run view &key secrets) (ui-forget-restoration run view)
 (ui-hand-off run from to) (hand-off from to) (backend-view-restoration backend run view record)
 (ui-error-collection condition)
+;; what a person is filling in, what the display knew first (0.28.0)
+(ui-error-reason condition) (ui-error-text condition)   ; ui-not-actionable and ui-action-needs-approval
+(ui-dispatch-display run handle event &rest payload)   ; T, or NIL when refused
 (run-ui program &key … restoration view-rules choose-rules)   ; make-ui-run and make-headless-ui too
 ;; headless: (headless-view-note view key-path state) (headless-view-restoration view); gallery: (gallery-names :all t)
 ;; headless views: make-headless-view, headless-view-fire / -drop / -return / -resend / -close,
