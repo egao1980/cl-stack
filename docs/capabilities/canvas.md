@@ -575,6 +575,18 @@ Published 2026-12-27. 1164 and 66 tests on SBCL 2.6.11. Three arguments of `make
 - `canvasKeys.resolve("Mod+s")` is `resolve-key-chord` for the platform the page runs on.
 - Both agree with `vectors/key-chords.json` on five platforms. Nothing else in the file changed.
 
+### canvas-protocol 0.21.0, canvas-backend-svg 0.7.0 — a draw list in a page (canvas-protocol#85, canvas-backend-svg#16)
+
+Published 2026-12-27. 1214 and 94 tests on SBCL 2.6.11, and the draw conformance cases as pixels in a headless browser. First user: [ui-backend-webview 0.10.0](ui.md#drawings-in-a-page).
+
+- **canvas-protocol** has the place for a backend, as it has for charts: `*drawing-backend*`, `drawing-backend`, the generic function `render-drawing`, and `(drawing-node draw-list &key backend width height id image-href)` → a node. Without a backend: `drawing-backend-missing`.
+- **`(draw-list-bounds draw-list)`** is the rectangle a list draws in, with transforms, clips, layers and the width of strokes.
+- **canvas-backend-svg** registers `svg-drawing-backend` when it is loaded and writes inline SVG: no script, no style, no address of its own. Its ids differ between the drawings of a page.
+- **A unit is a CSS pixel.** There is no `viewBox`: in less room a drawing is cut. Without `:width` it takes the width there is.
+- **Images** need `:image-href`, a function from a source to an address: a path on the same server, or raster data in base64. Without it, and for right-to-left text, `unsupported-draw-operation`.
+- **Text** is broken into lines by the fixed measurer and drawn in the browser's font, so its width can differ from other renderers.
+- 2000 operations: 75 ms, 184 KB.
+
 ## H4h-0b — theme (locked; contract when the run starts)
 
 | Decision | Choice |

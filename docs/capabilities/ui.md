@@ -1705,7 +1705,7 @@ Demo: [`harness/ui-row-keys`](https://github.com/egao1980/cl-stack-demos/tree/ma
 
 ### Drawings (0.22.0)
 
-`drawing-view` shows a canvas-protocol draw list ([#106](https://github.com/egao1980/ui-protocol/issues/106)). ui-backend-impeller is to be the first backend that draws it; its lane has the demo.
+`drawing-view` shows a canvas-protocol draw list ([#106](https://github.com/egao1980/ui-protocol/issues/106)). Two backends draw it: ui-backend-impeller since 0.4.0, and ui-backend-webview since 0.10.0 ([in a page](#drawings-in-a-page), without pointer and key events so far).
 
 ```lisp
 (ui:drawing-view :key "plan" :draw-list (list (canvas:draw-rect 0 0 40 30 '(:rgba 200 80 40 1)))
@@ -5245,11 +5245,24 @@ Built as the contract says, in `src/rules.lisp` (which constraints apply is deci
 
 `ui-backend-webview` **0.9.0** ([#39](https://github.com/egao1980/ui-backend-webview/issues/39)). Demo with a video: [cl-stack-demos `harness/ui-webview/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-webview).
 
-- **Until 0.9.0 no chart was drawn.** `chart` is not a canvas component, so its place in the page was empty and nothing said so. The tests now look at the pixels of every element and each kind of chart, light and dark. One element is still an empty box: `drawing-view` ([#42](https://github.com/egao1980/ui-backend-webview/issues/42)).
+- **Until 0.9.0 no chart was drawn.** `chart` is not a canvas component, so its place in the page was empty and nothing said so. The tests now look at the pixels of every element and each kind of chart, light and dark.
 - **Who draws.** The chart backend in use, `canvas:*chart-backend*` on the run's UI thread, where the pages are rendered. The backend loads none: load `canvas-backend-svg`. A program that binds the variable does so around `run-ui`.
 - **What is refused.** `:charts` in `backend-capabilities` is that backend's own answer. A chart with another option is a `ui-unsupported-node`, and so is every chart when there is no chart backend.
 - **Texts of a chart** are escaped. It brings no script and no style, so the page's policy stays as it is. A secret chart is marks.
 - **0.9.1:** a page loads canvas-protocol's `canvas-keys.js` before the static script, which calls `canvasKeys.chord` and `canvasKeys.resolve` ([#35](https://github.com/egao1980/ui-backend-webview/issues/35)). A submit follows `ui-form-fields` ([#38](https://github.com/egao1980/ui-backend-webview/issues/38)); a combobox stays in it.
+
+### Drawings in a page
+
+`ui-backend-webview` **0.10.0** ([#42](https://github.com/egao1980/ui-backend-webview/issues/42)), canvas-protocol 0.21.0, canvas-backend-svg 0.7.0. Demo with a video: [cl-stack-demos `harness/ui-webview/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-webview).
+
+- **Until 0.10.0** a `drawing-view` was an empty box in the page, and nothing said so.
+- **Who draws.** The drawing backend in use, [`canvas:*drawing-backend*`](canvas.md#canvas-protocol-0210-canvas-backend-svg-070--a-draw-list-in-a-page-canvas-protocol85-canvas-backend-svg16) on the run's UI thread. As with charts the backend loads none: load `canvas-backend-svg`. Without one, `backend-supports-p` is false and the node is a `ui-unsupported-node`.
+- **What is refused.** A list that is not valid and an operation that cannot be drawn are a `ui-backend-error` with canvas-protocol's condition as cause. `continue` keeps the picture before it.
+- **Size.** A unit is a CSS pixel. In less room the drawing is cut, not made smaller. Without `:height` it reaches down to the end of what it draws, a stroke with its whole width. ui-backend-impeller 0.4.0 gives another height for strokes, arcs and some clips ([ui-backend-impeller#30](https://github.com/egao1980/ui-backend-impeller/issues/30)).
+- **Images** are assets of canvas-protocol, named by a string. The page loads nothing from elsewhere, and its policy stays as it is. Right-to-left text is refused.
+- **A change** sends the drawing alone; focus and scroll stay. 200 operations are 18 KB and on screen 16 ms after the change, 2000 are 184 KB and 137 ms (headless Chrome, Windows).
+- **Dark.** A draw list has its own colours. The page follows the system, the drawing does not.
+- **Not there yet:** `:on-pointer`, `:on-key` and `:pointer-rate` ([#47](https://github.com/egao1980/ui-backend-webview/issues/47)). The run warns once when a drawing has such a handler.
 
 ### In-process windows on Linux belong to one thread
 
