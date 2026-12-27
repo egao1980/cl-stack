@@ -45,7 +45,7 @@ Notes on Parquet:
 - Compressors are soft: `cl-stack-snappy`, zstd, brotli and gzip.
 - Encryption is `AES_GCM_V1` through `crypto-protocol` (`:footer-key`).
 
-Floats keep every bit through IPC and Parquet, float16 NaN and infinities too (0.7.1); a value too large for float16 is written as infinity.
+Floats keep every bit through IPC and Parquet, float16 NaN and infinities too (0.7.1); a value too large for float16 is written as infinity. In Parquet, float16 is the FLOAT16 logical type (0.8.0).
 
 Metadata (0.7.0, [arrow-protocol#22](https://github.com/egao1980/arrow-protocol/issues/22)): alists of strings, where pyarrow has them.
 
