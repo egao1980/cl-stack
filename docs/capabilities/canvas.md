@@ -567,6 +567,14 @@ Published 2026-12-27. 1164 and 66 tests on SBCL 2.6.11. Three arguments of `make
 - **No tick label is cut at the edge** (SVG and draw lists): an x label that would be is moved inwards, wide values at the ticks of the y axis push the plot to the right, half of the width at most. A chart whose labels fit has the same bytes as before.
 - Demo: [cl-stack-demos `harness/canvas/svg`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas/svg).
 
+### canvas-protocol 0.20.0 — the key functions in a page (canvas-protocol#82)
+
+`canvas-keys.js` puts its two pure functions on the frozen object `canvasKeys`, for a page with a script of its own that handles keys. Neither listens nor sends an event.
+
+- `canvasKeys.chord(event)` is the chord of a DOM `KeyboardEvent`, or `null`: `key-event-chord` in a page. It does not look at `isComposing` or `defaultPrevented`; the caller does.
+- `canvasKeys.resolve("Mod+s")` is `resolve-key-chord` for the platform the page runs on.
+- Both agree with `vectors/key-chords.json` on five platforms. Nothing else in the file changed.
+
 ## H4h-0b — theme (locked; contract when the run starts)
 
 | Decision | Choice |
