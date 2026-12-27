@@ -219,8 +219,6 @@ What each README states:
 | [repl-protocol#19](https://github.com/egao1980/repl-protocol/issues/19) | 0.5.0: `&key` on `repl-load-system`, `repl-compile-file` and `repl-restart-frame`, so they can take `:context` and `:timeout`. Every backend must release with it. |
 | [repl-protocol#20](https://github.com/egao1980/repl-protocol/issues/20) | A backend that uses the package can overwrite exported helpers such as `parse-location`. Two backends did. Each backend carries a test for it until the helpers move. |
 | [repl-protocol#21](https://github.com/egao1980/repl-protocol/issues/21) | Conformance checks the new backends found missing: `:compile-file`, `:reload-unit`, `:kill-thread`, `:trace-values`, `:frame-source` and more. |
-| [repl-backend-python#3](https://github.com/egao1980/repl-backend-python/issues/3) | `repl-trace :all` reports a call that raises as a return. |
-| [repl-backend-shell#2](https://github.com/egao1980/repl-backend-shell/issues/2) | `connection-info` has no version for dash. |
 | [repl-backend-cdp#2](https://github.com/egao1980/repl-backend-cdp/issues/2) | A browser page has no pid and an empty context name. |
 | [repl-backend-shell#11](https://github.com/egao1980/repl-backend-shell/issues/11) | Interrupt the shell's process group with process-protocol 0.13.0 `kill :signal :int` / `:cont` instead of a second `sh` today. |
 
