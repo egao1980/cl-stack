@@ -27,10 +27,12 @@ Conventions: [API.md](../API.md). Crypto: [crypto.md](crypto.md).
 | **Shape** | CLOS protocol plus backends | The RNG is swappable (OS for real use, deterministic for tests) |
 | **Default backend** | OS CSPRNG | Tokens and UUIDs work without a separate crypto backend |
 | **Tokens** | `token-bytes` / `token-hex` / `token-urlsafe` | Python `secrets` DX |
-| **Compare** | `constant-time-equal` on octet vectors | Timing-safe MAC and password checks |
+| **Compare** | `constant-time-equal` on octet vectors and strings (as UTF-8, 0.5.0) | Timing-safe MAC and password checks |
 | **UUID** | v4 is required. v7 when the backend supports it. | The uuid library gives v4. `make-uuid-v7` (RFC 9562) is in secrets-protocol. ironclad 0.2.1. |
 | **Password hashing** | **Argon2id** by default | Requires a password backend such as `crypto-backend-ironclad` |
 | **Not here** | AEAD / digests / HMAC | These belong to crypto-protocol |
+| **One-time passwords** | System `secrets-protocol/otp` (0.5.0), HMACs from crypto-protocol | The core stays without a crypto dependency |
+| **OS secret store** | System `secrets-protocol/os-store` (0.6.0): Keychain, Credential Manager, libsecret | One class, `os-secret-store`; the platform picks the methods |
 | **Windows** | Required | Pure Lisp path |
 
 ---
@@ -84,10 +86,47 @@ operations have no OS fallback.
 
 ---
 
+## Secret stores
+
+`secret-ref` names a secret and never holds it. A store has methods on four generic functions; `resolve-secret` works on top of `find-secret` and has the `use-value` restart.
+
+```lisp
+(defgeneric find-secret (store name key))          ; → string or NIL
+(defgeneric put-secret (store name key material))  ; → material
+(defgeneric delete-secret (store name key))        ; → T if there was one
+(defgeneric list-secrets (store name))             ; → secret-refs sorted by key
+(defgeneric resolve-secret (store ref))            ; → string, or secrets-error
+
+(make-in-memory-secret-store &key secrets)         ; tests
+(make-os-secret-store &key (prompt t))             ; secrets-protocol/os-store
+```
+
+- In the OS store the name is the service and the key the account, as other tools write them.
+- `:prompt nil` never opens a dialog. `secret-store-unavailable` (a `secrets-error`) means locked, no session, not installed, or the user would have to be asked.
+- `list-secrets` is per name: a program does not read the names of everyone else's entries.
+- Next: a file store sealed with crypto-protocol, in its own repo ([secrets-protocol#34](https://github.com/egao1980/secrets-protocol/issues/34)).
+
+## One-time passwords
+
+```lisp
+(make-otp-secret &key algorithm)                                  ; → base32
+(hotp secret counter &key digits algorithm)                       ; → string
+(totp secret &key time period digits algorithm)                   ; → string
+(verify-hotp secret code counter &key look-ahead digits algorithm)         ; → counter or NIL
+(verify-totp secret code &key time period window after digits algorithm)   ; → step or NIL
+(otpauth-uri secret &key type account issuer algorithm digits period counter)
+(parse-otpauth-uri uri)                                           ; → octets, plist
+```
+
+- RFC 4226 and RFC 6238; SHA-1 (default), SHA-256, SHA-512; 6 to 8 digits.
+- The caller stores what `verify-*` returns. `:after` refuses a step already used (RFC 6238 5.2). Limiting the attempts is up to the caller.
+- A malformed code is NIL. A malformed secret or URI is `secrets-error`, and its text does not quote the URI.
+
+---
+
 ## Non-goals
 
-- Vault / KMS / keyring product
-- TOTP/HOTP (follow-on)
+- Vault / KMS product
 - Deterministic test RNG as default (test-only backend OK)
 
 ---
@@ -99,3 +138,5 @@ operations have no OS fallback.
 - [x] Cookbook section in [crypto.md](../cookbooks/crypto.md)
 - [x] OCI publish `secrets-protocol` **0.1.0**
 - [x] UUID v7 (`make-uuid-v7` + ironclad `backend-uuid`)
+- [x] TOTP / HOTP (0.5.0)
+- [x] OS secret store (0.6.0)
