@@ -144,13 +144,13 @@ PR [#42](https://github.com/egao1980/mcp-backend-streamable-http/pull/42), with 
 | Topic | Rule |
 |-------|------|
 | **Server streaming** (#38) | A notification goes out when the handler sends it; the first one opens the SSE answer. On in `mcp-serve`, `:stream t` on `make-mcp-app`. Off by default there: the app then returns a function and the handler runs after the app has returned, without specials bound around the call |
-| **Principals** (#32) | `:principal-test`, default `equal`: is the caller the one who opened the session? For an `:authenticate` that builds a fresh object per request. An error in it refuses |
+| **Principals** (#32) | `:principal-test`, default `equal`: is the caller the one who opened the session? For an `:authenticate` that builds a fresh object per request. An error in it refuses. Compare issuer and subject, not a display name, and return NIL when one is missing: `equal` on two missing claims lets strangers share a session (recipe in the README, [#48](https://github.com/egao1980/mcp-backend-streamable-http/issues/48)) |
 | **Sessions** (#37) | Client: a 404 forgets the session id, `mcp-initialize` opens a new one, `rpc-close` sends a DELETE. mcp-protocol: `(mcp-session-live-p server &optional session)`; a method on `mcp-session-ended (server session)` runs once per ended session |
 | **Cancelled requests** (mcp-protocol 0.12.0, [#25](https://github.com/egao1980/mcp-protocol/issues/25)) | A running tool has an event-protocol token in `*mcp-cancel-token*`; `mcp-request-cancelled-p` asks, `check-mcp-cancelled` signals `mcp-request-cancelled`. The token fits `on-cancel`, `:token` and io-socket's `with-io-cancel`. Only the session that sent the request can cancel it. stdio 0.6.0 and streamable HTTP 0.10.0 bind the request id |
 | **2026-07-28 headers** (#34) | `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` must be there and match the body exactly, else 400 / `-32020`; names that are not plain ASCII travel in the Base64 form. Decided by the body's `_meta` or the version header; `modern-protocol-version-p` tells the versions apart |
 | **Tool parameters** (#41) | `x-mcp-header` in an `inputSchema` → `Mcp-Param-*`. The client learns the marks from `tools/list` and leaves out a tool with an invalid one; the server compares header and argument |
 | **Error statuses** (#35) | Unknown method 404, unsupported version or missing capability 400 on 2026-07-28 requests; other errors 200 |
-| **Logs and spans** (#39) | log-protocol and telemetry-protocol; never a token, principal, session id or params |
+| **Logs and spans** (#39) | log-protocol and telemetry-protocol; never a token, principal, session id or params. Since 0.9.1 (#43) a failed method leaves the type of its error there, not its text |
 | **A client that hangs up** (0.11.0, #46) | 2026-07-28: the request is cancelled, as the specification demands, within 0.2 s on http-server-backend-async; on other servers when a notification cannot be sent. 2025-11-25: nothing happens, as that version asks |
 
 Not there yet: a GET stream on the server.
