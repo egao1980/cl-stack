@@ -215,7 +215,7 @@ The ui subclass takes the canvas constructor's arguments, minus the htmx ones (`
 | `kv-list` (pairs) | — | `<dl>` | two-column `IupGridBox` of labels |
 | `badge` (text, status) | — | canvas HTML | `IupLabel` with a status colour |
 | `table` (rows, columns, sort, page, page-size, caption) | `:on-sort` (sort string, `"name"` / `"-name"`), `:on-page` (page), `:on-activate` (row index) | canvas HTML | `IupMatrixEx` or `IupList` (U2 decides) |
-| `form` (children) | `:on-submit` (field plist, keyword → string, ready for `coerce-form`) | `<form>` posting the fields | container; submit collects child values |
+| `form` (children) | `:on-submit` (field plist: upper-case keyword → the value the input reports, a string from most controls; ready for `coerce-form`) | `<form>` posting the fields | container; submit collects child values |
 | `text-input`, `textarea` | `:on-change` (string), `:on-submit` (string; Enter in `text-input`) | `<input>` / `<textarea>` | `IupText` (`MULTILINE` for textarea) |
 | `number-input` | `:on-change` (string, as typed) | `<input type=number>` | `IupText` (`SPIN`) |
 | `date-input` | `:on-change` (ISO date string) | `<input type=date>` | `IupDatePick` |
@@ -1723,6 +1723,14 @@ Demo: section 7 of [`harness/ui-vocabulary`](https://github.com/egao1980/cl-stac
 - The text comes from another program and is untrusted. The run passes it as it is, control characters included, to `ui-update` only: in a condition or a log the message is `(:text-dropped :redacted)`. An agent has no action for it.
 - At most `+ui-dropped-text-limit+`, 1,000,000 characters. More is refused whole and never cut: the program gets a `ui-backend-warning`, a view the refusal `:drop-text`. A backend stops reading one character over the limit and dispatches what it has.
 - Offline default: `:drop`.
+
+### Fields of a form, data in the outline, node classes, charts (0.24.0 to 0.27.0)
+
+- **What a submit names (0.24.0, [#53](https://github.com/egao1980/ui-protocol/issues/53)).** `ui-form-fields` is the one rule for the fields of a form: which inputs, under which keyword. `ui-act :submit` and the headless backend use it, and a backend can use it on its own mirror (`:class`, `:prop`, `:children`). A submit from outside whose names are not fields of the form is refused with the reason `:submit`; no name is interned and no value is in the condition. Malformed `:buttons` of an alert are a `ui-tree-error` without the value ([#86](https://github.com/egao1980/ui-protocol/issues/86)).
+- **Tables and pairs in the outline (0.25.0, [#24](https://github.com/egao1980/ui-protocol/issues/24), [#46](https://github.com/egao1980/ui-protocol/issues/46)).** `(ui-tree-text tree :data t)`, or a number of rows, prints the rows, sort and page of a table and the pairs of a kv-list, bounded, and nothing of a secret node. Without `:data` the text is what it was.
+- **Node classes of a program (0.26.0, [#113](https://github.com/egao1980/ui-protocol/issues/113)).** `make-instance` of a program's own node class takes `:on-drop`, `:drag`, `:tooltip`, `:read-only` and the other extension props as the constructors do, and checks them. Before, they were lost without a word.
+- **Charts (0.27.0, [#117](https://github.com/egao1980/ui-protocol/issues/117)).** `:orientation`, `:value-labels`, `:value-lines`, `:color-axis`, a series' `:mark` and `:markers` and an axis' `:format` are in the props when they are not at their default. A backend says which newer options it draws, `:charts (:horizontal-bars :value-labels :value-lines)` in `backend-capabilities`; a chart that needs another one is a `ui-unsupported-node`, and `ui-error-features` names it. A format that is a function has no wire form: use a string.
+
 ### Drag and drop without a pointer
 
 The pattern for every backend that shows `:drag` and `:on-drop` ([ui-flutter#30](https://github.com/egao1980/ui-flutter/issues/30), 2026-12-27). First built in `ui-flutter` 0.10.0. Before it, each backend told programs to offer a command that does the same, which is still good and no longer the only way.
@@ -3855,7 +3863,7 @@ One declaration feeds every place a command shows up:
 
 | Consumer | Gets |
 |----------|------|
-| `menu-item`, `button`, shortcuts | label, chord and enabled state by naming the command: `(menu-item :command 'rename-item)` |
+| `menu-item`, `button`, shortcuts | label, chord and enabled state by naming the command: `(command-item 'rename-item)`, `(command-button 'rename-item)` |
 | Command palette | every enabled command with its documentation |
 | Agent access (slice UA) | an action list with argument schemas, in place of per-node guesses |
 | Text form | `parse-invocation` and `unparse-invocation` through the argument schemas (`rename-item 42 "Draft"` ↔ `(rename-item :item 42 :name "Draft")`): logs, replay, a palette's input line, agents |
