@@ -20,7 +20,7 @@ The conventions are in [API.md](../API.md). The gap row is in [STDLIB-GAP.md](..
 | **Schema** | A JSON string, a hash-table or a compiled `avro-schema` |
 | **Serdes** | Bind `*avro-schema*` or pass `(:schema SCH :octets OCTETS)` |
 | **Mapping** | Same as json-protocol. Unions pick the first matching branch |
-| **Floats** | SBCL in 0.1.0 |
+| **Floats** | every Lisp (avro-protocol 0.3.2), through binary-protocol `float-bits` |
 
 ## Non-goals
 

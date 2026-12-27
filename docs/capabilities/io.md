@@ -57,6 +57,16 @@ Listeners live in the same repo, in the system `io-socket` (nickname `stack-io-s
   - Demo: [`harness/io-socket-server`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/io-socket-server), demo 11.
 - TLS failures (0.7.0) are `io-socket-error`s with the SSL condition as the cause: `tls-io-error`, `tls-handshake-error`, `tls-ragged-eof-error`. A peer that closes without `close_notify` reads as end of file by default (as in Python's `ssl`). With `:strict-eof t` it signals, with a `continue` restart (`tls-stream-ragged-eof-p`).
 
+### io-socket cancel tokens (0.18.0)
+
+`(with-io-cancel (token) body)` puts an event-protocol cancel token in force for the socket calls of this thread. Once it is canceled, from any thread or a loop, a waiting call signals the token's reason within about 0.1 s and a later one at once.
+
+- Covers read, write, accept, connect, UDP, `wait-readable`, TLS and named pipes.
+- Read, accept, UDP receive and `wait-readable` leave the stream or listener usable. A canceled connect or handshake closes its connection. A canceled write may be partly sent.
+- Works with `with-io-deadline` and the streams' timeouts; nested tokens all count. Without a token nothing changes.
+- Not covered: name lookup, and a TCP connect in progress outside SBCL.
+- Demo: [`harness/task-groups`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/task-groups), section 5.
+
 ### io-socket UDP (0.6.0; CCL, ECL, ABCL since 0.9.0)
 
 - `udp-open &key host port connect-host connect-port family reuse-address broadcast read-timeout write-timeout` returns a `udp-socket`.
