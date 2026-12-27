@@ -972,7 +972,7 @@ Each invariant is shown to be able to fail: `*faults*` names a rule to break and
 
 A simulation proves nothing about the runs it did not take; a bounded check proves nothing past its steps. No check of `UiWireTest` was exhaustive.
 
-The one divergence: a returning view that says no commit and acknowledged none gets ops from the last frame the run sent, not the tree. It asks `resync` and is right one round trip later.
+The one divergence was in ui-wire up to 0.10.0: a returning view that said no commit and had acknowledged none got ops from the last frame the run sent, not the tree. ui-wire 0.11.0 gives the tree: 200 of 200 fresh traces of the contract conform. The traces that ui-spec 0.2.0 froze from the old rule diverge there now, so two of its tests fail with ui-wire 0.11.0 ([ui-spec#12](https://github.com/egao1980/ui-spec/issues/12)).
 
 ### UR contract
 
@@ -2570,7 +2570,7 @@ Answered by the owner on 2026-12-25: the names ("yes"); pub.dev ("not for pub.de
 
 What the others must add (filed; none is worked around):
 
-- **ui-wire:** [#3](https://github.com/egao1980/ui-wire/issues/3), the WebSocket channel and listener. [#4](https://github.com/egao1980/ui-wire/issues/4): class ancestry in a frame, `source` on an event, how an asset name reaches a view, value vectors and gallery sessions as suite data, which of `null` and `false` an end writes. Built in ui-wire 0.8.0 and 0.9.0 ([wire 1.2](#ui-wire-070-to-090-the-view-end-pairs-the-suite-as-data-wire-12)).
+- **ui-wire:** [#3](https://github.com/egao1980/ui-wire/issues/3), the WebSocket channel and listener. [#4](https://github.com/egao1980/ui-wire/issues/4): class ancestry in a frame, `source` on an event, how an asset name reaches a view, value vectors and gallery sessions as suite data, which of `null` and `false` an end writes. Built in ui-wire 0.8.0 and 0.9.0 ([wire 1.2](#ui-wire-070-to-0110-the-view-end-pairs-the-suite-as-data-wire-12-returns)).
 - **ui-protocol:** [#49](https://github.com/egao1980/ui-protocol/issues/49): the vocabulary as data, commands that address a view (`focus` first), rectangles per view, a `window` on a device with one surface. [#40](https://github.com/egao1980/ui-protocol/issues/40) already has the reported prop and the rate rule per handler (the catalog stands in for `:reports` until then) and view services.
 - **ui-layout:** [#4](https://github.com/egao1980/ui-layout/issues/4), a session per view and rectangles that reach it.
 
@@ -2702,7 +2702,7 @@ Two `state` steps end the session: `{"state":{"commit":N,"link":"connected","mis
 
 **Not built.** `serve-shell`, `:target :web` and static files (waiting on [middleware-protocol#6](https://github.com/egao1980/middleware-protocol/issues/6)); Android; tokens other than a typed one; a `WidgetHarness` that synthesises gestures (the widget test fires through the wire view).
 
-**Changes to the UFL contract.** (a) The golden sessions are the ten above: `:debugger` and `:restarts` run a target on a thread of its own and are not a function of their script; ui-layout 0.1.0 exports no gallery programs, so `:workbench` and `:dialog` wait for one and ui-layout is no test dependency. (b) The test-op skips the toolchain tests without the toolchain where the UFL contract says it fails. (c) There is no `pathlib-protocol` system; none is needed. (d) Floors are ui-wire 0.2.0 and ui-protocol 0.9.2. (e) Check 5 (`channel-test`, `session-test`) is `ui-wire/ws`'s own suite and is not repeated here. (f) The version check holds three pubspecs. (g) Check 2 is in `golden-test`, and `launch-test` is new. (h) `golden_widget_test` plays through the wire view of a pumped `UiView`, not through a `WidgetHarness`.
+**Changes to the UFL contract.** (a) The golden sessions are the ten above: `:debugger` and `:restarts` run a target on a thread of its own and are not a function of their script; ui-layout 0.1.0 exports no gallery programs, so `:workbench` and `:dialog` waited for one (they are in ui-wire 0.11.0) and ui-layout is no test dependency. (b) The test-op skips the toolchain tests without the toolchain where the UFL contract says it fails. (c) There is no `pathlib-protocol` system; none is needed. (d) Floors are ui-wire 0.2.0 and ui-protocol 0.9.2. (e) Check 5 (`channel-test`, `session-test`) is `ui-wire/ws`'s own suite and is not repeated here. (f) The version check holds three pubspecs. (g) Check 2 is in `golden-test`, and `launch-test` is new. (h) `golden_widget_test` plays through the wire view of a pumped `UiView`, not through a `WidgetHarness`.
 
 **Tests** (`ui-flutter/tests`, 70)
 
@@ -3017,7 +3017,7 @@ No report repeats what the function was handed: not a token, not a code, not a p
 
 **Not in this slice, and what to file.**
 
-- The view end: `wire-view` pairs since 0.7.0, with `view/` scripts for it ([below](#ui-wire-070-to-090-the-view-end-pairs-the-suite-as-data-wire-12)). The Dart `ui_wire` and the shells are the next slice. `run/` scripts for 1.1 need a `credentials` member in the harness's `setup`: not built.
+- The view end: `wire-view` pairs since 0.7.0, with `view/` scripts for it ([below](#ui-wire-070-to-0110-the-view-end-pairs-the-suite-as-data-wire-12-returns)). The Dart `ui_wire` and the shells are the next slice. `run/` scripts for 1.1 need a `credentials` member in the harness's `setup`: not built.
 - Saving a store, renewing a credential, an audit of refused hellos, limits on the rate of hellos.
 - **secrets-protocol:** `constant-time-equal` given strings signals a bare `type-error` from `replace` rather than a checked argument (the docstring says octet vectors). Not needed here; worth a `check-type`.
 - **cl-stack#1194** (a seeded or secure random API): the secure one exists (`secrets-protocol:random-bytes`), and a test seam exists (a `secrets-backend` subclass with `backend-random-bytes`, bound in `*secrets-backend*`). A seeded generator was not needed.
@@ -3062,7 +3062,7 @@ Two expectations of 0.2.0's tests change with the wire's version, and nothing el
 
 **Proved before sealing** (2026-12-25, a throwaway prototype loaded into one image, never in `src/`): with it all 180 tests of `ui-wire/tests` and all 122 of `ui-wire/ws/tests` pass; without it the 50 new tests and the 2 changed ones fail. Twenty wrong prototypes were each caught by at least one test (a reusable code, code and token expiry ignored, the revoked flag ignored, tries not counted, the token kept, a token accepted for a URL, 1.1 members to a 1.0 end, a refusal that tells an old code from a wrong one, a private random source, a digest outside crypto-protocol, the program's rules ignored, sessions not ended, a credential left behind, a function rescuing a dead credential, a report or a refusal that repeats a secret). Not detectable through the public interface, and so not tested: that the comparison is `constant-time-equal` and has no early exit, and a token kept where neither a slot nor a printed form shows it.
 
-### ui-wire 0.7.0 to 0.9.0: the view end pairs, the suite as data, wire 1.2
+### ui-wire 0.7.0 to 0.11.0: the view end pairs, the suite as data, wire 1.2, returns
 
 As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14), [ui-wire#4](https://github.com/egao1980/ui-wire/issues/4)). The details are in the [README](https://github.com/egao1980/ui-wire#readme).
 
@@ -3092,6 +3092,16 @@ As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14
 - `:reports` of `make-wire-view` also takes rows `(class event prop)`, and `t` for ui-protocol's own table (`ui-reported-props`). The recorded gallery sessions play against the Lisp view with it.
 - `ui-wire/ws`: see [Limits](#ui-wirews-limits-0100).
 - Tests: 276 in `ui-wire/tests`, 175 in `ui-wire/ws/tests`.
+
+**0.11.0, returns** (2026-12-27; [#29](https://github.com/egao1980/ui-wire/issues/29), [#26](https://github.com/egao1980/ui-wire/issues/26), [#28](https://github.com/egao1980/ui-wire/issues/28)). The texts on the wire are those of 0.10.0.
+
+- A view that comes back without a `commit` is counted from the commit it acknowledged last, and gets the tree when it acknowledged none. The last frame the run sent says nothing about what the view read.
+- An ops frame has `rules` also when the view's commit is older than the table.
+- Facts and notes noted while away are kept for the next return when the channel does not take them. What was sent on a link that then broke is still lost: [#30](https://github.com/egao1980/ui-wire/issues/30), open.
+- `(wire-endpoint-assets endpoint)` → `((name . url) …)`, what the endpoint tells its views.
+- `gallery/*.json` has `workbench` and `dialog` of ui-layout too. Only `ui-wire/sessions` and the tests depend on ui-layout.
+- Scripts: `run/return-unread` is new, `run/break-return` has one more `ack`. A run end that copied the old rule fails the first.
+- Tests: 284 in `ui-wire/tests`, 175 in `ui-wire/ws/tests` (one skipped on Windows).
 
 Not built: scripts of 1.1 for a **run** end (the `setup` needs a `credentials` member); assets declared after the endpoint is made; `data:` URLs.
 
