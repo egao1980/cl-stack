@@ -2558,7 +2558,8 @@ The Lisp system of [egao1980/ui-flutter](https://github.com/egao1980/ui-flutter)
 | `(golden-session-pathname name &optional directory)` | `NAME.json` (lower case) in DIRECTORY, default the directory above |
 | `(write-golden-sessions &key directory names)` | Records each of NAMES (default all) and writes its file (UTF-8, LF on every system), making DIRECTORY when needed. Returns the pathnames in the order of NAMES |
 | `+harness-protocol+` | `1`: the number the harness says in `ready` |
-| `(start-harness-process &key dart command directory (timeout 60))` | Starts `DART run ui_wire:conformance_harness` in DIRECTORY (default `packages/ui_wire/` of the system) and returns a `harness-process` once it said `ready`. DART defaults to `(find-dart)`; one that is NIL or no file signals `dart-not-found`. COMMAND, a list of a program and its arguments, replaces the whole command (a test's stand-in). No `ready` within TIMEOUT seconds: `harness-timeout`; the process ends first: `harness-process-died`; another protocol number: `harness-refused`. Left by a non-local exit, it stops the process |
+| `(start-harness-process &key dart command directory (timeout 60))` | Starts the Dart harness and returns a `harness-process` once it said `ready`. DART defaults to `(find-dart)`; one that is NIL or no file signals `dart-not-found`. COMMAND, a list of a program and its arguments, replaces the whole command (a test's stand-in). No `ready` within TIMEOUT seconds: `harness-timeout`; the process ends first: `harness-process-died`; another protocol number: `harness-refused`. Left by a non-local exit, it stops the process. Without DIRECTORY it runs `DART bin/conformance_harness.dart` in `(harness-directory)`; with one, a package of the caller's, `DART run ui_wire:conformance_harness` there (0.8.0) |
+| `(harness-directory)` | The copy of the harness's program in the user's cache directory, whole when this returns (0.8.0, see [below](#the-harness-runs-from-a-copy-and-a-dial-has-a-limit-ui-flutter-080)) |
 | `(stop-harness-process process &key (timeout 10))` | Closes the process's input and waits; kills it and its children after TIMEOUT seconds. Idempotent. Returns the exit code |
 | `(with-harness-process (var &rest options) &body)` | Start, BODY, stop; the values of BODY |
 | `harness-process-command`, `harness-process-alive-p`, `harness-process-exit-code`, `harness-process-stderr` | The command as a list; a boolean; the exit code, NIL while it runs; what the process wrote on standard error so far, a string |
@@ -2584,6 +2585,7 @@ The Lisp system of [egao1980/ui-flutter](https://github.com/egao1980/ui-flutter)
 | `dart-not-found` | | `start-harness-process` has no dart | `use-value`: the path of a dart |
 | `shell-not-found` | | the program of `launch-shell` is NIL or no file | `use-value`: another executable |
 | `golden-session-unknown` | `golden-session-unknown-name` | a name that is no session | `use-value`: another name |
+| `harness-copy-error` | `harness-copy-error-directory`, `harness-copy-error-cause` | the copy of the harness could not be made (0.8.0) | none |
 | `harness-error` | `harness-error-process` | parent of the next four | |
 | `harness-process-died` | `harness-error-exit-code`, `harness-error-stderr` (also in the report) | the process ended while an answer or `ready` was awaited | none |
 | `harness-malformed-line` | `harness-error-line` | after `ready`, a line of standard output that is none of the protocol. Signalled in the thread that awaits an answer | `continue`: drop the line, wait on |
@@ -3089,6 +3091,18 @@ Issue: [ui-flutter#16](https://github.com/egao1980/ui-flutter/issues/16). `app/m
 
 - **`desktop.yml`** is started by hand and by nothing else. It checks the size and the SHA-256 of the Flutter archive before it unpacks it, builds the shell, and runs the whole Rove suite with `UI_FLUTTER_LIVE=1`. It uses hosted machines only: the live tests open the shell's window, the build needs a full Xcode, and a sandboxed application leaves a container in the home directory. None of that belongs on a personal Mac.
 - **The live tests** (`tests/live-test.lisp`) run the shell against runs in the same Lisp, on 127.0.0.1: `launch-shell` starts the built shell with a token on its standard input, its view attaches, `stop-shell` ends it; clicks, a form, a typed pairing code, and the code of a link that dials only after Connect; a shell that returns by itself when another run takes the port. Where they were asked for, a missing toolchain or a shell that is not built fails. [Run 51885483761](https://github.com/egao1980/ui-flutter/actions/runs/51885483761) (2026-12-26): 133 tests passed on macOS 26.7.3 and in the Linux container; the tests of the web page were skipped there, for want of a web build. Films of both: cl-stack-demos `harness/ui-flutter`.
+
+### The harness runs from a copy, and a dial has a limit (`ui-flutter` 0.8.0)
+
+Issues: [ui-flutter#8](https://github.com/egao1980/ui-flutter/issues/8), [ui-flutter#10](https://github.com/egao1980/ui-flutter/issues/10).
+
+**The copy.** Files of the installed system are only read. `(harness-directory)` is `ui-flutter/VERSION-DIGEST/` in `uiop:xdg-cache-home`: `XDG_CACHE_HOME`, else `~/.cache/`, on Windows `cache\` of the local application data. It holds `bin/`, `lib/` and a `package_config.json` of its own. `ui_wire` needs no other package to run, so pub resolves and fetches nothing, and dart writes nothing. DIGEST is of the contents: an edited checkout has another copy. Whoever starts a harness first writes every file that is missing or different, each under a name of its own that is then renamed, so nobody starts from half a copy and several may start at once. It cannot be written: `harness-copy-error`.
+
+**The shell that is not there.** The published package holds no built shell. `find-shell` looks at `*shell-executable*` and at `(built-shell-pathname)`, nowhere else, and `shell-not-found` names that place.
+
+**The dial.** `connectWebSocket(uri, {protocols, timeout})` of `ui_wire` gives a server `handshakeTimeout`, 10 seconds, from the dial to its answer. Past it the connection is let go, the error is a `TimeoutException`, and an answer that comes later opens nothing. The shell takes it as any dial that failed: a return follows on the schedule, to the same address and as the same view; a first dial goes back to the connect screen, with a pairing code still in its field, since nothing was said. A redirect of the handshake is an error (dart:io followed it before; a browser never does): the hello may hold a credential, and goes to the address that was dialled or nowhere.
+
+Not covered: a server that opens the WebSocket and never answers the hello.
 
 ### `ui-wire/ws` contract (the wire over a WebSocket)
 
