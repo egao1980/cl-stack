@@ -3571,7 +3571,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 
 ### cl-stack-iup contract
 
-`egao1980/cl-stack-iup` 4.0.0.5 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
+`egao1980/cl-stack-iup` 4.0.0.7 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
 
 **Source and licence.** IUP is MIT (`iup/external/COPYRIGHT`: "Copyright (C) 1994-2025 Tecgraf/PUC-Rio. Copyright (C) 2022-2026 gen2brain."). The C sources are `iup/external/` of [gen2brain/iup-go](https://github.com/gen2brain/iup-go) at tag `iup/v0.40.0`, commit `a03fb31e19da965695760da8c3fdab20c9bab319` (`VERSION` 4.0.0). The build scripts fetch that commit with git and build it with CMake. The prebuilt binaries in `iup/libs/` are never fetched, used or run.
 
@@ -5111,7 +5111,7 @@ For each of these the report, the messages the program gets and the tree afterwa
 **Open items.**
 - A message sent from another thread is seen at the loop's next poll (up to about 50 ms): [tui-protocol#12](https://github.com/egao1980/tui-protocol/issues/12).
 - `run-tui` does not tell a program that the input ended; the backend notices the hang-up itself: [tui-protocol#13](https://github.com/egao1980/tui-protocol/issues/13).
-- The emulator terminal cannot be fed in a caller-driven loop, so the `run-ui` tests use their own scripted terminal and check events, not the screen: [tui-backend-terminal#2](https://github.com/egao1980/tui-backend-terminal/issues/2).
+- The emulator terminal cannot be fed in a caller-driven loop, so the `run-ui` tests use their own scripted terminal and check events, not the screen: [tui-backend-terminal#2](https://github.com/egao1980/tui-backend-terminal/issues/2). Since tui-backend-terminal 0.3.0 it can: `open-headless-tui`.
 - The capture wording: [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33), settled in ui-protocol 0.10.0: what a capture is follows the backend's `:capture` capability (`:image` or `:text`).
 - Later: a directory browser in the file chooser; the terminal as a UD view (`backend-view-link`, a second terminal on one run); `chart` through a text chart; the `constrained` container of UY; the OSC 52 system clipboard.
 

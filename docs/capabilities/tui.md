@@ -1,7 +1,7 @@
 # tui-protocol (P2) — terminal user interfaces
 
 **Issues:** [#274](https://github.com/egao1980/cl-stack/issues/274) for this brief, and [#264](https://github.com/egao1980/cl-stack/issues/264) for the terminal layer.
-**Current (2026-12-27):** `tui-protocol` **0.9.0**, `tui-backend-terminal` **0.2.0**, `tui-backend-tty` **0.2.1**.  
+**Current (2026-12-27):** `tui-protocol` **0.9.0**, `tui-backend-terminal` **0.3.0**, `tui-backend-tty` **0.2.1**.  
 **Status:** the brief is a **draft**. Wave 1 shipped: [`tui-protocol`](https://github.com/egao1980/tui-protocol) 0.1.0 (`stack-tui`: init / update / view over a cell canvas) and [`tui-backend-terminal`](https://github.com/egao1980/tui-backend-terminal) 0.1.0 (headless, on any `terminal-protocol` emulator: `make-headless-tui`, `tui-type`, `tui-press`, `tui-wait-for`). There is no cookbook yet, so see the repo READMEs. The H1b widgets contract is locked (section below). The H1c markdown and diff rendering brief is [tui-markdown.md](tui-markdown.md), and its contract is locked in [`tui-markdown`](https://github.com/egao1980/tui-markdown).
 
 tui-protocol is a CLOS protocol for full-screen terminal programs. The program is a model with `update` and `view` (the Elm architecture, as in bubbletea and [cl-tuition](https://github.com/atgreen/cl-tuition)). `view` returns a **canvas**: a grid of [`terminal-protocol`](terminal.md) cells and styles. A renderer diffs successive canvases into minimal VT output. An input decoder turns the terminal's bytes into key, mouse, paste, focus and resize messages.
@@ -238,6 +238,12 @@ Demo with a video: [cl-stack-demos `harness/tui-loop/`](https://github.com/egao1
 - **Wakes.** Both implement `backend-wake`: it ends the running `backend-read` or the next one, so a `tui-send` or a finished `task` is handled at once. It never blocks, a wake while the backend is stopped is kept, and whatever read returns first uses it up. On a tty: a pipe next to the input in `select(2)` (Unix), an event next to the console handle in `WaitForMultipleObjects` (Windows). Median from `tui-send` to `tui-update`: about 30 ms before, 0.1 to 0.2 ms after.
 - **Size without a backend.** `(tui-backend-tty:terminal-size &key output)` returns columns and rows, or `NIL` when the output is no terminal or does not know its size.
 - **Native standard error.** `(make-tty-backend :stderr file)` sends the process's standard error to `file` while the backend runs, so that a native library or a child process cannot write over the screen. Off by default. It is put back by `backend-stop`, after an error and by the exit hook. A new file is readable by its owner only. A file that does not open signals `tty-stderr-error` before the terminal is touched; the restart `continue` starts without it. On Windows a library with its own statically linked C runtime keeps its own descriptor 2.
+
+`tui-backend-terminal` 0.3.0:
+
+- **A loop of your own.** `(open-headless-tui &key cols rows terminal-backend)` answers a `headless-tui` without a program. Run the loop yourself, on any thread, with `(headless-tui-backend tui)` as its backend: `run-tui`, or `run-ui` of ui-protocol. `tui-press`, `tui-type`, `tui-screen`, `tui-wait-for` and the rest work on it; input given before the loop starts is kept for it.
+- `(tui-hang-up tui)` ends the input, as a terminal that is closed does. It does not wait; `tui-stop` also waits for the end of the loop and closes the emulator.
+- The final model and an error of the program go to whoever called the loop; `tui-stop` and `tui-result` answer `NIL` for such a terminal.
 
 Demo: [cl-stack-demos `harness/tui-wake/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/tui-wake).
 
