@@ -4777,6 +4777,32 @@ All are the lane's, for the owner's review.
 | 8 | A change by an agent is a message the program opts in to | The program owns its model; the view is a function of it |
 
 **Deferred.** Container queries (rules that read a box's own size). Checking a rule set for every class before it is used, and breakpoints derived from the constraints (constraint-logic-protocol). An agent's change previewed by speculation. A rule set for whole trees.
+
+### Layout rules as built (0.5.0)
+
+Built as the contract says, in `src/rules.lisp` (which constraints apply is decided in one function, whose answer layouts, sessions, trees, reports and `layout-why` read) and `src/agent.lisp`. logic-protocol 0.10.0 is a direct dependency now; the least ui-protocol is 0.10.0, for `ui-node-props`.
+
+**Settled after the contract** (a review found the cases; `tests/rules-review-test.lisp`):
+
+- A secret node, or one inside a secret node, is refused (`:node`) by `agent-change-constraints` whether it has constraints or not. The constraints of a secret node read as `:redacted`, but as NIL when it has none, so the first form told the two apart.
+- A float in a fact is read as its rational, in `:facts` too. Facts are copied when they are given.
+- An answer (`layout-why`, `layout-facts`, `layout-ruled-constraints`, a report's core) shares no string either.
+- `layout-rules` refuses one id twice (`:name`) itself. The name of a constraint is written out; a parameter as a name is refused (`:name`). A parameter stands anywhere else.
+- `layout-why` of `(:apply SET …)` gives the reasons of every element that has the set.
+- An id that the package of its name refuses (SBCL's locked ones) is interned in `ui-layout/variables`.
+- The layout `layout-tree-layout` answers has the classes of the window. A size given to `layout-with` or `layout-resize` is the layout's own from then on, and its classes follow it.
+
+**To know:** ids count whether a set applies or not, and the container helpers name their constraints alike. Two sets made with `stack-constraints` need `:name` each.
+
+**Cost** (three panels, SBCL 2.6.11, Windows, medians, one update with the solve where there is one):
+
+| | 0.4.0 | 0.5.0 |
+|---|---|---|
+| New width, no rules: session / tree | 167 / 5.7 µs | 161 / 6.7 µs |
+| New width in the same class, with rules: session / tree | | 178 / 8.3 µs, no rule evaluated, no solve in the tree |
+| Two arrangements exchanged by hand: session / tree | 372 / 714 µs | 342 / 730 µs |
+| The same by a rule, crossing a breakpoint: session / tree | | 303 / 472 µs |
+
 ## Terminal backend rules (U6)
 
 `ui-backend-tui` ([cl-stack#1112](https://github.com/egao1980/cl-stack/issues/1112), repo `egao1980/ui-backend-tui`) is a `ui-backend` that draws the mounted tree in terminal cells. It uses tui-protocol's public interface only: the canvas, the messages, `run-tui`, the widgets of `tui-protocol/widgets`. It needs no native library, so its tests run on every OS with no console. [Relation to tui-protocol](#relation-to-tui-protocol) said a program is portable between the two "with a different view"; with this backend the ui view itself runs in a terminal.
