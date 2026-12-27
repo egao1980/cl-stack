@@ -3868,6 +3868,159 @@ One declaration feeds every place a command shows up:
 
 **Home: a first-party `command-protocol`**, with ui-protocol, tui-protocol and the MCP tools as consumers. Nothing in it is about windows, and the workspace's lisp-presentations skill already asks that pointer, keyboard and agent share one definition. It depends on schema-protocol and policy-protocol. New protocol, so it is built with team-solve; its repo is created the day its contract is written. (The user said yes to declared commands; the shared protocol is this brief's reading of that answer.)
 
+### UC contract, the ui half (`ui-protocol/commands`, ui-protocol 0.26.0)
+
+The second part of slice UC ([ui-protocol#15](https://github.com/egao1980/ui-protocol/issues/15)): commands declared with [command-protocol](command.md) in the menus, buttons, palette and forms of a program, and as actions for its agents.
+
+A system of its own, `ui-protocol/commands` (package `ui-protocol/commands`, nickname `stack-ui-commands`). It uses only what ui-protocol, command-protocol, schema-protocol, policy-protocol and log-protocol export. `ui-protocol` itself does not change and does not load command-protocol. Everything on screen is made of nodes that every backend has: `button`, `menu-item`, `dialog`, `form`, the inputs, `listbox`, `alert`.
+
+#### The program
+
+```lisp
+(defclass notes (command-program) ())
+(defmethod command-protocol:context-facts ((model notes-model)) `((mode ,(notes-mode model))))
+(defmethod command-protocol:context-groups ((model notes-model)) '(notes))      ; NIL: every command
+(defmethod model-command-state ((model notes-model)) (notes-commands model))
+(defmethod model-with-command-state ((model notes-model) state) (copy-with model :commands state))
+
+(defmethod ui-view ((program notes) model)
+  (window (list* (menu-bar (list (menu "Note" (list (command-item 'rename-note :arguments '(:note 42))
+                                                    (menu-item "Commands..." :key "palette" :on-click (open-palette))))))
+                 (command-button 'purge-notes)
+                 (command-surfaces model))
+          :key "main" :title "Notes"))
+
+(defmethod ui-update ((program notes) model message)
+  (case (first message)
+    (rename-note (destructuring-bind (&key note title) (rest message) …))))
+```
+
+- `command-program` is a mixin. Initargs: `:palette-chord` (default `"Ctrl+k"`; NIL: no chord), `:surfaces-at` (the key path of the node that holds `(command-surfaces model)`, default NIL; when given, an opened palette or form puts the focus on its first field), `:command-shortcuts` (default NIL; true: also a `shortcut` subscription for the `:shortcut` of every command of the context's groups. A `menu-item` with a shortcut is bound by the backend already, so a program uses one or the other).
+- The state of the feature (an open palette, a pending invocation, questions waiting for the person) is a value in the program's model. NIL is a valid one: nothing open. `(model-command-state model)` returns it, `(model-with-command-state model state)` returns a model that has STATE and is otherwise as MODEL. Both are generic and the program defines both; there is no default method. Neither changes its argument, so a `:rebase` trial has no effect.
+- The context of command-protocol is the model: `context-facts` and `context-groups` are methods the program defines on its model class, both of them. There is no default: a model that was forgotten would be one with no facts, and a rule that forbids for a fact would let everything through.
+- **A command's message is its invocation** and it reaches the program's `ui-update` only through the gate below. `:function` of a declaration is not called.
+- `(command-surfaces model)` → a list of at most one node, for the end of a window's children: the approval alert when one waits, else the form, else the palette. NIL when nothing is open.
+- `(with-command-view (program model) &body body)` binds what `command-button` and `command-item` need. `ui-view` of a `command-program` runs inside it; outside of it both signal a `ui-error`.
+
+#### Nodes
+
+- `(command-button command &key key arguments label unavailable a11y tooltip …)` → a `button`; `(command-item command &key key arguments label shortcut unavailable …)` → a `menu-item`. COMMAND is a command, its symbol or its external name; none: `unknown-command`. Other keys go to the constructor (`:enabled nil` also disables an available one).
+- KEY defaults to the external name, LABEL to `command-label`, `:shortcut` of the item to `command-shortcut`. `:on-click` is the invocation `(name . arguments)`.
+- Availability `:permit` and `:ask`: enabled, the tooltip is the documentation. `:forbid`: `:unavailable :disable` (the default) gives a disabled node whose tooltip is the reason of the rule, or the text of `explain-availability` when the rule has none; `:unavailable :hide` gives a node with `:visible nil`.
+- **An answer is asked again only when a fact it depends on changes.** An answer is kept per command, supplied arguments and caller. It is asked again when the facts of the relations in `command-dependencies` differ from those it was given for, or when the policy or a declaration was replaced (`registry-generation`), never because of a commit. The list of the palette and `ui-commands` use the same kept answers. `(availability-questions program)` → how many times command-protocol was asked, for all of them, for tests and tools.
+
+#### The gate
+
+Every message whose head is the symbol of a declared command goes through these steps, wherever it came from: a button, a menu, a shortcut, the palette, a form, an agent, `ui-send`. The first that applies ends it.
+
+1. The invocation is validated with coercion. An unknown argument or a value that does not fit is refused, `:invalid`.
+2. **The caller** is `*ui-event-principal*`: an `(:agent …)` is an `"agent"`, a `(:program …)` the `"program"`, anyone else a `"person"`. It is a fact `(caller "agent")` for the command's policy. So an agent that is a view (`:principal '(:agent NAME)`) is an agent here too, by that name.
+3. **The answer** is the strictest (forbid, ask, permit) of: the command's availability for a person, which always counts; for an agent or the program also its availability with its own caller; and for an agent the run's `:agent-access` policy for the action `"command"` on the resource EXTERNAL-NAME with `(run NAME)` and `(effect "write")` in the context (no decision is a refusal, as for every agent action). So **an agent never runs what is hidden or disabled for the person**, and a rule may forbid agents more. An `:ask` of the access policy that is met here, by a `:click` of `ui-act` or an agent's view, asks the person in the window: nobody can ask the agent's harness from inside `ui-update`. The groups of the context say what is listed; a node may name any command. A secret argument is never given to a policy as an `(argument …)` fact: an explanation prints those.
+4. `:forbid`: refused, `:unavailable` (the command's rule) or `:not-allowed` (the access policy).
+5. A required argument is missing: a person or the program gets the form. An agent is refused, `:incomplete`, with the names; except when all that is missing is secret, then the person gets the form.
+6. `:ask`, and the person has not said yes to exactly this invocation: the approval alert.
+7. The invocation goes to the program's `ui-update`, with the arguments in declaration order and without defaults; `*ui-event-principal*`, `*ui-event-origin*` and `*ui-agent*` are those of the caller, also after a form or an approval.
+
+A refusal inside `ui-update` is `(ui-refuse REASON)`: the model stays as it was, and in a run whose stale rules try the event (`:rebase`) a view reads the reason with `ui-explain`. `ui-refusal-text` has a text for each reason; none has a value. A refusal of the palette's line or of a field of the form is the `:error` there and not a `ui-refuse`, which would keep the old model.
+
+**What waits is judged again.** When the form is sent or the person says yes, the steps run again on the model of that moment. A yes to what is forbidden by then takes the question away and runs nothing; a waiting agent gets the refusal. A form that is refused stays open.
+
+#### The approval
+
+An `alert` with the key `"command-approval"`, the kind `:question`, and the buttons `"Do not run"` and `"Run"`, in this order. The text says who asks (`You`, `The agent "NAME"`, `The program`), the label of the command and the invocation in its text form, one line of at most 200 characters. A secret argument is there as `<hidden>`.
+
+- Closing it is a no.
+- **Only a person answers.** An answer whose principal is an agent or the program is refused, `:person-only`. An agent that may dismiss alerts with `ui-act` cannot approve its own request.
+- An answer counts for the question it was shown for. A late one, for a question that is gone, is refused, `:gone`.
+- Questions wait in order, the first is shown. At most 8; one more is refused, `:busy`.
+
+#### The form for missing arguments
+
+A modal `dialog` with the key `"command-form"`, titled with the label of the command, over a `form` `"form"`: one field for every argument that is not supplied, the optional ones too, keyed by the argument's name in lower case (`"title"`), then a submit-button `"run"` and a button `"cancel"`.
+
+| The argument's type | Field |
+|---|---|
+| `boolean` | `checkbox` (not checked is `nil`) |
+| `(member …)` of strings, numbers and keywords, and an enum | `select-input` |
+| `integer`, `number` and their ranges | `number-input` with `:min` and `:max` |
+| anything else | `text-input`; the value goes through the coercion of the schema |
+
+- The label is the argument's name as `command-label` makes one, `:description` its documentation, a default is the initial value. A required argument is `:required`. The values are the view's own (`:initial-value`), so what was typed stays after an error and no commit is made per letter.
+- A field left empty is an argument not supplied. A value that does not fit gives an `:error` at its field and the form stays.
+- `"cancel"`, or closing the dialog, forgets the pending invocation.
+- An agent that sends the form is the caller from then on. A form with a secret field it cannot send: refused, `:secret-argument`, and the form stays for the person. (It can change the field's value, as in any secret field.) A form that an agent's request opened keeps that agent as the caller, whoever sends it.
+
+**A secret argument** is one declared with `:annotations (:ui (:secret t))` in its slot options.
+
+- It is asked for in a `text-input` with `:a11y (:secret t :label …)`, whatever its type.
+- Its value goes from the field to the program's `ui-update` and nowhere else: not to a tree, a tooltip, the alert, a log, a condition or the text of a refusal. While the person is asked for approval, the value waits in the state inside an object that prints as `#<sealed>` and is told by no exported reader.
+- The error at its field is a fixed text.
+- **It is never taken from a line or from an agent.** The palette takes no arguments at all for a command that has a secret one (below), and `ui-run-command` refuses a supplied one, `:secret-argument`.
+
+#### The palette
+
+`(open-palette)` → the message that opens it, for a menu item; the chord sends it too. `(close-palette)` → the message that closes it.
+
+A modal `dialog` `"command-palette"`, titled `"Commands"`: a `text-input` `"line"` and a `listbox` `"commands"` of the commands that match, one `option` each, keyed by the external name: the label, and the shortcut and documentation as its description.
+
+- **What is listed:** `available-commands` of the context for a person: permit and ask, in their order. Never a forbidden one.
+- **Matching:** each word of the line is part of the label or the external name, case ignored. Once the first word is an external name and something follows it, only that command is listed.
+- **Enter in the line:** when its first word is the external name of a listed command, the line is that invocation, read by `parse-invocation`, and goes to the gate. Else the first match runs, with no arguments. None: the error `No command matches`.
+- **Activating a row** runs that command: with the arguments of the line when the line names it, else with none.
+- The palette closes when the gate took the invocation, also when it asks for a form or an approval. A refused one stays open with the refusal's text as the `:error` of the line.
+- **The line is data.** It is never evaluated: `parse-invocation` reads it with sexp-protocol's safe reader, `#.` and every other reader macro that evaluates or makes objects is refused, and no symbol is interned, whatever is typed. A line of more than `+palette-line-limit+` (4096) characters is refused before it is read, `:unreadable`. The error is a fixed text per reason: it does not repeat the line, and says nothing of the condition of a reader.
+- **A command with a secret argument takes no argument in the line.** What follows its name is cut off in the same commit in which it was typed, and the error says that its values are asked for in a form. So a secret that is typed after a correct name is in no commit. (A secret typed after a misspelt name cannot be known, and stays in the line until the palette closes.)
+- There is no history of lines.
+
+#### Agents
+
+```lisp
+(ui-commands :run run)
+;; ((:name "rename-note" :label "Rename note" :documentation "Rename a note" :groups ("notes")
+;;   :effect :write :availability :permit
+;;   :arguments ((:name "note" :type "integer" :required t :description "The note to rename")
+;;               (:name "title" :type "string" :required t))) …)
+(ui-run-command "rename-note 42 \"Draft\"" :run run)            ; => (:status :ran), the commit number
+(ui-run-command '(rename-note :note 42 :title "Draft") :run run)
+(ui-run-command "purge-notes" :run run :wait 30)                ; the person is asked
+```
+
+Both work from any thread, as `ui-act` does; the caller is `*ui-agent*`. A run whose program is no `command-program` is a `ui-error`.
+
+- **`(ui-commands &key run)`** needs read access. It lists the commands of the context's groups that this agent may run or ask for, by the answer of the gate's step 3, `:availability` `:permit` or `:ask`. What is forbidden, for the person or for the agent, is not there: with `:agent-access :read` the list is empty. A secret argument has `:secret t`, and its default is not told.
+- **`(ui-run-command invocation &key run wait)`**: INVOCATION is a line, read as the palette reads one, or an invocation. First `ui-check-access` for `"command"` on the external name with `(effect …)`: an `:ask` of the access policy signals `ui-action-needs-approval` in the calling thread, as `ui-act` does, and `approve` answers that part for this call. A forbid, or an ask that nobody approves, is refused, `:not-allowed`. Then the gate.
+- It returns `(values PLIST COMMIT)`. `:status` is `:ran`; `:asked`, the alert is shown; `:form`, the person is asked for a secret argument. With `:wait SECONDS`, off the UI thread, it waits for the person: `:ran`, or `:denied`; when the time is over, `:asked` or `:form` as before, and the question stays. On the UI thread WAIT is ignored.
+- A refusal signals `ui-command-refused` (a `ui-error`): `ui-command-refused-reason` (the gate's reason, `:unreadable`, `:secret-argument`, `:unknown-command`, or `:refused` when the program's own update refused the message), `ui-command-refused-text` (for `:incomplete` with the names of the missing arguments), `ui-command-refused-command` (the external name or NIL). An unknown command and one outside the context's groups give the same answer. No value of the invocation is in it.
+- Each call is one log line through log-protocol: the agent, the run, the external name and the outcome. No argument is in it.
+- The commit of a command run this way has the author `(:program "program")` in `ui-changes-since`: `ui-send` takes no principal yet.
+
+#### Tests (slice UC, headless)
+
+`tests/command-*-test.lisp`, in the system `ui-protocol/tests`.
+
+| Suite | Checks |
+|---|---|
+| `command-node-test` | label, shortcut, tooltip, enabled and hidden from a declaration; the message; arguments; the answers kept: no question in a commit that changes no fact of the rule, one when it does, a replaced policy, a replaced declaration |
+| `command-gate-test` | each step and its order; the callers; the strictest answer; a disabled and a hidden command and an agent; an invocation judged again; the principal in `ui-update`; `ui-explain` |
+| `command-approval-test` | the alert and its text; yes, no and close; an agent and the program cannot answer; a late answer; the queue and its limit |
+| `command-form-test` | the field per type; defaults, optional ones; errors that stay at the field; typed text that stays; cancel; the caller of a sent form |
+| `command-secret-test` | a value typed in the form is in no tree, outline, log line, act log, condition, refusal, alert, printed state or commit plist; the palette line that is cut; `ui-run-command` with one; a denied and an approved one |
+| `command-palette-test` | the chord, the menu item, the filter, Enter and activation; the refused line that stays; hostile input: `#.`, `#S`, `#P`, packages, unbalanced, circular, long and deep lines; no symbol interned; nothing evaluated |
+| `command-agent-test` | `ui-commands` for `:read`, `:act` and policies; `ui-run-command`: each status, each refusal, access that asks, `:wait` from another thread, the log |
+
+#### UC contract decisions, the ui half
+
+For the owner's review.
+
+| # | Decision | Why |
+|---|----------|-----|
+| 1 | `(command-button 'x)` and `(command-item 'x)`, not `(button :command 'x)` | A program without commands must not load command-protocol, and the first argument of `button` is its label |
+| 2 | The tooltip of a disabled node is the rule's reason; the proof of `explain-availability` only when there is none | A person reads "The list is read-only", not a deciding layer |
+| 3 | A command's own `:ask` asks the person in the window. An `:ask` of the access policy asks whoever runs the agent, as for `ui-act` | Two owners, two questions |
+| 4 | Agents have two functions, not entries in the `:actions` of a node | A command belongs to the run, not to a node; `ui-act` cannot give a refusal of `ui-update` back |
+| 5 | A secret argument is marked with a schema annotation of ours | `:format` has a closed list in schema-protocol |
+| 6 | No history and no subscription to redefinitions | A history would keep lines; `redefined` does not exist in ui-protocol yet. A replaced declaration is seen at the next commit |
+
 ## Forms
 
 `ui-protocol/forms`, after U1 (decision 11). CLOG's two-way slot binding, in the Elm shape:
