@@ -1,6 +1,6 @@
 # Decisions: typed questions, probabilities back
 
-**Status (2026-12-27):** published. `decision-protocol` 0.3.0, `decision-backend-http` 0.2.1, `eval-protocol` 0.4.0.
+**Status (2026-12-27):** published. `decision-protocol` 0.3.0, `decision-backend-http` 0.3.0, `eval-protocol` 0.4.0.
 
 A decision model scores a fixed set of answers and returns a probability for each. It writes no text. `decision-protocol` is the API; rules that must hold go into [policy-protocol](logic.md), which can use the probabilities.
 
@@ -8,6 +8,7 @@ A decision model scores a fixed set of answers and returns a probability for eac
 |---|---|---|---|---|
 | `make-jev-decision-backend` | hosted Jev | yes | yes | no |
 | `make-openai-decision-backend` | OpenAI Decisions (`gpt-6-luna`) | yes | no | no |
+| `make-gemini-decision-backend` | Gemini Decisions (`gemini-decision-2`) | in the state | no | no |
 | `make-http-decision-backend` | Kev, llama.cpp, any `/v1/systemone` server | by `:capabilities` | by `:capabilities` | by `:capabilities` |
 | `decision-protocol/llm` | any llm-protocol backend with `:logprobs` | no | no | no |
 
@@ -19,6 +20,8 @@ A decision model scores a fixed set of answers and returns a probability for eac
                  :criteria (:refund "Send the money back" :nothing "No action")))))
 ```
 
+Run live on 2026-12-27: Gemini, Jev (with images and boxes), llama.cpp. OpenAI has been tested with canned replies only.
+
 ## Before you act on a probability
 
 - The answer keeps the whole mass. `answer-confidence` says how peaked it is, not how often it is right.
@@ -29,6 +32,6 @@ A decision model scores a fixed set of answers and returns a probability for eac
 
 ## Not covered
 
-Gemini Decisions, audio and video input, thinking controls, evidence spans.
+Audio, video and PDF input (Gemini takes them), thinking controls, evidence spans.
 
 Demo: [`harness/decisions`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/decisions).
