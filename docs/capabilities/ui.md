@@ -3899,7 +3899,7 @@ A system of its own, `ui-protocol/commands` (package `ui-protocol/commands`, nic
 - The state of the feature (an open palette, a pending invocation, questions waiting for the person) is a value in the program's model. NIL is a valid one: nothing open. `(model-command-state model)` returns it, `(model-with-command-state model state)` returns a model that has STATE and is otherwise as MODEL. Both are generic and the program defines both; there is no default method. Neither changes its argument, so a `:rebase` trial has no effect.
 - The context of command-protocol is the model: `context-facts` and `context-groups` are methods the program defines on its model class, both of them. There is no default: a model that was forgotten would be one with no facts, and a rule that forbids for a fact would let everything through.
 - **A command's message is its invocation** and it reaches the program's `ui-update` only through the gate below. `:function` of a declaration is not called.
-- `(command-surfaces model)` → a list of at most one node, for the end of a window's children: the approval alert when one waits, else the form, else the palette. NIL when nothing is open.
+- `(command-surfaces model)` → a list of at most one node, for the end of a window's children: the form when one is open, else the approval alert when a question waits, else the palette. NIL when nothing is open. So the question of an agent never takes away a form that a person is filling in: it is shown when the form is closed.
 - `(with-command-view (program model) &body body)` binds what `command-button` and `command-item` need. `ui-view` of a `command-program` runs inside it; outside of it both signal a `ui-error`.
 
 #### Nodes
@@ -3913,7 +3913,7 @@ A system of its own, `ui-protocol/commands` (package `ui-protocol/commands`, nic
 
 Every message whose head is the symbol of a declared command goes through these steps, wherever it came from: a button, a menu, a shortcut, the palette, a form, an agent, `ui-send`. The first that applies ends it.
 
-1. The invocation is validated with coercion. An unknown argument or a value that does not fit is refused, `:invalid`.
+1. The invocation is validated with coercion. An unknown argument or a value that does not fit is refused, `:invalid`; so is a list that is no plist, a circular one too, before anything walks it. No condition of a library leaves this step.
 2. **The caller** is `*ui-event-principal*`: an `(:agent …)` is an `"agent"`, a `(:program …)` the `"program"`, anyone else a `"person"`. It is a fact `(caller "agent")` for the command's policy. So an agent that is a view (`:principal '(:agent NAME)`) is an agent here too, by that name.
 3. **The answer** is the strictest (forbid, ask, permit) of: the command's availability for a person, which always counts; for an agent or the program also its availability with its own caller; and for an agent the run's `:agent-access` policy for the action `"command"` on the resource EXTERNAL-NAME with `(run NAME)` and `(effect "write")` in the context (no decision is a refusal, as for every agent action). So **an agent never runs what is hidden or disabled for the person**, and a rule may forbid agents more. An `:ask` of the access policy that is met here, by a `:click` of `ui-act` or an agent's view, asks the person in the window: nobody can ask the agent's harness from inside `ui-update`. The groups of the context say what is listed; a node may name any command. A secret argument is never given to a policy as an `(argument …)` fact: an explanation prints those.
 4. `:forbid`: refused, `:unavailable` (the command's rule) or `:not-allowed` (the access policy).
@@ -3948,6 +3948,8 @@ A modal `dialog` with the key `"command-form"`, titled with the label of the com
 - The label is the argument's name as `command-label` makes one, `:description` its documentation, a default is the initial value. A required argument is `:required`. The values are the view's own (`:initial-value`), so what was typed stays after an error and no commit is made per letter.
 - A field left empty is an argument not supplied. A value that does not fit gives an `:error` at its field and the form stays.
 - `"cancel"`, or closing the dialog, forgets the pending invocation.
+- One form at a time: a command that needs one while another is open is refused, `:busy`, whoever asks. (The values are the view's own, by key path: a second form in the place of the first would have what was typed in the first.)
+- An argument may have any name, also `done?`, `run` or `cancel`: where a field name or a key cannot be that, it is another one.
 - An agent that sends the form is the caller from then on. A form with a secret field it cannot send: refused, `:secret-argument`, and the form stays for the person. (It can change the field's value, as in any secret field.) A form that an agent's request opened keeps that agent as the caller, whoever sends it.
 
 **A secret argument** is one declared with `:annotations (:ui (:secret t))` in its slot options.
@@ -3969,7 +3971,7 @@ A modal `dialog` `"command-palette"`, titled `"Commands"`: a `text-input` `"line
 - **Activating a row** runs that command: with the arguments of the line when the line names it, else with none.
 - The palette closes when the gate took the invocation, also when it asks for a form or an approval. A refused one stays open with the refusal's text as the `:error` of the line.
 - **The line is data.** It is never evaluated: `parse-invocation` reads it with sexp-protocol's safe reader, `#.` and every other reader macro that evaluates or makes objects is refused, and no symbol is interned, whatever is typed. A line of more than `+palette-line-limit+` (4096) characters is refused before it is read, `:unreadable`. The error is a fixed text per reason: it does not repeat the line, and says nothing of the condition of a reader.
-- **A command with a secret argument takes no argument in the line.** What follows its name is cut off in the same commit in which it was typed, and the error says that its values are asked for in a form. So a secret that is typed after a correct name is in no commit. (A secret typed after a misspelt name cannot be known, and stays in the line until the palette closes.)
+- **A command with a secret argument takes no argument in the line.** What follows its name, in every spelling of a name that `parse-invocation` reads (capitals, a parenthesis, quotes, bars), is cut off in the same commit in which it was typed, and the error says that its values are asked for in a form. So a secret that is typed after a correct name is in no commit. (A secret typed after a misspelt name cannot be known, and stays in the line until the palette closes.)
 - There is no history of lines.
 
 #### Agents
