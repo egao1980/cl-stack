@@ -3060,6 +3060,14 @@ As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14
 - Scripts: six for each end, in `tests/conformance/1.2/`, `(conformance-scripts :minor 2)`.
 - Tests: 261 in `ui-wire/tests`, 145 in `ui-wire/ws/tests`.
 
+**0.10.0, limits and closing** (2026-12-27; [#7](https://github.com/egao1980/ui-wire/issues/7), [#8](https://github.com/egao1980/ui-wire/issues/8), [#10](https://github.com/egao1980/ui-wire/issues/10), [#11](https://github.com/egao1980/ui-wire/issues/11)). The texts on the wire are those of 0.9.0.
+
+- `(wire-connection-close connection)` closes a connection of the run end from any thread; its view is away and may return. `channel-close` of a memory channel wakes every thread that waits in `channel-receive`.
+- `wire-serve` puts at most 64 messages or 1048576 characters of a connection into the run's queue, and reads no more until the run has caught up.
+- `:reports` of `make-wire-view` also takes rows `(class event prop)`, and `t` for ui-protocol's own table (`ui-reported-props`). The recorded gallery sessions play against the Lisp view with it.
+- `ui-wire/ws`: see [Limits](#ui-wirews-limits-0100).
+- Tests: 276 in `ui-wire/tests`, 175 in `ui-wire/ws/tests`.
+
 Not built: scripts of 1.1 for a **run** end (the `setup` needs a `credentials` member); assets declared after the endpoint is made; `data:` URLs.
 
 ### UFL pairing contract (the view end pairs, `ui-flutter` 0.3.0)
@@ -3209,6 +3217,24 @@ Issue: [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). ui-wire **0.2.
 - It is its own type beside `wire-listener-open`, so a handler that waves one through does not wave the other. `serve-shell` handles neither.
 
 A message that is not text (a binary frame) is not a wire message: the channel closes the connection (status 1003) and reads `:eof`.
+
+#### `ui-wire/ws` limits (0.10.0)
+
+What one peer may hold on to. Each limit is an option with a default, NIL is none, and a client that says hello when it connects and reads what it is sent notices none of them.
+
+| Option of `make-wire-listener` | Default | Beyond it |
+|---|---|---|
+| `:hello-timeout` | 10 s | a socket that has said nothing is closed with 1008 |
+| `:max-handshakes` | 32 | with so many sockets open that have said nothing, the next is answered 503; `:app` is served on |
+| `:max-inbox-size` | 1048576 characters | the reader waits, and so, through the socket, does the peer |
+| `:max-outbox-size` | 8388608 characters | the view does not read: its channel is closed, and it is away |
+
+- `make-ws-channel` and `wire-dial` take the last two. A message counts its characters and 64 more, and is taken whole while the queue is below the limit.
+- The endpoint's `:max-message-size` (`wire-endpoint-max-message-size`) reaches the backend a listener makes for itself, as four octets a character: a longer message ends with 1009 before it is whole. A backend given by the caller keeps its own limit.
+- `channel-send` puts the text into the outbox, and a thread of the channel writes it: a peer that stops reading holds up neither the run nor another view. A close lets what was sent go out, for one second at most.
+- `(resume-wire-listener listener)` takes views again after a stop without binding, for a listener that is mounted; `(wire-listener-accepting-p listener)`. `wire-listener-url` of a wildcard bind names the loopback address.
+- `wire-dial-error-status` and `wire-dial-error-answer`: the HTTP status and text of a refusal, the text as one line of 200 characters at most without control characters. Both are in the report. NIL when the server gave none.
+- A view end has to answer Pings, as every WebSocket library does by itself: a listener on `ws-backend-websocket-driver` 0.13.0 or later gives up a peer that says nothing for two times its `:ping-interval` (30 s).
 
 **Locked decisions**
 

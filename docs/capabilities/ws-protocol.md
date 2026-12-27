@@ -116,7 +116,7 @@ The `EVENT` keywords mirror websocket-driver: `:open`, `:message`, `:close`, `:e
 | Condition | When |
 |-----------|------|
 | `ws-error` | Base |
-| `ws-handshake-error` | Non-101 / bad Upgrade |
+| `ws-handshake-error` | Non-101 / bad Upgrade. `ws-handshake-error-status` and `ws-handshake-error-answer` (0.10.0) are the HTTP status and body of the refusal, or NIL. The report has the status and not the body, which is the server's text |
 | `ws-connection-error` | TCP / TLS failure |
 | `ws-timeout-error` | Connect / idle policy |
 | `ws-protocol-error` | Framing / unexpected close |
@@ -130,6 +130,11 @@ The `EVENT` keywords mirror websocket-driver: `:open`, `:message`, `:close`, `:e
 - `check-ws-handshake-fields`: token header names, no CR/LF/NUL in values or Authorization, token subprotocols. Run by `make-ws-client`, `connect` and `make-http2-websocket-connect-headers`.
 - `ws:connect` keys go over a bound `*ws-client*` in a copy (`copy-ws-client`).
 - Backends set the ready state with `(setf ready-state)`; `%connection-ready-state` goes after 0.8.x.
+
+## Idle connections and closing (ws-backend-websocket-driver 0.13.0, 0.14.0)
+
+- An upgraded connection may be idle. In 0.11.0 to 0.12.0 the read timeout of the HTTP server (20 s) ended it ([#53](https://github.com/egao1980/ws-backend-websocket-driver/issues/53)). Since 0.13.0 a connection that has been silent for `:ping-interval` (30 s, NIL for never) is sent a Ping, and a peer that says nothing for as long again is given up.
+- A server's close drops the socket after `:close-timeout` (5 s) when the peer does not answer or cannot be written to (0.14.0).
 
 ## Backpressure
 
