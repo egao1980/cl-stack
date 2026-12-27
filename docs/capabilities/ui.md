@@ -2624,7 +2624,7 @@ Wire values in Dart: a string, an `int` (a `BigInt` for `$int`), a `double`, `tr
 | `listbox` | `ListView.builder` with selection | collection's; label, selection-mode, selected | `select` (the list of keys), `activate` (the row's key), `range` | UFL4 |
 | `tree`, `tree-item` | one `ListView.builder` over the flattened items, indented by level, with an expander | collection's; label, expanded, selection-mode, selected | `toggle` (expanded-p), then `range` for a lazy item; `select` (key paths), `activate` (key path) | UFL4 |
 | `combobox` | a text field with a list of options below it | the input props, collection's; text, free | `change` (the option's key, or the text), `search` (the text typed) | UFL4 |
-| `ui-layout:constrained` | a stack (rule 2) until rectangles reach the view ([ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)); then `CustomMultiChildLayout` set from the solved rectangles | constraints (not read by a view that does not solve) | | later |
+| `ui-layout:constrained` | a stack (rule 2) until rectangles reach the view; then its children stand at the solved rectangles ([ui-flutter#34](https://github.com/egao1980/ui-flutter/issues/34)) | constraints (not read by a view that does not solve) | | 0.12.0 |
 
 `choose` is never on the wire: the run mounts the chosen node.
 
@@ -2658,7 +2658,7 @@ Wire values in Dart: a string, an `int` (a `BigInt` for `$int`), a `double`, `tr
 - While the link is `away` the view keeps its tree, shows a banner, and disables each control whose rule in the offline table is `block`. `detached` after `end` or `link detached` replaces the tree by a closed page.
 - A refused `hello` shows the reason and, for `version`, the versions the run speaks.
 
-**View facts.** Reported at the attach and when they change, as keywords with constants for values: `width` and `height` (logical pixels of the surface, integers), `theme` (`:light`, `:dark`), `pointer` (`:fine`, `:coarse`), `keyboard` (true when there is a hardware keyboard), `platform` (`:windows`, `:android`, …), `text-scale` (a ratio). Sizes are sent when a resize settles. Content sizes for `constrained` (`layout:PATH:WHAT`) are not reported until [ui-layout#4](https://github.com/egao1980/ui-layout/issues/4) says who reads them.
+**View facts.** Reported at the attach and when they change, as keywords with constants for values: `width` and `height` (logical pixels of the surface, integers), `theme` (`:light`, `:dark`), `pointer` (`:fine`, `:coarse`), `keyboard` (true when there is a hardware keyboard), `platform` (`:windows`, `:android`, …), `text-scale` (a ratio). Sizes are sent when a resize settles. Content sizes for `constrained` (`layout:PATH:WHAT`) are reported from ui-flutter 0.12.0, to a run that solves.
 
 **Restoration.** The view notes, per key path: `scroll` (x y) of a `scroll`, `scroll-index` of a collection, `caret`, `focus`, and each view-owned prop. A note is sent as `restoration` when the gesture ends (a scroll that stops), not per pixel. The record the run sends is applied to the nodes that are there and kept for those that come later.
 
@@ -2695,7 +2695,7 @@ Wire values in Dart: a string, an `int` (a `BigInt` for `$int`), a `double`, `tr
 | **UFL3** | the web shell: the build, `serve-shell`, the token on the connect screen, the self-contained page | the UFL2 sessions with `flutter test --platform chrome`; the built page names no other host (read from the build's files); a live run shown in Chrome and in Edge | UFL2; the listener of `ui-wire/ws` serving files |
 | **UFL4** | the classes marked UFL4, the extension props, view-owned props, restoration notes | `:vocabulary` and `:selection` with `WidgetHarness`; check 3 for every class; a restoration round trip (note, drop, return, the record applied) | UFL2 |
 | **UFL5** | Android: the build, the connect screen, the stored outbox, `wss` and the token | the shell built for Android and driven on an emulator by an integration test against a live run; a kill and a restart return as the same view with the outbox replayed | UFL4; the Android toolchain; cl-stack-ssl |
-| later | `constrained` by rectangles; view services (`focus`, clipboard, a file dialog, opening a link); the drag source; native windows; iOS on a Mac | | [ui-layout#4](https://github.com/egao1980/ui-layout/issues/4), [ui-protocol#49](https://github.com/egao1980/ui-protocol/issues/49), [ui-wire#4](https://github.com/egao1980/ui-wire/issues/4) |
+| later | view services (`focus`, clipboard, a file dialog, opening a link); the drag source; native windows; iOS on a Mac | | [ui-protocol#49](https://github.com/egao1980/ui-protocol/issues/49), [ui-wire#4](https://github.com/egao1980/ui-wire/issues/4) |
 
 **Built so far, Lisp side** (2026-12-25): the channel. ui-wire 0.2.0 has `ui-wire/ws` ([ui-wire#9](https://github.com/egao1980/ui-wire/pull/9); its contract is the section below), on ws-protocol 0.9.0 and ws-backend-websocket-driver 0.12.0, which gained the server's choice of a subprotocol for it. Check 5 of the list above is ui-wire's own `ws-session-test`. A gallery program run in Lisp behind a `wire-listener` was shown in the built Windows shell (`ui_flutter_shell.exe --url=ws://127.0.0.1:7000/ws --connect`): Counter and Form drew, and the shell attached again by itself when the run was replaced. The demo `harness/ui-flutter` ([cl-stack-demos#485](https://github.com/egao1980/cl-stack-demos/pull/485)) has that as `serve-gallery`. Not built: the `ui-flutter` Lisp system (generator, golden sessions, catalog check, the Lisp player against the Dart harness, `launch-shell`), `serve-shell` and the web shell from a Lisp listener (they wait on static files, [middleware-protocol#6](https://github.com/egao1980/middleware-protocol/issues/6)), the CDP-driven page run.
 
@@ -2746,9 +2746,9 @@ Answered by the owner on 2026-12-25: the names ("yes"); pub.dev ("not for pub.de
 
 What the others must add (filed; none is worked around):
 
-- **ui-wire:** [#3](https://github.com/egao1980/ui-wire/issues/3), the WebSocket channel and listener. [#4](https://github.com/egao1980/ui-wire/issues/4): class ancestry in a frame, `source` on an event, how an asset name reaches a view, value vectors and gallery sessions as suite data, which of `null` and `false` an end writes. Built in ui-wire 0.8.0 and 0.9.0 ([wire 1.2](#ui-wire-070-to-0130-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns)).
+- **ui-wire:** [#3](https://github.com/egao1980/ui-wire/issues/3), the WebSocket channel and listener. [#4](https://github.com/egao1980/ui-wire/issues/4): class ancestry in a frame, `source` on an event, how an asset name reaches a view, value vectors and gallery sessions as suite data, which of `null` and `false` an end writes. Built in ui-wire 0.8.0 and 0.9.0 ([wire 1.2](#ui-wire-070-to-0140-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns)).
 - **ui-protocol:** [#49](https://github.com/egao1980/ui-protocol/issues/49): the vocabulary as data, commands that address a view (`focus` first), rectangles per view, a `window` on a device with one surface. [#40](https://github.com/egao1980/ui-protocol/issues/40) already has the reported prop and the rate rule per handler (the catalog stands in for `:reports` until then) and view services.
-- **ui-layout:** [#4](https://github.com/egao1980/ui-layout/issues/4), a session per view and rectangles that reach it.
+- **ui-layout:** [#4](https://github.com/egao1980/ui-layout/issues/4), a session per view and rectangles that reach it: done, 0.7.0 and 0.7.1 with ui-wire 0.13.0.
 
 Not confirmed by the survey: the unpacked size of the SDK and of an Android toolchain; whether the Android command-line tools suffice without Android Studio, and which JDK Flutter 3.50's Android build wants; whether `ws-backend-websocket-driver`'s HTTP/1.1 server runs on Windows under SBCL; the state of Flutter's desktop windowing API on the stable channel; whether Android lets a `ws://` connection of `dart:io` through to a host on the local network; exact prop lists and payload shapes of `alert` buttons and `form` submit (the golden sessions pin them); anything about performance; whether `--no-web-resources-cdn` and a bundled font leave a web build with no request to another host; whether ws-protocol's server can serve static files beside the upgrade; `flutter test --platform chrome` on this machine. Settled since the survey: `flutter doctor -v` finds nothing missing for Windows desktop, so the CMake question is closed. Prior art was taken from [flutter.md](../research/flutter.md) (Flet, A2UI, rfw) and looked at again: rfw is 2.0.0 and unchanged in what it lacks; Flutter's `genui` package is marked discontinued in favour of `a2ui_flutter`. Taken from them: ids on nodes and patches not screens (already the wire), a catalog from a type name to a widget builder that an application extends (Flet, A2UI), and the warning of Flet's undocumented wire.
 
@@ -3193,7 +3193,7 @@ No report repeats what the function was handed: not a token, not a code, not a p
 
 **Not in this slice, and what to file.**
 
-- The view end: `wire-view` pairs since 0.7.0, with `view/` scripts for it ([below](#ui-wire-070-to-0130-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns)). The Dart `ui_wire` and the shells are the next slice. `run/` scripts for 1.1 need a `credentials` member in the harness's `setup`: not built.
+- The view end: `wire-view` pairs since 0.7.0, with `view/` scripts for it ([below](#ui-wire-070-to-0140-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns)). The Dart `ui_wire` and the shells are the next slice. `run/` scripts for 1.1 need a `credentials` member in the harness's `setup`: not built.
 - Saving a store, renewing a credential, an audit of refused hellos, limits on the rate of hellos.
 - **secrets-protocol:** `constant-time-equal` given strings signals a bare `type-error` from `replace` rather than a checked argument (the docstring says octet vectors). Not needed here; worth a `check-type`.
 - **cl-stack#1194** (a seeded or secure random API): the secure one exists (`secrets-protocol:random-bytes`), and a test seam exists (a `secrets-backend` subclass with `backend-random-bytes`, bound in `*secrets-backend*`). A seeded generator was not needed.
@@ -3238,7 +3238,7 @@ Two expectations of 0.2.0's tests change with the wire's version, and nothing el
 
 **Proved before sealing** (2026-12-25, a throwaway prototype loaded into one image, never in `src/`): with it all 180 tests of `ui-wire/tests` and all 122 of `ui-wire/ws/tests` pass; without it the 50 new tests and the 2 changed ones fail. Twenty wrong prototypes were each caught by at least one test (a reusable code, code and token expiry ignored, the revoked flag ignored, tries not counted, the token kept, a token accepted for a URL, 1.1 members to a 1.0 end, a refusal that tells an old code from a wrong one, a private random source, a digest outside crypto-protocol, the program's rules ignored, sessions not ended, a credential left behind, a function rescuing a dead credential, a report or a refusal that repeats a secret). Not detectable through the public interface, and so not tested: that the comparison is `constant-time-equal` and has no early exit, and a token kept where neither a slot nor a printed form shows it.
 
-### ui-wire 0.7.0 to 0.13.0: the view end pairs, the suite as data, wire 1.2 and 1.3, returns
+### ui-wire 0.7.0 to 0.14.0: the view end pairs, the suite as data, wire 1.2 and 1.3, returns
 
 As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14), [ui-wire#4](https://github.com/egao1980/ui-wire/issues/4)). The details are in the [README](https://github.com/egao1980/ui-wire#readme).
 
@@ -3304,6 +3304,16 @@ As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14
 - **Sealed places that changed**, with the owner's approval: the message table and `protocol.json` (one row, seven of admission), the version in three tests, the number of admission rows in two.
 - Scripts: five for each end, in `tests/conformance/1.3/`, `(conformance-scripts :minor 3)`.
 - Tests: 310 in `ui-wire/tests`, 177 in `ui-wire/ws/tests` (one skipped on Windows).
+
+**0.14.0, the notes of a view have a limit** (2026-12-27; [#36](https://github.com/egao1980/ui-wire/issues/36)). The run end alone; no message, key, version or script changed.
+
+- `make-wire-endpoint` takes `:max-notes` (1024, as many as a view end keeps) and `:max-note-size` (65536 characters of key path and state: a `:selected` of many rows is long). `NIL` is no bound.
+- **Per view**, not per run: one view that notes without end costs no other view its notes, nor the room for them.
+- What counts is the record the run holds for the view, whoever wrote the entry: a hand-off, a saved record and what an event wrote count too. An entry that is there may always change or go, and an event is never refused for this.
+- **A node that is gone frees its place.** The run keeps the entry of a removed node, since the node may come back. At the limit a new note takes the place of the entry, the first reported one, whose node is not among those the view was sent.
+- With no such entry the note is not taken, the others of the message are, and the message is answered with one `error malformed` whose `text` names the limit. What the run keeps stays, and the session goes on.
+- On a return a new note for a node that is not there takes free room only, and is left out without an error when there is none: view and run may have forgotten different entries.
+- Tests: 318 in `ui-wire/tests`, 177 in `ui-wire/ws/tests` (one skipped on Windows).
 
 Not built: scripts of 1.1 for a **run** end (the `setup` needs a `credentials` member); assets declared after the endpoint is made; `data:` URLs.
 
@@ -5271,7 +5281,7 @@ Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.26.0 and in headless Chrome
 
 ### Layout for a view behind a wire: contract (`ui-layout` 0.7.0)
 
-**Contract** (2026-12-27, written before the code; [ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)). A view that has no solver is told where the children of a `constrained` container go. The run solves, for each view from what that view reports, and each view gets its own rectangles. ui-layout builds the run's half behind a public interface that knows no wire. **How the rectangles travel**: the three ways are compared below. The owner chose C on 2026-12-27, and [ui-wire 0.13.0](#ui-wire-070-to-0130-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns) has it.
+**Contract** (2026-12-27, written before the code; [ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)). A view that has no solver is told where the children of a `constrained` container go. The run solves, for each view from what that view reports, and each view gets its own rectangles. ui-layout builds the run's half behind a public interface that knows no wire. **How the rectangles travel**: the three ways are compared below. The owner chose C on 2026-12-27, and [ui-wire 0.13.0](#ui-wire-070-to-0140-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns) has it.
 
 **The way up exists.** A view reports `layout:PATH:WHAT` view facts ([Content sizes](#uy-contract)) with the `facts` message of wire 1.0. A view behind a wire reports:
 
@@ -5324,7 +5334,7 @@ Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.26.0 and in headless Chrome
 
 **As built** (0.7.0, 2026-12-27, [ui-layout#19](https://github.com/egao1980/ui-layout/pull/19)). As above. Built directly, tests first; 620 tests in a fresh process.
 
-- The message is in ui-wire 0.13.0 ([ui-wire#33](https://github.com/egao1980/ui-wire/issues/33)). The Dart view takes it from ui-flutter 0.12.0 (below). ui-layout's own tests and demo still go over `wire-view` with a second channel in place of the message ([ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)).
+- The message is in ui-wire 0.13.0 ([ui-wire#33](https://github.com/egao1980/ui-wire/issues/33)). The Dart view takes it from ui-flutter 0.12.0 (below).
 - **Measured** over TCP on one machine, JSON lines, both ends in Lisp and both polling, from the new width to its rectangles at the view: 0.29 ms with 2 children (95th percentile 0.36), 1.5 ms with 30 (1.7). The answer for 2 children is 34 characters. A network adds its round trip, once for the widths and once more for a height that follows a width. Not measured: a WebSocket, a browser, Flutter.
 - **A flood still harms the run**, not the other views' layouts: 2000 new facts take two seconds of the UI thread ([ui-protocol#124](https://github.com/egao1980/ui-protocol/issues/124)). ui-wire 0.12.0 takes 1024 from a view.
 - The constraints of a secret container: [ui-protocol#125](https://github.com/egao1980/ui-protocol/issues/125).
@@ -5340,6 +5350,21 @@ Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.26.0 and in headless Chrome
 - A child is cut off at its rectangle, also for the pointer.
 
 Demo with a film: cl-stack-demos `harness/ui-layout`, section 11.
+
+**0.7.1, over the message** (2026-12-27, [ui-layout#21](https://github.com/egao1980/ui-layout/pull/21), closes [ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)). The tests and the demo use `layout` of wire 1.3 in place of the second channel; 628 tests. ui-layout does not depend on ui-wire. A program joins them with `:after-turn` and `wire-send-layout`, eight lines in ui-layout's README, and there is no function for it.
+
+- Tested from fact to rectangle: two widths, a return with a new size and with the same one, a frame that was lost, ends of wire 1.0 to 1.2, a view that does not read, sizes that cannot be.
+- **An impossible layout is logged**, once when a container that could be laid out cannot be any more, with `stack-log:warn`: the view, the container's key path, the report. The view hears nothing.
+- The wire takes integers, so `:grid` has to be a whole number there.
+- **Cost of a resize**, over a WebSocket on loopback with a time added to each round trip, three panes, at the view, on a busy Windows machine:
+
+  | Added | Width to rectangles, median and 95% of 200 | The height that follows, of 200 | The last width of a drag, median and longest of 20 |
+  |---|---|---|---|
+  | 0 ms | 0.38, 0.47 ms | 0.69, 0.85 ms | 0.70, 1.03 ms |
+  | 30 ms | 30.8, 31.2 ms | 31.2, 31.6 ms | 49.9, 60.4 ms |
+  | 100 ms | 100.9, 101.2 ms | 101.3, 101.8 ms | 155.5, 202.4 ms |
+
+  Solving and the wire are below a millisecond; the rest is the link. A width whose text wraps needs two round trips. In a drag one layout is under way at a time, so the last width waits for up to two. Not measured: a real network, a browser, Flutter.
 
 ### Run keys and the viewport as built (`ui-layout` 0.5.1, 0.6.0)
 
