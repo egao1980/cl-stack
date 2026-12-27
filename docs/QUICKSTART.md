@@ -228,8 +228,8 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `compute-protocol` | **0.7.0** | 0.7.0: `confine-command :terminal` and the feature `:terminal`, one terminal the command may open (#24). sandboxed compute: `run-sandboxed`, native trusted backend (process-group kill, `:env-mode`) · [confinement](capabilities/confinement.md) |
 | `compute-backend-podman` | **0.4.1** | rootless Podman backend for compute-protocol (warm sessions, cp, build) |
 | `eval-protocol` | **0.4.0** | 0.4.0: `fit-platt-map`, `fit-temperature`, `coherence-gap`, `decision-flip-rate` for decision models. datasets, scorers, gates. `scorer-error` names the scorer and is signalled with the failing frames live (eval-protocol#4) · [evals](capabilities/evals.md) |
-| `decision-protocol` | **0.3.0** | typed questions (yes/no, choice, score, box in an image) answered with full probabilities. `decision-protocol/llm`: any LLM with token log probabilities · [decisions](capabilities/decisions.md) |
-| `decision-backend-http` | **0.3.1** | Jev, Kev and other `/v1/systemone` servers, OpenAI Decisions, Gemini Decisions (0.3.0) |
+| `decision-protocol` | **0.4.0** | 0.4.0: audio, video and PDF input; `decide-separate` and `permute` on every backend. typed questions (yes/no, choice, score, box in an image) answered with full probabilities. `decision-protocol/llm`: any LLM with token log probabilities · [decisions](capabilities/decisions.md) |
+| `decision-backend-http` | **0.4.0** | 0.4.0: choice options keep your order (they were sent alphabetically). Jev, Kev and other `/v1/systemone` servers, OpenAI Decisions, Gemini Decisions (0.3.0) |
 | `memory-protocol` | **0.1.1** | append-only identity-scoped memory log |
 | `task-protocol` | **0.9.0** | 0.9.0: redaction through `redaction-protocol`, no telemetry-protocol dependency (telemetry-protocol 0.9.0 needs it). durable-task journal (Temporal-shaped). Schedules from datetime-protocol (0.4.1). 0.8.0: the journal redacts every spelling of secret keys (`apiKey`, `token`, `cookie`) and secrets in texts |
 | `task-backend-sql` | **0.3.1** | sql-protocol journal, worker leases and job queue for task-protocol |
