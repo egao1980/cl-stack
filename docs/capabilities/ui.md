@@ -949,6 +949,31 @@ ui-spec 0.1.0 against ui-protocol 0.4.0, 2026-12-24, Windows, SBCL 2.6.11, quint
 
 That is the only divergence found. One question on the contract was filed: a view brought back by a send (D10) is connected but behind until the next commit ([ui-protocol#26](https://github.com/egao1980/ui-protocol/issues/26)). Demo: cl-stack-demos [`harness/ui-model`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-model).
 
+### UM: views and the wire (ui-spec 0.2.0)
+
+ui-spec 0.2.0 (2026-12-27) adds two models beside `ui-run-model`, which is unchanged, traces and golden file included.
+
+- **`ui-spec.views:ui-views-model`** ([ui-spec#2](https://github.com/egao1980/ui-spec/issues/2)): the [UV contract](#uv-contract). Three views on one run, one of them a reader; a mirror per class, a frame per view per commit, the echo audience, subtree views, the end frame, `:denied`. Eight invariants.
+- **`ui-spec.wire-model:ui-wire-model`** ([ui-spec#3](https://github.com/egao1980/ui-spec/issues/3)): the messages of the [UW contract](#uw-contract) in flight between a run and one view: acks and the watermark, `from` and `seen`, a gap and its `resync`, a broken channel, the run id and a new run, a secret field. Seven invariants. Left out: access, refusals, `bye`, the end, restoration, facts, credentials, and a value a view reports (O11).
+- **The driver is generic in how a view is driven**: `driver-attach`, `driver-drop`, `driver-return`, `driver-close`, `driver-fire`, `driver-resend`, `driver-settle` and five readers, generic functions on `headless-driver`. `ui-spec/wire` has `make-wire-driver` (the traces of `ui-run-model` with a channel in the middle) and `make-message-driver` (`ui-wire-model`, message by message, on a channel that can hold back and lose).
+
+Each invariant is shown to be able to fail: `*faults*` names a rule to break and the invariant that catches it (eight per model), and the trace of each broken model diverges on the real code.
+
+| Check (Windows, SBCL 2.6.11, quint 0.35.1) | Result |
+|-------|--------|
+| Simulation, `UiViewsTest` (three views, six commits), all invariants, 20,000 runs of 20 steps | no violation found |
+| Simulation, `UiWireTest` (one view, three events, six commits, two runs), all invariants, 10,000 runs of 30 steps | no violation found |
+| Apalache 0.62.4, `UiRunTest`, all invariants | no violation to 3 steps |
+| Apalache 0.62.4, `UiViewsTest`, all invariants | no violation to 2 steps (18 minutes) |
+| Replay on ui-protocol 0.24.0: 460 fresh traces of `ui-views-model` | conform |
+| Replay on ui-wire 0.9.0: 1,000 fresh traces of `ui-wire-model` as built | conform |
+| The suite on ui-protocol 0.25.0 and ui-wire 0.10.0 | 47 tests pass, none skipped |
+| Replay on ui-wire 0.9.0: traces of the contract where a view lost its first frame | diverge ([ui-wire#29](https://github.com/egao1980/ui-wire/issues/29)) |
+
+A simulation proves nothing about the runs it did not take; a bounded check proves nothing past its steps. No check of `UiWireTest` was exhaustive.
+
+The one divergence: a returning view that says no commit and acknowledged none gets ops from the last frame the run sent, not the tree. It asks `resync` and is right one round trip later.
+
 ### UR contract
 
 **Contract (slice UR, ui-protocol 0.5.0, 2026-12-24).** This subsection and the two after it are the UR contract: the first part of [Concurrent modification](#concurrent-modification) (X1, X2, X3, X8 and the agent's versioned read), built on the [UD contract](#ud-contract). What it decided beyond the draft is in [UR contract decisions](#ur-contract-decisions); what it leaves for later is listed there too.
@@ -2285,7 +2310,7 @@ Published as `ui-wire` 0.1.0 on 2026-12-25 ([ui-wire#1](https://github.com/egao1
 - **The endpoint forgets a view that is given up** (`bye`, closed by the program, the end, a timeout): `wire-view-acked` then answers `(values nil nil)`.
 - **The script runner** reports an error of a harness method, a step it cannot play and a closed channel (`:got :closed`; silence stays `:got nil`) as the failure of that step, never as a condition. The `state` step's members are `link`, `commit`, `outbox` and `tree`; the README of ui-wire gives their shapes and how an end in another language plays the steps.
 - **The team-solve run:** contract first (113 failing tests and the data files, sealed), plan, two proposals, solve, review, verify (exit 0). The repair step was not run: the status before it was 0, and its prompt then changes nothing; the review's findings went to the fix pass above.
-- **The model-based replay** of ui-spec's traces over the wire is not in 0.1.0: ui-spec's driver is not generic in how a view is driven ([ui-spec#3](https://github.com/egao1980/ui-spec/issues/3)). ui-spec 0.1.0's own suite passes on ui-protocol 0.7.0 (29 tests). The differential test (a wire view and a headless view on one run) is the check.
+- **The model-based replay** of ui-spec's traces over the wire is not in 0.1.0: ui-spec's driver was not generic in how a view is driven ([ui-spec#3](https://github.com/egao1980/ui-spec/issues/3); done in [ui-spec 0.2.0](#um-views-and-the-wire-ui-spec-020)). ui-spec 0.1.0's own suite passes on ui-protocol 0.7.0 (29 tests). The differential test (a wire view and a headless view on one run) is the check.
 - **Filed:** [ui-protocol#39](https://github.com/egao1980/ui-protocol/issues/39) (the id `:display`), [ui-protocol#40](https://github.com/egao1980/ui-protocol/issues/40) (what the wire needs: forgetting results, the reported prop and a rate rule per handler, a transport call for a restoration record, an end hook, view services), [ui-protocol#41](https://github.com/egao1980/ui-protocol/issues/41) (the transport seam: a lost restart, attach after the end, undocumented values and order), [ui-backend-webview#6](https://github.com/egao1980/ui-backend-webview/issues/6) (the page protocol as a `wire-channel`), [ui-spec#3](https://github.com/egao1980/ui-spec/issues/3), [ui-wire#2](https://github.com/egao1980/ui-wire/issues/2) (the `use-value` hello against an endpoint that closes after `refused`, texts, backpressure, the attach decision as rules, channels on real streams).
 - **Not run:** the suite on ui-protocol 0.8.0 (the demo ran on it); Linux and macOS; any Lisp but SBCL 2.6.11; no CI test leg. Quint was not installed, so no model check ran.
 
@@ -7201,7 +7226,7 @@ Added 2026-12-24 (decisions 25 and 26; no efforts estimated yet):
 | **UO** | composition rules: facts and bases per part, rule layers, presence across parts, changing a composition as a commit, the composition check | UR; the answer to open question 16 |
 | **UE** | view-side logic in WebAssembly, **only when a browser view needs it**: the compiler from rule data to wasm forms, the module in the attach message, replacement on redefinition, the headless backend running modules on wasm-backend-lisp. Not started until a stated need (latency or offline use of a browser view) names the rules to compile | UL (`choose`), UW; wasm-protocol |
 | **UY** | layout constraints (decision 27): the `constrained` container, shorthands, content sizes as view facts, strengths, the core as a report, solving in the headless backend | UN; optimize-protocol OP1. Rules producing constraints need OP4. **Built: `ui-layout` 0.1.0** ([as built](#uy-as-built-010)) |
-| **UM** | the checked model (X14): a `defspec` of run, views, outbox, stale rules and claims; Quint invariants; traces replayed against the headless backend | UD; spec-protocol. Written with UD and UR, extended by each later slice. **First part done** (ui-spec 0.1.0: run, views, outbox of UD; [UM contract](#um-contract)); stale rules with `:rebase` and claims follow UR and UP |
+| **UM** | the checked model (X14): a `defspec` of run, views, outbox, stale rules and claims; Quint invariants; traces replayed against the headless backend | UD; spec-protocol. Written with UD and UR, extended by each later slice. **First part done** (ui-spec 0.1.0: run, views, outbox of UD; [UM contract](#um-contract)), UV and the wire in [0.2.0](#um-views-and-the-wire-ui-spec-020); stale rules with `:rebase` and claims follow UR and UP |
 
 Added 2026-12-24 ([cl-stack#1112](https://github.com/egao1980/cl-stack/issues/1112); no effort estimated yet):
 
