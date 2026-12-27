@@ -235,7 +235,7 @@ Not in the ui vocabulary:
 |------|-------|--------------------|-------|
 | `button` | label | `:on-click` | Not tied to a form |
 | `text` | string | — | Bare strings in children |
-| `window` | title, width, height, min-width, min-height, resizable, state (`:normal` `:maximized` `:minimized` `:fullscreen`; echo-suppressed like input values), always-on-top, x, y (optional; NIL lets the platform place it); children | `:on-close` (none), `:on-resize` (width height), `:on-state` (state), `:on-focus` (focused-p), `:on-drop` (pathnames) | A root. With no `:on-close`, closing the last window runs `:quit`. Sizes are logical pixels |
+| `window` | title, width, height, min-width, min-height, resizable, state (`:normal` `:maximized` `:minimized` `:fullscreen`; echo-suppressed like input values), always-on-top, x, y (optional; NIL lets the platform place it); children | `:on-close` (none), `:on-resize` (width height), `:on-state` (state), `:on-focus` (focused-p), `:on-drop` (pathnames), `:on-drop-text` (text, 0.23.0) | A root. With no `:on-close`, closing the last window runs `:quit`. Sizes are logical pixels |
 | `menu-bar` | menus | — | A child of `window`. On macOS the key window's bar is the app menu |
 | `menu` | label, items | — | Items are `menu-item`, `menu-separator` or nested `menu` |
 | `menu-item` | label, shortcut (a key chord), checked | `:on-click` | Shortcuts are shown and bound by the backend |
@@ -1487,7 +1487,7 @@ Status (O7, O9) is the model's, as plain props: `:required`, `:read-only`, `:err
 
 **Across a re-parent and a restoration.** A node moved by run key keeps its handle, so its facts (`:owned`, `:busy`, `:selection-mode`) and its native state stay; UL moves its record entries to the new path, so `ui-node-state` answers under the new path with the same values. A view that attaches with a record (a reload, `:restoration` between launches, `ui-hand-off`) is handed it by `backend-view-restoration` and shows the record's value where it has one, the initial elsewhere. A node that is removed and built again under the same path gets the record's value again: a record outlives nodes (UL, F4).
 
-**Drag and drop (O16).** A node with `:drag PAYLOAD` can be dragged; a node with `:on-drop` takes drops. The event `:drop` has the payload `payload position key`: POSITION is `:before`, `:after` or `:on`; KEY is the key of the drop node's child the position refers to, NIL for a drop on the node itself. `(ui-dispatch run handle :drop payload position key)`; a view's event may carry `:source HANDLE`.
+**Drag and drop (O16).** A node with `:drag PAYLOAD` can be dragged; a node with `:on-drop` takes drops. The event `:drop` has the payload `payload position key`: POSITION is `:before`, `:after` or `:on`; KEY is the key of the drop node's child the position refers to, NIL for a drop on the node itself. `(ui-dispatch run handle :drop payload position key)`; a view's event may carry `:source HANDLE`, and a backend names its own in `*ui-drop-source*` ([0.23.0](#drops-the-source-and-a-dropped-text-0230)).
 
 - Standing fact `(:drag H)`. Assumed for a drop whose source is known: `(:drop ID SOURCE-H POSITION)`. The default rule refuses a drop of a node on itself with reason `:drop`, rank 45; a program adds its own (what may be dropped where).
 - Agent: the action `:drop`, `(ui-act target :drop :value (source-path position &optional key))`. The run reads the payload from the source's `:drag`. A source that is not mounted or has no `:drag`: `ui-not-actionable` with reason `:not-draggable`.
@@ -1596,7 +1596,7 @@ Published as `ui-protocol` 0.8.0 on 2026-12-25 ([ui-protocol#42](https://github.
   - Agent state: a switch that is off has no `:checked` key; a tree-item has `:expanded` unless its `:total` is 0; `:owned` comes after the state keys and before `:actions`. A leaf tree-item has no rows note; `mixed` replaces `checked` in the text.
   - Events: a menu's event is `:open` with the key path as its payload; `:drop`'s message is the handler with `payload position key` appended; `:activate` carries the item's key path on a tree, the row's key on a listbox.
   - `:menu` is offered when `:context-menu` names a mounted `menu` child of the node's window, with or without `:on-open`. A window with `:on-drop` gets no agent `:drop` action. `:close` is not offered at `:dismiss :none`, and `ui-act` then signals `:no-handler`.
-  - `ui-act` refusals `:selection`, `:drop` and `:not-draggable` come after the call's own checks (`:missing`, `:hidden`, `:disabled`, `:no-handler`). A drop target with no `:on-drop` is `:no-handler`. A view's `:drop` with no `:source` assumes no `(:drop …)` fact, so the default rule does not refuse it.
+  - `ui-act` refusals `:selection`, `:drop` and `:not-draggable` come after the call's own checks (`:missing`, `:hidden`, `:disabled`, `:no-handler`). A drop target with no `:on-drop` is `:no-handler`. A view's `:drop` with no `:source` assumes no `(:drop …)` fact, so the default rule does not refuse it; since 0.23.0 a program with rules of its own about drops [refuses it](#drops-the-source-and-a-dropped-text-0230).
   - Offline defaults: `:search` is `:drop`; `:drop` and a combobox's `:change` are `:queue`.
   - Not pinned: `:focus` on the new controls, the order of the new state keys and flags among themselves, whether the headless snapshot shows a record's value handed at the mount.
 - **Cost** (one machine, SBCL 2.6.11, Windows; median of 7). `node-props` and reconcile cost what they did: on 3002 nodes of 0.7.0 classes `node-props` 106 → 114 ms per 200 passes and an equal-tree reconcile 283 → 296 ms per 100, the same bytes. The constructors of 0.7.0 nodes are slower than in 0.7.0. The review, against the published 0.7.0: building that tree 153 → 203 ms per 50 and 1791173 → 2638499 bytes each; `button` 2.3 → 5.9 ms per 20000 calls and 93 → 159 bytes a call; `text-input` 45.9 → 104.4 ms and 1325 → 2060 bytes. After the repair (another image and other keys, so a rough ratio only): the build 174.2 ms and 2301410 bytes, `text-input` 65.2 ms and 1836 bytes, `button` 3.5 ms and 159 bytes: about 14% longer than 0.7.0 to build, and about a third more consed.
@@ -1670,6 +1670,34 @@ Demo: [`harness/ui-row-keys`](https://github.com/egao1980/cl-stack-demos/tree/ma
 - **Agents and assistive clients** get one node, role `:image`, with the `:a11y` label. `ui-tree` never has the list; `ui-node-props` has it. The only action is `:focus`, with `:on-key`. Without a name the lint says `:unnamed-image`.
 - **Secrets.** Of a secret drawing, agents and attached views get neither the list nor a size, also one the program wrote. Its events are in the act log and in conditions without their places and keys. The error of a bad list gives the index of the operation and not its content.
 - **Over a wire** the list is data. An image in it is named by a string or a keyword; another object is a `wire-encode-error`.
+### Drops: the source, and a dropped text (0.23.0)
+
+Demo: section 7 of [`harness/ui-vocabulary`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-vocabulary).
+
+**The source of the display's own drop** ([#108](https://github.com/egao1980/ui-protocol/issues/108)). Rules about `(:drop ID SOURCE POSITION)` judged a view's drop and an agent's, and not the person's own.
+
+```lisp
+(let ((ui:*ui-drop-source* source-handle))     ; or :outside
+  (ui:ui-dispatch run target :drop payload position key))
+```
+
+| The source | The program has a rule about `(:drop …)` | It has none |
+| --- | --- | --- |
+| named: a mounted node whose `:drag` is the payload, or `:outside` | the rule and the default rule judge the drop | the default rule judges it: no node on itself |
+| no node: none has the handle, it is gone since, or the view was not sent it ([#110](https://github.com/egao1980/ui-protocol/issues/110)) | refused before a rule sees the event: `:gone` for a view, NIL for the display, `:not-draggable` for an agent | the same |
+| not known: not named, or it drags something else; or a position that is no constant | refused, `:drop-source`, rank 46 | taken, as before; a backend that names none keeps its own check for a node on itself |
+
+- The same holds for a view's event with and without `:source`. An agent's drop always has its source.
+- A refused drop of the display is dropped: `ui-dispatch` returns NIL.
+- Files dropped on a `window` have no source and are not judged.
+- The run finds out once, when it is made, whether a rule is about drops: any rule but the default one whose head or body has a `(:drop _ _ _)`.
+
+**A text dropped on a window** ([#107](https://github.com/egao1980/ui-protocol/issues/107)). `(window … :on-drop-text :text-dropped)` sends `(:text-dropped TEXT)`; the backend calls `(ui-dispatch run window :drop-text text)`. `:on-drop` stays the one for files.
+
+- On an editable field the backend types the text there. Anywhere else in the window it dispatches the event. Without the handler nothing happens.
+- The text comes from another program and is untrusted. The run passes it as it is, control characters included, to `ui-update` only: in a condition or a log the message is `(:text-dropped :redacted)`. An agent has no action for it.
+- At most `+ui-dropped-text-limit+`, 1,000,000 characters. More is refused whole and never cut: the program gets a `ui-backend-warning`, a view the refusal `:drop-text`. A backend stops reading one character over the limit and dispatches what it has.
+- Offline default: `:drop`.
 ## Composed models and UIs
 
 Decision 22 (user, 2026-12-12): **models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombining apps, local workers and distribution are all the same move: one thing stands in front of others. What follows is a proposal for review. Models first.
@@ -6841,7 +6869,7 @@ Each backend repo gets its own sealed tests when its slice starts. They run the 
 ui-node node-key node-enabled-p node-visible-p node-a11y (node-props node) (node-children node)
 (button label &key on-click …) (text string &key …)
 (stack children &key gap direction key enabled visible a11y id) … one per canvas component
-(window children &key title width height min-width min-height resizable on-close on-resize on-focus on-drop key)
+(window children &key title width height min-width min-height resizable on-close on-resize on-focus on-drop on-drop-text key)
 (menu-bar menus &key key) (menu label items &key key) (menu-item label &key on-click shortcut checked enabled key)
 (menu-separator) (dialog children &key title modal on-close key)
 (alert text &key title kind buttons on-close key)
