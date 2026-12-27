@@ -528,6 +528,14 @@ Published 2026-12-26 with canvas-backend-svg 0.3.0. 1128 and 49 tests on SBCL 2.
 
 Published 2026-12-27. When a category is wider than its band, the x labels are tilted by 45 degrees and the plot gives them room; what still does not fit is cut, with the whole name as a tooltip. Charts whose labels fit are unchanged. Text still shrinks when a page scales a wide chart into a narrow column: `:width` is the answer today ([canvas-protocol#74](https://github.com/egao1980/canvas-protocol/issues/74)).
 
+### canvas-backend-svg 0.5.0 — a chart as one SVG file (canvas-backend-svg#6)
+
+`(chart-document chart &key id (theme *default-theme*) (scheme :both))` → the text of an SVG document that needs no page, to be written as UTF-8. It is the picture of `render-chart`, not a second drawing, with what a page would add: the namespace, a size, the surface (`:bg`), the text colour (`:fg`), the font, the series colours, and the title drawn above the chart (the file is higher by 8 + 24 pixels a line).
+
+- `:scheme` `:light` or `:dark`: attributes only. `:both`: the same as `:light` plus one `<style>` with a `prefers-color-scheme: dark` rule, whose selectors start with the chart's id. A series' own colour is kept in both.
+- No script, link or outside reference. xml-protocol writes it; a character that XML cannot hold becomes U+FFFD. The same arguments give the same text. `render-chart` is unchanged.
+- Demo: [cl-stack-demos `harness/canvas/svg`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas/svg). Horizontal bars are canvas-protocol#80.
+
 ### canvas-protocol 0.17.0 — the password field (canvas-protocol#71)
 
 Published 2026-12-26. Demo: [cl-stack-demos `harness/canvas`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas), section 12.
