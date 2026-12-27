@@ -3254,7 +3254,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 | 3 | The default tests use a page-like client; headless Chrome or Edge is an opt-in suite | The brief's probe list said browser-protocol against headless Chrome. The verdict must run on machines with no browser; the opt-in suite is still the only check of htmx and the script |
 | 4 | The address is always `127.0.0.1`; there is no `:host` | Rule: loopback only |
 | 5 | `:open` is `t`, `nil` or a function of the open URL | Tests and demos need to take the URL without a browser opening |
-| 6 | The token is good once; the cookie carries a reload and a second page | rpc-backend-htmx's gate as it is |
+| 6 | The token is good once; the cookie carries a reload and a second page. Since ui-backend-webview 0.3.0, with `:open t` it is also good for 120 seconds only, and a second use without the cookie ends the session, because the process list shows the URL | rpc-backend-htmx's gate as it is |
 | 7 | The server binds with `serve :port 0` and reads `server-port`; no free-port probe | Needs the http-server-backend-hunchentoot fix (its `server-port` stays 0 today); a probe is a race and a workaround |
 | 8 | One element per node, `id="ui-<handle>"`; handle 0 (`#ui-0`) is the application | Frames, events and agents address a node the same way |
 | 9 | A frame swaps each top-most changed node whole; insert and remove swap the parent; no `delete` swaps and no nested swaps | Rule 2's "one fragment and one swap"; one code path (render a subtree) for first paint, frames and reconnect |

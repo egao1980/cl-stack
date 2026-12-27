@@ -45,6 +45,14 @@ Notes on Parquet:
 - Compressors are soft: `cl-stack-snappy`, zstd, brotli and gzip.
 - Encryption is `AES_GCM_V1` through `crypto-protocol` (`:footer-key`).
 
+Metadata (0.7.0, [arrow-protocol#22](https://github.com/egao1980/arrow-protocol/issues/22)): alists of strings, where pyarrow has them.
+
+- Field and schema: `:metadata` of `make-arrow-field` and `make-arrow-schema`. Kept in IPC files and streams, Parquet and the C Data Interface.
+- File: `:key-value-metadata` of `encode`; read with `parquet-key-value-metadata` and `ipc-key-value-metadata`, which decode no data.
+- The schema's list is in the Parquet footer too, so other readers (DuckDB's `parquet_kv_metadata`) see it.
+- `ARROW:schema` is the library's; `ARROW:extension:*` belongs on a field. Elsewhere both are refused.
+- Demo: [cl-stack-demos `harness/data`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/data), demo 8.
+
 ## Non-goals
 
 These are out of scope:
