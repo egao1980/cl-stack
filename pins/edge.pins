@@ -284,7 +284,7 @@
   ;; Coding agent / dev tools
   ("markdown-protocol" "0.6.0")
   ("tui-protocol" "0.9.0")
-  ("tui-backend-terminal" "0.2.0")
+  ("tui-backend-terminal" "0.3.0")
   ("tui-backend-tty" "0.2.1")
   ("tui-markdown" "0.2.1")
   ("lisp-source-protocol" "0.5.4")
