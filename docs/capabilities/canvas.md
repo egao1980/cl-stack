@@ -524,6 +524,10 @@ Published 2026-12-26 with canvas-backend-svg 0.3.0. 1128 and 49 tests on SBCL 2.
 - canvas-backend-svg takes its tick and label functions from canvas-protocol and exports them again.
 - Open: PNG and PDF files ([canvas-protocol#66](https://github.com/egao1980/canvas-protocol/issues/66)).
 
+### canvas-backend-svg 0.4.0 — long category names (canvas-backend-svg#2)
+
+Published 2026-12-27. When a category is wider than its band, the x labels are tilted by 45 degrees and the plot gives them room; what still does not fit is cut, with the whole name as a tooltip. Charts whose labels fit are unchanged. Text still shrinks when a page scales a wide chart into a narrow column: `:width` is the answer today ([canvas-protocol#74](https://github.com/egao1980/canvas-protocol/issues/74)).
+
 ### canvas-protocol 0.17.0 — the password field (canvas-protocol#71)
 
 Published 2026-12-26. Demo: [cl-stack-demos `harness/canvas`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas), section 12.
