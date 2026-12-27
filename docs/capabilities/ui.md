@@ -3132,6 +3132,19 @@ Issues: [ui-flutter#8](https://github.com/egao1980/ui-flutter/issues/8), [ui-flu
 
 Not covered: a server that opens the WebSocket and never answers the hello.
 
+### Wire 1.2 in the Dart end (`ui-flutter` 0.9.0)
+
+Issue: [ui-flutter#28](https://github.com/egao1980/ui-flutter/issues/28). It speaks wire 1.2 with a run that does, and 1.0 or 1.1 as before with an older one; only its hello has two keys more, `minor` 2 and `capabilities.catalog`, which such a run ignores.
+
+- **Classes.** A class the catalog does not have is shown as the nearest of the ancestors the run tells, and by the degrade rule without one. In ui-protocol 0.23.0 `make-instance` of such a class loses `:on-drop`, `:drag` and the other extension props ([ui-protocol#113](https://github.com/egao1980/ui-protocol/issues/113)); `(change-class (ui:stack children :on-drop …) 'tile)` keeps them.
+- **Pictures.** `image` and `icon` load what the welcome declares under their name, and nothing else; an `image` whose source is a URL is not loaded. The URL is asked as it is given, `http` or `https`, with no cookie, token or referrer. No redirect is followed, not even on the same host. 8 MiB and 20 seconds are the limits. What fails, or is no picture, is a box with the `:alt` or the `:label`.
+- **In the page** the browser asks, so its policy must allow it: `(serve-shell endpoint … :asset-origins '("https://assets.example"))` puts the origins into `connect-src`, and the server of the pictures must allow the page's origin (`Access-Control-Allow-Origin`). What is no origin is `asset-origin-error`, restart `continue` leaves it out. The endpoint has no reader of its assets, so they are named twice ([ui-wire#26](https://github.com/egao1980/ui-wire/issues/26)).
+- **Drag and drop.** Every node but the window takes `:drag` and `:on-drop`. A mouse or a pen drags at once, a finger after a long press. The first and the last quarter of a child are `:before` and `:after` it. The event's `source` is the node dragged, and only a drag that began in the same view is taken. There is no way to drag with the keyboard, and files from the desktop are not taken.
+- **Idle views keep their connection.** It needs ws-backend-websocket-driver 0.13.0: 0.11.0 to 0.12.0 ended a WebSocket that said nothing for 20 seconds, and the shell dialled again. The server now pings, which the browser and Dart answer by themselves.
+- **The suite is ui-wire's.** `packages/ui_wire/test/conformance/` holds ui-wire 0.9.0's protocol, value vectors, view scripts and gallery sessions, with their sums. The golden session functions of ui-flutter (`record-golden-session` and the rest) are gone: `ui-wire/sessions` has them as `record-gallery-session` and so on. What the sections above say of golden sessions is what 0.8.0 had.
+
+Demo with a film: cl-stack-demos `harness/ui-flutter`, section 12.
+
 ### `ui-wire/ws` contract (the wire over a WebSocket)
 
 Issue: [ui-wire#3](https://github.com/egao1980/ui-wire/issues/3). ui-wire **0.2.0**. Part of slice UFL0. It is the channel the Flutter shells use, and any other view outside the image.
