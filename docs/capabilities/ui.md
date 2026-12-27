@@ -566,7 +566,7 @@ Rules:
 
 ### The caret of a text field
 
-ui-protocol 0.17.0 ([#83](https://github.com/egao1980/ui-protocol/issues/83)). An agent reads where the caret of a text field is and what is selected, sets both, and writes at the caret. On which backends: those whose `backend-capabilities` say `:text-selection`; the headless one, when a test asks for it, and `ui-backend-tui` since 0.6.0 ([how](#text-chords-the-end-of-the-loop-and-constraints-in-a-terminal)).
+ui-protocol 0.17.0 ([#83](https://github.com/egao1980/ui-protocol/issues/83)). An agent reads where the caret of a text field is and what is selected, sets both, and writes at the caret. On which backends: those whose `backend-capabilities` say `:text-selection`; the headless one, when a test asks for it, `ui-backend-tui` since 0.6.0 ([how](#text-chords-the-end-of-the-loop-and-constraints-in-a-terminal)), and `ui-backend-iup` since 0.5.0 ([how](#carets-constraints-and-the-wider-vocabulary-in-iup)).
 
 ```lisp
 (ui-tree :run run :root '("main" "note"))
@@ -1575,7 +1575,7 @@ Decided by the UN contract where the proposals left it open, or against them whe
 **What the backends get** (each filed on its repository). No published backend breaks: canvas-protocol 0.9.0 and ui-protocol 0.8.0 are additions, and an extension prop reaches a backend only from a program that uses it.
 
 - **ui-backend-webview** ([#7](https://github.com/egao1980/ui-backend-webview/issues/7), built in 0.6.0: all of it, with keys as in the ARIA patterns) answers true for every class, so the fourteen canvas-first nodes show as canvas HTML at once. To add: their events in the page script (`range`, the switch, radios, the split divider, links), the extension props (`title`, `aria-busy`, `aria-readonly`, the description), `popover` and the context menu, HTML drag and drop, the collection-based nodes as real lists (until then they are the stacks they inherit from), and view-owned values through `backend-view-restoration`.
-- **ui-backend-iup** answers false for an unknown class, so each new node is `ui-unsupported-node` with `use-placeholder` until mapped. Natural mappings: `slider` `IupVal`, `progress` `IupProgressBar`, `switch` `IupToggle`, `radio-group` `IupRadio`, `link` `IupLink`, `image` and `icon` a `label` with `IMAGE`, `separator` a separator label, `scroll` `IupScrollBox`, `split` `IupSplit`, `listbox` `IupList`, `tree` `IupTree`, `combobox` `IupList` with `EDITBOX`, `:tooltip` `TIP`. It may keep `popover` unsupported.
+- **ui-backend-iup** answers false for an unknown class, so each new node is `ui-unsupported-node` with `use-placeholder` until mapped. Natural mappings: `slider` `IupVal`, `progress` `IupProgressBar`, `switch` `IupToggle`, `radio-group` `IupRadio`, `link` `IupLink`, `image` and `icon` a `label` with `IMAGE`, `separator` a separator label, `scroll` `IupScrollBox`, `split` `IupSplit`, `listbox` `IupList`, `tree` `IupTree`, `combobox` `IupList` with `EDITBOX`, `:tooltip` `TIP`. It may keep `popover` unsupported. Built in 0.7.0, `popover` too: [Carets, constraints and the wider vocabulary in IUP](#carets-constraints-and-the-wider-vocabulary-in-iup).
 - **ui-backend-tui**: text forms for all but `image` and `icon`, which it may declare unsupported (the placeholder shows the alt text); a `split` is two cell ranges; drag and drop cannot be delivered by a terminal and stays an agent action. Built in 0.5.0, `image` and `icon` too: [The wider vocabulary in a terminal](#the-wider-vocabulary-in-a-terminal).
 - Any backend: an unknown extension prop in `backend-set` is ignored, not an error. Support for the anchored and dragging props is stated in `backend-capabilities`: `:tooltip`, `:context-menu`, `:popover`, `:drag-and-drop`.
 
@@ -3714,6 +3714,33 @@ The handle of an `Ihandle*` is not kept in an IUP attribute: the table is the on
 | One backend per process | `backend-start` while another `iup-backend` is started signals `ui-error` |
 | Mapping extension | `iup-control-class` is generic; the other parts of a node are not public |
 
+### Carets, constraints and the wider vocabulary in IUP
+
+As built in `ui-backend-iup` 0.5.0 to 0.7.0. Everything here is a native IUP control; widgets drawn on a canvas are [ui-backend-iup#13](https://github.com/egao1980/ui-backend-iup/issues/13). The [README](https://github.com/egao1980/ui-backend-iup#mapping) has the whole table.
+
+**Carets (0.5.0, [#18](https://github.com/egao1980/ui-backend-iup/issues/18)).** `:text-selection` for `text-input` and `textarea`, in Lisp characters on all three drivers. When the program changes the text the caret keeps its index. Which end of a selection the caret is at is known on Win32 for the focused field only, and never on Cocoa: there a selection counts as made forwards. One undo takes an agent's insert back in a `text-input` on Windows; the multiline control undoes less, and GTK 3 has no undo.
+
+**Constraints (0.6.0, [#6](https://github.com/egao1980/ui-backend-iup/issues/6)).** Load `ui-backend-iup/layout`; `ui-backend-iup` itself does not depend on ui-layout. A `constrained` node is a `backgroundbox` with a `cbox` in it, its children at whole pixels. The run gets the container's size and the children's natural sizes as view facts, and a resize solves again. A layout that cannot hold keeps the last rectangles and logs its report once.
+
+**The wider vocabulary (0.7.0, [#5](https://github.com/egao1980/ui-backend-iup/issues/5)).** What the contract left open:
+
+| Question | Reading |
+|----------|---------|
+| Rows | an `option` or a `tree-item` is a line of its collection's control: `iup-native-handle` is NIL for it, and its focus goes to the collection |
+| Rows that are not mounted | one line says how many more there are; choosing it sends `:range` with the next 20 and chooses nothing |
+| A refused choice | goes back: `:selection-mode :none`, a disabled row, a rule of the program |
+| `switch` | a checkbox on Windows, where IUP's switch always reads off ([cl-stack-iup#14](https://github.com/egao1980/cl-stack-iup/issues/14)) |
+| `progress` of unknown length | `MARQUEE`; on Windows it moves only in a process with a manifest for the common controls 6 |
+| `image`, `icon` | the IUP image of that name, else the `:alt` or the label as text |
+| `link` | `http`, `https` and `mailto` open through the generic `iup-open-url`, then the event; any other address, and every link in a secret container, is only the event |
+| `popover` | a dialog without a frame at its anchor, inside the work area; Escape closes it, and losing the focus too with `:dismiss :any` |
+| Context menu | the right button, the menu key and Shift+F10, for the nearest node that names one, through the generic `iup-popup-menu`; IUP does not tell of the right button on a link, a slider, a split or the empty room of a box |
+| Drops | between nodes of one program, with `*ui-drop-source*` bound; a node with no window of its own, such as a stack, takes none |
+| `:busy` | the waiting cursor; it refuses nothing |
+| `:error`, `:description` | a label under the field, its part `:note`; in a row, after the label |
+
+Checked on Win32 and, on Linux x86-64, GTK 3. Cocoa was not run.
+
 ## File discovery
 
 Decision 15. `file-chooser` stays a protocol node: showing a place, its entries, filters and the pick is UI. Finding files is not. ui-protocol never lists a directory itself.
@@ -4474,7 +4501,7 @@ Published as `ui-layout` 0.1.0 on 2026-12-25 ([ui-layout#1](https://github.com/e
   - `layout-result-rectangles` answers the result's own list; a session's and a report's data are fresh.
 - **Dependencies.** `ui-layout/headless` depends on `ui-protocol/headless` without a floor: the secondary systems of ui-protocol state no version ([ui-protocol#48](https://github.com/egao1980/ui-protocol/issues/48)). View facts take no float, so a view reports rational sizes.
 - **Verification.** 206 tests with `cl-repo test` in a fresh process on SBCL 2.6.11, Windows x86-64, on the newest published dependencies (ui-protocol 0.9.0, optimize-protocol 0.6.0); the suite also passed in a fresh image on the floors (ui-protocol 0.8.0, optimize-protocol 0.4.0). OSQP's native library loaded. **No CI test leg ran** (the test workflows are disabled by the owner): Linux, macOS and other Lisps were never run. Not measured: solve times of layouts through ui-layout (optimize.md has the backends' own numbers).
-- **The backends**: each has its issue for the `constrained` container ([ui-backend-webview#9](https://github.com/egao1980/ui-backend-webview/issues/9), [ui-backend-iup#6](https://github.com/egao1980/ui-backend-iup/issues/6), [ui-backend-tui#7](https://github.com/egao1980/ui-backend-tui/issues/7)); the terminal lays it out since `ui-backend-tui` 0.7.0 ([how](#text-chords-the-end-of-the-loop-and-constraints-in-a-terminal)); until built, each other shows it as a stack. What was deferred is [ui-layout#3](https://github.com/egao1980/ui-layout/issues/3).
+- **The backends**: each has its issue for the `constrained` container ([ui-backend-webview#9](https://github.com/egao1980/ui-backend-webview/issues/9), [ui-backend-iup#6](https://github.com/egao1980/ui-backend-iup/issues/6), [ui-backend-tui#7](https://github.com/egao1980/ui-backend-tui/issues/7)); the terminal lays it out since `ui-backend-tui` 0.7.0 ([how](#text-chords-the-end-of-the-loop-and-constraints-in-a-terminal)) and IUP since `ui-backend-iup` 0.6.0 ([how](#carets-constraints-and-the-wider-vocabulary-in-iup)); a backend without it shows it as a stack. What was deferred is [ui-layout#3](https://github.com/egao1980/ui-layout/issues/3).
 
 Open for the owner: the home (a repository of its own, or folded into ui-protocol now that it has no writer); the default strengths of content sizes (natural resisted at `:strong`, hugged at `:weak`); the purpose stated by `layout-criteria` (an accuracy limit of half a grid step over the container's extent).
 
@@ -7021,7 +7048,7 @@ The owner on questions 4 and 5: "Impeller - there's a new look in canvas - check
 
 | Point | Finding |
 |-------|---------|
-| What ui-backend-iup lacks | `drawing-view` and `chart` are not shown (`backend-supports-p` false); the nodes of ui-protocol 0.8.0 that IUP has no control for are open as [ui-backend-iup#5](https://github.com/egao1980/ui-backend-iup/issues/5); no capture; no HiDPI |
+| What ui-backend-iup lacks | `drawing-view` and `chart` are not shown (`backend-supports-p` false); the wider vocabulary is shown in native controls since 0.7.0 ([ui-backend-iup#5](https://github.com/egao1980/ui-backend-iup/issues/5)), and drawn widgets are open as [ui-backend-iup#13](https://github.com/egao1980/ui-backend-iup/issues/13); no capture; no HiDPI |
 | What IUP 4 has | `iupdraw.h`, in the same directory as the headers cl-stack-iup vendors: drawing on an `IupCanvas` inside its `ACTION` callback. Lines, rectangles, rounded rectangles, arcs, ellipses, polygons, Bézier curves, paths with floating-point coordinates, solid colours with alpha and gradients, layers with opacity, transforms, clips by rectangle, rounded rectangle and path, images, text in a box with wrap, ellipsis and alignment, the size of a string and a font's ascent, descent and line height, the picture read back as an image (`IupDrawGetImage`) and as SVG. One implementation per driver (Direct2D or GDI+ on Windows, Cairo on GTK, Cocoa on macOS, by the `DRAWDRIVER` attribute's documentation) |
 | Is it in the library we ship | Its implementation is in IUP's core sources, which cl-stack-iup builds; the `iupgl`, `iupctrl`, `iupweb` and `iupplot` modules are off and are not needed. Bound since cl-stack-iup 4.0.0.4. The build fails on any platform whose library lacks a declared `IupDraw*` function |
 | Input on a canvas | Callbacks for buttons, motion, wheel, keys, focus, resize and touch; committed text through `TEXTINPUT_CB`. No composition string and no candidate rectangle found in the canvas's documentation |
