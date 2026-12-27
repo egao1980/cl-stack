@@ -25,7 +25,7 @@ They bind themselves on `#+abcl`. On other implementations they load stubs that 
 | [`unicode-backend-icu4j`](https://github.com/egao1980/unicode-backend-icu4j) | **0.1.2** | `unicode-protocol` on ICU4J |
 | [`i18n-backend-icu4j`](https://github.com/egao1980/i18n-backend-icu4j) | **0.1.1** | `i18n-protocol` on ICU4J |
 | [`l10n-backend-icu4j`](https://github.com/egao1980/l10n-backend-icu4j) | **0.1.2** | `l10n-protocol` on ICU4J |
-| [`http-backend-java`](https://github.com/egao1980/http-backend-java) | **0.1.1** | `http-protocol` / `ws-protocol` on `java.net.http` (HTTP/1.1, HTTP/2, WebSocket) |
+| [`http-backend-java`](https://github.com/egao1980/http-backend-java) | **0.1.4** | `http-protocol` / `ws-protocol` on `java.net.http` (HTTP/1.1, HTTP/2, WebSocket) |
 | [`event-backend-nio`](https://github.com/egao1980/event-backend-nio) | **0.1.2** | `event-protocol` on NIO `Selector`. Prefer it over libuv on ABCL. |
 
 ABCL needs a JDK, and CFFI on ABCL needs the JNA jars on `CLASSPATH`. CI setup and the other ABCL pitfalls are in [multi-impl.md](../multi-impl.md#abcl-pitfalls-agents--ci). A gRPC backend on the JVM (`grpc-backend-java`) is planned ([grpc.md](grpc.md)).
