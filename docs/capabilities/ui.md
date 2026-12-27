@@ -3558,7 +3558,7 @@ Parts of a node: `:outer` (the element that sits in the parent), `:control` (the
 
 - Every node: enabled → `ACTIVE` `YES` / `NO` on the control; visible NIL → `VISIBLE` `NO` and `FLOATING` `IGNORE`, so a hidden node takes no room.
 - A labelled input (`label` prop) is a `vbox` (`:outer`) of a `label` (`:label`) and the control. With no label, `:outer` is the control.
-- Sizes (0.4.0). A `textarea` shows its `rows` (`VISIBLELINES`, 3 when the program gives none). A `code-block` shows its lines up to 20 and scrolls inside itself from there; it is as wide as its container.
+- Sizes (0.4.0). A `textarea` shows its `rows` (`VISIBLELINES`, 3 when the program gives none). A `code-block` shows its lines up to 20 and scrolls inside itself from there; it is as wide as its container. Its font (0.4.1) is the first installed one of SF Mono, Menlo, Consolas and Liberation Mono, else IUP's `Monospace`, in the size of the other text.
 - A window, a dialog or an alert opens and grows up to the work area of the monitor it is on (`iup-work-areas`). Its content sits in a `scrollbox`, and a control that gets the focus is scrolled into view. A size the program or the user chose stays.
 - `&` in a title is written `&&`.
 - A dialog, an alert and a tray follow `show`: with NIL they are mapped and the tray has `VISIBLE` `NO`.
@@ -3597,6 +3597,7 @@ The handle of an `Ihandle*` is not kept in an IUP attribute: the table is the on
 - `backend-wait backend run seconds`: pumps IUP events (`iup-loop-step`) until something is queued for the run or the time passed. A driver with no main loop (the tests) steps a run with `ui-run-step` and `backend-wait`.
 - `backend-schedule`: an IUP `timer`; no event-protocol loop is needed. `backend-clock`: real time.
 - `backend-ui-thread-p`: true on the thread of `backend-start`. `backend-requires-main-thread-p`: true on macOS only.
+- Runs may follow each other on different threads (0.4.2), each opening and closing IUP on its own. `LOCKLOOP` is `YES` while a run lives: the program ends its run, not IUP when the last window goes away, so a program may replace its only window. `backend-start` drops a quit that other code left behind (Windows). While another thread has IUP open, `backend-start` on Windows signals `iup-wrong-thread` (a `ui-error`, restart `cl-stack-iup:retry`) and starts nothing. `backend-adoptable-p` is false: IUP's windows go away with their thread.
 - `backend-focus`: `IupSetFocus`. `backend-clipboard-read` / `-write`: the IUP `clipboard` element, `TEXT`.
 - `backend-subscribe` and `backend-unsubscribe` accept every subscription and deliver nothing natively in 0.1: app events and `:shortcut` chords reach the program only through `ui-dispatch` on handle 0 (`iupkey.h` is not bound).
 - `backend-capabilities` → `(:multiple-windows t :tray t :native-file-dialog <native-dialogs>)`. No `:native-alert`: an alert is an IUP dialog built from the node. No `:raw-html`. No `:capture`: `iup.h` has no call that returns a window's pixels, so `ui-capture` refuses with `:unsupported`.
