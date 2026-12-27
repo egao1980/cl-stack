@@ -1,7 +1,7 @@
 # datetime / TZ / calendars (P2)
 
 **Issues:** [#105](https://github.com/egao1980/cl-stack/issues/105)  
-**Current (2026-12-06):** OCI **0.5.1**.  
+**Current (2026-12-27):** OCI **0.11.0**.  
 **Status:** wave-1 **shipped**. It is a first-party CLOS protocol, an IANA data package, and holiday and trading calendars. It is **not** a `local-time` pin. Cookbook: [datetime.md](../cookbooks/datetime.md)
 
 ```text
@@ -10,7 +10,7 @@ cl-stack-calendars          ← holidays / business days / exchange sessions
 datetime-protocol           ← instant / duration / period / date / zone
 datetime-protocol/calendars ← Easter, Hebrew, Islamic, Chinese, ritual times
         │
-cl-stack-tzdata             ← IANA tzdb (TZif) — soft dep, auto-detected
+cl-stack-tzdata             ← IANA tzdb (TZif) — soft dep, listed by the application
 ```
 
 Apps that only need “now + RFC 3339 + UTC” load `datetime-protocol`. Named zones need `cl-stack-tzdata`. Holiday and trading calendars are a **separate** facade.
@@ -38,10 +38,11 @@ Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). Locali
 | **Vocab** | `instant` / `duration` / `period` / `date` / `time-of-day` / `moment` / `zoned-moment`. Not Java names. |
 | **Date** | Rata Die (`date-rd`). RD 1 is proleptic Gregorian 0001-01-01. |
 | **Arithmetic** | Shadowed `+ - < …`. `date-add` is `(date-add date field n &key overflow)`. `field` is one of `:days :weeks :months :years`. `:overflow` is one of `:error` (default) `:clamp` `:carry`. `with-fields` is the wither. |
-| **Zones** | `+utc+` and fixed offsets are always available. Named IANA zones come from `cl-stack-tzdata` (an ASDF soft dependency). `moment-in-zone` defaults to `:on-gap :earlier` / `:on-overlap :earlier`: the offset before the change, as java.time and Python zoneinfo do. `:strict` signals. `(local-date-exists-p date zone)` (0.10.0) is false for a date the zone left out by crossing the date line: Samoa, 30 December 2011. |
+| **Zones** | `+utc+` and fixed offsets are always available. Named IANA zones come from `cl-stack-tzdata`: a system that needs them lists it in `:depends-on`; since 0.11.0 it is never loaded at run time. `moment-in-zone` defaults to `:on-gap :earlier` / `:on-overlap :earlier`: the offset before the change, as java.time and Python zoneinfo do. `:strict` signals. `(local-date-exists-p date zone)` (0.10.0) is false for a date the zone left out by crossing the date line: Samoa, 30 December 2011. |
 | **tzdata ship** | Lisp-loadable TZif plus aliases, with **no** OS zoneinfo package. The OCI version tracks tzdb (`2026c` becomes `2026.3.0`). |
 | **Calendars (computus)** | `datetime-protocol/calendars` covers Easter, Hebrew, Islamic and Chinese. That is enough to drive holiday rules. |
-| **Recurrence** | `schedule` / `event-schedule` live in `datetime-protocol` and work at date level. RFC 5545 RECUR is the interchange format. Sunrise and sunset need an `astro-location`. Holiday and business-day methods live on `cl-stack-calendars`. |
+| **Recurrence** | `schedule` / `event-schedule` live in `datetime-protocol` and work at date level. RFC 5545 RECUR is the interchange format, checked against python-dateutil. A schedule ends at its COUNT / UNTIL or after 400 years without an occurrence. Sunrise and sunset need an `astro-location`. Holiday and business-day methods live on `cl-stack-calendars`. |
+| **Week start** | `:week-start`, else the locale parameter `:first-day-of-week` ([locale](locale.md)), else Monday. `weekly` reads a locale only when given one: a stored rule must not change with the machine. |
 | **Holiday / trading** | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars): rule, data and composite calendars, `:authority` citations, exchange MIC hours. Since 0.54.0 observance runs as Datalog rule modules ([logic](logic.md)), since 0.55.0 for date-list and exchange calendars too; `explain-holiday` returns the proof and the statutes; `*calendar-engine* :legacy` was the one-release fallback, removed in 0.56.0. |
 | **Windows** | Required. The tzdata and calendars data ship in-tree or as a zip. Nothing reads `/usr/share/zoneinfo`. |
 
@@ -51,10 +52,10 @@ Conventions: [API.md](../API.md). Gap: [STDLIB-GAP.md](../STDLIB-GAP.md). Locali
 
 | Layer | Repo | OCI |
 |-------|------|-----|
-| Protocol (`stack-datetime`) | [`datetime-protocol`](https://github.com/egao1980/datetime-protocol) | **0.1.3** |
+| Protocol (`stack-datetime`) | [`datetime-protocol`](https://github.com/egao1980/datetime-protocol) | **0.11.0** |
 | Computus subsystem | `datetime-protocol/calendars` | (same) |
 | IANA data (`stack-tzdata`) | [`cl-stack-tzdata`](https://github.com/egao1980/cl-stack-tzdata) | **2026.6.0.1** |
-| Holidays / sessions (`stack-calendars`) | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars) | **0.56.0** |
+| Holidays / sessions (`stack-calendars`) | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars) | **0.78.1** |
 | l10n demo | [`cl-stack-calendar-l10n`](https://github.com/egao1980/cl-stack-calendar-l10n) | **0.1.3** |
 
 ---

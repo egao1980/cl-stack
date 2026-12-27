@@ -87,9 +87,9 @@
   ("schema-protocol-avro" "0.1.5")
   ;; Paths / time
   ("cl-stack-pathlib" "0.30.0")
-  ("datetime-protocol" "0.10.0")
+  ("datetime-protocol" "0.11.0")
   ("cl-stack-tzdata" "2026.6.0.1")
-  ("cl-stack-calendars" "0.76.2")
+  ("cl-stack-calendars" "0.78.1")
   ("cl-stack-calendar-l10n" "0.2.0")
   ;; Unicode / i18n / l10n
   ("unicode-protocol" "0.3.0")
@@ -255,7 +255,7 @@
   ;; Agents / Demiurge / knowledge-source runtime
   ("demiurge" "0.4.5")
   ("eval-protocol" "0.4.0")
-  ("task-protocol" "0.9.0")
+  ("task-protocol" "0.9.1")
   ("task-backend-sql" "0.3.1")
   ("memory-protocol" "0.1.1")
   ("decision-protocol" "0.4.0")
