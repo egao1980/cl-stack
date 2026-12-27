@@ -70,4 +70,4 @@ Conditions: `malformed-locale-tag` (string, position), `unknown-locale-parameter
 ## Adoption
 
 - i18n-protocol drops its own locale: i18n-protocol#9, i18n-backend-icu#7, i18n-backend-icu4j#8.
-- l10n names and data: l10n-protocol#8. datetime accepts a locale: datetime-protocol#37.
+- l10n names and data: l10n-protocol#8. datetime accepts a locale since 0.11.0 (datetime-protocol#37): it reads `:first-day-of-week`, which l10n-protocol#8 is to register.

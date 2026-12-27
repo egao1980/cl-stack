@@ -4,15 +4,15 @@
 
 | Piece | Package | OCI |
 |-------|---------|-----|
-| Protocol (`stack-datetime`) | [`datetime-protocol`](https://github.com/egao1980/datetime-protocol) | **0.1.3** |
+| Protocol (`stack-datetime`) | [`datetime-protocol`](https://github.com/egao1980/datetime-protocol) | **0.11.0** |
 | Easter / Hebrew / Islamic / Chinese | `datetime-protocol/calendars` | (same) |
 | IANA tzdb (`stack-tzdata`) | [`cl-stack-tzdata`](https://github.com/egao1980/cl-stack-tzdata) | **2026.6.0.1** |
-| Holidays / sessions (`stack-calendars`) | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars) | **0.4.1** |
+| Holidays / sessions (`stack-calendars`) | [`cl-stack-calendars`](https://github.com/egao1980/cl-stack-calendars) | **0.78.1** |
 
 The brief is [datetime.md](../capabilities/datetime.md) (#105). For localized printing see [unicode.md](unicode.md) (`l10n-protocol`).
 
 ```lisp
-(cl-repo:load-system "datetime-protocol" :version "0.1.3")
+(cl-repo:load-system "datetime-protocol" :version "0.11.0")
 (cl-repo:load-system "cl-stack-tzdata" :version "2026.6.0.1")   ; named IANA zones
 ```
 
@@ -51,15 +51,15 @@ Use `date+` / `date-` if you don't want the shadowed package. `+` on a date and 
 
 ## 3. IANA zones (needs tzdata)
 
-`+utc+` and `make-fixed-offset-zone` work without the data package. Named zones load when `cl-stack-tzdata` is visible to ASDF (`tzdata-available-p`).
+`+utc+` and `make-fixed-offset-zone` work without the data package. Named zones work once `cl-stack-tzdata` is loaded (`tzdata-available-p`): put it in the `:depends-on` of your system.
 
-`moment-in-zone` defaults are **`:on-gap :later`** and **`:on-overlap :earlier`**. `:strict` signals `nonexistent-local-time` / `ambiguous-local-time`.
+`moment-in-zone` defaults are **`:on-gap :earlier`** and **`:on-overlap :earlier`** (the offset before the change). `:strict` signals `nonexistent-local-time` / `ambiguous-local-time`.
 
 ```lisp
 (asdf:load-system "cl-stack-tzdata")
 (moment-in-zone (parse-moment "2024-03-10T02:30:00")
                 (resolve-zone-id "America/New_York"))
-;; default :on-gap :later — resolves the spring-forward hole, does not signal
+;; default :on-gap :earlier: resolves the spring-forward hole, does not signal
 
 (moment-in-zone (parse-moment "2024-03-10T02:30:00")
                 (resolve-zone-id "America/New_York")
@@ -95,6 +95,8 @@ The Lisp interface is `schedule`. It does not use the dateutil names. RFC 5545 R
 (weekly :on '(:monday :wednesday) :every 2 :from (make-date 2024 1 1))
 (yearly :on '(:month 11 :weekday :thursday :nth 4))   ; Thanksgiving
 (parse-rrule "FREQ=WEEKLY;BYDAY=MO,WE;INTERVAL=2" :from (make-date 2024 1 1))
+(weekly :on :tuesday :every 2 :locale "en-US")          ; weeks start on the locale's first day
+(parse-time-range "last week" :week-start :sunday)      ; an explicit day wins
 
 (next-occurrence (event-schedule +tokyo+ :sunset) (today))
 (event-schedule +tokyo+ :dawn :depression 12d0)
@@ -106,7 +108,7 @@ The Lisp interface is `schedule`. It does not use the dateutil names. RFC 5545 R
                  (make-date 2024 5 1) :inclusive t)
 ```
 
-Solar events yield `moment`s in the location's standard zone. Polar night is skipped. `:holiday` / `:business-day` / `:weekend` are on `cl-stack-calendars` **0.4.1**.
+Solar events yield `moment`s in the location's standard zone. Polar night is skipped. `:holiday` / `:business-day` / `:weekend` are on `cl-stack-calendars`.
 
 ---
 
