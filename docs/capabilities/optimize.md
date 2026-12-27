@@ -332,13 +332,14 @@ levels      ::= NIL | a non-empty list of distinct non-NIL symbols, none of them
 (session-status s)          ; the status of the last update; NIL before the first
 (session-values s)          ; ((name . value) …), declaration order
 (session-value s name)      ; → value, T | NIL, NIL
+(session-solution s)        ; → solution of the last update; NIL before it and after a change (0.12.0)
 (session-infeasible-core s &key (minimal t)) → ids, infeasible-p
 
 ;; for backends
 session                                  ; class; a backend with :sessions subclasses it
 (backend-session backend problem) → session   ; GF with a default method
 (session-change session change)          ; GF
-(session-solve session &key budget) → status, values   ; GF
+(session-solve session &key budget) → status, values [, solution]   ; GF; the solution since 0.12.0
 ;; capabilities gain :strengths :lex :sessions
 
 ;; conditions
@@ -361,6 +362,7 @@ optimize-session-error                   ; an optimize-error
 - **Edit variables.** `(add-edit-variable s name strength)` says the consumer will suggest values for `name`. The strength is a level or `(level weight)`; `:required`, and a level the problem does not have (the default `:strong` under other levels included), is an `optimize-syntax-error`. A name that is not a variable of the session is `:unknown-variable`. `:already-an-edit-variable` when the id `(:edit name)` is in use, by an edit variable or a constraint. `(suggest-value s name number)` sets the wish: from then on the session's problem has the soft constraint `(:constraint (:edit name) (= name value) :strength S)`, and a later suggestion replaces the value. The number is read as constants are. Before the first suggestion an edit variable adds nothing. `remove-edit-variable` drops the wish.
 - **`session-problem`** is a fresh problem, equal as `problem-form` data to the one a caller would write: the variable forms as given, in order of declaration and then of adding; every constraint written `(:constraint id relation)` with `:strength S` as given when it is soft, the initial ones in order, then the added ones in order of adding; then one constraint per edit variable with a wish, in order of `add-edit-variable`; the objective and the levels of the initial problem. The objective of a session does not change in 0.2.0.
 - **`update`** solves the problem as it stands. When the status is `:optimal`, `session-values` becomes an optimal point of `session-problem`, and the delta lists `(name old new)` for exactly the variables whose value is not `=` to the one before, in declaration order; `old` is NIL for a variable that had no value (the first update, a variable added since). A removed variable leaves `session-values` at the change and is not in a delta. When the status is `:infeasible`, `:unbounded` or `:budget` the delta is NIL and the values stay: the last layout that worked is still there. `session-status` is the status of the last update. `session-values` is NIL before the first `:optimal` update, and is in the order of the session's variables whatever order the backend answered in. Which optimal point a session holds, when there are several, is the backend's choice and may depend on the history; what is promised is that an update right after an `:optimal` update, with no change between them, has an empty delta.
+- **`session-solution`** (0.12.0) is the answer of the last `update` as a solution of the problem it solved, without another solve, so that `check-certificate` and the acceptance criteria look at what the session shows. It is the solution `session-solve` returned as its third value, or one made from the status and the values. `NIL` before the first `update` and after a change until the next.
 - **`session-infeasible-core`** is `(infeasible-core (session-problem s) :backend (session-backend s) :minimal minimal)`.
 
 **For a backend with `:sessions`.** `(backend-session backend problem)` returns a fresh instance of its subclass of `session`; the default method returns the re-solving session. The protocol keeps the problem, the wishes and the values in its own part of the session and does all the checking. The backend sees changes as data, after they were accepted, through `(session-change session change)`:
