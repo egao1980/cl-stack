@@ -18,13 +18,13 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md). Subpro
 
 | System | Ver | What |
 |--------|-----|------|
-| [`repl-protocol`](https://github.com/egao1980/repl-protocol) | **0.4.1** | Core: types, generic functions, capabilities, `session-connection`. Depends on alexandria and bordeaux-threads only. |
+| [`repl-protocol`](https://github.com/egao1980/repl-protocol) | **0.17.0** | Core: types, generic functions, capabilities, `session-connection`. Depends on alexandria and bordeaux-threads only. |
 | `repl-protocol/swank-family` | (same repo) | Shared layer of the two Lisp backends: wire format, socket connection, image spawn. It was part of the core before 0.4.0. |
 | `repl-protocol/conformance` | (same repo) | `run-capability-conformance` for any runtime, `run-conformance` for Lisp images. |
-| [`repl-backend-swank`](https://github.com/egao1980/repl-backend-swank) | **0.3.0** | A Lisp image over SLIME Swank. |
-| [`repl-backend-slynk`](https://github.com/egao1980/repl-backend-slynk) | **0.3.0** | A Lisp image over Sly Slynk, with mrepl channels. |
+| [`repl-backend-swank`](https://github.com/egao1980/repl-backend-swank) | **0.4.0** | A Lisp image over SLIME Swank. |
+| [`repl-backend-slynk`](https://github.com/egao1980/repl-backend-slynk) | **0.4.0** | A Lisp image over Sly Slynk, with mrepl channels. |
 | [`repl-backend-python`](https://github.com/egao1980/repl-backend-python) | **0.1.1** | CPython 3.9 and newer. |
-| [`repl-backend-shell`](https://github.com/egao1980/repl-backend-shell) | **0.2.0** | bash ≥ 4.1, bash 3.2, zsh, POSIX `sh`. |
+| [`repl-backend-shell`](https://github.com/egao1980/repl-backend-shell) | **0.4.2** | bash ≥ 4.1, bash 3.2, zsh, POSIX `sh`. |
 | [`repl-backend-cdp`](https://github.com/egao1980/repl-backend-cdp) | **0.1.0** | JavaScript in Node.js and in a Chrome / Chromium / Edge page. |
 | [`repl-backend-powershell`](https://github.com/egao1980/repl-backend-powershell) | **0.1.0** | PowerShell 7. Windows PowerShell 5.1 without the debugger. |
 
@@ -47,7 +47,7 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md). Subpro
 
 ## Capability model
 
-- `(repl-capabilities conn)` gives a list of keywords. `repl-capability-p conn :step` asks for one. `(known-capabilities)` lists all 41.
+- `(repl-capabilities conn)` gives a list of keywords. `repl-capability-p conn :step` asks for one. `(known-capabilities)` lists all 42.
 - Capabilities belong to a **connection**. Two sessions of one backend can differ: bash 5 and dash, Node and a browser page, PowerShell 7 and 5.1.
 - `operation-capability` says which capability a protocol function needs. `capability-operations` goes the other way.
 - Every protocol function has a default method that signals `repl-not-supported`. A backend defines methods only for what its runtime can do.
@@ -64,7 +64,16 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md). Subpro
 | Inspect | `:inspect` `:inspect-actions` `:inspect-frame-var` `:inspect-condition` |
 | Look-up | `:describe` `:documentation` `:arglist` `:completions` `:apropos` `:find-definitions` `:xref` `:macroexpand` |
 | Trace | `:trace-function` `:trace-all` `:trace-values` |
-| Runtime | `:threads` `:kill-thread` `:channels` |
+| Runtime | `:threads` `:kill-thread` `:channels` `:image-events` |
+
+New in 0.16.0 and 0.17.0 (Swank, Slynk):
+
+- **Image events (0.17.0).** `(repl-image-events conn)` gives the name of a function in the image, `"REPL-PROTOCOL.IMAGE:NOTIFY"`. Code in any thread there calls it with a kind and data: strings, integers, keywords, `t`, `nil`, lists of those. Every connection that asked gets `:image` with `(kind data)`. Other data is an error in the image.
+- **`repl-interrupt conn :request r`** stops the request it names and no other: an id (`repl-timeout-request`), or the thread that waits for it. `nil` when it is not running.
+- **Results belong to their connection.** The image keeps the last `*kept-results*` of each one, and drops them when it closes.
+- **Large messages.** A request over the wire's 16 MB is refused before it is sent. A reply is cut in the image, with a note of how much is missing.
+- **Nothing left behind.** `repl-disconnect conn :kill t` ends the image and deletes its log (`connection-log-file`), also when a start fails half-way.
+- **Logs** through `log-protocol`: connect, close and its reason, each request at debug level. No source text or values.
 
 Also new in 0.10.0 (Swank, Slynk):
 
@@ -216,10 +225,9 @@ What each README states:
 
 | Issue | What |
 |-------|------|
-| [repl-protocol#19](https://github.com/egao1980/repl-protocol/issues/19) | 0.5.0: `&key` on `repl-load-system`, `repl-compile-file` and `repl-restart-frame`, so they can take `:context` and `:timeout`. Every backend must release with it. |
-| [repl-protocol#20](https://github.com/egao1980/repl-protocol/issues/20) | A backend that uses the package can overwrite exported helpers such as `parse-location`. Two backends did. Each backend carries a test for it until the helpers move. |
-| [repl-protocol#21](https://github.com/egao1980/repl-protocol/issues/21) | Conformance checks the new backends found missing: `:compile-file`, `:reload-unit`, `:kill-thread`, `:trace-values`, `:frame-source` and more. |
-| [repl-backend-cdp#2](https://github.com/egao1980/repl-backend-cdp/issues/2) | A browser page has no pid and an empty context name. |
+| [repl-protocol#19](https://github.com/egao1980/repl-protocol/issues/19) | `&key` on `repl-load-system`, `repl-compile-file` and `repl-restart-frame`, so they can take `:context` and `:timeout`. Every backend must release with it. |
+| [repl-protocol#102](https://github.com/egao1980/repl-protocol/issues/102) | A `debugger-state` does not hold the output the request wrote before the stop. |
+| [repl-protocol#103](https://github.com/egao1980/repl-protocol/issues/103) | The other backends pass phrases for the conformance checks of 0.17.0. |
 | [repl-backend-shell#11](https://github.com/egao1980/repl-backend-shell/issues/11) | Interrupt the shell's process group with process-protocol 0.13.0 `kill :signal :int` / `:cont` instead of a second `sh` today. |
 
 Also known:
