@@ -538,6 +538,13 @@ Published 2026-12-26. Demo: [cl-stack-demos `harness/canvas`](https://github.com
 - `:type` in `:attrs` is a `canvas-error` on every control that writes its own type (the inputs and `submit-button`). It was written twice, and a browser keeps the first. So are `:value` and `:autocomplete` in the `:attrs` of a secret field. The report never shows the value.
 - The other attributes a component writes itself are still written twice when `:attrs` repeats them.
 
+### canvas-protocol 0.18.0 — what floats, selects, opens and drags (canvas-protocol#77)
+
+- `canvas.css` has rules for `popover`, `role="listbox"` and `option`, a tree row (`data-row`, `data-marker`), the active row (`data-active`), check marks of menu items, the menu of a menu bar, the `role="separator"` of a `data-split`, `aria-disabled`, `aria-busy` and the place of a drop (`data-drop`). They came from the sheet of ui-backend-webview 0.6.0. No new token.
+- `data-switch` on a `role="switch"` input draws it as a switch. Without it the input looks as before.
+- **`hidden` hides.** Until now the `display` of a stack, `section`, `form`, `article`, `fieldset`, button or text field won over it.
+- **Verification.** The old and the new sheet in headless Chrome, light and dark: the gallery, a page of the other components, the pages of `harness/canvas` and markup by hand have the same computed styles on every element. The sealed look test has one more entry, approved by the owner on 2026-12-27.
+
 ## H4h-0b — theme (locked; contract when the run starts)
 
 | Decision | Choice |

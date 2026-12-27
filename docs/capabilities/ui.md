@@ -3350,7 +3350,7 @@ The script posts to the event route, urlencoded, with the header `HX-Request: tr
 - **Echo.** A user's change is not swapped back into the control the user is in; the backend keeps the value for later renders of an enclosing swap. `backend-perform` (an agent's `:change`, `:toggle`, `:select`) puts the value into the page first, as a commit of its own, then calls the next method.
 - **Secrets.** A secret's value goes from the page to the program and never back: it is in no document, no frame and no log, also when an agent set it.
 - **What a page names is checked** (0.6.0): the rows of a `pick`, the node of an `open` and both nodes of a `drop` must be mounted, enabled and where the event says; a read-only node takes no `pick`; the selection mode decides how many rows. Anything else is dropped as above. A `pick` that the event rules refuse is taken back in the page.
-- **`:drop` of files** has no page form (a page gets no file paths): `webview-inject`. A drop of a node on a node has one since 0.6.0. The rules cannot see its source ([ui-protocol#108](https://github.com/egao1980/ui-protocol/issues/108)), so while the program has a rule about `(:drop ...)` every drop from a page is refused, with one warning for a run.
+- **`:drop` of files** has no page form (a page gets no file paths): `webview-inject`. A drop of a node on a node has one since 0.6.0. Since 0.7.0 the program's rules about `(:drop ID SOURCE POSITION)` judge it, with the dragged node as the source; a source that is gone, or that no page was sent, is refused.
 
 ### Backend generic functions
 
