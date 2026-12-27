@@ -6281,15 +6281,7 @@ Sealed: 322 cases in 7 files; `access-support.lisp` has the helpers and the rule
 
 After the seal: `access-more-test` (found while building) and `access-review-test` (one case or more for each finding of the review, and random programs with fixed seeds whose updates are compared with a second run of the same history that nobody asked before).
 
-**Frozen trees come later.** `tests/core/access-goldens.sexp` is written from the reviewed core by a function `(write-access-goldens)` in a new file `access-golden-test.lisp`, shaped as `write-goldens` of UI3:
-
-```lisp
-(defun write-access-goldens ()
-  ;; one entry for each program and step: (NAME STEP-NUMBER TREE), TREE as NESTED gives it
-  …)
-```
-
-It runs each program of `probe-names` at 640 by 480 through `gallery-agent-script`. `nested` puts a node's number in the order of the tree in place of its id, so a change in how ids are given does not break the file. It is frozen only after a person has read it.
+**Frozen trees.** `tests/core/access-goldens.sexp` has the tree of every gallery program at its start and at the end of its script, at scale 1, with node numbers in the order of the tree in place of ids. `(write-access-goldens)` in `access-golden-test.lisp` writes it again. An agent read the trees before they were frozen; no person has.
 
 #### Decisions
 
@@ -6297,7 +6289,7 @@ It runs each program of `probe-names` at 640 by 480 through `gallery-agent-scrip
 - **`:gone` for hidden and below a modal surface.** The node is not in the tree the client has or will get; a finer reason would tell it about something it cannot see.
 - **A flat tree widget.** The core has rows, not nested boxes; `:level` says the rest.
 - **The words are tables, the refusals of actions are the rules of UI3.** The order of refusals has no layers a rule would add to.
-- **No frozen file yet.** One made from a prototype would freeze its mistakes.
+- **Frozen late.** The file was written from the reviewed core. One made from a prototype would have frozen its mistakes.
 
 #### Limits
 
@@ -6525,11 +6517,11 @@ Sealed expectations and sealed test files that were changed, and who approved it
 | Told of itself | `impeller-accessibility-statistics`: the state, the counts, the last error. The first error of a session is one warning; the program goes on |
 | Elsewhere | macOS, Linux and Windows on arm64 have no adapter: the window works, a screen reader sees nothing in it |
 
-TESTS-TODO
+**Tests** on the final commits, fresh processes: `cl-stack-accesskit` 62; against its published 0.24.0.0 the window 295 and the core 1914; none failed or skipped. 21 of the window's cases run with a client of UI Automation, on a private desktop. They ran with ui-protocol 0.19.1; the core also with 0.17.1, the least version. No CI leg ran a test.
 
 **Where things are.** In `src/core/`: `accessibility-words` has the tables, `accessibility-nodes` and `-parts` what a node and a part say, `-text` and `-runs` the text, `accessibility` the tree and the updates, `accessibility-requests` what a client asks. In `src/window/`: `accessibility` translates, `bridge` joins the core, the turn and the queue, `adapter` is the one file that calls `cl-stack-accesskit`. That package checks every tree before AccessKit sees it, because AccessKit ends the process for a wrong one.
 
-**What the reviews found**, in short. The native package: a text run without a value, a selection or a line link into another field, a run that changes its field, a window destroyed before its adapter and any exit out of the tree function each ended or hung the process. The core: a popover in a dialog was not in the tree, a menu open over a dialog locked the client out, a table's row had no name. The window: a warning that could not be written ended the program, and a request for the root could act on the next window.
+**What the reviews found**, in short. The native package: a text run without a value, a selection or a line link into another field, a run that changes its field, a window destroyed before its adapter and any exit out of the tree function each ended or hung the process. The core: a popover in a dialog was not in the tree, a menu open over a dialog locked the client out, a table's row had no name. The window: a warning that could not be written ended the program, a request for the root could act on the next window, and a client could not choose a table's row. The last review had a client: 30 runs, several clients at once and scale 2 among them, with no crash and no secret text.
 
 **Cost of accessibility** in the window once a client asked, all of it, ms for each update:
 
@@ -6551,11 +6543,13 @@ One label sent 60 times: 16.5 ms each, 16.3 without a client, so 60 frames a sec
 - More than 200 levels: the client keeps its last tree.
 - A client cannot extend a selection of rows, activate a row, type a date or walk through a label by character. After a table is sorted the row nodes stay and the texts move.
 - A window that is not in front has no focused element for a client, and a client that has gone is not noticed.
-- The core's trees of the gallery programs are held to the rules of a tree and to hand-made ones, not to a frozen file.
+- What AccessKit 0.24.0 does not pass on to UI Automation, though the tree has it: rows as a selection or a grid, an invalid field, a heading's level, what is out of view, the chosen radio button as the group's selection ([ui-backend-impeller#16](https://github.com/egao1980/ui-backend-impeller/issues/16)). A row that can be chosen is therefore a toggle for a client.
+- A tree's item is counted among all open rows, "2 of 4" where a person expects "1 of 2" ([#15](https://github.com/egao1980/ui-backend-impeller/issues/15)).
+- Many texts whose widths all change make a commit slow, with a client or without ([#12](https://github.com/egao1980/ui-backend-impeller/issues/12)).
 
-GAPS-TODO
+**The demo** is [`ui-impeller-a11y`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-a11y): a client in a second process reads and works a library's front desk, with a video, and a check for a person with Narrator.
 
-**Not seen by anyone:** Narrator, NVDA or JAWS; the window through a client at another scale or with several clients at once; the cost of events with a client that listens; a Windows without Visual C++'s runtime.
+**Not seen by anyone:** Narrator, NVDA or JAWS; the cost of events with a client that listens; a Windows without Visual C++'s runtime.
 
 #### What UI6 gets ([cl-stack#1241](https://github.com/egao1980/cl-stack/issues/1241))
 
