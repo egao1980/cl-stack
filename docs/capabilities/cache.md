@@ -23,14 +23,13 @@ A CLOS cache with five operations: `cache-get`, `cache-put` (`:ttl` in seconds, 
 | **Atomicity** | `incr` and `cas` are atomic on every backend. The in-memory one runs them under a recursive bt2 lock. |
 | **`incr`** | Keeps the entry's TTL (Redis `INCR`). Only integer text (`-?[0-9]+`) counts. Anything else is a `cache-error`. |
 | **Conditions** | `cache-error` (`key`, `message`) is the base. Under it are `cache-cas-mismatch` (`expected`, `actual`) and `cache-connection-error` (`cause`: usocket / stream / cl+ssl). |
-| **Metrics** | `cache-protocol/telemetry` (0.5.0): a telemetry-protocol collector over `cache-stats`, read when the page is. One label, the name the application gives. Never a key or a value: they can be private. |
+| **Metrics** | `cache-protocol/telemetry` (0.5.0): a telemetry-protocol collector over `cache-stats`, read when the page is. One label, the name the application gives. Never a key or a value: they can be private. A Redis cache counts hits and misses of `cache-get` in the client (cache-backend-redis 0.6.0), per object and without a request; its entries, weight and evictions are the server's and are not in it. |
 | **Redis errors** | Every error reply signals `cache-error` with the server's text. A URL error masks the password. |
 | **Reconnect** | A command on a dropped socket is resent once on a new connection (`:retries`, default 1). After that it signals `cache-connection-error` with a `reconnect` restart. A refused connect or a refused `AUTH` is not retried. |
 | **Transport** | usocket. TLS is cl+ssl through cl-stack-ssl. URLs are parsed by quri (0.7.2 for userinfo before an IPv6 literal). |
 
 ## Open
 
-- [cache-backend-redis#28](https://github.com/egao1980/cache-backend-redis/issues/28): Redis caches keep no counters, so they are missing from the metrics.
 - [cache-backend-redis#9](https://github.com/egao1980/cache-backend-redis/issues/9): on Windows (SBCL), over plain TCP, a server that accepts and never answers blocks the call past `:connect-timeout`. TLS and other platforms fail on time.
 
 Demo: [cl-stack-demos `harness/cache-ttl`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/cache-ttl) (cache-protocol 0.2.0).

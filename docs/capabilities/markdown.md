@@ -1,6 +1,6 @@
 # markdown-protocol: a CommonMark 0.31.2 + GFM parser and writer with a plain-list AST
 
-**Status:** **shipped**. [`egao1980/markdown-protocol`](https://github.com/egao1980/markdown-protocol) OCI **0.5.0** (package `markdown-protocol`, nickname `stack-markdown`). No dependencies.
+**Status:** **shipped**. [`egao1980/markdown-protocol`](https://github.com/egao1980/markdown-protocol) OCI **0.6.0** (package `markdown-protocol`, nickname `stack-markdown`). It depends on `unicode-protocol` and `cl-stack-unicode` only.
 
 The parser was written for [tui-markdown](tui-markdown.md) (H1c). It moved to its own repo so that a document-extraction protocol does not depend on a terminal-rendering library ([doc-extract-protocol#1](https://github.com/egao1980/doc-extract-protocol/issues/1)). Since 0.3.0 it parses full CommonMark 0.31.2 with GFM extensions and writes Markdown back; 0.4.0 adds opt-in code block metadata and source style, 0.5.0 linear parsing on hostile input and a nesting cap.
 
@@ -60,7 +60,7 @@ The corpora live in `tests/corpus/`, with their generators in `scripts/`. The te
 
 | Decision | Choice | Rationale |
 |----------|--------|-----------|
-| **Home** | Its own first-party repo with no dependencies | Both a renderer (`tui-markdown`) and a document model (`doc-extract-protocol`) read markdown. Neither should pull in the other's stack |
+| **Home** | Its own first-party repo; no dependency except Unicode data (0.6.0) | Both a renderer (`tui-markdown`) and a document model (`doc-extract-protocol`) read markdown. Neither should pull in the other's stack |
 | **AST** | Plain lists compared with `EQUAL`, as above. Adjacent strings merged, empty strings dropped. Defaults keep the 0.2.0 shapes; `:html`, `:titles`, `:extensions`, `:code-metadata` add nodes or slots only on opt-in | Easy to test exactly and to serialize. Consumers walk lists, with nothing to subclass |
 | **Grammar** | Full CommonMark 0.31.2 (652/652) plus GFM extensions: `:table` and `:strikethrough` on by default; `:autolink`, `:task-list` and `:footnote` opt-in via `:extensions` / `+gfm-extensions+` (cmark-gfm 23/23). Entities decoded; link labels ≤ 999 characters, destinations ≤ 32 nested parentheses | CommonMark conformance without changing existing consumers; GFM nodes only on opt-in |
 | **Streaming hook** | `parse-markdown-document` also returns the open fence `(char . length)` of a top-level fenced code block left unclosed. With setext headings, lazy continuation lines and reference definitions a later line can change the last open block, and a late reference definition can turn earlier `[text]` into a link | A streaming renderer hides a partial closing fence and commits only completed blocks. This needs the parser's state, not a second parse |
@@ -85,3 +85,4 @@ The corpora live in `tests/corpus/`, with their generators in `scripts/`. The te
 - [x] 0.3.0: full CommonMark 0.31.2 (652/652) and GFM extensions (cmark-gfm 23/23); options `:html`, `:titles`, `:extensions`; new nodes only opt-in; `write-markdown` ([markdown-protocol#3](https://github.com/egao1980/markdown-protocol/pull/3))
 - [x] 0.4.0: opt-in code block metadata and source style (`:code-metadata t`, `write-markdown :preserve-code-style`) ([markdown-protocol#5](https://github.com/egao1980/markdown-protocol/pull/5))
 - [x] 0.5.0: linear parse on hostile input, nesting cap `:max-nesting` / `*markdown-max-nesting*` (100), writer round trips ([markdown-protocol#9](https://github.com/egao1980/markdown-protocol/pull/9))
+- [x] 0.6.0: case folding of link labels and punctuation around emphasis through `unicode-protocol`, on every Lisp; only ASCII digits are digits ([markdown-protocol#12](https://github.com/egao1980/markdown-protocol/issues/12))
