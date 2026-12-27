@@ -1,7 +1,7 @@
 # telemetry-protocol
 
 **Issues:** [telemetry-protocol#4](https://github.com/egao1980/telemetry-protocol/issues/4) (random ids, fixed in 0.2.1) · [telemetry-protocol#5](https://github.com/egao1980/telemetry-protocol/issues/5) (Prometheus exposition) · [telemetry-protocol#8](https://github.com/egao1980/telemetry-protocol/issues/8) (scoped attributes, 0.5.0) · epic [#587](https://github.com/egao1980/cl-stack/issues/587)  
-**Status:** **published**. `telemetry-protocol` OCI **0.6.0** has scoped attributes, text redaction, traces, instruments, Prometheus text exposition and a thread-safe id fallback. `telemetry-backend-otlp` is at **0.4.0**.
+**Status:** **published**. `telemetry-protocol` OCI **0.7.0** has scoped attributes, text redaction, traces, instruments, Prometheus text exposition and a thread-safe id fallback. `telemetry-backend-otlp` is at **0.4.0**.
 
 `telemetry-protocol` provides traces, spans and metric instruments for libraries and applications. Libraries call `with-span` and `record` unconditionally, and the default backend does nothing. Logs stay in [log-protocol](logging.md). To correlate them, put `current-trace-id` and `current-span-id` into `log-protocol:with-context`.
 
@@ -111,6 +111,8 @@ Fixes from the 2026-12-17 review ([#19](https://github.com/egao1980/telemetry-pr
 (defvar *record-exception-messages* t)   ; NIL: with-span stores the exception type only
 ```
 
+- 0.7.0: a value may be on the next line, in a YAML block, a folded header, a PEM block or JSON inside JSON; the password in `scheme://user:password@host` goes too. When the end of a value is in doubt, more is redacted: `password=a,b` to the end of the line. Not found: `--password p1`, a printed plist, XML.
+- 0.7.0: `record-span-exception` passes the message through `redact-text` with the policy in force.
 - `redact-attributes` works on keys; `redact-text` is for a value that is itself a document, such as a prompt. It finds a secret by the key before it, not a bare one in running text.
 - Bind `*record-exception-messages*` to NIL where an error text may repeat user input. LLM providers do this.
 - `ai-agent-protocol/telemetry` 0.4.0 (`ai-agent-protocol` 0.30.0, [ai-agent-protocol#122](https://github.com/egao1980/ai-agent-protocol/issues/122)) records `exception.message` on `invoke_agent` and `execute_tool` only while `llm-protocol:*capture-llm-content*` is on, redacted and capped. This also covers spans that tools and backends open inside a run. `*capture-tool-content*` turns on tool arguments and results only.

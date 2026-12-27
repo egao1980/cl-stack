@@ -1,7 +1,7 @@
 # mcp-protocol (P1)
 
 **Issues:** [#185](https://github.com/egao1980/cl-stack/issues/185)  
-**Current (2026-12-26):** `mcp-protocol` **0.10.0**, Streamable HTTP **0.9.0**.  
+**Current (2026-12-26):** `mcp-protocol` **0.11.0** (`make-image-content`, `make-audio-content`), Streamable HTTP **0.9.0**.  
 **Status:** wave-1 is **done** (`mcp-protocol` **0.2.0**, stdio **0.1.1**, Streamable HTTP **0.2.0**). Current `mcp-protocol` **0.3.1**, stdio **0.2.0** and Streamable HTTP **0.3.0** add tool annotations, server notifications, templated resources with `resources/subscribe`, and tool-argument repair. The cookbook is [mcp.md](../cookbooks/mcp.md).
 
 `mcp-protocol` implements the Model Context Protocol, for both servers and clients. The current revision of [MCP](https://modelcontextprotocol.io/specification/2026-07-28/) is **`2026-07-28`** (modern, stateless). The last revision with a handshake is **`2025-11-25`** (legacy). JSON-RPC 2.0 comes from [`rpc-protocol`](rpc.md). This is **not** a wrap of `cl-ai-project/cl-mcp`. Do **not** treat `2025-06-18` as a supported era.
