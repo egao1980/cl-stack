@@ -1,7 +1,7 @@
 # tui-protocol (P2) — terminal user interfaces
 
 **Issues:** [#274](https://github.com/egao1980/cl-stack/issues/274) for this brief, and [#264](https://github.com/egao1980/cl-stack/issues/264) for the terminal layer.
-**Current (2026-12-27):** `tui-protocol` **0.9.0**, `tui-backend-terminal` **0.1.0**, `tui-backend-tty` **0.1.1**.  
+**Current (2026-12-27):** `tui-protocol` **0.9.0**, `tui-backend-terminal` **0.2.0**, `tui-backend-tty` **0.2.1**.  
 **Status:** the brief is a **draft**. Wave 1 shipped: [`tui-protocol`](https://github.com/egao1980/tui-protocol) 0.1.0 (`stack-tui`: init / update / view over a cell canvas) and [`tui-backend-terminal`](https://github.com/egao1980/tui-backend-terminal) 0.1.0 (headless, on any `terminal-protocol` emulator: `make-headless-tui`, `tui-type`, `tui-press`, `tui-wait-for`). There is no cookbook yet, so see the repo READMEs. The H1b widgets contract is locked (section below). The H1c markdown and diff rendering brief is [tui-markdown.md](tui-markdown.md), and its contract is locked in [`tui-markdown`](https://github.com/egao1980/tui-markdown).
 
 tui-protocol is a CLOS protocol for full-screen terminal programs. The program is a model with `update` and `view` (the Elm architecture, as in bubbletea and [cl-tuition](https://github.com/atgreen/cl-tuition)). `view` returns a **canvas**: a grid of [`terminal-protocol`](terminal.md) cells and styles. A renderer diffs successive canvases into minimal VT output. An input decoder turns the terminal's bytes into key, mouse, paste, focus and resize messages.
@@ -99,7 +99,7 @@ Why this has less build risk:
 | Handles | `GetStdHandle(STD_INPUT_HANDLE / STD_OUTPUT_HANDLE)`. When a handle is NULL or `INVALID_HANDLE_VALUE` (as under ConPTY with `STARTF_USESTDHANDLES`), open `CONIN$` / `CONOUT$`. A redirected handle (pipe, file, NUL) fails `GetConsoleMode`, and that signals `tty-not-a-terminal`. |
 | Raw mode | Save both console modes and `GetConsoleCP` / `GetConsoleOutputCP`. Input mode: clear `ENABLE_LINE_INPUT` `#x2`, `ENABLE_ECHO_INPUT` `#x4` and `ENABLE_PROCESSED_INPUT` `#x1`; set `ENABLE_VIRTUAL_TERMINAL_INPUT` `#x200` and `ENABLE_WINDOW_INPUT` `#x8`. Output mode: set `ENABLE_VIRTUAL_TERMINAL_PROCESSING` `#x4` and `DISABLE_NEWLINE_AUTO_RETURN` `#x8`. Both code pages become 65001. If VT processing is refused, signal `tty-system-error` (pre-1809). |
 | Size | `GetConsoleScreenBufferInfo`, from `srWindow` (not `dwSize`) |
-| Read | `WaitForSingleObject(input, timeout)`, then `ReadConsoleInputW`. Key-down `UnicodeChar`s, which carry the VT sequences, are UTF-8 encoded. `WINDOW_BUFFER_SIZE_EVENT` returns empty, so the loop rereads the size. `ReadFile` is not used: it blocks when only non-key records are queued. |
+| Read | `WaitForSingleObject(input, timeout)`, then `ReadConsoleInputW`. Key-down `UnicodeChar`s, which carry the VT sequences, are UTF-8 encoded; so is the `UnicodeChar` of an Alt release, where the console puts a character that no key gives (an emoji, one surrogate at a time; 0.2.1). `WINDOW_BUFFER_SIZE_EVENT` returns empty, so the loop rereads the size. `ReadFile` is not used: it blocks when only non-key records are queued. |
 | Write | `WriteFile` on the output handle until every octet is written |
 
 ### Restore, resize, errors
@@ -205,12 +205,12 @@ The loop:
 
 - `(suspend fn)` is a command: the terminal is given back, `fn` runs (an editor, a pager), the terminal is taken again and drawn in full. A non-NIL value comes back as a message.
 - `(tui-end program model reason)` is called once when `run-tui` is over, after the terminal was given back. `reason` is `:quit`, `:input-end` or `:error`.
-- `tui-send` wakes the loop through `(backend-wake backend)`. The default does nothing and the loop polls every 50 ms; `tui-backend-tty` 0.1.1 and `tui-backend-terminal` 0.1.0 still use the default.
+- `tui-send` wakes the loop through `(backend-wake backend)`. The default does nothing and the loop polls every 50 ms; `tui-backend-tty` and `tui-backend-terminal` implement it since 0.2.0 (below).
 - `(tick seconds :id id)` and `tick-message-id`. A spinner or progress bar answers only ticks of its own.
 - An error in a `task` function is signalled by `run-tui`, like one in `tui-update`.
 - A frame is drawn after messages. A model that another thread changes needs a `tui-send`, one that shows time a `tick`.
 - Malformed UTF-8 becomes U+FFFD; no input ends the program.
-- `run-tui` logs through log-protocol: start, end, suspend and resume at `:debug`, a failed terminal reset at `:error`, never typed text. The default log goes to standard error, which is the screen: log to a file while a TUI runs.
+- `run-tui` logs through log-protocol: start, end, suspend and resume at `:debug`, a failed terminal reset at `:error`, never typed text. The default log goes to standard error, which is the screen: log to a file while a TUI runs, or give `tui-backend-tty` a `:stderr` file (below).
 
 The widgets:
 
@@ -230,6 +230,16 @@ The widgets:
 Demo with a video: [cl-stack-demos `harness/tui-loop/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/tui-loop).
 
 ---
+
+## Backends since 0.2.0
+
+`tui-backend-tty` and `tui-backend-terminal` 0.2.0 (both need `tui-protocol` 0.5.0 or later).
+
+- **Wakes.** Both implement `backend-wake`: it ends the running `backend-read` or the next one, so a `tui-send` or a finished `task` is handled at once. It never blocks, a wake while the backend is stopped is kept, and whatever read returns first uses it up. On a tty: a pipe next to the input in `select(2)` (Unix), an event next to the console handle in `WaitForMultipleObjects` (Windows). Median from `tui-send` to `tui-update`: about 30 ms before, 0.1 to 0.2 ms after.
+- **Size without a backend.** `(tui-backend-tty:terminal-size &key output)` returns columns and rows, or `NIL` when the output is no terminal or does not know its size.
+- **Native standard error.** `(make-tty-backend :stderr file)` sends the process's standard error to `file` while the backend runs, so that a native library or a child process cannot write over the screen. Off by default. It is put back by `backend-stop`, after an error and by the exit hook. A new file is readable by its owner only. A file that does not open signals `tty-stderr-error` before the terminal is touched; the restart `continue` starts without it. On Windows a library with its own statically linked C runtime keeps its own descriptor 2.
+
+Demo: [cl-stack-demos `harness/tui-wake/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/tui-wake).
 
 ## Protocol surface (sketch)
 
