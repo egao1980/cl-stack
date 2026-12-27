@@ -138,7 +138,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `sysinfo-backend-windows` | **0.1.1** | Windows sysinfo backend (kernel32, ntdll, psapi, iphlpapi) |
 | `named-readtables` | **0.9** | fset dep (SBCL 2.6 pin, not QL 20250622) |
 | `fset` | **2.4.4** | Functional sets/maps (`fset2`). spec-protocol runtime |
-| `misc-extensions` | **4.3.2** | fset |
+| `misc-extensions` | **4.3.2.1** | fset |
 | `mt19937` | **1.1** | fset |
 | `spec-protocol` | **0.2.0** | `defspec` = CLOS protocol + Quint/TLA+ spec (`stack-spec`). ITF + MBT |
 | `spec-backend-quint` | **0.2.0** | Quint emit + typecheck/run/test/verify/compile |
@@ -225,7 +225,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `agent-runtime-backend-ax` | **0.1.0** | AX gRPC backend for agent-runtime-protocol |
 | `agent-runtime-backend-podman` | **0.1.1** | Podman backend for agent-runtime-protocol (long-lived fenced tasks) |
 | `compute-protocol` | **0.6.0** | sandboxed compute: `run-sandboxed`, native trusted backend (process-group kill, `:env-mode`) · [confinement](capabilities/confinement.md) |
-| `compute-backend-podman` | **0.4.0** | rootless Podman backend for compute-protocol (warm sessions, cp, build) |
+| `compute-backend-podman` | **0.4.1** | rootless Podman backend for compute-protocol (warm sessions, cp, build) |
 | `eval-protocol` | **0.3.3** | datasets, scorers, gates. `scorer-error` names the scorer and is signalled with the failing frames live (eval-protocol#4) · [evals](capabilities/evals.md) |
 | `decision-protocol` | **0.1.1** | typed batched probabilities |
 | `memory-protocol` | **0.1.1** | append-only identity-scoped memory log |
@@ -292,7 +292,7 @@ You need no `CL_SOURCE_REGISTRY` and no `ql:quickload`. A missing `:depends-on` 
 | `image-protocol` | **0.4.0** | Decode / encode / probe / convert images over several backends, Pillow-equal resize / thumbnail / crop / rotate / flip / composite (`stack-image`). A backend can take over resize (`backend-resize`, 0.3.0). `:reducing-gap` pays off in pure Lisp (image-protocol#9) · [image](capabilities/image.md) |
 | `image-backend-lisp` | **0.1.0** | Pure Lisp backend: own PNG / APNG / BMP codecs, cl-jpeg (JPEG), skippy (GIF decode), zpng (PNG encode). Bounded inflate, limits before allocation, fuzz-tested |
 | `image-backend-stb` | **0.3.2** | stb_image / stb_image_write with Fedora's security patches. stb_image_resize2 fast path for `resize-image` |
-| `music-theory` | **0.7.4** | spelled pitch, intervals, keys, meter, chord symbols, Roman numerals, key detection · [music-theory](capabilities/music-theory.md) |
+| `music-theory` | **0.7.5** | spelled pitch, intervals, keys, meter, chord symbols, Roman numerals, key detection · [music-theory](capabilities/music-theory.md) |
 | `score-protocol` | **0.4.0** | score model: parts, measures, voices, lyrics, chord symbols, edits, builder · [score](capabilities/score.md) |
 | `score-backend-musicxml` | **0.1.2** | MusicXML 4.0 (.musicxml, .mxl) reader and writer |
 | `midi-protocol` | **0.1.0** | MIDI 1.0 events + Standard MIDI File read / write |
