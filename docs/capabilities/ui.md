@@ -2746,7 +2746,7 @@ Answered by the owner on 2026-12-25: the names ("yes"); pub.dev ("not for pub.de
 
 What the others must add (filed; none is worked around):
 
-- **ui-wire:** [#3](https://github.com/egao1980/ui-wire/issues/3), the WebSocket channel and listener. [#4](https://github.com/egao1980/ui-wire/issues/4): class ancestry in a frame, `source` on an event, how an asset name reaches a view, value vectors and gallery sessions as suite data, which of `null` and `false` an end writes. Built in ui-wire 0.8.0 and 0.9.0 ([wire 1.2](#ui-wire-070-to-0130-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns)).
+- **ui-wire:** [#3](https://github.com/egao1980/ui-wire/issues/3), the WebSocket channel and listener. [#4](https://github.com/egao1980/ui-wire/issues/4): class ancestry in a frame, `source` on an event, how an asset name reaches a view, value vectors and gallery sessions as suite data, which of `null` and `false` an end writes. Built in ui-wire 0.8.0 and 0.9.0 ([wire 1.2](#ui-wire-070-to-0140-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns)).
 - **ui-protocol:** [#49](https://github.com/egao1980/ui-protocol/issues/49): the vocabulary as data, commands that address a view (`focus` first), rectangles per view, a `window` on a device with one surface. [#40](https://github.com/egao1980/ui-protocol/issues/40) already has the reported prop and the rate rule per handler (the catalog stands in for `:reports` until then) and view services.
 - **ui-layout:** [#4](https://github.com/egao1980/ui-layout/issues/4), a session per view and rectangles that reach it.
 
@@ -3193,7 +3193,7 @@ No report repeats what the function was handed: not a token, not a code, not a p
 
 **Not in this slice, and what to file.**
 
-- The view end: `wire-view` pairs since 0.7.0, with `view/` scripts for it ([below](#ui-wire-070-to-0130-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns)). The Dart `ui_wire` and the shells are the next slice. `run/` scripts for 1.1 need a `credentials` member in the harness's `setup`: not built.
+- The view end: `wire-view` pairs since 0.7.0, with `view/` scripts for it ([below](#ui-wire-070-to-0140-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns)). The Dart `ui_wire` and the shells are the next slice. `run/` scripts for 1.1 need a `credentials` member in the harness's `setup`: not built.
 - Saving a store, renewing a credential, an audit of refused hellos, limits on the rate of hellos.
 - **secrets-protocol:** `constant-time-equal` given strings signals a bare `type-error` from `replace` rather than a checked argument (the docstring says octet vectors). Not needed here; worth a `check-type`.
 - **cl-stack#1194** (a seeded or secure random API): the secure one exists (`secrets-protocol:random-bytes`), and a test seam exists (a `secrets-backend` subclass with `backend-random-bytes`, bound in `*secrets-backend*`). A seeded generator was not needed.
@@ -3238,7 +3238,7 @@ Two expectations of 0.2.0's tests change with the wire's version, and nothing el
 
 **Proved before sealing** (2026-12-25, a throwaway prototype loaded into one image, never in `src/`): with it all 180 tests of `ui-wire/tests` and all 122 of `ui-wire/ws/tests` pass; without it the 50 new tests and the 2 changed ones fail. Twenty wrong prototypes were each caught by at least one test (a reusable code, code and token expiry ignored, the revoked flag ignored, tries not counted, the token kept, a token accepted for a URL, 1.1 members to a 1.0 end, a refusal that tells an old code from a wrong one, a private random source, a digest outside crypto-protocol, the program's rules ignored, sessions not ended, a credential left behind, a function rescuing a dead credential, a report or a refusal that repeats a secret). Not detectable through the public interface, and so not tested: that the comparison is `constant-time-equal` and has no early exit, and a token kept where neither a slot nor a printed form shows it.
 
-### ui-wire 0.7.0 to 0.13.0: the view end pairs, the suite as data, wire 1.2 and 1.3, returns
+### ui-wire 0.7.0 to 0.14.0: the view end pairs, the suite as data, wire 1.2 and 1.3, returns
 
 As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14), [ui-wire#4](https://github.com/egao1980/ui-wire/issues/4)). The details are in the [README](https://github.com/egao1980/ui-wire#readme).
 
@@ -3304,6 +3304,16 @@ As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14
 - **Sealed places that changed**, with the owner's approval: the message table and `protocol.json` (one row, seven of admission), the version in three tests, the number of admission rows in two.
 - Scripts: five for each end, in `tests/conformance/1.3/`, `(conformance-scripts :minor 3)`.
 - Tests: 310 in `ui-wire/tests`, 177 in `ui-wire/ws/tests` (one skipped on Windows).
+
+**0.14.0, the notes of a view have a limit** (2026-12-27; [#36](https://github.com/egao1980/ui-wire/issues/36)). The run end alone; no message, key, version or script changed.
+
+- `make-wire-endpoint` takes `:max-notes` (1024, as many as a view end keeps) and `:max-note-size` (65536 characters of key path and state: a `:selected` of many rows is long). `NIL` is no bound.
+- **Per view**, not per run: one view that notes without end costs no other view its notes, nor the room for them.
+- What counts is the record the run holds for the view, whoever wrote the entry: a hand-off, a saved record and what an event wrote count too. An entry that is there may always change or go, and an event is never refused for this.
+- **A node that is gone frees its place.** The run keeps the entry of a removed node, since the node may come back. At the limit a new note takes the place of the entry, the first reported one, whose node is not among those the view was sent.
+- With no such entry the note is not taken, the others of the message are, and the message is answered with one `error malformed` whose `text` names the limit. What the run keeps stays, and the session goes on.
+- On a return a new note for a node that is not there takes free room only, and is left out without an error when there is none: view and run may have forgotten different entries.
+- Tests: 318 in `ui-wire/tests`, 177 in `ui-wire/ws/tests` (one skipped on Windows).
 
 Not built: scripts of 1.1 for a **run** end (the `setup` needs a `credentials` member); assets declared after the endpoint is made; `data:` URLs.
 
@@ -5271,7 +5281,7 @@ Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.26.0 and in headless Chrome
 
 ### Layout for a view behind a wire: contract (`ui-layout` 0.7.0)
 
-**Contract** (2026-12-27, written before the code; [ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)). A view that has no solver is told where the children of a `constrained` container go. The run solves, for each view from what that view reports, and each view gets its own rectangles. ui-layout builds the run's half behind a public interface that knows no wire. **How the rectangles travel**: the three ways are compared below. The owner chose C on 2026-12-27, and [ui-wire 0.13.0](#ui-wire-070-to-0130-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns) has it.
+**Contract** (2026-12-27, written before the code; [ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)). A view that has no solver is told where the children of a `constrained` container go. The run solves, for each view from what that view reports, and each view gets its own rectangles. ui-layout builds the run's half behind a public interface that knows no wire. **How the rectangles travel**: the three ways are compared below. The owner chose C on 2026-12-27, and [ui-wire 0.13.0](#ui-wire-070-to-0140-the-view-end-pairs-the-suite-as-data-wire-12-and-13-returns) has it.
 
 **The way up exists.** A view reports `layout:PATH:WHAT` view facts ([Content sizes](#uy-contract)) with the `facts` message of wire 1.0. A view behind a wire reports:
 
