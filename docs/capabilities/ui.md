@@ -3868,7 +3868,7 @@ One declaration feeds every place a command shows up:
 
 **Home: a first-party `command-protocol`**, with ui-protocol, tui-protocol and the MCP tools as consumers. Nothing in it is about windows, and the workspace's lisp-presentations skill already asks that pointer, keyboard and agent share one definition. It depends on schema-protocol and policy-protocol. New protocol, so it is built with team-solve; its repo is created the day its contract is written. (The user said yes to declared commands; the shared protocol is this brief's reading of that answer.)
 
-### UC contract, the ui half (`ui-protocol/commands`, ui-protocol 0.26.0)
+### UC contract, the ui half (`ui-protocol/commands`, ui-protocol 0.27.0)
 
 The second part of slice UC ([ui-protocol#15](https://github.com/egao1980/ui-protocol/issues/15)): commands declared with [command-protocol](command.md) in the menus, buttons, palette and forms of a program, and as actions for its agents.
 
@@ -3913,7 +3913,7 @@ A system of its own, `ui-protocol/commands` (package `ui-protocol/commands`, nic
 
 Every message whose head is the symbol of a declared command goes through these steps, wherever it came from: a button, a menu, a shortcut, the palette, a form, an agent, `ui-send`. The first that applies ends it.
 
-1. The invocation is validated with coercion. An unknown argument or a value that does not fit is refused, `:invalid`; so is a list that is no plist, a circular one too, before anything walks it. No condition of a library leaves this step.
+1. The invocation is validated with coercion. An unknown argument or a value that does not fit is refused, `:invalid`; so is a list that is no plist, and one that is circular, has more than 10000 conses or is nested more than 500 deep. The lists and strings are copied first, so what waits for a form or a yes cannot be changed by the caller. No condition of a library leaves this step.
 2. **The caller** is `*ui-event-principal*`: an `(:agent …)` is an `"agent"`, a `(:program …)` the `"program"`, anyone else a `"person"`. It is a fact `(caller "agent")` for the command's policy. So an agent that is a view (`:principal '(:agent NAME)`) is an agent here too, by that name.
 3. **The answer** is the strictest (forbid, ask, permit) of: the command's availability for a person, which always counts; for an agent or the program also its availability with its own caller; and for an agent the run's `:agent-access` policy for the action `"command"` on the resource EXTERNAL-NAME with `(run NAME)` and `(effect "write")` in the context (no decision is a refusal, as for every agent action). So **an agent never runs what is hidden or disabled for the person**, and a rule may forbid agents more. An `:ask` of the access policy that is met here, by a `:click` of `ui-act` or an agent's view, asks the person in the window: nobody can ask the agent's harness from inside `ui-update`. The groups of the context say what is listed; a node may name any command. A secret argument is never given to a policy as an `(argument …)` fact: an explanation prints those.
 4. `:forbid`: refused, `:unavailable` (the command's rule) or `:not-allowed` (the access policy).
