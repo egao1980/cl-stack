@@ -250,6 +250,8 @@ Open for the owner (the contract's wording allows them, no test pins them):
 
 ### canvas-protocol 0.11.0 — the default theme as data (canvas-protocol#49)
 
+**Moved 2026-12-27:** since canvas-protocol 0.22.0 this is [theme-protocol](theme.md); the symbols are the same and are exported here too. `theme-token-stylesheet`, `theme-token-css` and `canvas.css` stay in canvas-protocol. The text below holds as it is.
+
 **Why.** The look of 0.9.1 existed only as CSS text. A backend that draws its own widgets ([ui.md, the look](ui.md#the-look-and-the-cores-home-2026-12-25)) must follow it without copying numbers by hand. From 0.11.0 the theme is an exported object; the token rules of `assets/canvas.css` are generated from it, and tests hold the rest of the sheet to it.
 
 **Not changed:** the HTML of every component, the 24 token names of 0.9.1 and their values, the selectors and the computed value of every declaration, `*canvas-theme*` (still `:placeholder`), `chart-css` and the chart palettes (`--chart-N` are not theme tokens). **No look change**: see "How the look is held".

@@ -2,7 +2,7 @@
 
 **Item:** [cl-stack#1391](https://github.com/egao1980/cl-stack/issues/1391); the open points are those of [cl-stack#1234](https://github.com/egao1980/cl-stack/issues/1234).
 **Repo:** new [`egao1980/theme-protocol`](https://github.com/egao1980/theme-protocol) (nickname `stack-theme`).
-**Status:** contract, written before the move. The owner accepted the four recommendations on 2026-12-27; they are listed under [Decisions](#decisions-owner-2026-12-27).
+**Status:** built: theme-protocol 0.1.0 and canvas-protocol 0.22.0, published 2026-12-27 ([as built](#as-built-t1-and-t2-2026-12-27)). The other slices are open. The contract below was written before the move. The owner accepted the four recommendations on 2026-12-27; they are listed under [Decisions](#decisions-owner-2026-12-27).
 
 The theme exists: values, tokens, states, masks, style facts, `component-style`, `derive-theme`, the JSON form and the default theme were built in canvas-protocol 0.11.0 and 0.14.0 and are described in [canvas.md](canvas.md#canvas-protocol-0110--the-default-theme-as-data-canvas-protocol49). It is moved, not designed again. New here is what other ends need: one table from widget to theme component, and the rules in a form that an end in another language can test itself against.
 
@@ -74,6 +74,7 @@ In Lisp these are Datalog rules (`theme-style-program`), and they stay the sourc
 | File | Rows |
 |------|------|
 | `vectors/component-style.json` | a small theme made to tell the rules apart, and the default theme: component, variant, states, the style as property to token |
+| `vectors/default-theme.json` | the default theme in the JSON form |
 | `vectors/widgets.json` | the widget table |
 | `vectors/widget-theme.json` | kind, props, states, part; component, variant, theme states |
 | `vectors/fonts.json` | a family list, the families installed, the one to use |
@@ -127,3 +128,14 @@ Light or dark stays the view's: it reports the view fact `theme`, and picks the 
 2. **How a remote end gets the theme.** A new ui-wire message `theme`, wire 1.4, after `welcome` and on each change.
 3. **A font family that is not installed.** The first family of the list that is installed; if none is, the platform's UI font, silently.
 4. **Which missing facts come first.** Those of canvas-protocol#73 that need only existing tokens. A golden that this changes is shown to the owner before it is changed.
+
+## As built (T1 and T2, 2026-12-27)
+
+theme-protocol 0.1.0 (120 tests) and canvas-protocol 0.22.0 ([PR 88](https://github.com/egao1980/canvas-protocol/pull/88)). All 1214 earlier tests of canvas-protocol pass unchanged, and `canvas.css` is the same, byte for byte.
+
+- **History.** The moved files keep theirs in the new repository. An issue number in an old commit message reads `canvas-protocol#N` there.
+- **`component-style` of the component `NIL`** is `NIL`, so that the values of `widget-theme` can be passed on as they are. It signalled an error of the logic engine before.
+- **`:selected` for `widget-theme`** is matched on the very part, not on the part's group: the label beside a chosen radio button is not selected. Of a checkbox or switch the box is selected when `:checked` is true or `:mixed`.
+- **`theme-annotation`** holds the finished stylesheet that canvas-protocol keeps with a theme. It was a slot of the class before.
+- **The table** is that of ui-backend-rendered, 52 rows, without its column that says how far a widget is drawn.
+- Demo: cl-stack-demos [`harness/ui-theme`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-theme): one token changed, seen in a page and in drawn widgets.
