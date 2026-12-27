@@ -3622,7 +3622,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 
 ### cl-stack-iup contract
 
-`egao1980/cl-stack-iup` 4.0.0.7 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
+`egao1980/cl-stack-iup` 4.0.0.8 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
 
 **Source and licence.** IUP is MIT (`iup/external/COPYRIGHT`: "Copyright (C) 1994-2025 Tecgraf/PUC-Rio. Copyright (C) 2022-2026 gen2brain."). The C sources are `iup/external/` of [gen2brain/iup-go](https://github.com/gen2brain/iup-go) at tag `iup/v0.40.0`, commit `a03fb31e19da965695760da8c3fdab20c9bab319` (`VERSION` 4.0.0). The build scripts fetch that commit with git and build it with CMake. The prebuilt binaries in `iup/libs/` are never fetched, used or run.
 
@@ -3854,7 +3854,7 @@ The handle of an `Ihandle*` is not kept in an IUP attribute: the table is the on
 
 ### Carets, constraints and the wider vocabulary in IUP
 
-As built in `ui-backend-iup` 0.5.0 to 0.7.1. Everything here is a native IUP control; widgets drawn on a canvas are [ui-backend-iup#13](https://github.com/egao1980/ui-backend-iup/issues/13). The [README](https://github.com/egao1980/ui-backend-iup#mapping) has the whole table.
+As built in `ui-backend-iup` 0.5.0 to 0.7.3. Everything here is a native IUP control; widgets drawn on a canvas are [ui-backend-iup#13](https://github.com/egao1980/ui-backend-iup/issues/13). The [README](https://github.com/egao1980/ui-backend-iup#mapping) has the whole table.
 
 **Carets (0.5.0, [#18](https://github.com/egao1980/ui-backend-iup/issues/18)).** `:text-selection` for `text-input` and `textarea`, in Lisp characters on all three drivers. When the program changes the text the caret keeps its index. Which end of a selection the caret is at is known on Win32 for the focused field only, and never on Cocoa: there a selection counts as made forwards. One undo takes an agent's insert back in a `text-input` on Windows; the multiline control undoes less, and GTK 3 has no undo.
 
@@ -3867,7 +3867,6 @@ As built in `ui-backend-iup` 0.5.0 to 0.7.1. Everything here is a native IUP con
 | Rows | an `option` or a `tree-item` is a line of its collection's control: `iup-native-handle` is NIL for it, and its focus goes to the collection |
 | Rows that are not mounted | one line says how many more there are; choosing it sends `:range` with the next 20 and chooses nothing |
 | A refused choice | goes back: `:selection-mode :none`, a disabled row, a rule of the program |
-| `switch` | a checkbox on Windows, where IUP's switch always reads off ([cl-stack-iup#14](https://github.com/egao1980/cl-stack-iup/issues/14)) |
 | `progress` of unknown length | `MARQUEE`; on Windows it moves only in a process with a manifest for the common controls 6 |
 | `image`, `icon` | the IUP image of that name, else the `:alt` or the label as text |
 | `link` | `http`, `https` and `mailto` open through the generic `iup-open-url`, then the event; any other address, and every link in a secret container, is only the event |
