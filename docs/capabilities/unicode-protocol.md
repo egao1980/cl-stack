@@ -51,10 +51,16 @@ l10n-protocol         ← collate + number/date/currency/list + locale case
 
 | Backend | Role | Caps (wave-1) |
 |---------|------|----------------|
-| [`unicode-backend-icu`](https://github.com/egao1980/unicode-backend-icu) **0.2.0** | Tier `:cl-stack`. ICU4C + [`cl-stack-icu`](https://github.com/egao1980/cl-stack-icu) **79.1.3** (linux/darwin/**windows**; `asdf-native` components, keg-only Homebrew `icu4c` fallback) | Full, including `:breaks :uset` |
-| [`unicode-backend-icu4j`](https://github.com/egao1980/unicode-backend-icu4j) **0.2.0** | Tier `:cl-stack` on ABCL. ICU4J + [`cl-stack-icu4j`](https://github.com/egao1980/cl-stack-icu4j) **79.1.0** | Full on ABCL |
-| [`unicode-backend-sbcl`](https://github.com/egao1980/unicode-backend-sbcl) **0.3.0** | Tier `:native`. SBCL `sb-unicode` | `:properties :normalize :casefold :script :char-name` (no `:idna`) |
-| [`unicode-backend-cl-unicode`](https://github.com/egao1980/unicode-backend-cl-unicode) **0.5.0** | Tier `:pure-lisp`. Portable tables (Unicode 18.0) | `:properties :normalize :casefold :idna :script :char-name :emoji` |
+| [`unicode-backend-icu`](https://github.com/egao1980/unicode-backend-icu) **0.3.0** | Tier `:cl-stack`. ICU4C + [`cl-stack-icu`](https://github.com/egao1980/cl-stack-icu) **79.1.3** (linux/darwin/**windows**; `asdf-native` components, keg-only Homebrew `icu4c` fallback) | Full, including `:breaks :uset :joining-type` |
+| [`unicode-backend-icu4j`](https://github.com/egao1980/unicode-backend-icu4j) **0.3.0** | Tier `:cl-stack` on ABCL. ICU4J + [`cl-stack-icu4j`](https://github.com/egao1980/cl-stack-icu4j) **79.1.0** | Full on ABCL |
+| [`unicode-backend-sbcl`](https://github.com/egao1980/unicode-backend-sbcl) **0.3.0** | Tier `:native`. SBCL `sb-unicode` | `:properties :normalize :casefold :script :char-name` (no `:idna`, no `:joining-type`) |
+| [`unicode-backend-cl-unicode`](https://github.com/egao1980/unicode-backend-cl-unicode) **0.7.0** | Tier `:pure-lisp`. Portable tables (Unicode 18.0) | `:properties :normalize :casefold :idna :script :char-name :emoji :joining-type` |
+
+### Joining_Type (0.3.0)
+
+- `(joining-type #x628)` gives `:d`; also `(int-property cp :joining-type)`. Values: `:l :d :r :c :t`, else `:u`.
+- It has its own capability, `:joining-type`: `sb-unicode` has no such data, so there the call goes to the next backend.
+- Data: DerivedJoiningType.txt 18.0.0. Users: `cl-stack-idna` for the ZWNJ rule.
 
 ### Choosing a backend (0.2.0)
 
@@ -79,12 +85,13 @@ The shared conformance suite is `unicode-protocol/conformance` (Rove). A backend
 (stack-idna:to-ascii "bücher.de")
 ```
 
-### cl-stack-idna 0.4.0
+### cl-stack-idna 0.5.0
 
 UTS #46 (revision 33) ToASCII / ToUnicode as ICU `nameToASCII` / `nameToUnicode` do, on `idna-map`, `normalize`, `general-category`, `bidi-class`, `combining-class` and `script`. Depends on `cl-stack-unicode` (0.4.0); counts below are the same with ICU and with cl-unicode.
 
 - Options: `:transitional-processing-p`, `:use-std3-ascii-rules-p`, `:check-hyphens-p`, `:check-bidi-p`, `:check-joiners-p` (on), `:verify-dns-length-p` (on, `to-ascii`), `:check-contexto-p` (off, ICU `CHECK_CONTEXTO`).
 - STD3 is checked on each NFC label (`:u1`: `b@c.org`, `exa/mple.com` fail). An A-label that decodes to ASCII only fails (`:p4`: `xn--paypal-.com`).
 - Errors: `idna-error` with `idna-error-code` (IdnaTestV2 status: `:p1`, `:u1`, `:p4`, `:v2`, `:b1`, `:c1`, `:a4-2`, …, `:contexto`) and `idna-error-label`. Restarts `continue` (record and go on) and `use-value`.
-- Conformance: IdnaTestV2 18.0.0 and ICU4J 79.1 in its tests (ICU4J toAsciiN 6456 of 6469). Gaps: no Joining_Type in the protocol yet (unicode-protocol#9), so a ZWNJ outside a virama is rejected; a trailing root label passes as in ICU, where IdnaTestV2 reports A4_2.
-- Not IDNA2008 strict: RFC 5892 DISALLOWED code points that UTS #46 allows pass (cl-stack-idna#7).
+- Strict IDNA2008 (0.5.0): `:check-idna2008-p` (off) refuses each code point that RFC 5892 does not allow after the mapping (`:idna2008`), with the CONTEXTJ and CONTEXTO rules. `idna2008-category` gives `:pvalid :contextj :contexto :disallowed :unassigned`.
+- ZWNJ (0.5.0): RFC 5892 A.1 in full, after a virama or between letters that join.
+- Conformance: IdnaTestV2 18.0.0, Idna2008.txt 18.0.0 (every code point) and ICU4J 79.1 (every row) in its tests. A trailing root label passes as in ICU, where IdnaTestV2 reports A4_2.
