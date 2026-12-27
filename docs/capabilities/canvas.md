@@ -534,7 +534,7 @@ Published 2026-12-27. When a category is wider than its band, the x labels are t
 
 - `:scheme` `:light` or `:dark`: attributes only. `:both`: the same as `:light` plus one `<style>` with a `prefers-color-scheme: dark` rule, whose selectors start with the chart's id. A series' own colour is kept in both.
 - No script, link or outside reference. xml-protocol writes it; a character that XML cannot hold becomes U+FFFD. The same arguments give the same text. `render-chart` is unchanged.
-- Demo: [cl-stack-demos `harness/canvas/svg`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas/svg). Horizontal bars are canvas-protocol#80.
+- Demo: [cl-stack-demos `harness/canvas/svg`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas/svg).
 
 ### canvas-protocol 0.17.0 — the password field (canvas-protocol#71)
 
@@ -552,6 +552,20 @@ Published 2026-12-26. Demo: [cl-stack-demos `harness/canvas`](https://github.com
 - `data-switch` on a `role="switch"` input draws it as a switch. Without it the input looks as before.
 - **`hidden` hides.** Until now the `display` of a stack, `section`, `form`, `article`, `fieldset`, button or text field won over it.
 - **Verification.** The old and the new sheet in headless Chrome, light and dark: the gallery, a page of the other components, the pages of `harness/canvas` and markup by hand have the same computed styles on every element. The sealed look test has one more entry, approved by the owner on 2026-12-27.
+
+### canvas-protocol 0.19.0, canvas-backend-svg 0.6.0 — horizontal bars (canvas-protocol#80, canvas-backend-svg#13)
+
+Published 2026-12-27. 1164 and 66 tests on SBCL 2.6.11. Three arguments of `make-chart`; without them every chart whose labels fit is as before.
+
+- `:orientation :horizontal` for `:bar` and `:stacked-bar`, else `invalid-chart :orientation`. The y axis has the categories, the first at the top; the x axis has the values with its scale, bounds, ticks and format, and starts at 0 as standing bars do. Series of a category lie below each other. Without `:height` the chart is as high as its rows need: 26 a category, 18 more for each further series of `:bar`.
+- Names at the left take up to two fifths of the width; a longer one ends in `…`. In SVG the whole name is its tooltip, in a draw list it is in the `:y-ticks` of `chart-draw-parts`.
+- `:value-labels t` for the two kinds of bars: the value at the end of each bar, the total of each side of 0 for a stack, in the format of the value axis. The value axis leaves room for them. All are left out where they would lie on each other.
+- `:value-lines t` for every kind but `:heatmap`: a line through the plot at each tick of the value axis, behind the marks.
+- `make-chart-grid :share-x t` gives horizontal bars one value scale; `:share-y` is refused, their y axis is categorical.
+- For a backend: `chart-orientation`, `chart-value-labels`, `chart-value-lines`, `chart-value-axis`, `chart-bar-labels` → `(index category value text)`; `chart-categories` has the names of horizontal bars as its second value.
+- **A backend that cannot says so.** `chart-backend-capabilities` is `()` unless a backend has a method; `render-chart` refuses a chart that needs `:horizontal-bars`, `:value-labels` or `:value-lines` from a backend that does not name it: `invalid-chart`, "the chart backend X does not draw horizontal bars". `chart-node` has the restart `use-value` for another backend. What draws a `chart-draw-list` (canvas-backend-impeller) needs no change, and a frozen page has what the SVG backend draws. The terminal has no charts at all.
+- **No tick label is cut at the edge** (SVG and draw lists): an x label that would be is moved inwards, wide values at the ticks of the y axis push the plot to the right, half of the width at most. A chart whose labels fit has the same bytes as before.
+- Demo: [cl-stack-demos `harness/canvas/svg`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/canvas/svg).
 
 ## H4h-0b — theme (locked; contract when the run starts)
 
