@@ -3480,7 +3480,7 @@ Parts of a node: `:outer` (the element that sits in the parent), `:control` (the
 
 | Node | `:control` (IUP class) | Props → attributes |
 |------|------------------------|--------------------|
-| `window` | `dialog`; `:container` a `vbox` | title → `TITLE`; width, height → `RASTERSIZE`; min-width, min-height → `MINSIZE`; resizable → `RESIZE` |
+| `window` | `dialog`; `:viewport` a `scrollbox` (0.4.0), `:container` a `vbox` in it | title → `TITLE`; width, height → `RASTERSIZE`; min-width, min-height → `MINSIZE`; resizable → `RESIZE` |
 | `stack` | `vbox`, or `hbox` for `:horizontal` | gap → `GAP` |
 | `grid` | `gridbox` | columns → `NUMDIV` |
 | `card`, `fieldset` | `frame`; `:container` a `vbox` | title or legend → `TITLE`; a card's footer is a `label` after the container |
@@ -3510,6 +3510,8 @@ Parts of a node: `:outer` (the element that sits in the parent), `:control` (the
 
 - Every node: enabled → `ACTIVE` `YES` / `NO` on the control; visible NIL → `VISIBLE` `NO` and `FLOATING` `IGNORE`, so a hidden node takes no room.
 - A labelled input (`label` prop) is a `vbox` (`:outer`) of a `label` (`:label`) and the control. With no label, `:outer` is the control.
+- Sizes (0.4.0). A `textarea` shows its `rows` (`VISIBLELINES`, 3 when the program gives none). A `code-block` shows its lines up to 20 and scrolls inside itself from there; it is as wide as its container.
+- A window, a dialog or an alert opens and grows up to the work area of the monitor it is on (`iup-work-areas`). Its content sits in a `scrollbox`, and a control that gets the focus is scrolled into view. A size the program or the user chose stays.
 - `&` in a title is written `&&`.
 - A dialog, an alert and a tray follow `show`: with NIL they are mapped and the tray has `VISIBLE` `NO`.
 - Not natively enforced in 0.1: `min`, `max`, `step` and `required` of inputs, `error` (no native slot), modality of `dialog` and `alert` (as [agent access](#agent-access-rules-ua) decision 7), table paging (the rows the node holds are the rows shown).
