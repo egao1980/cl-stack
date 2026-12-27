@@ -155,7 +155,7 @@ A direct call to `info` and friends logs as the package it is compiled in, so a 
 
 ### Redaction (0.3.0)
 
-A redactor gets `(key value)` and returns the value to log. It runs for every field, `*log-context*` included, and for the message (key `:message`). Filters see the original values, the async queue and the backends only the redacted ones. `redact-secrets` goes by whole words in the key: `password`, `secret`, `token`, `authorization`, `api-key` / `apikey`. It does not look inside nested values. None is installed by default, and an error in a redactor reaches the caller with nothing written.
+A redactor gets `(key value)` and returns the value to log. It runs for every field, `*log-context*` included, and for the message (key `:message`). Filters see the original values, the async queue and the backends only the redacted ones. `redact-secrets` uses the rules of [redaction-protocol](redaction.md) (0.4.0): the key, secrets inside strings and the message, lists, vectors and tables. None is installed by default, and an error in a redactor reaches the caller with nothing written.
 
 ### Conditions
 

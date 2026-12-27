@@ -273,6 +273,18 @@ A first-party HTTP/1.1 backend on the stack's own I/O: `(serve app :backend (mak
 
 ---
 
+## Whose trace? (0.17.0, http-server-protocol#150)
+
+| Decision | Choice |
+|----------|--------|
+| Default | An incoming `traceparent` is ignored: anyone can send one. Each request is a trace of its own |
+| Turn it on | `(serve app :trust-trace-context t)` for every client, or a function of the request (`:remote-addr`, `:request-uri`, `:headers`), such as "comes from our proxy". An error in it counts as no |
+| Baggage | `(request-baggage env)` → what the client claims. The server uses it for nothing |
+| Backends | All four |
+| Demo | `cl-stack-demos/harness/trace-propagation` |
+
+---
+
 ## Has the client gone? (0.16.0, http-server-protocol#147)
 
 `(request-peer-closed-p env)` → whether the client has closed its connection, and as second value whether the server can tell. For long work whose result nobody would read.
