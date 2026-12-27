@@ -33,6 +33,8 @@ bytes written by a stream writer.
   stream. With more than `max` octets, `:on-max :error` (the default) signals
   `buffer-limit-exceeded`. `:truncate` (0.6.0) returns the first `max` octets
   and `t`, and takes at most one more octet from the stream.
+- A library that needs only these depends on `"buffer-protocol/octets"` (0.7.0):
+  same package, no cffi.
 - Use ordinary binary stream operations and conditions. Reading past the
   end signals `end-of-file` unless the caller provides an EOF value with
   `eof-error-p` false. No new condition or restart is needed.
