@@ -2,7 +2,7 @@
 
 **Issue:** [#732](https://github.com/egao1980/cl-stack/issues/732)  
 **Repos:** [`value-protocol`](https://github.com/egao1980/value-protocol)  
-**Current (2026-12-18)** value-protocol **0.2.7**.
+**Current (2026-12-27)** value-protocol **0.3.1**: constructors check on every Lisp, `define-checked-struct`.
 **Demo:** [cl-stack-demos `harness/value-records`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/value-records).  
 **Status (2026-12-10):** shipped, alpha. CI on SBCL (Linux, macOS, Windows), ECL, CCL and ABCL. No separate backend repos: the SBCL and ABCL work came out as findings (see Backends). The measurements in the first sections were taken before the library existed, with throwaway scripts.
 
@@ -89,6 +89,7 @@ So SBCL does not use `:read-only` for optimisation in these two cases.
 |----------|--------|
 | **Contract** | The identity of a value record is unspecified. `eq` on two records has no defined result, and an implementation or this library may copy a record at any time. This matches the `:unboxable` proposal by Bike (see prior art), so a record can map to a native feature later. |
 | **Definition** | A macro, `define-value-record`, that expands to `defstruct`. Every slot is typed and read-only. No copier, no inheritance, no `:type` option. |
+| **Type checks** | A constructor signals `type-error` for a value that is not of its field's type, on every Lisp (0.3.0). CLHS leaves that open for `defstruct`: SBCL, CCL and ECL check (CCL not a slot whose type names the structure being defined), ABCL and Miser do not; the generated constructor covers the gaps (0.3.1). `define-checked-struct` gives plain structures the same guarantee; use it in place of `check-type` in each constructor. |
 | **Why not a metaclass** | A CLOS metaclass can enforce the rules, but standard objects get no layout gain and slower access. A metaclass can be added later for people who want `defclass` syntax. |
 | **Equality** | Generated `value=` and `value-hash`, field by field, using `eql` on leaf fields and `value=` on nested records. Registered as a hash table test where the implementation allows it. |
 | **Interning** | `:intern t` keeps a weak table, so equal records are `eq` and work as `eql` keys and in `case`. Off by default: it costs a lookup per construction. |
