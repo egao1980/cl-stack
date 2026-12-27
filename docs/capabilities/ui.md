@@ -2517,7 +2517,7 @@ Answered by the owner on 2026-12-25: the names ("yes"); pub.dev ("not for pub.de
 
 What the others must add (filed; none is worked around):
 
-- **ui-wire:** [#3](https://github.com/egao1980/ui-wire/issues/3), the WebSocket channel and listener. [#4](https://github.com/egao1980/ui-wire/issues/4): class ancestry in a frame, `source` on an event, how an asset name reaches a view, value vectors and gallery sessions as suite data, which of `null` and `false` an end writes.
+- **ui-wire:** [#3](https://github.com/egao1980/ui-wire/issues/3), the WebSocket channel and listener. [#4](https://github.com/egao1980/ui-wire/issues/4): class ancestry in a frame, `source` on an event, how an asset name reaches a view, value vectors and gallery sessions as suite data, which of `null` and `false` an end writes. Built in ui-wire 0.8.0 and 0.9.0 ([wire 1.2](#ui-wire-070-to-090-the-view-end-pairs-the-suite-as-data-wire-12)).
 - **ui-protocol:** [#49](https://github.com/egao1980/ui-protocol/issues/49): the vocabulary as data, commands that address a view (`focus` first), rectangles per view, a `window` on a device with one surface. [#40](https://github.com/egao1980/ui-protocol/issues/40) already has the reported prop and the rate rule per handler (the catalog stands in for `:reports` until then) and view services.
 - **ui-layout:** [#4](https://github.com/egao1980/ui-layout/issues/4), a session per view and rectangles that reach it.
 
@@ -2962,7 +2962,7 @@ No report repeats what the function was handed: not a token, not a code, not a p
 
 **Not in this slice, and what to file.**
 
-- The view end: `wire-view` stays an end of 1.0 (it sends no `minor`). The Dart `ui_wire` and the shells are the next slice; so are conformance scripts for 1.1 (`run/` scripts need a `credentials` member in the harness's `setup`; `view/` scripts a view that pairs).
+- The view end: `wire-view` pairs since 0.7.0, with `view/` scripts for it ([below](#ui-wire-070-to-090-the-view-end-pairs-the-suite-as-data-wire-12)). The Dart `ui_wire` and the shells are the next slice. `run/` scripts for 1.1 need a `credentials` member in the harness's `setup`: not built.
 - Saving a store, renewing a credential, an audit of refused hellos, limits on the rate of hellos.
 - **secrets-protocol:** `constant-time-equal` given strings signals a bare `type-error` from `replace` rather than a checked argument (the docstring says octet vectors). Not needed here; worth a `check-type`.
 - **cl-stack#1194** (a seeded or secure random API): the secure one exists (`secrets-protocol:random-bytes`), and a test seam exists (a `secrets-backend` subclass with `backend-random-bytes`, bound in `*secrets-backend*`). A seeded generator was not needed.
@@ -3006,6 +3006,31 @@ No report repeats what the function was handed: not a token, not a code, not a p
 Two expectations of 0.2.0's tests change with the wire's version, and nothing else of them: `the-message-table-is-data` (the four new keys, `(wire-versions)` → `((1 1))`) and the data file `protocol.json`.
 
 **Proved before sealing** (2026-12-25, a throwaway prototype loaded into one image, never in `src/`): with it all 180 tests of `ui-wire/tests` and all 122 of `ui-wire/ws/tests` pass; without it the 50 new tests and the 2 changed ones fail. Twenty wrong prototypes were each caught by at least one test (a reusable code, code and token expiry ignored, the revoked flag ignored, tries not counted, the token kept, a token accepted for a URL, 1.1 members to a 1.0 end, a refusal that tells an old code from a wrong one, a private random source, a digest outside crypto-protocol, the program's rules ignored, sessions not ended, a credential left behind, a function rescuing a dead credential, a report or a refusal that repeats a secret). Not detectable through the public interface, and so not tested: that the comparison is `constant-time-equal` and has no early exit, and a token kept where neither a slot nor a printed form shows it.
+
+### ui-wire 0.7.0 to 0.9.0: the view end pairs, the suite as data, wire 1.2
+
+As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14), [ui-wire#4](https://github.com/egao1980/ui-wire/issues/4)). The details are in the [README](https://github.com/egao1980/ui-wire#readme).
+
+**0.7.0, the view end of 1.1.** `(make-wire-view :pairing code)` says the code in its first hello, with no `token`, `view`, `run` or `commit`, and on one channel only. The credential of the welcome that answers it is the view's token from then on; one nobody asked for is ignored. `:minor 1` with a `:token` is told `expired` and `revoked`: `wire-refused` at a hello, `wire-view-detach-reason` in a session. Without either the view is an end of 1.0, as before. Ten scripts of `view/` have a `minor` in their `setup`.
+
+**0.8.0, the suite as data.** `values.json` has the value table as vectors, and `gallery/*.json` ten sessions of ui-protocol's gallery, written by the system `ui-wire/sessions`. The README says what an end that is not Lisp does about packages, unknown classes, `null` and `false`, and numbers.
+
+**0.9.0, wire 1.2.** The owner approved the version and its change of the sealed message table on 2026-12-27. Three optional keys, no new message type, the admission table as it was:
+
+| Key | Of | Says |
+|-----|----|------|
+| `classes` | `frame` | `[[class, [ancestor, …]], …]` for each class the frame creates that is not in `capabilities.catalog` of the hello: the ui node classes above it, nearest first, without `ui-node`. Nothing to a view that says no catalog |
+| `assets` | `welcome` | `[[name, url], …]`, what the program declared with `:assets` of `make-wire-endpoint`. A URL is http or https with a host, and no user, query, fragment or step up its path; another signals `wire-asset-error`, which does not repeat it |
+| `source` | an event | the handle of the node a drop drags. One the view was not sent is refused `gone`, and the event does not reach the run |
+
+- An end of 1.0 or 1.1 gets and sends the texts of 0.8.0, compared with a recording of it, pairing included.
+- No message asks for an asset: a name that is not in the table has no URL. The whole table goes to every attached view of 1.2, so only what each may load belongs there.
+- A drop with a source is judged by the rule "not on itself" and by the program's own on `(:drop ID SOURCE POSITION)`. One without is applied unjudged, as before.
+- On a channel of 1.2 the attach rules read both `(:minor 1)` and `(:minor 2)`, so a rule on `(:minor 1)` keeps its meaning.
+- Scripts: six for each end, in `tests/conformance/1.2/`, `(conformance-scripts :minor 2)`.
+- Tests: 261 in `ui-wire/tests`, 145 in `ui-wire/ws/tests`.
+
+Not built: scripts of 1.1 for a **run** end (the `setup` needs a `credentials` member); assets declared after the endpoint is made; `data:` URLs.
 
 ### UFL pairing contract (the view end pairs, `ui-flutter` 0.3.0)
 
