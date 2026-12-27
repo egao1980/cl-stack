@@ -1,7 +1,7 @@
 # tui-protocol (P2) — terminal user interfaces
 
 **Issues:** [#274](https://github.com/egao1980/cl-stack/issues/274) for this brief, and [#264](https://github.com/egao1980/cl-stack/issues/264) for the terminal layer.
-**Current (2026-12-26):** `tui-protocol` **0.8.0**, `tui-backend-terminal` **0.1.0**, `tui-backend-tty` **0.1.1**.  
+**Current (2026-12-27):** `tui-protocol` **0.9.0**, `tui-backend-terminal` **0.1.0**, `tui-backend-tty` **0.1.1**.  
 **Status:** the brief is a **draft**. Wave 1 shipped: [`tui-protocol`](https://github.com/egao1980/tui-protocol) 0.1.0 (`stack-tui`: init / update / view over a cell canvas) and [`tui-backend-terminal`](https://github.com/egao1980/tui-backend-terminal) 0.1.0 (headless, on any `terminal-protocol` emulator: `make-headless-tui`, `tui-type`, `tui-press`, `tui-wait-for`). There is no cookbook yet, so see the repo READMEs. The H1b widgets contract is locked (section below). The H1c markdown and diff rendering brief is [tui-markdown.md](tui-markdown.md), and its contract is locked in [`tui-markdown`](https://github.com/egao1980/tui-markdown).
 
 tui-protocol is a CLOS protocol for full-screen terminal programs. The program is a model with `update` and `view` (the Elm architecture, as in bubbletea and [cl-tuition](https://github.com/atgreen/cl-tuition)). `view` returns a **canvas**: a grid of [`terminal-protocol`](terminal.md) cells and styles. A renderer diffs successive canvases into minimal VT output. An input decoder turns the terminal's bytes into key, mouse, paste, focus and resize messages.
@@ -179,7 +179,7 @@ This is the interface a later markdown / diff renderer emits. There is no markdo
 
 - Running the external editor (suspending the tty is `tui-backend-tty`'s job). H1b only emits `edit-event`.
 - The markdown / diff renderers, which emit runs: H1c, [tui-markdown.md](tui-markdown.md).
-- Sticky goal column, undo, kill ring, mouse in `text-input`, grapheme clusters beyond combining marks (ZWJ emoji).
+- Sticky goal column, kill ring, mouse in `text-input`, grapheme clusters beyond combining marks (ZWJ emoji).
 - Layout helpers.
 
 ## Control characters (tui-protocol 0.4.0, #4)
@@ -199,7 +199,7 @@ A control in a cell makes the terminal act instead of draw: screen and canvas di
 
 Demo: [cl-stack-demos `harness/tui-controls/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/tui-controls).
 
-## Since 0.5.0 (0.5.0 to 0.8.0)
+## Since 0.5.0 (0.5.0 to 0.9.0)
 
 The loop:
 
@@ -215,6 +215,7 @@ The loop:
 The widgets:
 
 - `runs-width`, `wrap-runs` and `truncate-runs` count a tab as it is drawn (`:column`, `:tab-width`). `wrap-runs … :words nil` breaks by cells only. `expand-tabs` turns tabs into spaces.
+- 0.9.0: `text-input` has a selection and undo. `(text-input-selection input)` → the anchor and the caret as character indices, `(text-input-select input anchor &optional caret)` sets them, `text-input-undo` and `text-input-redo`. Shift with a motion key selects; text, a paste and `text-input-insert` go in place of the selection. Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo.
 - `text-input-refresh-completion` asks the completion function again, for candidates that arrive late.
 - Tables: a footer per column, `:ratio` widths, `:vertical` alignment, `:row-styles`, cells of styled runs.
 - `format-meter` and progress bars take tqdm's `bar_format` as `:bar-format`. A wrong field signals `meter-format-error` with the restart `use-value`.
