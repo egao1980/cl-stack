@@ -4961,6 +4961,87 @@ Built as the contract says, in `src/rules.lisp` (which constraints apply is deci
 
 Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.26.0 and in headless Chrome: 108 tests. Not run: CI, Firefox, Safari, a real Apple platform (emulated only), another Lisp or OS.
 
+### Layout for a view behind a wire: contract (`ui-layout` 0.7.0)
+
+**Contract** (2026-12-27, written before the code; [ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)). A view that has no solver is told where the children of a `constrained` container go. The run solves, for each view from what that view reports, and each view gets its own rectangles. ui-layout builds the run's half behind a public interface that knows no wire. **How the rectangles travel is not decided**: the three ways are compared below, and the message is ui-wire's to add when the owner has chosen.
+
+**The way up exists.** A view reports `layout:PATH:WHAT` view facts ([Content sizes](#uy-contract)) with the `facts` message of wire 1.0. A view behind a wire reports:
+
+1. the `width` and `height` of each *outermost* `constrained` container, one whose parent is no `constrained` node. A nested one gets its size from the solver;
+2. the content sizes of each child that is no `constrained` node. In a direction it says no natural size of, only the constraints size the child;
+3. for a child whose height depends on its width, `natural-height` again when an answer gives it another width. After one resize or frame it reports at most twice, so a pair of sizes that chase each other ends;
+4. for a secret node (`:a11y (:secret t)`, or inside one) nothing. A child that has a secret node somewhere below is measured with a placeholder of fixed size in the secret's place.
+
+**The run's half.** UI thread, all of it.
+
+| Name | Does |
+|------|------|
+| `(make-view-layouts run answer &key backend grid secret-content max-facts)` | → a `view-layouts` for the views of RUN. ANSWER is a function (VIEW COMMIT RECTANGLES) that sends what a view is owed |
+| `(update-view-layouts layouts)` | → the number of views answered. Brings every connected view's layouts up to its tree and facts, solves what changed, and calls ANSWER once for each view that is owed something. Call it after the run handled messages or facts, and after its frames went out |
+| `(repeat-view-layouts layouts view)` | VIEW lost what it was told (a new tree, a return): the next update tells it everything |
+| `(view-layouts-rectangles layouts view)` | `((HANDLE LEFT TOP WIDTH HEIGHT) …)`, everything VIEW was told, in tree order |
+| `(view-layouts-problems layouts view)` | `((KEY-PATH CONDITION) …)`, the containers that keep their last rectangles, and why. `(NIL :facts)`: too many facts |
+
+- **An answer** is `((HANDLE LEFT TOP WIDTH HEIGHT) …)`: the children of `constrained` containers whose rectangle is new to the view, in tree order. The numbers are integers (multiples of `:grid`), relative to the top left corner of the child's own container. COMMIT is the commit of the tree they are for, never later than the last frame the view was handed.
+- **One layout tree per outermost container and view**, with the containers directly inside it. The tree is the view's own: its class, its root, asked with `ui-resync … :view`.
+- **Only what changed.** Nothing is solved when neither the tree nor the facts a container reads changed, and a rectangle the view has is not sent again.
+- **Impossible constraints** (`layout-infeasible`) and facts that make no layout: that container keeps its last rectangles, is in `view-layouts-problems`, and is tried again when something it reads changes. The view hears nothing.
+- **Rules** (`layout-rules`) read the view's other facts, so two views may have two arrangements.
+
+**A view that lies or floods harms its own layout only.**
+
+- A size counts when it is a rational from 0 to 1000000; it is rounded to 1/64. Anything else is as if it had not been said.
+- Whatever arrived since the last update costs one solve for each container that reads it.
+- A view with more than `:max-facts` facts (4096) is not laid out until it has fewer.
+- No fact of a view reaches another view's layout. What a view's facts cost the *run* (memory, the scan) is bounded where they come in: ui-wire's to add.
+
+**A secret gives no width away.** What a view says of a secret child is not read; it has `:secret-content`, by default `(:natural-width 160 :natural-height 24)`. The run cannot tell that a child *around* a secret was measured with its text: rule 4 is the view's. A *container* that is secret, or in a secret node, stays a stack: ui-protocol tells no view the constraints of one.
+
+**What the person sees.** Until the first answer: the stack. Between a resize and its answer the view keeps the last rectangles, from the container's top left corner and clipped to it: nothing jumps to a stack and back. The answer moves the children in one step. A child that has no rectangle yet, in a container that has some, stands below the others. A child whose height follows its width needs a second answer; until it comes the text is clipped or has room to spare.
+
+**An end that does not know of it** shows a stack. It must not be sent rectangles it did not ask for: it reports no container size, so it is owed none.
+
+**How the rectangles travel: three ways.**
+
+| | A: a prop only one view has | B: a call on the transport | C: a message of the wire |
+|---|---|---|---|
+| Shape | `["set", H, "rectangle", […]]` in the frames of one view | `(transport-layout transport run view commit rectangles)` in ui-protocol, default method nothing | `layout`, run to view: `{"type":"layout","commit":N,"rectangles":[[H,[x,y,w,h]],…]}` |
+| Who changes | ui-protocol: ops for one view, in the log, a resync and a tree frame. ui-wire: nothing. Every view end: the prop | ui-protocol, then each transport; over a wire it needs C as well | ui-wire: one message type, wire 1.3; the view end |
+| A resize costs | a commit. Every connected view is owed a frame, also an empty one, and 32 frames of a drag push a view that is away out of the kept commits | nothing but the answer | nothing but the answer |
+| Order with the tree | exact: it is in the frame | the transport's queue | the channel's order, and `commit` |
+| Lost on a broken link | sent again by the run | sent whole after a return | sent whole after a return |
+| An old end | gets a prop it does not know | default method | is not sent it (`minor` below 3) |
+
+**Recommended: C**, with ui-layout calling through its ANSWER function and no change in ui-protocol. A rectangle is an answer to one view's facts, not a change of the program's tree, so it should not be a commit. `ui-backend-webview` 0.8.0 does the same between its page and the run, with an event `layout` and no frame. B adds a generic function to say what a function argument says. A is right only if rectangles had to be replayed op by op, and they need not: the last ones are all that counts. Two other carriers of wire 1.2 were looked at and are not used: the `restoration` message to a view (its entries are the person's state, and it is sent at an attach only), and a program that puts rectangles in its own props (every view of a class would share them).
+
+**As built** (0.7.0, 2026-12-27, [ui-layout#19](https://github.com/egao1980/ui-layout/pull/19)). As above. Built directly, tests first; 620 tests in a fresh process.
+
+- The view's half and the message are not built: [ui-wire#33](https://github.com/egao1980/ui-wire/issues/33) waits for the owner's choice of A, B or C, [ui-flutter#34](https://github.com/egao1980/ui-flutter/issues/34) for that. The tests and the demo go over `wire-view` with a second channel in place of the message.
+- **Measured** over TCP on one machine, JSON lines, both ends in Lisp and both polling, from the new width to its rectangles at the view: 0.29 ms with 2 children (95th percentile 0.36), 1.5 ms with 30 (1.7). The answer for 2 children is 34 characters. A network adds its round trip, once for the widths and once more for a height that follows a width. Not measured: a WebSocket, a browser, Flutter.
+- **A flood still harms the run**, not the other views' layouts: 2000 new facts take two seconds of the UI thread ([ui-protocol#124](https://github.com/egao1980/ui-protocol/issues/124)), and nothing limits them ([ui-wire#34](https://github.com/egao1980/ui-wire/issues/34)).
+- The constraints of a secret container: [ui-protocol#125](https://github.com/egao1980/ui-protocol/issues/125).
+
+Demo with a film: cl-stack-demos `harness/ui-layout`, section 11.
+
+### Run keys and the viewport as built (`ui-layout` 0.5.1, 0.6.0)
+
+As built, 2026-12-27.
+
+**0.5.1, run keys** ([ui-layout#13](https://github.com/egao1980/ui-layout/issues/13)). `(ui-protocol:run-key NAME)` is a child key: in constraints, in a layout's children and in fact names. Its text is `@NAME`, so a child `"@NAME"` beside it is refused (`:children`). A child with one moves between a `constrained` container and another and keeps its handle. A rule set gets no `(:part KEY)` for it.
+
+**0.6.0, the viewport** ([ui-layout#16](https://github.com/egao1980/ui-layout/issues/16)). In the constraints of a box with `:scroll`, `(height :viewport)` and `(width :viewport)` are the size of what the pane shows, `:self` that of what it holds. A backend can make the content at least as high as its pane in one update:
+
+```lisp
+(>= (height "column") (height :viewport))
+```
+
+- A term, not a fact: facts for rules are classes and not sizes, and rules in a tree read only the window. As a fact, a box's own size could change the rules it was decided by.
+- No loop. The pane reports to its container what it needs with the smallest viewport its constraints allow. The container gives it a size, and the content is laid out once in that. Nothing in the pane changes its viewport. The room for a scroll bar is the backend's.
+- In a direction that does not scroll the viewport is as large as `:self`. Its edges and centres are refused (`:attribute`); in `make-layout`, `constrained` and a box that does not scroll the term is refused (`:subject`). A child whose key is `:viewport` stays the child.
+- A required constraint that the viewport is too small for is infeasible, reported with `:viewport-height` or `:viewport-width`.
+- What fits in the viewport is not rounded out of it: no scroll of less than a pixel at any `:grid`.
+- A box without the term builds the problems of 0.5.0.
+
 ## Terminal backend rules (U6)
 
 `ui-backend-tui` ([cl-stack#1112](https://github.com/egao1980/cl-stack/issues/1112), repo `egao1980/ui-backend-tui`) is a `ui-backend` that draws the mounted tree in terminal cells. It uses tui-protocol's public interface only: the canvas, the messages, `run-tui`, the widgets of `tui-protocol/widgets`. It needs no native library, so its tests run on every OS with no console. [Relation to tui-protocol](#relation-to-tui-protocol) said a program is portable between the two "with a different view"; with this backend the ui view itself runs in a terminal.
