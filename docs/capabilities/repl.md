@@ -18,7 +18,7 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md). Subpro
 
 | System | Ver | What |
 |--------|-----|------|
-| [`repl-protocol`](https://github.com/egao1980/repl-protocol) | **0.17.0** | Core: types, generic functions, capabilities, `session-connection`. Depends on alexandria and bordeaux-threads only. |
+| [`repl-protocol`](https://github.com/egao1980/repl-protocol) | **0.17.1** | Core: types, generic functions, capabilities, `session-connection`. Depends on alexandria and bordeaux-threads only. |
 | `repl-protocol/swank-family` | (same repo) | Shared layer of the two Lisp backends: wire format, socket connection, image spawn. It was part of the core before 0.4.0. |
 | `repl-protocol/conformance` | (same repo) | `run-capability-conformance` for any runtime, `run-conformance` for Lisp images. |
 | [`repl-backend-swank`](https://github.com/egao1980/repl-backend-swank) | **0.4.0** | A Lisp image over SLIME Swank. |
@@ -73,7 +73,7 @@ New in 0.16.0 and 0.17.0 (Swank, Slynk):
 - **Results belong to their connection.** The image keeps the last `*kept-results*` of each one, and drops them when it closes.
 - **Large messages.** A request over the wire's 16 MB is refused before it is sent. A reply is cut in the image, with a note of how much is missing.
 - **Nothing left behind.** `repl-disconnect conn :kill t` ends the image and deletes its log (`connection-log-file`), also when a start fails half-way.
-- **Logs** through `log-protocol`: connect, close and its reason, each request at debug level. No source text or values.
+- **Logs** through `log-protocol`, at debug level: spawn, connect, close and its reason, each request. No source text or values.
 
 Also new in 0.10.0 (Swank, Slynk):
 
