@@ -2673,6 +2673,24 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 - `:optimal` and `:feasible` answers are bound. Any other status signals `optimize-no-values` (`optimize-no-values-solution`), with the restart `use-value`: another problem. `solve` still returns statuses as values.
 - The other keys (levels, violation, budget, seed and so on) stay with `make-problem` and `solve`.
 
+<a id="solve-range"></a>
+## How an answer moves: `solve-range` (0.13.0)
+
+**Built (2026-12-27)**, [optimize-protocol#40](https://github.com/egao1980/optimize-protocol/issues/40). First backend: optimize-backend-cassowary 0.2.0. First user: ui-layout 0.4.0, where the right-hand side is the width of a window.
+
+```lisp
+(solve-range problem id &key backend budget)
+;; => the solution of SOLVE, and NIL or
+;;    (:low L :high H :slopes ((VARIABLE . SLOPE) ...))
+```
+
+- ID names a constraint. With T added to its right-hand side, L < T < H, the same backend gives each variable its value plus T times its slope. This also holds where several answers are optimal: it is the answer this backend would give, not only one that is as good.
+- Both ends are excluded. NIL for an end means there is none.
+- NIL for the range means "not known": the backend has no ranges, the answer is not `:optimal`, the problem was solved by stages, or the problem sits exactly where the way to the answer changes.
+- An ID the problem does not have is an `optimize-syntax-error`.
+- **Backends.** `backend-solve-range` has a default method that knows no range, so every backend works as before. One with its own method declares the capability `:ranges`; the conformance suite solves its problems again inside every range it gives. A subclass that changes `backend-solve` must change this method too.
+- **On Cassowary.** Each row of the tableau carries how its constant moves with the right-hand side asked about, and every comparison of constants narrows the range in which the same pivots are made.
+
 ## With the rest of the logic family
 
 - **Rules with constraints inside** are their own protocol on top of this one and logic-protocol: [constraint-logic](constraint-logic.md) (decided 2026-12-24). It needs projection and entailment from here (OP7).

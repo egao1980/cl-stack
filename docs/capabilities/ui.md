@@ -4526,8 +4526,24 @@ Published 2026-12-26 ([ui-layout#7](https://github.com/egao1980/ui-layout/pull/7
 
 - An independent review found that a size rounded up to the grid could make a container infeasible at 125 percent. Fixed, test first.
 - Two limits stay, with their workarounds in the README: a form squeezes a measured label before its field, and a single tab strip gives way before its pane.
-- **Cost.** A new width solves every row again, also rows that cannot change: 50 rows of three leaves take 131 ms ([ui-layout#10](https://github.com/egao1980/ui-layout/issues/10)).
+- **Cost.** In 0.2 a new width solved every row again, also rows that cannot change: 50 rows of three leaves took 131 ms. Changed in 0.4.0, see below.
 - First consumer: `ui-backend-impeller/core`. Demo: [ui-impeller-widgets](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-widgets), the floor plan.
+
+### ui-layout 0.3.0 and 0.4.0
+
+**0.3.0** ([ui-layout#6](https://github.com/egao1980/ui-layout/issues/6)): the gallery programs `:workbench` and `:dialog` have the names of `ui-protocol/gallery`: `gallery-names`, `gallery-program`, `gallery-script`, `gallery-checks`, `gallery-agent-script`, in the package `ui-layout/gallery`. A host that plays ui-protocol's gallery plays these too, if it knows the step `(:view-fact NAME VALUE)`. The checks `:rectangles` and `:infeasible` speak about the solved layout; a host that does not see it leaves them out.
+
+**0.4.0** ([ui-layout#10](https://github.com/egao1980/ui-layout/issues/10)): most new widths need no solve. A layout tree keeps, beside each answer, how it moves with the width and in which range that holds; the solver tells it ([`solve-range`](optimize.md#solve-range)). Inside the range the numbers are those a solve gives. A change of anything else (constraints, content sizes, height) is solved as before, and so is a width at the end of a range or past it. The API is the same. A backend without `:ranges` solves every width.
+
+Medians in ms, before (every width solved, optimize-backend-cassowary 0.1.1) and after, in alternating passes (SBCL 2.6.11, Windows, a busy machine):
+
+| | before | 0.4.0 |
+|---|---|---|
+| 50 rows of three leaves, first layout | 139 | 53 |
+| another width | 129 | 0.49 |
+| another height | 49 | 11.7 |
+
+A text that gets another number of lines still changes content sizes, and that is solved. Demo: [`harness/ui-layout`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-layout), sections 8 and 9.
 
 ## Terminal backend rules (U6)
 
