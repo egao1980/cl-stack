@@ -3716,11 +3716,11 @@ The handle of an `Ihandle*` is not kept in an IUP attribute: the table is the on
 
 ### Carets, constraints and the wider vocabulary in IUP
 
-As built in `ui-backend-iup` 0.5.0 to 0.7.0. Everything here is a native IUP control; widgets drawn on a canvas are [ui-backend-iup#13](https://github.com/egao1980/ui-backend-iup/issues/13). The [README](https://github.com/egao1980/ui-backend-iup#mapping) has the whole table.
+As built in `ui-backend-iup` 0.5.0 to 0.7.1. Everything here is a native IUP control; widgets drawn on a canvas are [ui-backend-iup#13](https://github.com/egao1980/ui-backend-iup/issues/13). The [README](https://github.com/egao1980/ui-backend-iup#mapping) has the whole table.
 
 **Carets (0.5.0, [#18](https://github.com/egao1980/ui-backend-iup/issues/18)).** `:text-selection` for `text-input` and `textarea`, in Lisp characters on all three drivers. When the program changes the text the caret keeps its index. Which end of a selection the caret is at is known on Win32 for the focused field only, and never on Cocoa: there a selection counts as made forwards. One undo takes an agent's insert back in a `text-input` on Windows; the multiline control undoes less, and GTK 3 has no undo.
 
-**Constraints (0.6.0, [#6](https://github.com/egao1980/ui-backend-iup/issues/6)).** Load `ui-backend-iup/layout`; `ui-backend-iup` itself does not depend on ui-layout. A `constrained` node is a `backgroundbox` with a `cbox` in it, its children at whole pixels. The run gets the container's size and the children's natural sizes as view facts, and a resize solves again. A layout that cannot hold keeps the last rectangles and logs its report once.
+**Constraints (0.6.0, [#6](https://github.com/egao1980/ui-backend-iup/issues/6)).** Load `ui-backend-iup/layout`; `ui-backend-iup` itself does not depend on ui-layout. A `constrained` node is a `backgroundbox` with a `cbox` in it, its children at whole pixels. The run gets the container's size and the children's natural sizes as view facts, and a resize solves again (on macOS that fails with a memory fault: [ui-backend-iup#27](https://github.com/egao1980/ui-backend-iup/issues/27)). A layout that cannot hold keeps the last rectangles and logs its report once.
 
 **The wider vocabulary (0.7.0, [#5](https://github.com/egao1980/ui-backend-iup/issues/5)).** What the contract left open:
 
