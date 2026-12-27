@@ -2249,7 +2249,7 @@ A peer's bad message is never a condition on the UI thread. It is answered as da
   2. The run has ended: `refused ended`.
   3. `view` names a view this endpoint attached, the run has not given it up, and `run` is absent or is this endpoint's run id: a **return**. It is allowed only when the principal equals `(ui-view-principal run id)`, else `refused denied`. A view id of the run that this endpoint did not attach (a headless view, a backend's page) is `refused denied`. The old channel of the view, if any, is closed with no message; a view that was still connected is away first (`ui-view-away`), so a second channel takes a view over. Then `(ui-view-back run id :commit N)` with the hello's commit, or without it the commit the view acknowledged last. The view keeps its class, root and transport; the hello's are ignored.
   4. Else a **new view**: `ui-attach-view` with the hello's `view`, `class`, `root`, the principal and a new `wire-transport`. A hello whose `run` is another run's id is always a new view, with an id of the run's choosing when the run has the one it names. `ui-view-denied` is `refused denied`; an id the run gave up is `refused denied` with a text that says the id is not used again.
-  5. `welcome` is written before the frame that the attach or the return pushes. After that frame comes `restoration`, when the run holds a record for the id that is not empty. What the view noted while it was away reaches the run after that.
+  5. `welcome` is written before the frame that the attach or the return pushes. After that frame comes `restoration`, when the run holds a record for the id that is not empty. What the view says again of its facts and notes reaches the run after that (rule 6).
 - **Frames.** `transport-frame` never blocks: the frame is encoded and queued, and written in order. `from` is the commit of the last frame handed to this view. An `:end` frame is `frame end`, then `link detached` with reason `ended`, then the channel is closed.
 - **Link.** `transport-link :detached` (the program closed the view, the away timeout passed): `link detached` with reason `closed`, then the channel is closed. `:away` and `:connected` send nothing. A channel that reads `:eof` without a `bye`: `ui-view-away`. `bye`: `ui-detach-view`, and no `link` message follows it.
 - **Events.** `events` → `ui-deliver` with the keys each event has, then `results`, with `ui-explain`'s `:text` and `:current` on each refusal. The `results` message is written before any frame made after the delivery: a view has the result of event N no later than the first frame whose `seen` is N or more.
@@ -2273,7 +2273,7 @@ A peer's bad message is never a condition on the UI thread. It is answered as da
 | `(wire-view-rules view)` | the offline table, `((handle event rule) …)` |
 | `(wire-view-fire view key-path event &rest payload)` | the user acts on a node → a plist (rule 3) |
 | `(wire-view-outbox view)`, `(wire-view-results view &key clear)`, `(wire-view-resend view id)` | the events that wait for the link; the results taken, as plists; an event sent again under its id |
-| `(wire-view-note view key-path state)`, `(wire-view-restoration view)` | notes restoration state for a node (a plist; sent as `restoration`); the record the run sent last |
+| `(wire-view-note view key-path state)`, `(wire-view-restoration view)` | notes restoration state for a node (a plist; sent as `restoration`, and again on every return); the record the run sent last |
 | `(wire-view-set-fact view name value)` | sent as `facts` |
 | `(wire-view-close view)` | `bye`; link `:detached` |
 | `(wire-view-refusal view)` | the last `refused` message as a plist, or NIL |
@@ -2285,7 +2285,7 @@ The rules a view follows. Each is a line of the specification, with a test or a 
 3. **Fire.** Connected: the next id, the view's commit, sent at once → `(:id N :status :sent)`. When REPORTS names a prop for the event, the view's tree takes the first payload value for it. Away: the offline table decides for (handle, event): `queue` → the outbox, `(:id N :status :queued)`; `drop` → `(:status :dropped)`; `block` → `(:status :blocked)`; no row: queue. A connected view that finds its channel closed when it fires is away first. No node at the key path: `wire-error`, reason `:missing`. A detached view: `wire-error`, reason `:detached`.
 4. **Ops wait behind unacknowledged input** (O11). While an event that reported a prop of a node has no result, a value for that prop from a frame whose `seen` is below the event's id (a `set`, or the `create` of a tree frame) is recorded and not shown: `wire-view-tree` keeps the view's own value. A result `applied` drops what was recorded. A refusal shows it. A frame whose `seen` is at or above the id applies as usual.
 5. **Link.** `:eof` on the channel, or a send that fails: link `:away`; the tree stays. `wire-view-connect` with a new channel says `hello` with `view`, `commit` and `run`.
-6. **On return**, after `welcome` and its frame: `facts` (the last value per name) and `restoration` (the last state per key path) noted while away; then one `events` message with the events that were sent and have no result, under their ids, followed by the outbox in order with `queued` true.
+6. **On return**, after `welcome` and its frame: `facts` (the last value per name) and `restoration` (the last state per key path), of what the view reported while connected as well as while away, since what was sent on a link that broke may never have been read (the owner, 2026-12-27, [ui-wire#30](https://github.com/egao1980/ui-wire/issues/30)). A retracted fact is said with null. The run's copy of a note wins: a state it took from this view before is ignored, one that is new is taken unless another wrote the entry since, and where another did, the entry stays and the run sends its record again, as one more `restoration`. The view takes a second record on a channel for what its notes of those key paths are. So a note made while away is lost when its entry was also changed elsewhere. Then one `events` message with the events that were sent and have no result, under their ids, followed by the outbox in order with `queued` true.
 7. **A new run** (O17). A `welcome` with a run id other than the one the view had: handles and commits of the old run mean nothing. The view takes the tree. Each event without a result gets the local result `(:id N :status :refused :reason :gone)`. Each outbox event is addressed again by the key path its node had in the old tree: a node of the same class at that key path in the new tree gets the event under its new handle, with no commit; else the event gets the local result `:gone`. Nothing is dropped without a result.
 8. **Refusal.** `refused` signals `wire-refused` from `wire-view-pump`, with the restarts `continue` (the view stays `:detached`; `wire-view-refusal` has the message) and `use-value` (a new list of majors: the view says `hello` again at once when the channel is open).
 9. **Acks.** One `ack` after the messages a view handled together, when a frame was applied or a result taken. `commit` is the view's commit; `results` is the highest id N such that the view holds a result for every id up to N, 0 for none. Both keys are always written.
@@ -2373,7 +2373,7 @@ The scripts. Run end: `attach-tree`, `events-results`, `at-most-once`, `ack-wate
 | 20 | `authenticate` takes the hello and returns a principal, a name, `T` or NIL; the token is in `hello` only ([ui-backend-webview#1](https://github.com/egao1980/ui-backend-webview/issues/1)) | A token in the URL. A URL is logged and shared. Without `authenticate` the claim is trusted: stated, and right only off the network |
 | 21 | The offline rules are objects `{"handle", "event", "offline"}` | Triples. A later minor adds the target prop and a rate rule as keys |
 | 22 | Of [cl-stack#1132](https://github.com/egao1980/cl-stack/issues/1132) the wire takes restoration both ways and fact reports | The hand-off push. A record given to a view by a hand-off reaches the backend only (`backend-view-restoration`), not a transport: the view gets it at its next return |
-| 23 | On a return the run sends the record it held when the view came back; what the view noted while away arrives after | Merging first. The run's record is what the hand-off left; the view's own notes are newer and it has them |
+| 23 | On a return the run sends the record it held when the view came back; what the view says again of its notes arrives after. An entry that another wrote since the view spoke last stays, and the run says the record once more (0.12.0) | Merging first; the view's notes always win, as before 0.12.0. A repeated note may be older than a hand-off, and the wire says no times |
 | 24 | O11 is in: a value is held behind an event without a result, dropped when the event is applied, shown when it is refused | The draft's rule (shown when a frame with `seen` at or above the id arrives). After `applied` the view's value is the run's; showing the held one would put back an older value |
 | 25 | A view names the prop an event reports with `:reports` | Reading it from the offline table, which does not have it. A 1.0 view therefore never sends `saw` and does not coalesce queued value changes |
 | 26 | O17 is in: the run id in `welcome` and `hello`; a new run re-addresses the outbox by key path and class | Dropping the outbox. Every event gets a result, some of them local (`gone`) |
@@ -2679,7 +2679,7 @@ Answered by the owner on 2026-12-25: the names ("yes"); pub.dev ("not for pub.de
 
 What the others must add (filed; none is worked around):
 
-- **ui-wire:** [#3](https://github.com/egao1980/ui-wire/issues/3), the WebSocket channel and listener. [#4](https://github.com/egao1980/ui-wire/issues/4): class ancestry in a frame, `source` on an event, how an asset name reaches a view, value vectors and gallery sessions as suite data, which of `null` and `false` an end writes. Built in ui-wire 0.8.0 and 0.9.0 ([wire 1.2](#ui-wire-070-to-0110-the-view-end-pairs-the-suite-as-data-wire-12-returns)).
+- **ui-wire:** [#3](https://github.com/egao1980/ui-wire/issues/3), the WebSocket channel and listener. [#4](https://github.com/egao1980/ui-wire/issues/4): class ancestry in a frame, `source` on an event, how an asset name reaches a view, value vectors and gallery sessions as suite data, which of `null` and `false` an end writes. Built in ui-wire 0.8.0 and 0.9.0 ([wire 1.2](#ui-wire-070-to-0120-the-view-end-pairs-the-suite-as-data-wire-12-returns)).
 - **ui-protocol:** [#49](https://github.com/egao1980/ui-protocol/issues/49): the vocabulary as data, commands that address a view (`focus` first), rectangles per view, a `window` on a device with one surface. [#40](https://github.com/egao1980/ui-protocol/issues/40) already has the reported prop and the rate rule per handler (the catalog stands in for `:reports` until then) and view services.
 - **ui-layout:** [#4](https://github.com/egao1980/ui-layout/issues/4), a session per view and rectangles that reach it.
 
@@ -3126,7 +3126,7 @@ No report repeats what the function was handed: not a token, not a code, not a p
 
 **Not in this slice, and what to file.**
 
-- The view end: `wire-view` pairs since 0.7.0, with `view/` scripts for it ([below](#ui-wire-070-to-0110-the-view-end-pairs-the-suite-as-data-wire-12-returns)). The Dart `ui_wire` and the shells are the next slice. `run/` scripts for 1.1 need a `credentials` member in the harness's `setup`: not built.
+- The view end: `wire-view` pairs since 0.7.0, with `view/` scripts for it ([below](#ui-wire-070-to-0120-the-view-end-pairs-the-suite-as-data-wire-12-returns)). The Dart `ui_wire` and the shells are the next slice. `run/` scripts for 1.1 need a `credentials` member in the harness's `setup`: not built.
 - Saving a store, renewing a credential, an audit of refused hellos, limits on the rate of hellos.
 - **secrets-protocol:** `constant-time-equal` given strings signals a bare `type-error` from `replace` rather than a checked argument (the docstring says octet vectors). Not needed here; worth a `check-type`.
 - **cl-stack#1194** (a seeded or secure random API): the secure one exists (`secrets-protocol:random-bytes`), and a test seam exists (a `secrets-backend` subclass with `backend-random-bytes`, bound in `*secrets-backend*`). A seeded generator was not needed.
@@ -3171,7 +3171,7 @@ Two expectations of 0.2.0's tests change with the wire's version, and nothing el
 
 **Proved before sealing** (2026-12-25, a throwaway prototype loaded into one image, never in `src/`): with it all 180 tests of `ui-wire/tests` and all 122 of `ui-wire/ws/tests` pass; without it the 50 new tests and the 2 changed ones fail. Twenty wrong prototypes were each caught by at least one test (a reusable code, code and token expiry ignored, the revoked flag ignored, tries not counted, the token kept, a token accepted for a URL, 1.1 members to a 1.0 end, a refusal that tells an old code from a wrong one, a private random source, a digest outside crypto-protocol, the program's rules ignored, sessions not ended, a credential left behind, a function rescuing a dead credential, a report or a refusal that repeats a secret). Not detectable through the public interface, and so not tested: that the comparison is `constant-time-equal` and has no early exit, and a token kept where neither a slot nor a printed form shows it.
 
-### ui-wire 0.7.0 to 0.11.0: the view end pairs, the suite as data, wire 1.2, returns
+### ui-wire 0.7.0 to 0.12.0: the view end pairs, the suite as data, wire 1.2, returns
 
 As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14), [ui-wire#4](https://github.com/egao1980/ui-wire/issues/4)). The details are in the [README](https://github.com/egao1980/ui-wire#readme).
 
@@ -3206,11 +3206,20 @@ As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14
 
 - A view that comes back without a `commit` is counted from the commit it acknowledged last, and gets the tree when it acknowledged none. The last frame the run sent says nothing about what the view read.
 - An ops frame has `rules` also when the view's commit is older than the table.
-- Facts and notes noted while away are kept for the next return when the channel does not take them. What was sent on a link that then broke is still lost: [#30](https://github.com/egao1980/ui-wire/issues/30), open.
+- Facts and notes noted while away are kept for the next return when the channel does not take them. What was sent on a link that then broke was still lost until 0.12.0.
 - `(wire-endpoint-assets endpoint)` → `((name . url) …)`, what the endpoint tells its views.
 - `gallery/*.json` has `workbench` and `dialog` of ui-layout too. Only `ui-wire/sessions` and the tests depend on ui-layout.
 - Scripts: `run/return-unread` is new, `run/break-return` has one more `ack`. A run end that copied the old rule fails the first.
 - Tests: 284 in `ui-wire/tests`, 175 in `ui-wire/ws/tests` (one skipped on Windows).
+
+**0.12.0, facts and notes again** (2026-12-27; [#30](https://github.com/egao1980/ui-wire/issues/30)). Rule 6 as it reads now. No new message and no new key; an end of any minor gets the texts it got, but for a repeated `facts` or `restoration`.
+
+- The run tells by what it took from a view last, per key path, not by a time. Until the first `ack` on a channel a note may be a repetition; after it a note is news and is taken. A run that started again with a saved record keeps the saved entries and takes the others.
+- **What is lost:** a note made while a view was away, or never read, for an entry that was also changed elsewhere. A node that got another key path meanwhile counts as changed elsewhere.
+- `make-wire-view` keeps 1024 facts and 1024 notes (`:max-facts`, `:max-notes`, `NIL` for any number). Beyond that the one reported longest ago is not said again.
+- `make-wire-endpoint` takes `:max-facts` (1024) and `:max-fact-size` (4096 characters of name and value), so that one view cannot hold up the run ([#34](https://github.com/egao1980/ui-wire/issues/34)). A fact beyond them is answered `error malformed`, once for the message; one the view has may still change or go. On a return a fact the run took before costs it nothing.
+- Scripts: `view/return-report` is new; no other changed. A view end that says only what it noted while away fails it.
+- Tests: 300 in `ui-wire/tests`, 176 in `ui-wire/ws/tests` (one skipped on Windows).
 
 Not built: scripts of 1.1 for a **run** end (the `setup` needs a `credentials` member); assets declared after the endpoint is made; `data:` URLs.
 
@@ -5224,7 +5233,7 @@ Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.26.0 and in headless Chrome
 
 - The view's half and the message are not built: [ui-wire#33](https://github.com/egao1980/ui-wire/issues/33) waits for the owner's choice of A, B or C, [ui-flutter#34](https://github.com/egao1980/ui-flutter/issues/34) for that. The tests and the demo go over `wire-view` with a second channel in place of the message.
 - **Measured** over TCP on one machine, JSON lines, both ends in Lisp and both polling, from the new width to its rectangles at the view: 0.29 ms with 2 children (95th percentile 0.36), 1.5 ms with 30 (1.7). The answer for 2 children is 34 characters. A network adds its round trip, once for the widths and once more for a height that follows a width. Not measured: a WebSocket, a browser, Flutter.
-- **A flood still harms the run**, not the other views' layouts: 2000 new facts take two seconds of the UI thread ([ui-protocol#124](https://github.com/egao1980/ui-protocol/issues/124)), and nothing limits them ([ui-wire#34](https://github.com/egao1980/ui-wire/issues/34)).
+- **A flood still harms the run**, not the other views' layouts: 2000 new facts take two seconds of the UI thread ([ui-protocol#124](https://github.com/egao1980/ui-protocol/issues/124)). ui-wire 0.12.0 takes 1024 from a view.
 - The constraints of a secret container: [ui-protocol#125](https://github.com/egao1980/ui-protocol/issues/125).
 
 Demo with a film: cl-stack-demos `harness/ui-layout`, section 11.
