@@ -63,6 +63,12 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md).
 ;; xterm-256color.
 (defmacro with-pty ((var command &rest keys) &body body))
 
+;; 0.2.0: the terminal first, its child later. The name is known before the child
+;; exists, so a sandbox can be built for exactly this terminal.
+(defun open-pty (&key (cols 80) (rows 24) (backend *pty-backend*)))   ; → pty, no child
+(defun pty-start (pty command &key directory environment (inherit-environment t)))
+(defgeneric pty-terminal-name (pty))           ; "/dev/ttys012" | NIL (Windows)
+
 (defgeneric pty-read (pty &key timeout max))   ; → octets (empty on timeout) | NIL at EOF
 (defgeneric pty-write (pty octets &key start end))
 (defgeneric pty-resize (pty cols rows))
@@ -82,6 +88,7 @@ pty-error (error)                     ; slot: pty
 ├── pty-spawn-error                   ; slots: command, errno / win32 code, message
 │                                     ; restart use-value (another command)
 ├── pty-closed-error
+├── pty-not-started-error             ; read, write, resize, signal, wait before pty-start (0.2.0)
 └── pty-io-error                      ; slots: errno, operation
 pty-native-unavailable (pty-error)    ; overlay missing at ASDF load
 ```

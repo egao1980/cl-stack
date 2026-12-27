@@ -174,7 +174,7 @@ Notes on reading it:
 | slynk | The same for Slynk, plus the `slynk/mrepl` contrib for channels. Each channel has its own thread, package and `#v` history. |
 | python | One helper file, `python/repl_server.py`, standard library only. Lisp and the helper talk over a loopback TCP socket, one JSON object per line. A token guards the socket. `repl-connect :port :token` attaches to a helper you started. |
 | shell | One shell process stays alive. Each evaluation's code is written to a file in a private temp directory and sourced at the top level. User output goes to per-call files, and the shell's own stdout carries only the helper's "done" lines. `repl-connect` is refused: a session is always spawned. |
-| cdp | The Chrome DevTools Protocol over a websocket. `repl-spawn` starts Node.js with `--inspect`. `repl-connect :url` attaches to any CDP endpoint: a `node --inspect` process or a browser page. |
+| cdp | The Chrome DevTools Protocol over a websocket. `repl-spawn` starts Node.js with `--inspect`. `repl-connect :url` attaches to any CDP endpoint: a `node --inspect` process or a browser page. `:port` (0.3.0, with `:host`, default `127.0.0.1`) asks `/json/list` for the target; it needs an http-protocol backend. |
 | powershell | One helper file, `powershell/repl-server.ps1`, no modules. Loopback TCP, one JSON object per line, a token in the first message. User code runs in its own runspace inside the helper. |
 
 Runtime-specific behaviour (values, output, what stops, limits) is in each backend's README.
