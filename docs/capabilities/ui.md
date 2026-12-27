@@ -402,7 +402,7 @@ The two loop shapes:
 | Backend / mode | UI thread |
 |----------------|-----------|
 | headless | the caller's thread; `ui-step` drives it synchronously |
-| webview `:in-process`, IUP | macOS: the initial thread, always (AppKit aborts otherwise: spike 5.3). Windows and Linux: the thread that calls `run-ui`, fixed for the run |
+| webview `:in-process`, IUP | macOS: the initial thread, always (AppKit aborts otherwise: spike 5.3). Windows and Linux: the thread that calls `run-ui`, fixed for the run. Webview on Linux: the same thread for every `:in-process` run of the process, or `make-webview` signals `webview-wrong-thread` (WebKitGTK aborts otherwise); `:helper` has no such limit |
 | webview `:helper`, `:browser` | a Lisp thread the run owns; no constraint on thread 0 |
 
 **Off-thread work.** `(ui-call function &key run wait)` is safe from any thread. It runs FUNCTION on the UI thread through `backend-call`, which is `webview_dispatch`, `IupPostMessage` or a queue on the headless backend. It is the UI-thread analogue of event-protocol's `wake-call` ([§3.1](../research/native-ui.md#31-threading-macos-main-thread-vs-event-protocol)). `ui-send` is `ui-call` around the queue.

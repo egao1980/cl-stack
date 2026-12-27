@@ -97,7 +97,7 @@ Package `cl-stack-webview`. Dependencies: `cffi`, `bordeaux-threads`, `float-fea
 
 Rules:
 
-1. **The UI thread** is the thread that called `make-webview`. `webview-run`, `-set-title`, `-set-size`, `-navigate`, `-capture` and `-destroy` on another thread signal `webview-wrong-thread`. On macOS the UI thread must be the initial thread (ui.md, "Threading and the loop"); the binding does not hop for the caller.
+1. **The UI thread** is the thread that called `make-webview`. `webview-run`, `-set-title`, `-set-size`, `-navigate`, `-capture` and `-destroy` on another thread signal `webview-wrong-thread`. On macOS the UI thread must be the initial thread (ui.md, "Threading and the loop"); the binding does not hop for the caller. **On Linux (0.12.0.3) one thread makes every webview of the process:** WebKitGTK belongs to the thread that first used it for the life of the process, and aborts the process elsewhere, also after the first window or its thread is gone. The first `make-webview` that finds a display claims its thread; on another thread `make-webview` signals `webview-wrong-thread` with operation `:create` and webview NIL, before any call of GTK or WebKit. Windows one after the other on that thread work.
 2. **Dispatch order.** Thunks dispatched from one thread run in the order they were dispatched, each once, on the UI thread, inside `webview-run`. Thunks still queued at `webview-destroy` are dropped.
 3. **No thunk runs inside `webview-capture`.** A capture runs the toolkit loop while it waits. Thunks that come up meanwhile are held back and run after the capture has returned, order kept. So a backend's `ui-run-step` is never re-entered by a capture.
 4. **Errors in thunks.** A thunk runs inside a `continue` restart ("return from the dispatched thunk"). A handler bound around `webview-run` sees the condition, since thunks run in its dynamic extent. A thunk must not unwind out of `webview-run` any other way: the frames between are C++.
@@ -123,7 +123,7 @@ All are `webview-error` (an `error`).
 | `webview-library-missing` | `webview-error-platform`, `webview-error-library` (file name), `webview-error-searched` (pathnames) | load, `load-natives`, `helper-executable` | `use-value` (a pathname to load), `continue` (go on without it; returns NIL). `helper-executable` offers none |
 | `webview-runtime-missing` | `webview-error-platform`, `webview-error-runtime`, `webview-error-directory` | load, `check-runtime`, `runtime-version`, `make-webview` | `use-value` (another runtime directory; NIL is the installed runtime; the call is retried); `check-runtime` and load also `continue` (NIL) |
 | `webview-call-error` | `webview-error-operation` (a keyword), `webview-error-code` (the `CLSW_ERROR_` integer), `webview-error-message` | any native call that fails; a capture that times out or is cancelled by termination | none |
-| `webview-wrong-thread` | `webview-error-operation`, `webview-error-webview` | the UI-thread-only operations | none |
+| `webview-wrong-thread` | `webview-error-operation`, `webview-error-webview` (NIL for `:create`) | the UI-thread-only operations; on Linux `make-webview` on another thread than the first one | none |
 | `webview-destroyed` | `webview-error-operation`, `webview-error-webview` | operations on a destroyed webview | none |
 | `webview-unsupported` | `webview-error-operation`, `webview-error-platform` | `webview-capture` where `:capture` is not a feature | none |
 
@@ -181,7 +181,7 @@ End of file on standard input closes the window and ends the helper with code 0.
 
 ## Tests
 
-Rove, `cl-repo test --system cl-stack-webview`. 22 tests in four files.
+Rove, `cl-repo test --system cl-stack-webview`. 32 tests in five files (0.12.0.3).
 
 | File | Tests | Needs a window |
 |------|-------|----------------|
@@ -200,8 +200,8 @@ Rove, `cl-repo test --system cl-stack-webview`. 22 tests in four files.
 |---|---|---|---|
 | Engine | WebView2 | WebKitGTK 4.1 (GTK 3) | WKWebView |
 | Library, helper, load, versions, conditions | in U1, verified by the verdict on the Windows workstation | in U1: `build-webview.sh`, CI build and the tests without a window | in U1: the same |
-| Window tests | in U1 (the verdict sets the opt-in variable) | in CI under Xvfb, opt-in; not part of the Windows verdict | follow-up: they need the initial thread, which the test runner does not have |
-| `webview-capture` | in U1 | follow-up issue (`webkit_web_view_get_snapshot`); until then `:capture` is not a feature and the call signals `webview-unsupported` | follow-up issue (`takeSnapshotWithConfiguration:`); the same |
+| Window tests | in U1 (the verdict sets the opt-in variable) | opt-in; run by hand under Xvfb on amd64, not in CI yet | follow-up: they need the initial thread, which the test runner does not have |
+| `webview-capture` | in U1 | since 0.12.0.3 (`webkit_web_view_get_snapshot`); the time limit also holds when the page never paints | follow-up issue (`takeSnapshotWithConfiguration:`); until then `:capture` is not a feature and the call signals `webview-unsupported` |
 | Missing-runtime tests | in U1 | skipped: the engine is a link-time dependency | skipped: the engine is part of the OS |
 | Overlay published | in U1 | in U1 if the CI build is green; else a follow-up issue, named in the PR | the same; darwin amd64 is a follow-up |
 
@@ -225,6 +225,6 @@ A platform that cannot be finished in U1 is filed as an issue on the repo and ra
 
 ## Follow-ups (file when U1 lands)
 
-- Capture on Linux and macOS; window tests on macOS (initial thread); darwin amd64 overlay.
+- Capture on macOS; window tests on macOS (initial thread); darwin amd64 overlay.
 - The user data folder: webview 0.12.0 puts WebView2's profile in `%APPDATA%\<exe name>`, shared by every run of the same executable. A per-run or caller-given folder (`WEBVIEW2_USER_DATA_FOLDER`, or an environment option in the shim) should be decided with the backend's token-gate cookie in mind.
 - A notification when the page has loaded, if the backend's probes need one (they talk HTTP, so probably not).
