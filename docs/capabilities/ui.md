@@ -5759,7 +5759,7 @@ Each slice is a queue item of its own with its contract tests written first (tea
 | **UI3** (built, [as built](#ui3-as-built-ui-backend-impeller-010)) | `ui-backend-impeller` 0.1.0: the 0.9.0 vocabulary as drawn widgets, geometry from ui-layout ([ui-layout#5](https://github.com/egao1980/ui-layout/issues/5)), the rule set, focus, pointer and keys, menus, dialogs and alerts drawn in the window, scrolling, the theme, HiDPI, the clipboard, cursors, capture. Text fields show and select but edit only by whole-value `:change` until UI4 | In the core, with no native library: `backend-supports-p` is true for every class of the mapping table and false otherwise, and each unsupported class signals `ui-unsupported-node`; exact rectangles; golden draw lists per widget and state (normal, hover, pressed, focused, disabled, busy); every default key and pointer message; modality; each `ui-act` action; the gallery probes against headless for `(gallery-names :all t)`, `:vocabulary` and `:selection`, printed as N of M. With a window: each gallery program drawn and captured, the capture not blank and of the window's size in physical pixels; `ui-act`, `ui-tree` and `ui-send` from a second thread into a run blocked in the loop; the three ways out of the loop. Demo |
 | **UI4** (built but for a person's check, [as built](#ui4-as-built-ui-backend-impeller-020)) | Text input: editing in `text-input`, `textarea`, `number-input`, `combobox` and the file chooser's path: caret, selection by keys and pointer, movement by cluster, word and line, the clipboard, undo, bidirectional text, the IME with the composition drawn inline and the candidate window placed at the caret | The editing model in the core as scripts (keys in; value, caret, selection and events out), with the fixed measurer and with real paragraphs; caret and selection rectangles for mixed-direction text; composition: SDL text-editing events injected into the loop give the composition state, a commit gives one `:change`, a cancel gives none, and the text-input area reported to SDL is the caret's rectangle; controlled inputs keep the caret across the model's echo. A person's check with a real input method, recorded |
 | **UI5** (built, checked with Narrator, [as built](#ui5-as-built-cl-stack-accesskit-02400-ui-backend-impeller-030)) | Accessibility: `cl-stack-accesskit` 0.24.0.0 and the bridge | In the core: the accessibility tree of each gallery program as data, golden; every role of the protocol mapped to an AccessKit role, none left out; updates carry only what changed. On Windows: a UI Automation client in a second process reads the window's tree (names, roles, values, bounds), invokes a button and sets a field, and the program receives `:click` and `:change`; focus follows. A person's check with NVDA and Narrator, recorded. macOS and Linux adapters are declared and checked in UI6 |
-| **UI6** | The gallery and conformance runs on Windows, then macOS (Metal, the initial thread) and Linux (EGL, X11 and Wayland): overlays for the other pairs, the probes on each, the `constrained` container, several windows, the tray, drag and drop, `drawing-view` | The UI3 to UI5 suites on each platform, each reported as run or not run; the gallery tool windows of slice UT shown on this backend; frame times for the 3002-node tree; the demos captured on the published versions |
+| **UI6** (built, [as built](#ui6-as-built-ui-backend-impeller-040)) | The gallery and conformance runs on Windows, then macOS (Metal, the initial thread) and Linux (EGL, X11 and Wayland): overlays for the other pairs, the probes on each, the `constrained` container, several windows, the tray, drag and drop, `drawing-view` | The UI3 to UI5 suites on each platform, each reported as run or not run; the gallery tool windows of slice UT shown on this backend; frame times for the 3002-node tree; the demos captured on the published versions |
 | **UIR** | `ui-backend-rendered`: the native-free core moved out of `ui-backend-impeller` into its own repository, with the interface a host implements ([cl-stack#1214](https://github.com/egao1980/cl-stack/issues/1214)). After UI3; its place among UI4 to UI6 is the queue's | The core's suite passes there with no native library on the load path; no symbol of `cl-stack-impeller`, `cl-stack-sdl3` or cffi is reachable from its dependencies; `ui-backend-impeller`'s suite and captures are unchanged; a second host (an SVG renderer with the fixed measurer) draws one gallery program |
 
 ### What each slice needs from the protocols
@@ -7556,7 +7556,7 @@ One label sent 60 times: 16.5 ms each, 16.3 without a client, so 60 frames a sec
 - A client cannot extend a selection of rows, activate a row, type a date or walk through a label by character. After a table is sorted the row nodes stay and the texts move.
 - A window that is not in front has no focused element for a client, and a client that has gone is not noticed.
 - What AccessKit 0.24.0 does not pass on to UI Automation, though the tree has it: rows as a selection or a grid, an invalid field, a heading's level, what is out of view, the chosen radio button as the group's selection ([ui-backend-impeller#16](https://github.com/egao1980/ui-backend-impeller/issues/16)). A row that can be chosen is therefore a toggle for a client.
-- A tree's item is counted among all open rows, "2 of 4" where a person expects "1 of 2" ([#15](https://github.com/egao1980/ui-backend-impeller/issues/15)).
+- A tree's item is counted among all open rows, "2 of 4" where a person expects "1 of 2" ([#15](https://github.com/egao1980/ui-backend-impeller/issues/15)). Repaired in 0.4.0.
 - Many texts whose widths all change make a commit slow, with a client or without ([#12](https://github.com/egao1980/ui-backend-impeller/issues/12)).
 
 **The demo** is [`ui-impeller-a11y`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-a11y): a client in a second process reads and works a library's front desk, with a video, and a check for a person with Narrator.
@@ -7577,6 +7577,357 @@ It must not assume:
 
 - that the tree function is called on the window's thread and requests on another: that is what Windows does. The moments at which "nothing yet" is answered were found there too;
 - that the tests with a client carry over: the client and the private desktop are Windows'. What runs anywhere is the core's suite; `access-elsewhere-test`, the window without an adapter, has not been run.
+
+### UI6 contract (tray, several windows, drops, drawings, platforms)
+
+For [cl-stack#1241](https://github.com/egao1980/cl-stack/issues/1241), `ui-backend-impeller` 0.4.0. It adds to the UI3, UI4 and UI5 contracts and changes nothing of them that is not named under [What changes in sealed tests](#what-changes-in-sealed-tests). The core is `ui-backend-impeller/core` (package `ui-backend-rendered`), without native code and without a platform's name in its interface but `:apple`, which is there since UI4. The window is `ui-backend-impeller`.
+
+Where this text and a sealed test differ, the test is the contract.
+
+It needs ui-protocol 0.23.0 (drawings 0.22.0, row keys 0.21.0, the source of a drop and dropped texts 0.23.0) and ui-layout 0.4.0.
+
+#### What is added, in one table
+
+| Export | Where | What |
+|--------|-------|------|
+| `(rendered-windows run)` | core | key paths of the visible window nodes, in the order of the tree |
+| `(call-with-rendered-window run key-path function)`, `(with-rendered-window (run key-path) body)` | core | inside, everything that reads the run or gives it input means that window |
+| `(host-activate-window host key-path)` | core, generic | the person asked for this window with F6 |
+| `(rendered-trays run)` | core | the trays as data |
+| `(host-trays-changed host)` | core, generic | the data are other than before |
+| `:windows`, `:tray` in `host-capabilities` | core | the host shows every window; the host shows trays |
+| `(:tray :key-path PATH)` | event | a tray or an entry of its menu was chosen |
+| `(:drop-files :x :y :paths)`, `(:drop-text :x :y :text)` | event | a person dropped files or a text |
+| `ui:tray`, `ui:drawing-view`, `ui-layout:constrained` | core | accepted |
+| `make-impeller-backend :windows` | window | `:one` (default) or `:all` |
+| `(impeller-window backend &optional key-path)` | window | the window of that node; without a path the active one |
+| `(impeller-trays backend)` | window | the native trays, for tests and agents |
+| `:trays`, `:targets` in `impeller-backend-resources` | window | how many are alive |
+
+#### Trays
+
+**The core.** `ui:tray` is always accepted. It is no part of a window: not in a picture, not in the focus order, not hit, not in an accessibility tree. It is in the snapshot, and an agent works it with `ui-act`. A menu item's shortcut works as one in a menu bar.
+
+`rendered-trays` answers fresh data with every key each time:
+
+```lisp
+((:key-path ("tray") :tooltip "Tip" :icon "app" :enabled t :clickable t
+  :entries ((:key-path ("tray" "m" "q") :kind :button :label "Quit" :enabled t :checked nil :entries nil)
+            …)))
+```
+
+- `:kind` is `:button`, `:checkbox`, `:submenu` or `:separator`. An item of the kind `:check` or `:radio` is a `:checkbox`: no system's tray has a radio item.
+- What is not visible is left out. What is in something disabled is disabled. A separator is not enabled and has no label.
+- `:clickable` says that the tray has an `:on-click`. `:icon` is the program's name of an asset.
+- A label or tooltip that is a secret is eight bullets, as in every other place.
+
+`(:tray :key-path PATH)` sends `:click` of the tray, or of the item, and answers it as every input does. Nothing happens for a submenu, a separator, a disabled or hidden entry, a path that has gone and a path that is in no tray: the system may be slower than the program. A dialog of a window does not block a tray. The core never changes `:checked` itself.
+
+`host-trays-changed` is called after a commit, once, when `rendered-trays` is not `equal` to what it was, the first time when there is a tray. Only a host with `:tray` is called. `backend-capabilities` says `:tray` as the host does.
+
+A host without `:tray` shows nothing, and the program runs as with one.
+
+**The window.** The trays are SDL's (`cl-stack-sdl3` 3.4.22.4).
+
+- A backend with `:visible nil` makes no tray, says so in `impeller-trays` (`()`) and in the count, and shows nothing on a person's desktop.
+- **The icon.** The function `:images` maps the name to a source, as for `ui:image`. An `image-protocol` image is given as RGBA; another source is drawn once at 32 by 32 pixels into a texture and read back. With no function, no name or no image: a filled square of the theme's `:accent`. A tray needs an icon.
+- **A click on the icon.** SDL tells of none. A tray with `:on-click` gets a first entry with the tooltip as its label (the title of the first window when there is none) and a separator after it. Without a handler there is no such entry.
+- **Changes.** The tray stays, so the icon does not blink. Tooltip, icon, label, enabled and checked are set in place. When the kinds, the key paths or their order differ, the menu is built anew.
+- **A checkbox** is turned by the system before the program hears of it. After the batch that follows, every checkbox gets the program's value again.
+- An entry's function runs inside SDL's poll. It puts `(:tray …)` into the queue of the turn and does nothing else: the menu must not change while its callback runs.
+- The hint `SDL_QUIT_ON_LAST_WINDOW_CLOSE` is `0`: when the last tray goes SDL would end the program.
+- `create-tray` can fail: Linux without GTK or an app indicator library. This is one plain `warning` a session, `:tray` of the capabilities is false from then on, and the program goes on.
+- On macOS `create-tray` brings the program to the front. This is a limit of SDL.
+
+#### Several windows at a time
+
+**What the protocol wants.** `ui-view` answers a list of roots, and each window node is one. `:multiple-windows` of the capabilities is true today, and it is only half true: one window shows, and F6 goes to the next.
+
+**The smallest design.** A host that shows one window keeps today's behaviour, to the letter. A host with `:windows` gets a stage for each visible window node: picture, damage, layout, focus, hover, press, scroll offsets, what is open, text input, composition, width, height and scale. What belongs to the run stays there once: the tree of nodes, the rules, timers, clock, counts, trays, the appearance and the theme.
+
+The interface says *which* window in one place, and no function gets a new argument:
+
+```lisp
+(with-rendered-window (run '("two"))
+  (rendered-input run event)
+  (rendered-draw-list run))
+```
+
+1. Inside, every `rendered-` function of a run means that window, `rendered-input` too. It can be nested and left in any way. It answers the values of its body.
+2. A window that is not shown: the body is not run, the value is `NIL`. An event of a window that has just gone is no error. With a host that shows one window this is so for every other window.
+3. Outside, the **active** window is meant: the last that got `(:window-focus :focused t)`; at first, and when the active one has gone, the first visible one. A window that loses the focus stays the active one until another gets it.
+4. When the core calls the host about a window (`host-request-redraw`, `host-set-cursor`, `host-place-input-method`, `host-set-text-input`, `host-cancel-composition`, `host-accessibility-changed`), it is inside that window: `(rendered-window run)` says which.
+5. **The measure of what is right:** a window among others has the picture, the answers, the focus, the offsets and the accessibility tree that it has in a backend that shows only that window. The tests compare the two.
+6. F6 and Shift+F6 ask the host with `host-activate-window`, for the next window round the end, and change nothing themselves. With one window nothing is asked. A focus given by the program or an agent goes to its node inside its window and raises nothing: a program does not take a person's attention.
+7. A dialog is over its own window only. `:close`, `:resize`, `:scale` and `:window-focus` are one window's; `:appearance` and `:theme` hold for all, whichever window they come through.
+8. A window starts with the width, height and scale the backend was made with, or its own.
+9. A commit does no layout and no pictures for a window it did not touch. `rendered-counts` and `rendered-next-timer` are of the whole run.
+10. Accessibility: a tree, a token and updates for each window. Node ids are unique in a window, not in the run: each window has its adapter.
+11. `rendered-snapshot` is always the whole tree.
+
+*Why not a second run or a second backend for each window:* they share one model and one tree. *Why not a window argument:* thirty functions would get it, and the host's methods too.
+
+**Is it too large for the slice?** No. A throwaway prototype in a live image, a stage for each window over the unchanged code, passed all fifteen cases of `ui6-windows-test`. It was about ninety lines. The true work is to split the class `stage`, and to let the loops over all natives go over one window's.
+
+**The window.** With `:windows :all`:
+
+- one SDL window, one target and one accessibility adapter for each visible window node; one Impeller context, renderer, measurer, set of cursors and event watch for the session. On OpenGL ES there is one GL context, made current with the window that is drawn. What draws must outlive the window it was made with: the first window can go first.
+- Windows are made and freed after a commit, in the order of the tree, and shown after their first frame.
+- An event goes to the window of its `:window-id`; one for a window that has gone is dropped. `:quit` and the system's theme have no window.
+- One turn draws every window that owes a frame. Only the last swap of a turn waits for the display, so that three windows do not take three refreshes.
+- `:frames` counts the frames of all windows.
+- `host-activate-window` raises a window that is shown. It does nothing to a hidden one.
+- Each window has its own `watch-event`, for a live resize.
+- The end of the last window: as today, with no `:on-close` the close of the only window ends the run.
+- On macOS SDL's quit (Command+Q, the menu, logout) is a close request to every window. With no window, or with no window that has an `:on-close`, it ends the run. Elsewhere it is ignored: there it only follows the last window's close.
+
+`:one` is the default, because sealed tests of the window hold today's behaviour. See the decisions.
+
+#### What is dropped from the desktop
+
+Drag and drop inside a window is there since UI3. New is that the program's rules see where a drop comes from:
+
+- **The source.** Around the dispatch of `:drop`, `ui:*ui-drop-source*` is the handle of the node that is dragged. For a row of a list or a tree it is the row's own node, not the list. For what comes from the desktop it is `:outside`.
+- A rule of the program about `(:drop EVENT SOURCE POSITION)` allows or refuses the drop. A refused drop is no event and the program hears nothing. **Without the source a program with such a rule gets no drop at all**, so this is a repair and not only an addition.
+- A source that has gone while it was dragged: the drag ends and nothing is dropped, with and without such a rule.
+- Files on a window are not judged by these rules.
+- *Not seen by any test:* that `:outside` is bound for files. The protocol does not judge them, and nothing public shows the difference.
+
+What comes from the desktop:
+- **Files.** One drop is one `(:drop-files :x :y :paths LIST)` and one `:drop` of the window node, with the list. The place is told to the core and not to the program: `:on-drop` of a window has none. No focus moves. Nothing is sent without a handler, for an empty list, and while a dialog is over the window.
+- **Text.** `(:drop-text :x :y :text STRING)` on an editable text field is a click there and one text typed: it goes in at the character under the pointer, a selection is let go, it is one undo, and the program gets one `:change`.
+- **Text for the window.** Anywhere else, also on a read-only or disabled field and on a button, the text is `:drop-text` of the window node, as it is, when the window has `:on-drop-text`. No focus moves and nothing under it is pressed. A text that went into a field is not told again. Without the handler, under a dialog and for an empty text nothing happens. With several windows it is the window it was dropped on.
+- A text for the window of more than `ui:+ui-dropped-text-limit+` characters is refused whole, by the protocol, with its `ui:ui-backend-warning`. The backend passes it on and says nothing itself.
+- A dropped text is another program's. It is in no log, no condition, no explanation (`rendered-explain`), no snapshot and no tree.
+- A malformed event is a `type-error` that tells no path and no text.
+- **The window** collects SDL's events from `:drop-begin` to `:drop-complete` and gives the core one event for each kind. A `:drop-complete` that never comes: the next `:drop-begin` starts anew.
+- **Dragging out** to the desktop: SDL 3 has no function for it. Not in this slice.
+
+#### `drawing-view`
+
+A node whose draw list the program gives.
+
+The props and handlers are ui-protocol's since 0.22.0: `:draw-list :draw-version :width :height :pointer-rate :on-pointer :on-key`.
+| Prop | Meaning |
+|------|---------|
+| `:draw-list` | valid draw operations in units, from the node's upper left corner; `()` |
+| `:width`, `:height` | units. No width: the width there is. No height: down to the lower end of what the list draws, 0 for an empty one |
+| `:pointer-rate` | moves a second at most, 60 |
+
+- A prop comes only when it is not at its default. An absent `:draw-list` is `()`, an absent `:pointer-rate` is 60. `:draw-version` never comes to a backend. The list is read from the props of the op, never from the node.
+- It is drawn as `save`, `clip-rect` of its rectangle, `translate`, the list, `restore`. Units are scaled as everything is.
+- An `equal` list is no change. Another list with a given size repaints its rectangle and causes no layout.
+- A list that is not valid is refused in the op, before anything is drawn: `ui:ui-backend-error` with the cause `canvas:invalid-draw-list` and the protocol's restarts. The check is `canvas:validate-draw-list`, by the backend. Its reason can quote the list, so the backend logs it nowhere.
+- For assistive clients it is one node, `:image`, with the label of `:a11y`. What is drawn is not read.
+- In a capture without secrets a drawing with a secret in its `:a11y` is left out as a chart is.
+
+| Event | Payload | When |
+|-------|---------|------|
+| `:pointer` | kind x y button modifiers | kind is `:down`, `:up`, `:move` or `:leave`; x and y from the node's corner, also outside it; button is `NIL` for the last two |
+| `:key` | kind chord | kind is `:press` or `:repeat`; the node has the focus |
+
+- After a press the node has the pointer until the release, wherever it is. When the press ends in another way (the window loses the focus or is hidden, a dialog opens), it hears one `:leave` at once, after a move that is owed. A node that is disabled or hidden meanwhile is sent it too, but ui-protocol drops it today ([ui-protocol#119](https://github.com/egao1980/ui-protocol/issues/119)).
+- A move goes at once when the node had none in the last `1 / rate` seconds, also after the pointer went out and in; else the newest goes by a timer. A press, a release and a leave are never before a move that is owed.
+- It can have the focus when it has a `:key` handler and is enabled. A press gives it the focus. Then every key is its own but Tab, Shift+Tab, F6 and Shift+F6: a person can always get out.
+- With no handler, and disabled, it hears nothing.
+
+#### `constrained`
+
+**What was there:** nothing. `ui-layout:constrained` was refused, against its own rule, "a backend that does not know the class lays it out as the stack it is". The older sentence that ui-protocol has no such class is out of date: the class is ui-layout's.
+
+- **A class with no row of its own is what its nearest known superclass is**, for subclasses of `ui:ui-node`. So `constrained` is a `:stack`, with a stack's look and role, and the table of widgets does not change.
+- With `:constraints`, the children are placed by them: names are the children's keys, `:self` is the container, units, and the first child's upper left corner is not special. Without, it is a stack.
+- No child begins above the container or ends below it. The container is as high as they need and no higher.
+- As a child of the window or of a scrolling pane it fills what is left over, as a `scroll` does, unless a constraint gives its own height a number.
+- Constraints with no solution: the last places stay, and `rendered-layout-report` tells. When there were none, there are none.
+- The widths and heights of the children are wishes, as everywhere: a constraint is stronger.
+
+#### A Mac's keys
+
+`Mod` in a program's chords is Command on a Mac since UI4, and the core's own Ctrl+A and Ctrl+C were not. With `(host-platform host)` `:apple` a key press is read by this table before the rules see it; Ctrl's chords stay.
+
+| Mac | Means |
+|-----|-------|
+| Command with A C X V Z, Shift+Command+Z | Ctrl with the same |
+| Option with ArrowLeft, ArrowRight, Backspace, Delete | Ctrl with the same: a word |
+| Command+ArrowLeft, Command+ArrowRight | Home, End |
+
+Shift stays in it. The program gets the chord as it was pressed.
+
+#### A tree item's place in its set (ui-backend-impeller#15)
+
+A client says "1 of 2" for an item: its place in its own group. Approved by the owner on cl-stack#1241.
+
+AccessKit 0.24.0's consumer takes `position_in_set` from the item, and `size_of_set` from the first node **above** it that has one. An item's own is never read. So:
+
+- The items of an open item are **nested below it**.
+- The `Tree` and each open item have `:size-of-set`, the number of the items right below them.
+- `:position-in-set` counts from 0 in the item's own group.
+- The parents of an item in view are in the tree also when they are scrolled away.
+
+Labels, bounds, states, levels, actions and the active descendant do not change.
+
+#### Rows with keys
+
+A table with `:row-key` (ui-protocol 0.21.0) comes with the prop `:row-keys`, the keys of the rows it shows, in their order. Then a row **is its record**:
+
+- The id of a row and of its cells in the accessibility tree goes by the key. After a sort, an insert or a removal, the same record has the same id, also when its texts are others. A new record gets a new id.
+- A request of a client on that id means the record.
+- The row with the cursor, and the one where a selection began, stay with their records. When the record has gone, it is the nearest number, as in a list.
+- `:select` and `:activate` still give numbers to the protocol, which makes keys of them.
+
+A table without keys is as before: a row is its place. No sealed expectation changes.
+#### Platforms
+
+**One place for what draws.** A new file `src/window/graphics.lisp` has everything that names OpenGL, EGL or Metal. The rest of `src/window/` calls these and names none of them:
+
+| Function | OpenGL ES (Windows, Linux) | Metal (macOS) |
+|----------|----------------------------|---------------|
+| flags and attributes of a new window | `+sdl-window-opengl+`; ES 3.0, stencil 8 | `+sdl-window-metal+` |
+| make the graphics of the session | GL context, `impeller:make-opengl-es-context` | Impeller's Metal context |
+| make a window's target | the default framebuffer | `create-metal-view`, its `CAMetalLayer` |
+| begin a window's frame | make the context current | nothing |
+| draw a picture and present it | `render-draw-list` with target 0, `sdl-gl-swap-window` | `render-draw-list` with the layer, which presents |
+| read a picture back | as today | as today: a texture, no drawable |
+| free target, graphics | in this order | view before its window |
+
+What moves there: `gl-function`, `make-current`, `ask-for-opengl-es`, the GL lines of `open-session` and `close-session`, the draw and swap lines of `draw-frame`. The session's `gl-context` slot becomes a graphics object. `src/window/adapter.lisp` stays the one place that says which platform has an accessibility adapter.
+
+**Common:** the loop, the event watch, input, cursors, clipboard, text input, drops, the tray, captures and when a frame is owed.
+
+**Scale and density.** One rule for all, there already: pixels = ceiling(units × scale), SDL's coordinate = pixels ÷ density, a place of the pointer = coordinate × density ÷ scale.
+
+| | density | scale |
+|--|--|--|
+| Windows | 1 | the display's, in 96ths |
+| macOS | the screen's, 2 on Retina | the same, so a unit is a point |
+| X11 | 1 | the desktop's settings; it may be fractional |
+| Wayland | above 1 on a scaled screen | the same |
+
+No code may ask which platform it is for this. A size that was set is there at once, but on X11 only after the server's answer: the frame uses the size SDL tells, never the one asked for.
+
+**The thread.** On macOS a run is on the initial thread. `ui:backend-requires-main-thread-p` says so there and nowhere else, and `run-ui` elsewhere is `ui:ui-not-main-thread`, before SDL is opened.
+
+**No drawable.** On Metal a frame can have none: the window is covered, minimised, or three frames are on their way. Then nothing is drawn, the frame stays owed, `:frames` does not count it, and it is tried again a tenth of a second later. A window that SDL calls covered is not tried until it is exposed, shown or restored. The loop never spins. It is no error and no warning.
+
+**Hidden and minimised.** A hidden window draws a frame when something changed, as today: on Metal into a texture, when its layer has no drawable. A minimised one sleeps and owes the frame. A capture never needs a drawable.
+
+**Live resize.** On Windows and macOS the system has its own loop while a person drags the border. SDL calls the event watch inside it, on this thread, and `watch-event` draws there. On Linux sizes come as events. On macOS the content may lag by a frame behind the border: to bind them, the layer's `presentsWithTransaction` is needed, which the binding does not have. A limit.
+
+**Linux.** EGL under X11 as under Wayland: the hint `SDL_VIDEO_FORCE_EGL` is `1` before SDL opens, so that one path is tested. Software drivers are used on hosted runners. Every number says its driver.
+
+**Accessibility elsewhere** is the work of `cl-stack-accesskit`. Until it has an adapter the state is `:unsupported`. Three things differ from Windows: the tree function may run on another thread and answers "nothing yet"; the program must tell the adapter of the window's focus, and on Linux of its place; an active client can go, and updates stop.
+
+#### Threads, conditions, restarts
+
+- Every new function of a run is the UI thread's: `ui:ui-wrong-thread` elsewhere.
+- A wrong value of `:windows` is a `type-error`; a malformed event is one, without the event's texts.
+- No new condition class. No `ignore-errors`. A tray that cannot be made is a warning; an SDL error in making a second window is what it is for the first, inside the commit's `ui:ui-backend-error`.
+
+#### What changes in sealed tests
+
+*Ordered and done:* `tests/core/probe-test.lisp`: `+refused+` is empty, `+checks-that-need-the-tray+` and `gallery-check-met-p` are gone, each check of the gallery holds by itself. `settle` in `tests/window/access-support.lisp` (#17), one turn more.
+
+*Approved by the owner on 2026-12-27 (cl-stack#1241) and done, each group in a commit of its own.*
+
+For #15: `access-tree-test`, `a-tree-of-items`, and the frozen tree `(:selection :end)`: Folders `:size-of-set` 4 to 2, Inbox has 2 and holds Mail 1 (0) and Mail 2 (1), Archive's position 3 to 1. The other 19 frozen trees are `equal` to before.
+
+For `tray` and `drawing-view`; the other 17 frozen trees are `equal` to before:
+| File, case | Before | Now |
+|------------|-----|------|
+| `access-goldens.sexp`, `(:windows :end)` | `answer=NIL` in one label | `answer=NO` |
+| `access-goldens.sexp`, `(:unlabelled :start)` and `:end` | `(:label (:value "drawing-view" :bounds (20 140 600 20)))` and `(:label (:value "drawing-view: Plot" :bounds (20 172 600 20)))` | `(:image (:bounds (20 140 600 0)))` and `(:image (:label "Plot" :bounds (20 152 600 0)))` |
+| `surface-test`, `a-node-the-core-refuses` | a `drawing-view` is the refused node | a raw HTML node; its placeholder says "html-element" |
+| `golden-test`, `every-widget-has-a-frozen-list` | expects `(:chart)` | `(:chart :drawing-view :tray)` |
+| `tests/window/window-test.lisp`, `what-it-can-do` | `:tray` false, `ui:tray` not supported | the second is supported; the first stays, as the backend there is hidden |
+
+*Approved by the owner afterwards (2026-12-27):* `names-and-roles-are-ui-protocols` expects the tray's button and menu as missing in a window's tree of `:windows`; `a-gallery-program-is-drawn` asks of `:unlabelled` for more than one colour, not for more than eight; `the-window-opens-without-accessibility` holds where there is no AccessKit library.
+
+*Facts of Windows in the window's tests, approved by the session's coordinator. No expectation on Windows changes:*
+
+| File, case | The fact | Proposal |
+|------------|----------|----------|
+| `support`, `call-with-loop` (every `with-loop` case) | `run-ui` on a second thread | on macOS the two sides change places: `run-ui` on this thread, the case on the other. The helper only |
+| `window-test`, `an-open-window` | the OpenGL flag, `:gl-contexts` 1 | on macOS the Metal flag and 0 |
+| `window-test`, `display-scale` | 96ths | rounded only on Windows |
+| `window-test`, `a-person-sizes-the-window`; `session-test`, `the-program-and-a-person-size-the-window`, `a-scale-between-two-whole-ones`, `a-click-between-two-sizes` | the size is there when `SDL_SetWindowSize` returns | `sdl-sync-window` in the helpers `resize-window` and `resize-to` |
+| `failure-test`, `a-start-that-fails`, the row "no OpenGL" | the dummy driver has no OpenGL | on macOS the row says no Metal view; same condition |
+| `loop-test`, `a-window-that-is-shown` | the foreground window, an HWND | runs where `CL_STACK_UI_MAY_SHOW` is 1; the comparison of the HWND on Windows only |
+| `window-test`, `the-clipboard` | a program may set the clipboard | runs only where `CL_STACK_UI_MAY_USE_CLIPBOARD` is 1, on no person's desktop; skipped on Wayland without a seat |
+
+The first runs on macOS and Linux added four, all faults of the tests: `a-node-out-of-view` scrolls by whole units (approved by the owner); `a-scale-between-two-whole-ones` waits for the size, `each-window-has-its-size` masks the float traps round its own SDL calls, `an-idle-loop-sleeps` waits for the first frame (approved by the coordinator).
+
+*Cases that hold one window at a time, and stay with `:one` as the default:* core `surface-test` `one-window-at-a-time`, `an-alert`, `rules-test` (F6); window `window-test` `one-os-window-shows-one-window-node`, `an-open-window`; `session-test` `events-of-another-window`; `text-input-end-test` `a-composition-in-another-window-is-not-ours`. With `:all` as the default only `one-os-window-shows-one-window-node` would change: two windows, both titles, F6 raises.
+
+#### Frame times
+
+No repository has a program of 3002 nodes: the number came from a tree made by hand in a review. `ui6-frame-time-test` makes one: a window, a text, and 100 stacks of 29 text inputs. With `CL_STACK_UI_MEASURE=1` it prints the driver, the time to the first frame and, for four kinds of change, the median and the worst time from the message to the swap. It judges no number.
+
+Before this slice, on one Windows machine that was not idle, a hidden window of 800 by 600, SBCL 2.6.11, driver "NVIDIA GeForce RTX 3060/PCIe/SSE2", 40 of each:
+
+| Change | median | worst |
+|--------|--------|-------|
+| a text | 73.8 ms | 795.9 ms |
+| a field in view | 74.7 ms | 88.1 ms |
+| a field out of view | 75.5 ms | 108.5 ms |
+| the pointer moves | 10.7 ms | 18.4 ms |
+
+The first frame came after 7.0 s.
+
+`CL_STACK_UI_MEASURE=flat` puts 3000 fields into the window itself, the shape of ui-protocol's own scale test. **This cannot be measured today:** the first layout exhausts a heap of 4 GB. The time grows with the square of the children of one container: 200 texts start in 3.1 s, 400 in 12.0 s. The likely cause is the solver under ui-layout 0.2.1 (ui-layout#10, optimize-backend-cassowary#4; both are being worked on). It is not in the scope of this slice.
+
+#### Limits
+
+- One container with several hundred children is slow to lay out, and with thousands it fails (see above).
+- No click on a tray's icon, no radio entry, no tooltip on Linux.
+- No dragging out.
+- A drawing has no wheel event and no input method.
+- Windows have no parent and no place: the system puts them.
+- A selection by a person in a native tray, a real drag and a real live resize are not tested by any suite.
+
+### UI6 as built (`ui-backend-impeller` 0.4.0)
+
+[ui-backend-impeller PR 26](https://github.com/egao1980/ui-backend-impeller/pull/26), with `cl-stack-sdl3` 3.4.22.4, `cl-stack-impeller` 1.4.0.3, `canvas-backend-impeller` 0.2.0 and `cl-stack-accesskit` 0.24.0.1.
+
+| Platform | Draws with | Accessibility |
+|---|---|---|
+| Windows x86-64 | OpenGL ES | UI Automation, since UI5 |
+| Linux amd64, X11 and Wayland | OpenGL ES through EGL | AT-SPI. In CI the adapter gave its tree on a private bus that said a client was there; no real client has read it |
+| Linux arm64, X11 and Wayland | the same | none: no library is published |
+| macOS arm64 | Metal | none: no library is published ([cl-stack-accesskit#4](https://github.com/egao1980/cl-stack-accesskit/issues/4)) |
+
+**Tests.** The core has 2041, the same everywhere. The window's:
+
+| Where | Passed | Skipped |
+|---|---|---|
+| Windows | 333 | 2 |
+| Linux amd64, X11 / Wayland | 257 / 255 | 4 / 6 |
+| Linux arm64, X11 / Wayland | 258 / 256 | 3 / 5 |
+| macOS arm64, a hosted runner | 261 | 0 |
+| macOS arm64, a person's Mac, nothing shown | 249 | 12 |
+
+Linux ran on hosted runners under a virtual display with Mesa's software driver.
+
+**What the platforms found.** On macOS a quit that came with the close of the last window asked that window twice; it asks once now. The other red cases were faults of the tests.
+
+**Frame times** of 3002 nodes, the median of 40, in ms, at e02fd94:
+
+| | a text | a field in view | a field out of view | the pointer |
+|---|---|---|---|---|
+| Linux amd64, X11, software | 71 | 71 | 69 | 11 |
+| Linux amd64, Wayland, software | 63 | 63 | 62 | 9 |
+| Linux arm64, X11, software | 82 | 82 | 78 | 13 |
+| Linux arm64, Wayland, software | 84 | 76 | 76 | 12 |
+| macOS, a hosted runner, Metal | 300 | 100 | 83 | 17 |
+
+**Not tested**
+
+- A Mac window that another window really covers, on a person's Mac. The hosted runner reported covering in the last run and the case passed; in the runs before it the system did not report it and the case was skipped.
+- Why an idle loop once drew two frames in place of one on X11. 80 more runs did not show it again.
+- A person's choice in a native tray, a real drag, a real live resize, VoiceOver, Orca, a real input method on macOS and Linux.
+- The gallery's tool programs (`(gallery-names :tools t)`, slice UT) on this backend, which the slice's row asked for: no suite here runs them ([#27](https://github.com/egao1980/ui-backend-impeller/issues/27)). The suites run `(gallery-names :all t)`.
+
+**The demo** is [`ui-impeller-windows`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-impeller-windows), with a video.
 
 ### The look and the core's home (2026-12-25)
 
