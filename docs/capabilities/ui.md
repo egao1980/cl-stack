@@ -244,7 +244,7 @@ Not in the ui vocabulary:
 | `alert` | text, title, kind (`:info` `:warning` `:error` `:question`), buttons: an alist of label → handler | `:on-close` | Native message box where the backend has one |
 | `file-chooser` | source (a path source, see [File discovery](#file-discovery); default: the display's local file system), mode (`:open` `:save` `:directory`), title, filters (an alist of name → patterns), multiple, initial directory | `:on-choose` (list of pathnames), `:on-cancel` | Shown while in the tree, like `dialog` |
 | `tray` | icon (an asset name), tooltip, menu | `:on-click` | A root, beside windows. `:tray` in `backend-capabilities` |
-| `drawing-view` | reserved for U4; pointer-rate (events per second, default 60) | `:on-pointer` (kind x y buttons modifiers), `:on-key` (kind chord): the only node with raw input. Moves are coalesced in the view to the declared rate | A GPU drawing surface; one a11y node (label and description) |
+| `drawing-view` | draw-list, draw-version, width, height, pointer-rate (moves a second, default 60); [rules](#drawings-0220) | `:on-pointer` (kind x y buttons modifiers), `:on-key` (kind chord): the only node with raw input. Moves are coalesced in the view to the declared rate | A GPU drawing surface; one a11y node (label and description) |
 
 `presentation` (McCLIM's idea, [§4.3](../research/native-ui.md#43-what-to-do-with-the-other-candidates)) is not in U0. A design for it is sketched in [clim.md, M3](../research/clim.md#presentations-answers-open-question-8); it is still to be looked into (open question 8).
 
@@ -1610,6 +1610,66 @@ Open for the owner:
 - **`(link "x" "//host/x")`** passes the `/` rule and leaves the site (canvas-protocol).
 - **Constructor cost.** What is left is the seven slots UN adds to `ui-node` (the five mirrored extension slots, `initial`, `ext`) and one call per constructor. Removing the mirrored slots, which the `ext` alist already holds, would close most of it.
 
+### Row keys, dead threads and backends in trouble (0.20.0, 0.21.0)
+
+Demo: [`harness/ui-row-keys`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-row-keys).
+
+**Row keys** (0.21.0, [#101](https://github.com/egao1980/ui-protocol/issues/101)). `(table rows columns :row-key f)`: the key of a row is `(funcall f row)`, readable data, unique in the table (`equal`).
+
+| Who | Names a row by |
+| --- | --- |
+| the program: `:selected`, `:on-select`, `:on-activate` | its key |
+| an agent: `ui-tree`, `ui-node-props`, `ui-act` (`:value`, `:saw`) | its key |
+| an event rule: `(:selects-key ID KEY)` | its key |
+| a backend, a view, the wire: `:rows`, `:selected`, the events | its index, as before |
+
+- The extension prop `:row-keys` has the keys of the `:rows` shown, in their order. It is there only with `:row-key`, so a backend that does not know it keeps working. One that keeps an accessible node per record uses it.
+- An index in an event means the row it was in the commit the event was made against (`*ui-display-commit*`, a view event's `:commit`). When that record is gone the display's event is dropped and a view's is refused, `:stale`. Keys of older commits are kept as long as commits are, 32 at least.
+- A selected key with no row is left out of `:selected`: no other row takes its place.
+- Refused at construction, `ui-tree-error` with `:row-key`: a missing key, one that is no data, two rows with one key, `:initial-selected` together with `:row-key`. The error names the rows by index, never the key.
+- An agent's key with no row: `ui-not-actionable`, `:missing-row`.
+- A secret table tells its keys to no agent and no view. Neither can name a row of it, and the answer to a right guess is the answer to a wrong one.
+- Known: a view's `:select` against an older commit is still refused as `:stale` when a sort moved the selected rows in between, because the value of `:selected`, in indices, changed.
+
+**A run whose UI thread has ended** (0.21.0, [#17](https://github.com/egao1980/ui-protocol/issues/17)). It happens to every headless run made in one evaluation of a REPL that uses a new worker for each.
+
+- `ui-call`, `ui-act` and the reads signal `ui-dead-thread` (a `ui-error`; `ui-error-run`, `-operation`, `-thread`). A caller already waiting when the thread dies hears it within about 1/4 s.
+- The restart `adopt-run`, or `(ui-adopt-run run)`, makes the calling thread the UI thread. It is offered only when `(backend-adoptable-p backend)` is true: NIL by default, since a toolkit stays with its thread; T for the headless backend.
+- `ui-runs` and `ui-run-state` say `:thread-ended`. `ui-stop` ends the run on the calling thread: `:done` where it can be adopted, else `:aborted` without a call of the backend.
+- `(stack-ui-headless:start-headless-ui program …)` gives a headless run a thread and a real clock of its own.
+
+**For backends** (0.20.0).
+
+- `(ui-node-name run handle &key mark)` is the name an agent is told, joined for `:a11y (:merge t)` ([#100](https://github.com/egao1980/ui-protocol/issues/100)).
+- `(ui-backend-warn run operation &key cause message)`, from any thread: a backend that lost something and goes on. The program gets a `ui-backend-warning` on the UI thread in the next batch. The report names the type of the cause only ([#103](https://github.com/egao1980/ui-protocol/issues/103)).
+- `table` refuses a `:sort` that is neither a string nor NIL ([#102](https://github.com/egao1980/ui-protocol/issues/102)).
+
+### Drawings (0.22.0)
+
+`drawing-view` shows a canvas-protocol draw list ([#106](https://github.com/egao1980/ui-protocol/issues/106)). ui-backend-impeller is to be the first backend that draws it; its lane has the demo.
+
+```lisp
+(ui:drawing-view :key "plan" :draw-list (list (canvas:draw-rect 0 0 40 30 '(:rgba 200 80 40 1)))
+                 :width 400 :height 300 :a11y '(:label "Floor plan")
+                 :on-pointer :pointer    ; sends (:pointer :down 5 11 :left (:shift))
+                 :on-key :key)           ; sends (:key :press "Ctrl+K")
+```
+
+| Argument | Is | Default |
+| --- | --- | --- |
+| `:draw-list` | a draw list, in units from the node's upper left corner, clipped to its rectangle | `()` |
+| `:draw-version` | any value, compared with `equal`. The same as before: the list is taken as unchanged and is not compared. No prop | NIL: compare |
+| `:width` | a real not below 0 | NIL: the width there is |
+| `:height` | a real not below 0 | NIL: down to the lower end of the drawing |
+| `:pointer-rate` | a positive real, moves a second at most | 60 |
+
+- **Ops.** The props are in the extension tail, each only when it is not at its default. An equal list sends no op.
+- **A bad list** is found by the backend in the op: `ui-backend-error`, cause `canvas:invalid-draw-list`. Bad other arguments are a `ui-tree-error` with `:width`, `:height`, `:pointer-rate` or `:handler`.
+- **`:on-pointer`**: KIND X Y BUTTON MODIFIERS, KIND one of `:down :up :move :leave`. X and Y are units from the corner, also outside the node while a press holds the pointer. BUTTON is `:left`, `:middle`, `:right` or NIL; MODIFIERS a list of `:control :shift :alt :meta`. The backend or view holds moves to the rate, the newest wins, and a press, a release or a leave never overtakes a move that is owed. The run passes on every event it gets.
+- **`:on-key`**: KIND CHORD, KIND `:press` or `:repeat`. With this handler the node takes the focus. Tab, Shift+Tab, F6 and Shift+F6 stay the backend's.
+- **Agents and assistive clients** get one node, role `:image`, with the `:a11y` label. `ui-tree` never has the list; `ui-node-props` has it. The only action is `:focus`, with `:on-key`. Without a name the lint says `:unnamed-image`.
+- **Secrets.** Of a secret drawing, agents and attached views get neither the list nor a size, also one the program wrote. Its events are in the act log and in conditions without their places and keys. The error of a bad list gives the index of the operation and not its content.
+- **Over a wire** the list is data. An image in it is named by a string or a keyword; another object is a `wire-encode-error`.
 ## Composed models and UIs
 
 Decision 22 (user, 2026-12-12): **models can be facaded, overlaid, proxied and aggregated, and so can UIs.** Recombining apps, local workers and distribution are all the same move: one thing stands in front of others. What follows is a proposal for review. Models first.
