@@ -5436,6 +5436,21 @@ Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.22.0: 329 tests, with `voca
 
 Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.23.0: 384 tests. Not run: CI, another Lisp or OS, a real console.
 
+### Real consoles and a second terminal
+
+`ui-backend-tui` **0.8.0** ([#4](https://github.com/egao1980/ui-backend-tui/issues/4), [#5](https://github.com/egao1980/ui-backend-tui/issues/5)). Demo with a video and the captured console runs: [cl-stack-demos `harness/ui-tui/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-tui).
+
+- **Real consoles.** `ui-backend-tui/consoles` drives a child Lisp on a pseudo terminal, reads its screen through `terminal-backend-lisp` and compares it cell for cell with an in-memory twin: keys, paste, mouse, resize, colours, wide text, the gallery, the terminal after an end, an error and a kill. Run on Windows 11 (ConPTY), on Linux (WSL2, and CI on x86-64 and arm64) and on macOS arm64 (CI). A person has not looked at it in a visible terminal yet.
+- After a kill the terminal stays as the program had it: `reset` on Linux and macOS, a new tab on Windows. No program can do that for itself.
+- **Wide text**: layout, clipping and captures count cells, not characters. A paste into a field of one line loses its line breaks.
+- **A second terminal** is a wire view drawn by this backend: the system `ui-backend-tui/wire`, `(run-ui-tui-view (make-ui-tui-view (ui-wire:make-wire-view :class :text :reports t) channel))` → `:detached` or `:away`. It works on every channel of ui-wire and has no listener: pairing, credentials and `:view-access` are those of ui-wire.
+  - Size, focus, caret, scroll offsets and open menus belong to each terminal, the values to the run. With `:echo :per-view` a value one person reports is told to the other, whose caret stays between the same two characters.
+  - A refused report goes back to the value of the run. A secret that a person types is not sent to the other terminal, nor its length.
+  - `:view-class :text` for the first terminal and `:class :text` for a view give terminals their own tree (`ui-view-as`).
+  - The shortcuts of `ui-subscriptions` belong to the display; those of menus work in both.
+
+Verified: 401 tests and the 5 console tests, on SBCL on Windows, Linux and macOS, locally and in CI. No other Lisp ran them. On macOS closing a pseudo terminal with unread output hangs ([pty-backend-native#9](https://github.com/egao1980/pty-backend-native/issues/9)); the tests read to the end first.
+
 ### U6 contract decisions
 
 | # | Decision | Instead of / why |

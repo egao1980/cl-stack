@@ -1,7 +1,7 @@
 # tui-protocol (P2) — terminal user interfaces
 
 **Issues:** [#274](https://github.com/egao1980/cl-stack/issues/274) for this brief, and [#264](https://github.com/egao1980/cl-stack/issues/264) for the terminal layer.
-**Current (2026-12-27):** `tui-protocol` **0.9.0**, `tui-backend-terminal` **0.3.0**, `tui-backend-tty` **0.2.1**.  
+**Current (2026-12-27):** `tui-protocol` **0.11.0**, `tui-backend-terminal` **0.3.0**, `tui-backend-tty` **0.2.1**.  
 **Status:** the brief is a **draft**. Wave 1 shipped: [`tui-protocol`](https://github.com/egao1980/tui-protocol) 0.1.0 (`stack-tui`: init / update / view over a cell canvas) and [`tui-backend-terminal`](https://github.com/egao1980/tui-backend-terminal) 0.1.0 (headless, on any `terminal-protocol` emulator: `make-headless-tui`, `tui-type`, `tui-press`, `tui-wait-for`). There is no cookbook yet, so see the repo READMEs. The H1b widgets contract is locked (section below). The H1c markdown and diff rendering brief is [tui-markdown.md](tui-markdown.md), and its contract is locked in [`tui-markdown`](https://github.com/egao1980/tui-markdown).
 
 tui-protocol is a CLOS protocol for full-screen terminal programs. The program is a model with `update` and `view` (the Elm architecture, as in bubbletea and [cl-tuition](https://github.com/atgreen/cl-tuition)). `view` returns a **canvas**: a grid of [`terminal-protocol`](terminal.md) cells and styles. A renderer diffs successive canvases into minimal VT output. An input decoder turns the terminal's bytes into key, mouse, paste, focus and resize messages.
@@ -199,7 +199,7 @@ A control in a cell makes the terminal act instead of draw: screen and canvas di
 
 Demo: [cl-stack-demos `harness/tui-controls/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/tui-controls).
 
-## Since 0.5.0 (0.5.0 to 0.9.0)
+## Since 0.5.0 (0.5.0 to 0.11.0)
 
 The loop:
 
@@ -210,12 +210,15 @@ The loop:
 - An error in a `task` function is signalled by `run-tui`, like one in `tui-update`.
 - A frame is drawn after messages. A model that another thread changes needs a `tui-send`, one that shows time a `tick`.
 - Malformed UTF-8 becomes U+FFFD; no input ends the program.
+- 0.11.0: an error that nobody handles is reported on the normal screen. `run-tui` gives the terminal back before the debugger, or the message of a process that ends, is printed ([#36](https://github.com/egao1980/tui-protocol/issues/36)).
 - `run-tui` logs through log-protocol: start, end, suspend and resume at `:debug`, a failed terminal reset at `:error`, never typed text. The default log goes to standard error, which is the screen: log to a file while a TUI runs, or give `tui-backend-tty` a `:stderr` file (below).
 
 The widgets:
 
 - `runs-width`, `wrap-runs` and `truncate-runs` count a tab as it is drawn (`:column`, `:tab-width`). `wrap-runs … :words nil` breaks by cells only. `expand-tabs` turns tabs into spaces.
 - 0.9.0: `text-input` has a selection and undo. `(text-input-selection input)` → the anchor and the caret as character indices, `(text-input-select input anchor &optional caret)` sets them, `text-input-undo` and `text-input-redo`. Shift with a motion key selects; text, a paste and `text-input-insert` go in place of the selection. Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo.
+- 0.10.0: `(key-message-char message)` is the character of a key whose chord types no text, such as Ctrl+é. `key-message-text` stays `NIL` for it, so a field does not take it ([#32](https://github.com/egao1980/tui-protocol/issues/32)).
+- `text-input` keeps a letter and its combining marks together; a skin tone, a family or a flag is taken apart ([#38](https://github.com/egao1980/tui-protocol/issues/38)).
 - `text-input-refresh-completion` asks the completion function again, for candidates that arrive late.
 - Tables: a footer per column, `:ratio` widths, `:vertical` alignment, `:row-styles`, cells of styled runs.
 - `format-meter` and progress bars take tqdm's `bar_format` as `:bar-format`. A wrong field signals `meter-format-error` with the restart `use-value`.
