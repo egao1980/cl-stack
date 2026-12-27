@@ -5324,12 +5324,12 @@ Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.26.0 and in headless Chrome
 
 **As built** (0.7.0, 2026-12-27, [ui-layout#19](https://github.com/egao1980/ui-layout/pull/19)). As above. Built directly, tests first; 620 tests in a fresh process.
 
-- The message is in ui-wire 0.13.0 ([ui-wire#33](https://github.com/egao1980/ui-wire/issues/33)). The Dart view does not know it yet ([ui-flutter#34](https://github.com/egao1980/ui-flutter/issues/34)). ui-layout's own tests and demo still go over `wire-view` with a second channel in place of the message ([ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)).
+- The message is in ui-wire 0.13.0 ([ui-wire#33](https://github.com/egao1980/ui-wire/issues/33)). The Dart view takes it from ui-flutter 0.12.0 (below). ui-layout's own tests and demo still go over `wire-view` with a second channel in place of the message ([ui-layout#4](https://github.com/egao1980/ui-layout/issues/4)).
 - **Measured** over TCP on one machine, JSON lines, both ends in Lisp and both polling, from the new width to its rectangles at the view: 0.29 ms with 2 children (95th percentile 0.36), 1.5 ms with 30 (1.7). The answer for 2 children is 34 characters. A network adds its round trip, once for the widths and once more for a height that follows a width. Not measured: a WebSocket, a browser, Flutter.
 - **A flood still harms the run**, not the other views' layouts: 2000 new facts take two seconds of the UI thread ([ui-protocol#124](https://github.com/egao1980/ui-protocol/issues/124)). ui-wire 0.12.0 takes 1024 from a view.
 - The constraints of a secret container: [ui-protocol#125](https://github.com/egao1980/ui-protocol/issues/125).
 
-**The view's half in Flutter** (`ui-flutter` 0.12.0, 2026-12-27; [ui-flutter#34](https://github.com/egao1980/ui-flutter/issues/34)). Built and tested without the message: until both ends speak wire 1.3 a container is a stack and no size is reported. What the contract left open:
+**The view's half in Flutter** (`ui-flutter` 0.12.0, 2026-12-27; [ui-flutter#34](https://github.com/egao1980/ui-flutter/issues/34)). It speaks wire 1.3: with a run that does too, and that solves (`:after-turn`), the run places the children; with any other a container is a stack and no size is reported. What the contract left open:
 
 - It reports `min-width`, `natural-width` and `natural-height`; no `min-height` and no `max-`. A field has no `natural-width`, so typing moves nothing, and a child that builds itself from its size (`split`, `collection`) has no size at all.
 - The first `constrained` container of the only window is as high as what the window has left. Any other is as high as its children in a stack. Neither depends on an answer, so an answer never makes a container report again.
