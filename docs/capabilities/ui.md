@@ -5230,6 +5230,16 @@ Built as the contract says, in `src/rules.lisp` (which constraints apply is deci
 | Two arrangements exchanged by hand: session / tree | 372 / 714 µs | 342 / 730 µs |
 | The same by a rule, crossing a breakpoint: session / tree | | 303 / 472 µs |
 
+### Charts in a page
+
+`ui-backend-webview` **0.9.0** ([#39](https://github.com/egao1980/ui-backend-webview/issues/39)). Demo with a video: [cl-stack-demos `harness/ui-webview/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-webview).
+
+- **Until 0.9.0 no chart was drawn.** `chart` is not a canvas component, so its place in the page was empty and nothing said so. The tests now look at the pixels of every element and each kind of chart, light and dark. One element is still an empty box: `drawing-view` ([#42](https://github.com/egao1980/ui-backend-webview/issues/42)).
+- **Who draws.** The chart backend in use, `canvas:*chart-backend*` on the run's UI thread, where the pages are rendered. The backend loads none: load `canvas-backend-svg`. A program that binds the variable does so around `run-ui`.
+- **What is refused.** `:charts` in `backend-capabilities` is that backend's own answer. A chart with another option is a `ui-unsupported-node`, and so is every chart when there is no chart backend.
+- **Texts of a chart** are escaped. It brings no script and no style, so the page's policy stays as it is. A secret chart is marks.
+- **0.9.1:** a page loads canvas-protocol's `canvas-keys.js` before the static script, which calls `canvasKeys.chord` and `canvasKeys.resolve` ([#35](https://github.com/egao1980/ui-backend-webview/issues/35)). A submit follows `ui-form-fields` ([#38](https://github.com/egao1980/ui-backend-webview/issues/38)); a combobox stays in it.
+
 ### In-process windows on Linux belong to one thread
 
 `ui-backend-webview` **0.8.1** ([#32](https://github.com/egao1980/ui-backend-webview/issues/32)), on cl-stack-webview 0.12.0.3.
