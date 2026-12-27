@@ -1,7 +1,7 @@
 # telemetry-protocol
 
 **Issues:** [telemetry-protocol#4](https://github.com/egao1980/telemetry-protocol/issues/4) (random ids, fixed in 0.2.1) · [telemetry-protocol#5](https://github.com/egao1980/telemetry-protocol/issues/5) (Prometheus exposition) · [telemetry-protocol#8](https://github.com/egao1980/telemetry-protocol/issues/8) (scoped attributes, 0.5.0) · epic [#587](https://github.com/egao1980/cl-stack/issues/587)  
-**Status:** **published**. `telemetry-protocol` OCI **0.7.0** has scoped attributes, text redaction, traces, instruments, Prometheus text exposition and a thread-safe id fallback. `telemetry-backend-otlp` is at **0.4.0**.
+**Status:** **published**. `telemetry-protocol` OCI **0.8.0** has scoped attributes, W3C trace context, text redaction, traces, instruments, Prometheus text exposition and a thread-safe id fallback. `telemetry-backend-otlp` is at **0.4.0**.
 
 `telemetry-protocol` provides traces, spans and metric instruments for libraries and applications. Libraries call `with-span` and `record` unconditionally, and the default backend does nothing. Logs stay in [log-protocol](logging.md). To correlate them, put `current-trace-id` and `current-span-id` into `log-protocol:with-context`.
 
@@ -118,6 +118,15 @@ Fixes from the 2026-12-17 review ([#19](https://github.com/egao1980/telemetry-pr
 - `ai-agent-protocol/telemetry` 0.4.0 (`ai-agent-protocol` 0.30.0, [ai-agent-protocol#122](https://github.com/egao1980/ai-agent-protocol/issues/122)) records `exception.message` on `invoke_agent` and `execute_tool` only while `llm-protocol:*capture-llm-content*` is on, redacted and capped. This also covers spans that tools and backends open inside a run. `*capture-tool-content*` turns on tool arguments and results only.
 - A span your program opens around an agent keeps the default and stores the message. Bind `*record-exception-messages*` to NIL around it.
 - The model call itself: [llm.md, Telemetry](llm.md#telemetry).
+
+### Trace context across processes (0.8.0, telemetry-protocol#9)
+
+- `(extract-trace-context headers)` → a `trace-context` for `with-span :parent`, and the received baggage as second value. Malformed headers give NIL. An alist of environment variables (`TRACEPARENT`) works too.
+- `(inject-trace-context &key span baggage)` → an alist with `traceparent` and `tracestate`. Nothing is sent unless a caller asks.
+- **Baggage** can be private and receivers pass it on: only what the caller names in `:baggage` is sent, secret keys never. Received baggage is used for nothing.
+- A backend that keeps no spans (`records-spans-p` NIL: noop, aggregating) sends the context it got, or nothing.
+- Tests: the W3C trace-context suite at strict level 2, the examples of the baggage specification. Demo: `cl-stack-demos/harness/trace-propagation`.
+- Not there yet: the HTTP client and server, MCP and cl-stack-code (http-protocol#135, http-server-protocol#150, mcp-protocol#45, cl-stack-code#127).
 
 ### Conditions
 

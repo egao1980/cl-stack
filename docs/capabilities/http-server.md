@@ -273,6 +273,14 @@ A first-party HTTP/1.1 backend on the stack's own I/O: `(serve app :backend (mak
 
 ---
 
+## Has the client gone? (0.16.0, http-server-protocol#147)
+
+`(request-peer-closed-p env)` → whether the client has closed its connection, and as second value whether the server can tell. For long work whose result nobody would read.
+
+- http-server-backend-async 0.5.0 answers, over TLS too. Hunchentoot, Woo and HTTP/2 say "not known".
+- A client that closes only its sending side counts as gone, as in Go's `net/http`.
+- User: mcp-backend-streamable-http 0.11.0 (a hang-up cancels a 2026-07-28 request).
+
 ## Non-goals (this wave)
 
 - A full ASGI/HTTP2 server stack  

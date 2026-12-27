@@ -151,5 +151,6 @@ PR [#42](https://github.com/egao1980/mcp-backend-streamable-http/pull/42), with 
 | **Tool parameters** (#41) | `x-mcp-header` in an `inputSchema` → `Mcp-Param-*`. The client learns the marks from `tools/list` and leaves out a tool with an invalid one; the server compares header and argument |
 | **Error statuses** (#35) | Unknown method 404, unsupported version or missing capability 400 on 2026-07-28 requests; other errors 200 |
 | **Logs and spans** (#39) | log-protocol and telemetry-protocol; never a token, principal, session id or params |
+| **A client that hangs up** (0.11.0, #46) | 2026-07-28: the request is cancelled, as the specification demands, within 0.2 s on http-server-backend-async; on other servers when a notification cannot be sent. 2025-11-25: nothing happens, as that version asks |
 
-Not there yet: a GET stream on the server, stopping a tool when its client leaves.
+Not there yet: a GET stream on the server.
