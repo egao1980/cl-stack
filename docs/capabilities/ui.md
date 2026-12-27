@@ -3459,7 +3459,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 
 ### cl-stack-iup contract
 
-`egao1980/cl-stack-iup` 4.0.0.3 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
+`egao1980/cl-stack-iup` 4.0.0.5 (IUP version + package revision, as `cl-stack-zstd`): IUP 4 natives built from source, and a CFFI binding generated from the IUP headers. It serves `ui-backend-iup`. It does not depend on ui-protocol.
 
 **Source and licence.** IUP is MIT (`iup/external/COPYRIGHT`: "Copyright (C) 1994-2025 Tecgraf/PUC-Rio. Copyright (C) 2022-2026 gen2brain."). The C sources are `iup/external/` of [gen2brain/iup-go](https://github.com/gen2brain/iup-go) at tag `iup/v0.40.0`, commit `a03fb31e19da965695760da8c3fdab20c9bab319` (`VERSION` 4.0.0). The build scripts fetch that commit with git and build it with CMake. The prebuilt binaries in `iup/libs/` are never fetched, used or run.
 
@@ -3475,7 +3475,7 @@ Decided by the U1 contract where the brief left it open, and where it departs fr
 
 **Two packages.**
 
-- `cl-stack-iup.ffi` is generated and never edited by hand. One function per fixed-arity `IUP_API` prototype of `iup.h` (225 of 247), one constant per integer macro and anonymous enum member (`+iup-close+`, `+iupaf-readonly+`), `(iup-bindings)` → an alist of C name → symbol in header order, and `(iup-header-version)` → `"4.0.0"`.
+- `cl-stack-iup.ffi` is generated and never edited by hand. One function per fixed-arity `IUP_API` prototype of `iup.h` (225 of 247), one constant per integer macro and anonymous enum member (`+iup-close+`, `+iupaf-readonly+`), `(iup-bindings)` → an alist of C name → symbol in header order, and `(iup-header-version)` → `"4.0.0"`. Since 4.0.0.4 also `iupdraw.h` (65 functions) and the key codes of `iupkey.h`: `K_a` is `+k-a+` and `K_A` is `+k-upper-a+`, `K_cR` is `+k-ctrl-r+` and `K_CR` is `+k-cr+`. The rule is in the README.
 - `cl-stack-iup` is written by hand:
 
 | Name | Does |
@@ -3664,7 +3664,7 @@ The handle of an `Ihandle*` is not kept in an IUP attribute: the table is the on
 - Accessibility: the manual screen-reader check (VoiceOver, NVDA; research §3.3 and open question 6) is **not done**. `a11y` labels reach `TIP` only. Nothing here claims that IUP's controls expose roles and names.
 - The OS file dialog is not exercised by a test: it needs a person.
 - GTK3 and Cocoa behaviour is checked by CI only; the attribute readbacks above were written against Win32.
-- Shortcuts are shown in menu items and not bound natively (needs `iupkey.h` in `cl-stack-iup`).
+- Shortcuts are shown in menu items and not bound natively (`cl-stack-iup` has the key codes since 4.0.0.4).
 - Pixel sizes are passed as they are: no HiDPI conversion in 0.1.
 
 **Decisions this contract made where the brief left it open.**
@@ -5161,7 +5161,7 @@ Each slice is a queue item of its own with its contract tests written first (tea
 | ui-protocol | A reader of a mounted node's props by key path on any run, and view facts with a subject, for content sizes (UI3); the agent state of a class outside the protocol (UI5) | [ui-protocol#47](https://github.com/egao1980/ui-protocol/issues/47): `ui-node-props` and node facts landed in 0.10.0; the agent state, extension props and the gallery's registration are open |
 | ui-protocol | What `backend-capture` returns, by capability (UI3) | [ui-protocol#33](https://github.com/egao1980/ui-protocol/issues/33): landed in 0.10.0 |
 | canvas-protocol | The default theme as exported data for both schemes, `canvas.css` generated from it, widget sizes and states as tokens (UI3) | [canvas-protocol#49](https://github.com/egao1980/canvas-protocol/issues/49): landed in canvas-protocol 0.11.0 ([canvas.md](canvas.md#canvas-protocol-0110--the-default-theme-as-data-canvas-protocol49)); the rest is [canvas-protocol#52](https://github.com/egao1980/canvas-protocol/issues/52) and [cl-stack#1234](https://github.com/egao1980/cl-stack/issues/1234) |
-| cl-stack-iup | `iupdraw.h` bound (drawing, text size, read-back on an `IupCanvas`) and the key codes of `iupkey.h` (reuse in IUP) | [cl-stack-iup#7](https://github.com/egao1980/cl-stack-iup/issues/7) |
+| cl-stack-iup | `iupdraw.h` bound (drawing, text size, read-back on an `IupCanvas`) and the key codes of `iupkey.h` (reuse in IUP). Done in 4.0.0.4 | [cl-stack-iup#7](https://github.com/egao1980/cl-stack-iup/issues/7) |
 | ui-backend-iup | Nodes with no IUP control drawn on an `IupCanvas` from draw lists (reuse in IUP; after UI2 and UIR) | [ui-backend-iup#13](https://github.com/egao1980/ui-backend-iup/issues/13) |
 | image-protocol | Decoded pixels as RGBA for textures, and an image from read-back pixels. Read from its interface when UI2 starts; nothing filed |  |
 
@@ -6998,7 +6998,7 @@ The owner on questions 4 and 5: "Impeller - there's a new look in canvas - check
 |-------|---------|
 | What ui-backend-iup lacks | `drawing-view` and `chart` are not shown (`backend-supports-p` false); the nodes of ui-protocol 0.8.0 that IUP has no control for are open as [ui-backend-iup#5](https://github.com/egao1980/ui-backend-iup/issues/5); no capture; no HiDPI |
 | What IUP 4 has | `iupdraw.h`, in the same directory as the headers cl-stack-iup vendors: drawing on an `IupCanvas` inside its `ACTION` callback. Lines, rectangles, rounded rectangles, arcs, ellipses, polygons, Bézier curves, paths with floating-point coordinates, solid colours with alpha and gradients, layers with opacity, transforms, clips by rectangle, rounded rectangle and path, images, text in a box with wrap, ellipsis and alignment, the size of a string and a font's ascent, descent and line height, the picture read back as an image (`IupDrawGetImage`) and as SVG. One implementation per driver (Direct2D or GDI+ on Windows, Cairo on GTK, Cocoa on macOS, by the `DRAWDRIVER` attribute's documentation) |
-| Is it in the library we ship | Its implementation is in IUP's core sources, which cl-stack-iup builds; the `iupgl`, `iupctrl`, `iupweb` and `iupplot` modules are off and are not needed. **Not bound**: cl-stack-iup vendors `iup.h`, `iupkey.h` and `iup_export.h` only. That the built library exports `IupDraw*`: not confirmed (no built library on this machine was opened) |
+| Is it in the library we ship | Its implementation is in IUP's core sources, which cl-stack-iup builds; the `iupgl`, `iupctrl`, `iupweb` and `iupplot` modules are off and are not needed. Bound since cl-stack-iup 4.0.0.4. The build fails on any platform whose library lacks a declared `IupDraw*` function |
 | Input on a canvas | Callbacks for buttons, motion, wheel, keys, focus, resize and touch; committed text through `TEXTINPUT_CB`. No composition string and no candidate rectangle found in the canvas's documentation |
 | `IupGLCanvas` | Not built and not needed for this. Hosting Impeller itself inside an IUP window would need the `iupgl` module and an OpenGL ES context from it: a different idea, not looked into |
 
