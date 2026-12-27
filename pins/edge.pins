@@ -221,9 +221,9 @@
   ("telemetry-protocol" "0.9.0")
   ("telemetry-backend-otlp" "0.4.2")
   ;; AI wire
-  ("mcp-protocol" "0.12.0")
-  ("mcp-backend-stdio" "0.6.0")
-  ("mcp-backend-streamable-http" "0.11.1")
+  ("mcp-protocol" "0.13.1")
+  ("mcp-backend-stdio" "0.7.0")
+  ("mcp-backend-streamable-http" "0.12.0")
   ("a2a-protocol" "0.8.4")
   ("a2a-backend-jsonrpc" "0.3.2")
   ("a2a-backend-httpjson" "0.3.1")

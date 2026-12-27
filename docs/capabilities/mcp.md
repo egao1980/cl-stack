@@ -1,7 +1,7 @@
 # mcp-protocol (P1)
 
 **Issues:** [#185](https://github.com/egao1980/cl-stack/issues/185)  
-**Current (2026-12-26):** `mcp-protocol` **0.11.0** (`make-image-content`, `make-audio-content`), Streamable HTTP **0.9.0**.  
+**Current (2026-12-27):** `mcp-protocol` **0.13.1**, stdio **0.7.0**, Streamable HTTP **0.12.0**.  
 **Status:** wave-1 is **done** (`mcp-protocol` **0.2.0**, stdio **0.1.1**, Streamable HTTP **0.2.0**). Current `mcp-protocol` **0.3.1**, stdio **0.2.0** and Streamable HTTP **0.3.0** add tool annotations, server notifications, templated resources with `resources/subscribe`, and tool-argument repair. The cookbook is [mcp.md](../cookbooks/mcp.md).
 
 `mcp-protocol` implements the Model Context Protocol, for both servers and clients. The current revision of [MCP](https://modelcontextprotocol.io/specification/2026-07-28/) is **`2026-07-28`** (modern, stateless). The last revision with a handshake is **`2025-11-25`** (legacy). JSON-RPC 2.0 comes from [`rpc-protocol`](rpc.md). This is **not** a wrap of `cl-ai-project/cl-mcp`. Do **not** treat `2025-06-18` as a supported era.
@@ -154,3 +154,18 @@ PR [#42](https://github.com/egao1980/mcp-backend-streamable-http/pull/42), with 
 | **A client that hangs up** (0.11.0, #46) | 2026-07-28: the request is cancelled, as the specification demands, within 0.2 s on http-server-backend-async; on other servers when a notification cannot be sent. 2025-11-25: nothing happens, as that version asks |
 
 Not there yet: a GET stream on the server.
+
+## mcp-protocol 0.13
+
+PR [#52](https://github.com/egao1980/mcp-protocol/pull/52), with stdio 0.7.0 and Streamable HTTP 0.12.0. Demo: `cl-stack-demos/harness/mcp-client-info`.
+
+| Topic | Rule |
+|-------|------|
+| **The client in a handler** (#39) | `mcp-session-client-info`, `mcp-session-client-capabilities`: from the 2026-07-28 request, else from `initialize`. The name is the client's own word: for display and logs |
+| **Asking it** (#39) | `mcp-client-can-p`, then `request-elicitation` / `-sampling` / `-roots`. 2026-07-28: an input request in the result. 2025-11-25: a request through `*mcp-requester*`, which stdio binds; Streamable HTTP does not yet ([#52](https://github.com/egao1980/mcp-backend-streamable-http/issues/52)) |
+| **Log messages** (#46) | A 2026-07-28 request gets them only with `logLevel` in its `_meta`; the client's `:log-level` sends it |
+| **Trace context** (#45) | Client `:trace-context`, off by default: `traceparent` and `tracestate` in `_meta`, baggage items only when named. A server continues the trace |
+| **Spans and logs** (#50) | One span per method on each side, over every transport. Types and names, never params or the text of an error |
+| **Errors** (#44, #47, #49, #51) | A transport's `rpc-timeout` is an `mcp-timeout`; a failed connection does not fix the era; `provide-input` works through `call-tool` on a server; `with-mcp-errors-as-rpc-errors` |
+
+Open: `subscriptions/listen` as 2026-07-28 has it ([#48](https://github.com/egao1980/mcp-protocol/issues/48)).
