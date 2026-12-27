@@ -4296,7 +4296,7 @@ Decision 27. The solver is [optimize-protocol](optimize.md) (built: the protocol
 **Who solves.** A constraint is meaning; where it is solved is the backend's business:
 - A backend whose toolkit has a constraint layout hands the constraints to it.
 - A backend with no layout of its own (the GPU drawing surface, the terminal, the headless backend) solves through optimize-protocol in the run or next to the view, and sets rectangles. The terminal backend already does this for the cells of a horizontal row ([U6 decision 6](#u6-contract-decisions)).
-- The webview backend translates what CSS can say and solves the rest. Solving next to a browser view at resize speed is a case where a WebAssembly module may be needed; that is decided when measured.
+- The webview backend translates what CSS can say and solves the rest. Solving next to a browser view at resize speed is a case where a WebAssembly module may be needed; that is decided when measured. Measured with the solver in the same machine's Lisp: about 7 ms for a new width ([page](#carets-chords-and-constraints-in-a-page)), so not there.
 - The headless backend always solves, so tests assert rectangles and cores on every platform.
 
 ### UY contract
@@ -4501,7 +4501,7 @@ Published as `ui-layout` 0.1.0 on 2026-12-25 ([ui-layout#1](https://github.com/e
   - `layout-result-rectangles` answers the result's own list; a session's and a report's data are fresh.
 - **Dependencies.** `ui-layout/headless` depends on `ui-protocol/headless` without a floor: the secondary systems of ui-protocol state no version ([ui-protocol#48](https://github.com/egao1980/ui-protocol/issues/48)). View facts take no float, so a view reports rational sizes.
 - **Verification.** 206 tests with `cl-repo test` in a fresh process on SBCL 2.6.11, Windows x86-64, on the newest published dependencies (ui-protocol 0.9.0, optimize-protocol 0.6.0); the suite also passed in a fresh image on the floors (ui-protocol 0.8.0, optimize-protocol 0.4.0). OSQP's native library loaded. **No CI test leg ran** (the test workflows are disabled by the owner): Linux, macOS and other Lisps were never run. Not measured: solve times of layouts through ui-layout (optimize.md has the backends' own numbers).
-- **The backends**: each has its issue for the `constrained` container ([ui-backend-webview#9](https://github.com/egao1980/ui-backend-webview/issues/9), [ui-backend-iup#6](https://github.com/egao1980/ui-backend-iup/issues/6), [ui-backend-tui#7](https://github.com/egao1980/ui-backend-tui/issues/7)); the terminal lays it out since `ui-backend-tui` 0.7.0 ([how](#text-chords-the-end-of-the-loop-and-constraints-in-a-terminal)) and IUP since `ui-backend-iup` 0.6.0 ([how](#carets-constraints-and-the-wider-vocabulary-in-iup)); a backend without it shows it as a stack. What was deferred is [ui-layout#3](https://github.com/egao1980/ui-layout/issues/3).
+- **The backends**: each has its issue for the `constrained` container ([ui-backend-webview#9](https://github.com/egao1980/ui-backend-webview/issues/9), [ui-backend-iup#6](https://github.com/egao1980/ui-backend-iup/issues/6), [ui-backend-tui#7](https://github.com/egao1980/ui-backend-tui/issues/7)); a page lays it out since `ui-backend-webview` 0.8.0 ([how](#carets-chords-and-constraints-in-a-page)), the terminal since `ui-backend-tui` 0.7.0 ([how](#text-chords-the-end-of-the-loop-and-constraints-in-a-terminal)) and IUP since `ui-backend-iup` 0.6.0 ([how](#carets-constraints-and-the-wider-vocabulary-in-iup)); a backend without it shows it as a stack. What was deferred is [ui-layout#3](https://github.com/egao1980/ui-layout/issues/3).
 
 Open for the owner: the home (a repository of its own, or folded into ui-protocol now that it has no writer); the default strengths of content sizes (natural resisted at `:strong`, hugged at `:weak`); the purpose stated by `layout-criteria` (an accuracy limit of half a grid step over the container's extent).
 
@@ -4854,6 +4854,25 @@ Built as the contract says, in `src/rules.lisp` (which constraints apply is deci
 | New width in the same class, with rules: session / tree | | 178 / 8.3 µs, no rule evaluated, no solve in the tree |
 | Two arrangements exchanged by hand: session / tree | 372 / 714 µs | 342 / 730 µs |
 | The same by a rule, crossing a breakpoint: session / tree | | 303 / 472 µs |
+
+### Carets, chords and constraints in a page
+
+`ui-backend-webview` **0.8.0** ([#22](https://github.com/egao1980/ui-backend-webview/issues/22), [#13](https://github.com/egao1980/ui-backend-webview/issues/13), [#9](https://github.com/egao1980/ui-backend-webview/issues/9)). Demo with a video: [cl-stack-demos `harness/ui-webview/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-webview).
+
+- **Caret and selection.** The backend says `:text-selection`, and [the text rules](#the-caret-of-a-text-field) hold.
+  - The page tells where the caret is (`POST …::UI-TEXT`); the backend converts between UTF-16 units and Lisp characters.
+  - An insert is a question to the page (the SSE event `text`), which puts the text in with the browser's own edit command and answers. So a letter typed meanwhile stays, and one undo takes the insert back.
+  - The UI thread waits for the answer, at most 3 seconds. The refusals `:unanswered` and `:composing` (an input method is at work) are this backend's.
+  - Before a page has told of a field, and when it has closed, the two actions are not offered. With several pages open the last one that told counts.
+- **Chords** are canvas-protocol's; its `key-chords.json` is part of the tests. The page has its own copy of the rule: canvas-protocol's script does not give it away ([canvas-protocol#82](https://github.com/egao1980/canvas-protocol/issues/82)). `Mod` in a menu item is decided in the page, Command on an Apple platform and Ctrl elsewhere.
+- **`constrained`** is in a system of its own, `ui-backend-webview/layout`, as [in a terminal](#text-chords-the-end-of-the-loop-and-constraints-in-a-terminal), with these differences:
+  - A constraint's unit is a CSS pixel, edges are on whole pixels.
+  - The page measures (`POST …::UI-SIZES`), the UI thread solves in a session for each page, and the rectangles go back as the SSE event `layout`. No frame is needed: neither a new width nor other constraints draw anything again, so what is typed or open stays.
+  - Only the first container of the *only* window fills it. With several pages the facts are those of the page that measured last.
+  - A new width is on screen in about 7 ms (median; 25 ms at worst) for `:workbench` and `:dialog`, and in about 40 ms for 30 texts of equal width in a row, in headless Chrome on the same machine. So a WebAssembly solver in the page is not needed for that.
+- **No picture with a secret.** `ui-capture` stays refused with `:secret`: a picture that covers the secret nodes cannot be guaranteed ([#21](https://github.com/egao1980/ui-backend-webview/issues/21) has the reasons and what could be done instead).
+
+Verified on SBCL 2.6.11 on Windows, on ui-protocol 0.26.0 and in headless Chrome: 108 tests. Not run: CI, Firefox, Safari, a real Apple platform (emulated only), another Lisp or OS.
 
 ## Terminal backend rules (U6)
 
