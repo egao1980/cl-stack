@@ -5139,6 +5139,15 @@ Built as the contract says, in `src/rules.lisp` (which constraints apply is deci
 | Two arrangements exchanged by hand: session / tree | 372 / 714 µs | 342 / 730 µs |
 | The same by a rule, crossing a breakpoint: session / tree | | 303 / 472 µs |
 
+### In-process windows on Linux belong to one thread
+
+`ui-backend-webview` **0.8.1** ([#32](https://github.com/egao1980/ui-backend-webview/issues/32)), on cl-stack-webview 0.12.0.3.
+
+- WebKitGTK belongs to the thread that first made a window, as long as the process lives. A program that starts a second `:in-process` run does it on that thread, after the first, or uses `:helper`, which has a process of its own.
+- A run on another thread gets `webview-mode-unavailable` with the reason `:wrong-thread`. `use-value` with `:helper` goes on there.
+- The backend does not move a run to a thread of its own: the program runs on the thread that called `run-ui`, with the bindings it has there.
+- `ui-capture` works in Linux windows. `backend-capabilities` tells it from the binding's feature list, not from the platform.
+
 ### Carets, chords and constraints in a page
 
 `ui-backend-webview` **0.8.0** ([#22](https://github.com/egao1980/ui-backend-webview/issues/22), [#13](https://github.com/egao1980/ui-backend-webview/issues/13), [#9](https://github.com/egao1980/ui-backend-webview/issues/9)). Demo with a video: [cl-stack-demos `harness/ui-webview/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-webview).
