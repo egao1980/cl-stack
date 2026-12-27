@@ -90,6 +90,8 @@ Workflow:
 
 Pins may list only roots. The lock expands the full graph. Digests in pins, when present, must match the lock after resolve.
 
+Refresh the lock of this repo: delete `cl-repo.lock`, run `cl-repo sync`, then `cl-repo test cl-stack/pins-test --client-tree install`. An old lock fails there: the tests load the client's own systems, which need newer dependencies than it names.
+
 ---
 
 ## Channels: `stable` vs `edge`
