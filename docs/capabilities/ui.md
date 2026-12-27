@@ -4627,6 +4627,156 @@ Medians in ms, before (every width solved, optimize-backend-cassowary 0.1.1) and
 
 A text that gets another number of lines still changes content sizes, and that is solved. Demo: [`harness/ui-layout`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-layout), sections 8 and 9.
 
+### Layout rules contract (ui-layout 0.5.0)
+
+**Contract (2026-12-27; written before the code).** Rules that produce constraints: [ui-layout#2](https://github.com/egao1980/ui-layout/issues/2). Datalog rules over facts (a width class, the parts that are composed, a mode, a view fact) say which constraints apply. One layout then covers every width, and nothing holds a second tree. Everything is an addition to the [UY](#uy-contract) and [UY2](#uy2-contract-ui-layout-020) contracts: a layout without rules has the same API, problems, reports and cost. The owner's words it answers: "use full power of Lisp, datalog, sat etc"; "steer towards recomposable dynamic applications and AI agent interaction"; "use webassembly when needed only" (none here).
+
+```lisp
+(layout-rules
+ :breakpoints '((:width (:medium 600) (:wide 1000)))
+ :rules '((rule (:apply stacked) :- (not (:width :medium)) (not (:width :wide)))
+          (rule (:apply two) :- (:width :medium))
+          (rule (:apply three) :- (:width :wide) (:part "side"))
+          (rule (:apply least ?p 200) :- (:width :wide) (:part ?p)))
+ :constraints `((stacked ,@(column '("nav" "main" "side") :gap 8 :within :self))
+                (two ,@(row '("nav" "main") :gap 8 :within :self) (= (width "nav") 200))
+                (three ,@(row '("nav" "main" "side") :gap 8 :within :self))
+                ((least ?part ?size) (>= (width ?part) ?size))))
+```
+
+#### Three ways compared
+
+| Way | For | Against |
+|---|---|---|
+| **A. ui-layout asks the rules which constraints apply, and drives its own session and tree. Chosen** | The grammar, shorthands, strengths, reports and restarts stay. The session is changed by the rows that differ, as `layout-session-follow` does already. The tree's answers that move with the width (0.4.0) stay, because the constraints a rule set gives are ordinary constraints. No new system is loaded: logic-protocol and its Datalog backend are there for acceptance. A small rule set is evaluated in about 25 µs | The rules cannot reason about unknown sizes |
+| B. The problem as facts, `optimize-protocol/logic` | An infeasible core explained down to facts; deltas into a session | A second vocabulary (`:row`, `:term` with coefficients) beside the grammar, or a translation of every helper into it. Its session would replace ui-layout's. A layout tree solves with `solve-range`, which a fact session does not ask, so a new width would be solved again |
+| C. Constraints inside rules, constraint-logic-protocol | Reasons over ranges: "for which widths do these parts fit" | It derives constrained facts, it does not place anything: no strengths in rules (CL2, item 21), no solver session, no weak wishes. Two more systems. Of use later to *check* a rule set or to derive breakpoints, not to lay out |
+
+#### The rules element
+
+Rules are part of the grammar. An element `(:rules …)` may stand anywhere in a list of constraints: of `make-layout`, a `box`, a `constrained` node. So they reach a view in the `:constraints` prop that exists, `view-facts-layout` and the headless solve need no new argument, and a part brings its rules with its constraints. Several elements in one list are independent of each other.
+
+`(layout-rules &key breakpoints facts rules constraints except)` → a fresh element, checked: `(:rules :breakpoints B :facts F :rules R :constraints C :except E)`, in this order, without the keys whose value is NIL. It is plain data; an element written by hand is the same thing and is checked where it is used. Nothing in it is read from text or evaluated.
+
+- **BREAKPOINTS**: `((DIRECTION (CLASS START [MARGIN]) …) …)`, DIRECTION `:width` or `:height`, each once. CLASS is a keyword or a symbol that is no logic variable, once per direction; START is a non-negative real, ascending strictly; MARGIN a non-negative real, 1 when not given.
+- **FACTS**: ground facts of the program that made the element, such as `(:mode :focus)`.
+- **RULES**: logic-protocol rules as forms, `(rule HEAD :- LITERAL…)`. A head `(:apply SET ARGUMENT…)` makes the constraints of SET apply; SET is written out, arguments may be variables. Any other head is the element's own relation.
+- **CONSTRAINTS**: sets, `(NAME CONSTRAINT…)` or `((NAME ?PARAMETER…) CONSTRAINT…)`. NAME is a name as `:constraint` takes them. A constraint is a relation or `(:constraint …)`. A parameter stands anywhere in a constraint for the constant the rule gave.
+- **EXCEPT**: ids of constraints of the sets that never apply, whatever the rules say. An id the sets do not have is ignored.
+
+**What the rules read.** The facts of the element, the layout's `:facts` (below), and three relations ui-layout states:
+
+| Fact | Holds when |
+|---|---|
+| `(:width CLASS)`, `(:height CLASS)` | the size is in CLASS of the element's breakpoints. Below the first START: none |
+| `(:part KEY)` | KEY is a child of the container. Children with a positional key, or a symbol that reads as a logic variable, have no such fact |
+
+The size is the one of what is laid out: the container of a `layout` or a session, **the window of a layout tree**, for every box in it. Raw numbers are no facts: what depends on a number is a breakpoint.
+
+`make-layout`, `layout-with`, `node-layout` and `view-facts-layout` take `:facts`, a list of ground facts; `layout-facts` reads them. `view-facts-layout` states, after those, each of the view's facts as `(:view-fact NAME VALUE)`, except those of ui-layout (names that start with `layout:`) and values that are no constant of logic-protocol (a float is read as its rational).
+
+**Which constraints apply** is a function of the element, the facts, the children and the classes. They stand in the layout at the place of their element: sets in the order of the element, one set's applications in the order of their arguments (`fact<`), constraints as written. `(layout-ruled-constraints layout)` → those of all elements, `((:constraint ID RELATION [:strength S]) …)`, fresh. `layout-constraints` answers what was given, the elements included.
+
+**Ids.** A named constraint in a set keeps its name. A bare one at position i has `SET-i`. In a set with parameters the texts of the arguments come after the first name: `least.nav.200-0`, or `N.nav.200` for one named N. The symbols are interned in the package of the set's or constraint's name; in `ui-layout/variables` when it has none or that is `COMMON-LISP`. So an id stays the same while other sets come and go. Two constraints of a layout with one id: refused, `:name`; for sets without parameters at once, whether they apply or not.
+
+#### Refusals
+
+`layout-syntax-error`, in `layout-rules` and wherever constraints are checked:
+
+| Reason | When |
+|---|---|
+| `:rules` | the element is no plist of the five keys, a key is there twice, or a value is no list |
+| `:breakpoints` | not of the form above |
+| `:facts` | a fact that is no ground atom, or one of the relations `:width`, `:height`, `:part`, `:apply`. Also for `:facts` of a layout or a tree |
+| `:rule` | a rule that is no list or that logic-protocol reads as another kind than a normal rule (`next`, choice, weak); a head of the relations `:width`, `:height`, `:part`, `:view-fact`; a rule that reads, plainly or under `not`, a class written out that the element does not have |
+| `:set` | a set not of the form above, a set twice, a parameter that is no logic variable or is there twice, a logic variable in a constraint that is no parameter of its set; a head `:apply` whose set is a variable, is not there, or has another number of parameters |
+| `:natural` | a size of `:natural` in a direction for which an element has breakpoints |
+| the grammar's | in every set, also one that does not apply (`:form`, `:name`, `:attribute`). A subject that is no child is refused, `:subject`, only when its set applies |
+
+Conditions of logic-protocol pass unchanged: `logic-syntax-error`, `logic-unsafe-rule`, `logic-unstratifiable`.
+
+A box and a `constrained` node are checked when they are made. No size and no facts are known then, so nothing applies and the subjects of the sets are not checked.
+
+#### Settled, not flickering
+
+A layout must not jump back and forth. What can make it do so, and what stops it:
+
+1. *A width on a breakpoint.* A class starts at START, inclusive. A layout made anew takes the last class with START ≤ size.
+2. *A width that trembles around one, or that the layout itself changes a little (a scroll bar that comes and goes).* A class is **entered from below only at START + MARGIN** and left below START. In between, the class before stays. Only the entry waits, so the constraints of a class are never asked to hold below its START. "Before" is the layout that `layout-with` and `layout-resize` change, the session's layout in `layout-session-follow`, and the last feasible update of a tree; it counts for an element with equal breakpoints in that direction. With margins of 20: 1000 is `:wide`; then 985 `:medium`, 1000 `:medium`, 1019 `:medium`, 1020 `:wide`, 1000 `:wide`, 999 `:medium`.
+3. *A rule whose result changes what it reads.* Not possible inside an element: ui-layout's relations are never a head (`:rule`), a relation that depends on its own negation is `logic-unstratifiable`, and a size that depends on the contents (`:natural`) has no class (`:natural`). A tree's rules read the window, not the box, whose size may depend on them.
+4. *A program that states a fact it computed from the layout* closes a loop ui-layout does not see. It is the program's to break; the margin does it where the fact is a size.
+
+#### Sessions and trees
+
+- `make-layout-session` takes a layout with rules. `layout-resize` and `layout-session-follow` change the solver's session only by the rows that differ. Facts are changed by following `(layout-with (layout-session-layout s) :facts F)`. A change that is refused (a set that applies and names no child) leaves the session as it was.
+- `make-layout-tree` takes `:facts`; `(layout-tree-facts tree)` reads them; `(layout-tree-assume tree facts)` → T, the tree's facts from the next update on. Each box's elements see them. `(layout-tree-layout tree path)` → the `layout` of the container at PATH as of the last feasible update, with its size, its contents and its classes; NIL when there is none.
+- A tree refuses (`:natural`) in `make-layout-tree`, `layout-tree-follow` and `layout-tree-resize`; a refused change changes nothing.
+- `layout-remove-constraint` of a constraint the rules gave is refused (`:name`): change a fact or the element. `remove-constraints`, the restart, takes such ids too and puts them into the `:except` of the element that has them. The rest of the element stays as it was.
+
+**Cost.** Without rules: no logic program, the same solver calls. With rules, a new size in the same classes evaluates no rule in a session or a tree, and costs what it costs without rules: a tree still answers it without a solve where 0.4.0 does. In other classes, the rules of the elements with breakpoints are evaluated; a session gets the rows that differ, and a tree solves only the containers whose constraints changed.
+
+#### Why
+
+`(layout-why layout what)` → a fresh plist. WHAT is the id of a constraint, or `(:apply SET ARGUMENT…)`.
+
+- `(:id WHAT :status :stated)`: written in the layout itself.
+- `(:id WHAT :status :applies :set (SET ARGUMENT…) :rules (FORM…) :facts (FACT…) :absent (FACT…))`: the rules of the proof, the one of WHAT first; the facts it rests on, sorted; the facts whose absence it needed, sorted.
+- `(:id WHAT :status :absent :set (SET ARGUMENT…) :reasons ((FORM LITERAL)…))`: it does not apply; for each rule of the set, the literal that does not hold, as logic-protocol's why-not gives it. An id is known here for a set without parameters.
+- `(:id WHAT :status :excepted :set (SET ARGUMENT…))`: it is in `:except`.
+- Anything else: `:name`.
+
+`(layout-why-text layout what)` → the text, in a report's spelling, no newline at the end:
+
+```
+two-0 applies
+  rule: (rule (:apply two) :- (:width :medium))
+  fact: (:width :medium)
+```
+
+with `  absent: FACT` lines after the facts; `three-0 does not apply`, then for each reason `  rule: FORM` and `  fails at: LITERAL`; `ID is stated in the layout`; `ID is excepted`.
+
+**An infeasible layout names the rules.** `layout-report-core` adds `:set :rules :facts :absent`, as above, to the entries of constraints that rules gave; other entries are as they were. `layout-report-text` has under such an entry the lines `rule:`, `fact:` and `absent:`, four spaces in:
+
+```
+infeasible layout: 2 constraints cannot hold together
+  :container-width: (= (width :self) 700)
+  big-0: (>= (width :self) 800)
+    rule: (rule (:apply big) :- (:width :medium))
+    fact: (:width :medium)
+```
+
+#### Agents
+
+An agent reads the rules as data: they are in the `:constraints` of `ui-node-props`, under ui-protocol's read access and its rules for secret nodes.
+
+`(agent-change-constraints key-path constraints &key run)` → T gives the program the CONSTRAINTS an agent wants for the `constrained` node at KEY-PATH, rules included. In this order:
+
+1. the node's props are read as `ui-node-props` reads them, and its conditions pass. A node with no `:constraints`: `layout-syntax-error`, `:node`;
+2. the constraints are checked, as a `constrained` node checks them, against the children in the agent's tree and the subjects the present constraints name;
+3. `(layout-change-message program key-path constraints)`, a generic function a program specialises, answers the message for the program. It is called on the caller's thread and only makes data. The default method answers NIL: the program takes no such change, and it is refused, `:program`;
+4. `ui-check-access` asks the run's `:agent-access` policy for `:constrain` on the node's path, with the context `(role :group)`. `:read` refuses it, `:act` permits it, a policy may ask a person. Its conditions pass;
+5. the message is sent (`ui-send`). The program holds its constraints and decides what its next tree has.
+
+#### Tests
+
+`tests/rules-support.lisp`, `rules-test.lisp` (the element, refusals, facts, ids, order), `rules-settle-test.lisp`, `rules-session-test.lisp`, `rules-tree-test.lisp`, `rules-why-test.lisp`, `rules-agent-test.lisp`. The cases of 0.4.0 stay as they are.
+
+#### Decisions
+
+All are the lane's, for the owner's review.
+
+| # | Decision | Instead of / why |
+|---|---|---|
+| 1 | Way A | above |
+| 2 | Rules are an element of the constraints, not a second argument or prop | Every function, prop and backend that carries constraints carries them. ui-protocol has no way yet to declare an extension prop from outside ([ui-protocol#47](https://github.com/egao1980/ui-protocol/issues/47)) |
+| 3 | Rules name sets; the sets are data beside them | A constraint inside a rule's head would need lists as terms, which logic-protocol does not have |
+| 4 | Sizes are classes, not numbers | A number as a fact would evaluate the rules at every step of a resize |
+| 5 | The rules of a tree read the window | A box's own size may depend on what the rules give. CSS allows container queries only where the contents cannot change the size |
+| 6 | The margin is on the entry side only, 1 when not given | On the leaving side a class would have to hold below its START. 1 stops a tremble of rounding; a view with a scroll bar states more than the bar's width |
+| 7 | `:except` for the restart | Taking a constraint out of its set would shift the ids of those after it |
+| 8 | A change by an agent is a message the program opts in to | The program owns its model; the view is a function of it |
+
+**Deferred.** Container queries (rules that read a box's own size). Checking a rule set for every class before it is used, and breakpoints derived from the constraints (constraint-logic-protocol). An agent's change previewed by speculation. A rule set for whole trees.
 ## Terminal backend rules (U6)
 
 `ui-backend-tui` ([cl-stack#1112](https://github.com/egao1980/cl-stack/issues/1112), repo `egao1980/ui-backend-tui`) is a `ui-backend` that draws the mounted tree in terminal cells. It uses tui-protocol's public interface only: the canvas, the messages, `run-tui`, the widgets of `tui-protocol/widgets`. It needs no native library, so its tests run on every OS with no console. [Relation to tui-protocol](#relation-to-tui-protocol) said a program is portable between the two "with a different view"; with this backend the ui view itself runs in a terminal.
