@@ -189,7 +189,7 @@
   ("diff-backend-lisp-source" "0.2.2")
   ;; Process / RPC / SSE
   ("process-protocol" "0.20.0")
-  ("process-backend-uiop" "0.9.4")
+  ("process-backend-uiop" "0.10.0")
   ("named-readtables" "0.9")
   ("fset" "2.4.4")
   ("misc-extensions" "4.3.2.1")
