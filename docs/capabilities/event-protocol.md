@@ -148,8 +148,9 @@ This is structured concurrency: a group of tasks that start together, finish tog
 (defgeneric backend-name (backend))           ; "libuv" | "libev" | …
 (defgeneric make-event-loop (backend &key))
 (defgeneric run (backend loop &key stop-when-idle))
-(defgeneric stop (backend loop))
-(defgeneric close-event-loop (backend loop))  ; 0.2.2: release natives after RUN; pending handles canceled; idempotent
+(defgeneric stop (backend loop))              ; any thread
+(defgeneric close-event-loop (backend loop))  ; 0.2.2: pending handles canceled; idempotent. Any thread (0.11.0)
+(defun event-loop-closed-p (loop))            ; 0.11.0: true from the start of the close
 
 (defgeneric defer (backend loop function &key))           ; next tick
 (defgeneric call-soon (backend loop function &key))       ; alias / alias policy
@@ -166,13 +167,13 @@ This is structured concurrency: a group of tasks that start together, finish tog
 ;; THUNK off the loop thread. CALLBACK/ERROR-CALLBACK on LOOP via wake-call.
 ;; :executor = function of one thunk (hop-off runner), or NIL → backend default.
 ;; Protocol has no pool type. Backends typically plug in cl-stack-executors.
-(defun submitted-work-p (loop))               ; 0.9.0: for a backend's idle check
+(defun event-loop-work-pending-p (loop))      ; 0.11.0: for a backend's idle check
 ```
 
 ### When `run` returns
 
 With `:stop-when-idle t` (the default), `run` returns on `stop` or when the loop
-is idle. With `nil`, only `stop` ends it. A loop is idle when none of these are
+is idle. With `nil`, only `stop` or a close ends it. A loop is idle when none of these are
 left (0.9.0, [event-protocol#54](https://github.com/egao1980/event-protocol/issues/54)):
 
 - a deferred function, a timer or an IO handle that is not canceled
@@ -218,7 +219,9 @@ Restarts, where they are useful: `retry`, `abort-loop` and `use-value` (for slee
 1. **Affinity:** callbacks run on the loop thread.
 2. **Foreign threads** must use `wake-call` to enter the loop. Never touch libuv/libev handles from another thread. `submit` hops off the loop and back. Do not call `bt:make-thread` per task.
 3. **No sibling pool protocol.** There is one generic function, `submit`. The protocol has **no BT / no pool type**. `:executor` is a function of one thunk, or `NIL` for the backend default. Shared thread pools live in [`cl-stack-executors`](https://github.com/egao1980/cl-stack-executors). Backends *may* use that library (the same relationship as `concurrent.futures` next to asyncio). They can also use a JVM `ExecutorService` or another runner. Do not specialize libuv `submit` onto `uv_queue_work` for blocking I/O (the ForkJoinPool.commonPool footgun). Do not share one process-global pool across loops.
-4. Protocol tests may use a single-threaded model only for wave-1 conformance (#18).
+4. **Stop and close** (0.11.0, [event-protocol#61](https://github.com/egao1980/event-protocol/issues/61)) work from any thread. `stop` wakes a blocked loop. `close-event-loop` ends a `run` on another thread and waits until that thread has freed the loop. In a callback it returns at once, no other callback runs, and `run` frees the loop. A close does not wait for `submit` thunks still running; their late results are dropped. A second `run` while one is going is `event-loop-error`.
+5. A backend writes no code for this: it gives `signal-event-loop`, `break-event-loop`, `cancel-event-handles` and `release-event-loop`, and runs inside `with-event-loop-run`. The shared suite tests it (`close-stop.lisp`, `callbacks.lisp`).
+6. Protocol tests may use a single-threaded model only for wave-1 conformance (#18).
 
 ---
 

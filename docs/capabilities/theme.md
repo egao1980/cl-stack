@@ -2,7 +2,7 @@
 
 **Item:** [cl-stack#1391](https://github.com/egao1980/cl-stack/issues/1391); the open points are those of [cl-stack#1234](https://github.com/egao1980/cl-stack/issues/1234).
 **Repo:** new [`egao1980/theme-protocol`](https://github.com/egao1980/theme-protocol) (nickname `stack-theme`).
-**Status:** built: theme-protocol 0.1.0 and canvas-protocol 0.22.0, published 2026-12-27 ([as built](#as-built-t1-and-t2-2026-12-27)). The other slices are open. The contract below was written before the move. The owner accepted the four recommendations on 2026-12-27; they are listed under [Decisions](#decisions-owner-2026-12-27).
+**Status:** built: theme-protocol 0.1.0 and canvas-protocol 0.22.0, published 2026-12-27, and ui-backend-rendered 0.1.2, published 2026-12-28 ([as built](#as-built-t1-to-t3-2026-12-28)). The other slices are open. The contract below was written before the move. The owner accepted the four recommendations on 2026-12-27; they are listed under [Decisions](#decisions-owner-2026-12-27).
 
 The theme exists: values, tokens, states, masks, style facts, `component-style`, `derive-theme`, the JSON form and the default theme were built in canvas-protocol 0.11.0 and 0.14.0 and are described in [canvas.md](canvas.md#canvas-protocol-0110--the-default-theme-as-data-canvas-protocol49). It is moved, not designed again. New here is what other ends need: one table from widget to theme component, and the rules in a form that an end in another language can test itself against.
 
@@ -113,7 +113,7 @@ Light or dark stays the view's: it reports the view fact `theme`, and picks the 
 |-------|------|------------|
 | T1 (built) | `theme-protocol` 0.1.0: the move, the table, the text rules' vectors | — |
 | T2 (built) | `canvas-protocol` 0.22.0 on it. Its users change nothing; `canvas.css`, charts and goldens stay as they are | T1 |
-| T3 | `ui-backend-rendered` reads the shared table; its `widget-theme` works out `:selected` and calls the shared one | T1, T2 |
+| T3 (built) | `ui-backend-rendered` 0.1.2 reads the shared table; its `widget-theme` works out `:selected` and calls the shared one | T1, T2 |
 | T4 | the facts of canvas-protocol#73 ([theme-protocol#1](https://github.com/egao1980/theme-protocol/issues/1)) | T1 |
 | T5 | ui-wire carries the theme ([ui-wire#45](https://github.com/egao1980/ui-wire/issues/45)) | T1 |
 | T6 | `:theme` for ui-backend-webview ([#46](https://github.com/egao1980/ui-backend-webview/issues/46)) | T2 |
@@ -129,7 +129,7 @@ Light or dark stays the view's: it reports the view fact `theme`, and picks the 
 3. **A font family that is not installed.** The first family of the list that is installed; if none is, the platform's UI font, silently.
 4. **Which missing facts come first.** Those of canvas-protocol#73 that need only existing tokens. A golden that this changes is shown to the owner before it is changed.
 
-## As built (T1 and T2, 2026-12-27)
+## As built (T1 to T3, 2026-12-28)
 
 theme-protocol 0.1.0 (120 tests) and canvas-protocol 0.22.0 ([PR 88](https://github.com/egao1980/canvas-protocol/pull/88)). All 1214 earlier tests of canvas-protocol pass unchanged, and `canvas.css` is the same, byte for byte.
 
@@ -138,4 +138,5 @@ theme-protocol 0.1.0 (120 tests) and canvas-protocol 0.22.0 ([PR 88](https://git
 - **`:selected` for `widget-theme`** is matched on the very part, not on the part's group: the label beside a chosen radio button is not selected. Of a checkbox or switch the box is selected when `:checked` is true or `:mixed`.
 - **`theme-annotation`** holds the finished stylesheet that canvas-protocol keeps with a theme. It was a slot of the class before.
 - **The table** is that of ui-backend-rendered, 52 rows, without its column that says how far a widget is drawn.
+- **ui-backend-rendered 0.1.2** ([PR 4](https://github.com/egao1980/ui-backend-rendered/pull/4)) reads the shared table and calls the shared `widget-theme`. It keeps how far each widget is drawn, and works out which rows, tabs and radio buttons are selected. A kind that the shared table gains later is `:refused` there until it is listed. No golden changed. Its list of allowed direct dependencies got the name `theme-protocol` (the owner, 2026-12-28).
 - Demo: cl-stack-demos [`harness/ui-theme`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/ui-theme): one token changed, seen in a page and in drawn widgets.
