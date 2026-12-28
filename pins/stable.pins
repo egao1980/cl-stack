@@ -111,10 +111,10 @@
   ("l10n-backend-icu" "0.2.0")
   ("l10n-backend-icu4j" "0.1.2")
   ;; Event
-  ("event-protocol" "0.10.0")
-  ("event-backend-libuv" "0.2.17")
-  ("event-backend-libev" "0.2.9" :platforms (:unix))
-  ("event-backend-nio" "0.1.5")
+  ("event-protocol" "0.11.0")
+  ("event-backend-libuv" "0.3.0")
+  ("event-backend-libev" "0.4.0" :platforms (:unix))
+  ("event-backend-nio" "0.2.0")
   ("cl-stack-executors" "0.3.0")
   ;; TLS + CE natives
   ("cl-stack-ssl" "3.5.9.32")
