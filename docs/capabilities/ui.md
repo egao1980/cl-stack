@@ -344,6 +344,27 @@ Rules for backends:
 - A backend may coarsen ops (the webview swaps the smallest enclosing subtree), but it must end each commit in the state the op log describes.
 - `:quit`, `ui-stop` and `abort-run` all call `backend-quit`, so a toolkit loop exits on every way a run can end.
 
+#### An alert asks each question anew
+
+A rule for every view that shows an `alert` ([ui-protocol#131](https://github.com/egao1980/ui-protocol/issues/131)). Without it a person who said yes to one question could say yes to the next, unread, with one Enter too many.
+
+1. **Another question starts at its first button.** It is another question when the text, title, kind or button list changed, or when the last one was answered, also if the words are the same.
+2. **Input from before the first drawing of a question does not answer it.** Two presses of Enter at once answer one question.
+3. **A redraw that changes nothing leaves the choice alone.** The handlers of an alert are data, and equal data is no change: a program may make the list anew at each redraw.
+4. **After an answer the buttons do nothing until the program has handled it.** In process that is the end of the batch, over the wire the result of the event. If the program then still shows the alert, it can be answered again, from its first button. A result that is lost with the connection does not lock it.
+5. **The safe answer is the first button.** That is the program's part.
+6. **A key for each question.** Two questions with equal words and equal handlers are one to a view when somebody else answered the first. Only the key tells them apart. It also makes an `ui-act` for a question that is gone fail with `ui-not-actionable` and not answer the next one. `ui-protocol/commands` does so from 0.29.0. If your program keeps one key, put the question into the handlers, `(:answer 17 :yes)` and not `(:answer :yes)`: over the wire a late answer is refused as `stale` only when a handler changed. With equal handlers it is applied to the next question, even if that has another text ([ui-protocol#138](https://github.com/egao1980/ui-protocol/issues/138)).
+
+In every view of ours:
+
+| View | From | Keys pressed while the program is busy |
+|---|---|---|
+| `ui-backend-tui` ([its rules](#the-choice-in-an-alert)) | 0.8.1 | tested: typed bytes |
+| `ui-backend-iup` | 0.7.5 (0.7.4 dropped one waiting key, not two) | tested: key messages on Windows, real keys on GTK; macOS not tested |
+| `ui-flutter` | 0.12.1 | tested with simulated keys; a key that waits while the page itself is busy is not tested |
+| `ui-backend-webview` | 0.10.1 | tested: real keys in headless Chrome |
+| `ui-backend-rendered`, and `ui-backend-impeller` in its window | 0.1.1, 0.5.1 | tested: SDL's queue; another host has to give the core what is queued before it draws |
+
 ### Run engine (backend-facing, ui-protocol 0.2.0)
 
 The protocol owns the run: the queue, update and view, the reconciler, the ops, commands and subscriptions. A backend drives the run through these exported functions and nothing internal. `ui-protocol/headless` uses only these. Rules are in `src/engine.lisp`.
@@ -4083,8 +4104,9 @@ A refusal inside `ui-update` is `(ui-refuse REASON)`: the model stays as it was,
 
 #### The approval
 
-An `alert` with the key `"command-approval"`, the kind `:question`, and the buttons `"Do not run"` and `"Run"`, in this order. The text says who asks (`You`, `The agent "NAME"`, `The program`), the label of the command and the invocation in its text form, one line of at most 200 characters. A secret argument is there as `<hidden>`.
+An `alert` with a key of its own for each question, `"command-approval-"` and a number (0.29.0; `"command-approval"` for all of them before), the kind `:question`, and the buttons `"Do not run"` and `"Run"`, in this order. The text says who asks (`You`, `The agent "NAME"`, `The program`), the label of the command and the invocation in its text form, one line of at most 200 characters. A secret argument is there as `<hidden>`.
 
+- `(command-approval-key model)` → the key of the alert that `command-surfaces` shows, or NIL when it shows none, for example while a form is open. A script answers with `(ui-act (list "main" (command-approval-key (ui-model run))) :dismiss :value "Run" :run run)`; the old path `'("main" "command-approval")` finds nothing.
 - Closing it is a no.
 - **Only a person answers.** An answer whose principal is an agent or the program is refused, `:person-only`. An agent that may dismiss alerts with `ui-act` cannot approve its own request.
 - An answer counts for the question it was shown for. A late one, for a question that is gone, is refused, `:gone`.
@@ -4161,6 +4183,7 @@ Both work from any thread, as `ui-act` does; the caller is `*ui-agent*`. A run w
 | `command-node-test` | label, shortcut, tooltip, enabled and hidden from a declaration; the message; arguments; the answers kept: no question in a commit that changes no fact of the rule, one when it does, a replaced policy, a replaced declaration |
 | `command-gate-test` | each step and its order; the callers; the strictest answer; a disabled and a hidden command and an agent; an invocation judged again; the principal in `ui-update`; `ui-explain` |
 | `command-approval-test` | the alert and its text; yes, no and close; an agent and the program cannot answer; a late answer; the queue and its limit |
+| `command-question-test` | a key for each question, its reader, an answer to a question that is gone, the safe answer first, a redraw that changes nothing |
 | `command-form-test` | the field per type; defaults, optional ones; errors that stay at the field; typed text that stays; cancel; the caller of a sent form |
 | `command-secret-test` | a value typed in the form is in no tree, outline, log line, act log, condition, refusal, alert, printed state or commit plist; the palette line that is cut; `ui-run-command` with one; a denied and an approved one |
 | `command-palette-test` | the chord, the menu item, the filter, Enter and activation; the refused line that stays; hostile input: `#.`, `#S`, `#P`, packages, unbalanced, circular, long and deep lines; no symbol interned; nothing evaluated |
