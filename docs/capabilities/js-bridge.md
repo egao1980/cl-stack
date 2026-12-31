@@ -1,7 +1,7 @@
 # js-bridge-protocol: calls between a Lisp image and its JavaScript host
 
 **Issues:** [#1478](https://github.com/egao1980/cl-stack/issues/1478) (design), [miser#80](https://github.com/egao1980/miser/issues/80) (the VM side)
-**Status:** **published**. [`egao1980/js-bridge-protocol`](https://github.com/egao1980/js-bridge-protocol) OCI **0.1.0**, package `js-bridge-protocol`, nickname `stack-js-bridge`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Open: a reader for a pending call's bridge ([js-bridge-protocol#2](https://github.com/egao1980/js-bridge-protocol/issues/2)); the first VM backend ([#1505](https://github.com/egao1980/cl-stack/issues/1505)).
+**Status:** **published**. [`egao1980/js-bridge-protocol`](https://github.com/egao1980/js-bridge-protocol) OCI **0.1.0**, package `js-bridge-protocol`, nickname `stack-js-bridge`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Open: a reader for a pending call's bridge ([js-bridge-protocol#2](https://github.com/egao1980/js-bridge-protocol/issues/2)); a failure that `bridge-call` itself signals has no restarts ([js-bridge-protocol#3](https://github.com/egao1980/js-bridge-protocol/issues/3)). VM backend: [`js-bridge-backend-miser`](#js-bridge-backend-miser) **0.1.0** ([#1505](https://github.com/egao1980/cl-stack/issues/1505)).
 **Used by:** the facade [`cl-stack-web-worker`](web-worker.md), `http-backend-fetch` ([#1479](https://github.com/egao1980/cl-stack/issues/1479)), storage ([#1480](https://github.com/egao1980/cl-stack/issues/1480)).
 
 A Common Lisp image that runs in a web worker (WebAssembly) has no FFI, no sockets and no threads. Everything it wants from the browser (timers, `fetch`, storage, the console) is a JavaScript function, and everything the page wants from it is a message. This protocol is that boundary, and nothing else: it knows no VM and no browser API.
@@ -122,7 +122,38 @@ Inside `handle-message`, `use-value` answers the message with that value. `retry
 2. The entry: each message from the host calls a Lisp function with its text and returns that function's string (Miser: `miser.call('<package>:<function>', text)`). The function is `handle-message`, or the facade's wrapper of it.
 3. The JavaScript side of the envelope: one host function that looks the `fn` up in a table of registered functions, catches what they throw, turns a returned promise into `result` messages, and has `bridge.functions` and `bridge.cancel`. The loopback bridge is its reference.
 
-Named backends: `js-bridge-backend-miser` (after miser#80). ECL would be `js-bridge-backend-ecl`.
+Named backends: [`js-bridge-backend-miser`](#js-bridge-backend-miser). ECL would be `js-bridge-backend-ecl`.
+
+## js-bridge-backend-miser
+
+[`egao1980/js-bridge-backend-miser`](https://github.com/egao1980/js-bridge-backend-miser) OCI **0.1.0**, package `js-bridge-backend-miser`. It depends on `js-bridge-protocol` only; `cl-stack-web-worker` names it, on Miser.
+
+```lisp
+(make-miser-bridge &key host-call)   ; → miser-bridge; HOST-CALL is for tests, default MISER-SYS:HOST-CALL
+```
+
+A `miser-sys:host-call-error` (no `js-bridge.js`, or no host) is a `js-call-error` with the name `HOST-CALL-ERROR`.
+
+Two JavaScript modules, classic scripts for a worker or Node.js:
+
+| Module | File | Provides |
+|---|---|---|
+| `js-bridge` | `js/js-bridge.js` | the global `jsBridge`: the one host function and the registry. Load it first |
+| `web-worker` | `js/web-worker.js` | `timer.set`, `console.log`, `config.get`; the global `webWorkerHost` (`config`, `postRecord`) |
+
+```js
+jsBridge.register(name, fn, { async })   // fn(args) → value; fn(args, call) for js-call-async
+jsBridge.hostFunctions                    // for createMiser
+jsBridge.connect(deliver)                 // deliver(text): give Lisp a later result
+jsBridge.openCalls()                      // ids of the calls with results to come
+call.emit(value, { more })  call.fail(error)  call.signal   // an AbortSignal: Lisp canceled the call
+```
+
+- FN may return a promise: it is the last result. `{ async: true }` marks a function that only answers later; a `js-call` of it fails and says so. A `js-call` of a function that returns a promise fails the same way.
+- Results go to Lisp from a later task, in order, never during a call of Lisp.
+- An error thrown before FN returns fails the start of the call: nothing is pending.
+
+**Adding a JavaScript module** (`http-backend-fetch`, storage): the backend ships one classic script that calls `jsBridge.register`, and registers the file with `register-js-module` and the names it provides. A build copies the files of `(js-modules)`, evaluated in the world it builds, beside the worker and loads them after `js-bridge.js` ([`web/build-site.sh`](https://github.com/egao1980/cl-stack-demos/blob/main/harness/web-worker-app/web/build-site.sh) of the demo writes them to `js/` with a `js/modules.js` that loads them). `(missing-js-functions)` in the running worker names what was forgotten.
 
 ## What #1479 and #1480 build on
 
