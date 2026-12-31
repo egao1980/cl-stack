@@ -1,7 +1,7 @@
 # cl-stack-web-worker: the facade for an app that runs as a Lisp image in a web worker
 
 **Issues:** [#1478](https://github.com/egao1980/cl-stack/issues/1478) (design). Study: [wasm-pwa.md](wasm-pwa.md).
-**Status:** **published**. [`egao1980/cl-stack-web-worker`](https://github.com/egao1980/cl-stack-web-worker) OCI **0.4.1**, package `cl-stack-web-worker`, nickname `stack-web-worker`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Tested on SBCL, CCL and ABCL against the loopback bridge, and in a browser on Miser by the demo ([#1505](https://github.com/egao1980/cl-stack/issues/1505)): 0.9 MB to download, first answer after about 140 ms, 24 MiB of WebAssembly memory, 0.4 ms for a call.
+**Status:** **published**. [`egao1980/cl-stack-web-worker`](https://github.com/egao1980/cl-stack-web-worker) OCI **0.4.2**, package `cl-stack-web-worker`, nickname `stack-web-worker`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Tested on SBCL, CCL and ABCL against the loopback bridge, and in a browser on Miser by the demo ([#1505](https://github.com/egao1980/cl-stack/issues/1505)): 0.9 MB to download, first answer after about 140 ms, 24 MiB of WebAssembly memory, 0.4 ms for a call.
 
 A Common Lisp application with a web UI, packed as a PWA: every backend call of the page goes to a web worker that runs the Lisp image in WebAssembly. The application depends on `cl-stack-web-worker` and gets the protocols such a program needs, each with a backend that works there. It is the counterpart of [`cl-stack-http`](http-protocol.md) and [`cl-stack-cli`](cl-stack-cli.md): library systems depend on protocols only, and the facade is the place that names backends.
 
@@ -132,7 +132,7 @@ system-not-loadable (error)                      ; load-policy; CONTINUE
 
 ## JavaScript functions the facade calls
 
-`timer.set` (asynchronous, `{"ms"}`), `console.log`, `config.get`. They are in `js/web-worker.js` of [`js-bridge-backend-miser`](js-bridge.md#js-bridge-backend-miser); the loopback stands in for them in tests. HTTP requests need `js/http-fetch.js` of `http-backend-fetch`.
+`timer.set` (asynchronous, `{"ms"}`), `console.log`, `config.get`. They are in `js/web-worker.js` of [`js-bridge-backend-miser`](js-bridge.md#js-bridge-backend-miser); the loopback stands in for them in tests. HTTP requests need `js/http-fetch.js` of `http-backend-fetch`, and `jsBridge.attach(miser)` in the worker's script so that bodies do not travel as base64.
 
 ## Tests
 

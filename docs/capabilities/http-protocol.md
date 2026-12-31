@@ -491,7 +491,7 @@ Selection DX: ASDF + `*http-backend*`, the same as event. There is no plugin reg
 
 ### In a web worker: http-backend-fetch
 
-[`egao1980/http-backend-fetch`](https://github.com/egao1980/http-backend-fetch) OCI **0.1.0**, package `http-backend-fetch`: `(make-fetch-backend)`. For a Lisp image in a web worker ([web-worker.md](web-worker.md), [#1479](https://github.com/egao1980/cl-stack/issues/1479)); `cl-stack-web-worker` 0.4.0 sets it. It depends on protocols only and reaches the browser over [`js-bridge-protocol`](js-bridge.md). Demo: [cl-stack-demos `harness/http-fetch/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/http-fetch).
+[`egao1980/http-backend-fetch`](https://github.com/egao1980/http-backend-fetch) OCI **0.2.0**, package `http-backend-fetch`: `(make-fetch-backend)`. For a Lisp image in a web worker ([web-worker.md](web-worker.md), [#1479](https://github.com/egao1980/cl-stack/issues/1479)); `cl-stack-web-worker` 0.4.0 sets it. It depends on protocols only and reaches the browser over [`js-bridge-protocol`](js-bridge.md). Demo: [cl-stack-demos `harness/http-fetch/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/http-fetch).
 
 | Decision | Choice | Reason |
 |---|---|---|
@@ -499,10 +499,21 @@ Selection DX: ASDF + `*http-backend*`, the same as event. There is no plugin reg
 | **`send-async`** | `fetch`; the response, its chunks and its end are later messages | streams, a read timeout, `cancel-request`, cancel tokens and `close` on the body, all through one abort signal |
 | **Fibers** | not used | `concurrency-protocol` has no scheduler on them yet ([concurrency-protocol#20](https://github.com/egao1980/concurrency-protocol/issues/20)). Callbacks work today |
 | **A read that would wait** | signals `unsupported-operation` | one thread: the message it waits for could never arrive. `listen` first; `body-pipe-on-data` tells of new octets |
-| **Bodies** | text when a response is UTF-8, else base64; requests base64 | the bridge carries JSON. On Miser's wasm VM about 1.2, 2.4 and 2.8 s per MB. A bytes primitive: [js-bridge-protocol#4](https://github.com/egao1980/js-bridge-protocol/issues/4), [miser#89](https://github.com/egao1980/miser/issues/89) |
+| **Bodies** | octets beside the JSON ([js-bridge.md](js-bridge.md#octets)), since 0.2.0; text has no path of its own | measured below: text through JSON cost a hundred times more. The worker's script has to call `jsBridge.attach` |
 | **What the browser decides** | refused with `unsupported-operation` before anything is sent; the restart `continue` sends the request without the option | never dropped silently. `:verify`, `:proxy`, `:pool`, `:cookies`, content codings, a redirect limit other than the browser's 20, forbidden headers. The README has the table |
 | **A forced `:http-version`** | `http-version-not-available` | the browser chooses |
 | **No response** | `http-connection-error` | the browser does not say whether it was the connection or CORS; the message says that |
+
+What a body costs, whole requests in headless Edge 159 on the Windows workstation, from the page to the worker, Lisp, a server on the same machine and back (medians of 101 for 100 octets, 7 for 1 MiB, 3 for 8 MiB; the same Miser VM, `123eb7f`):
+
+| | 100 octets, before → 0.2.0 | 1 MiB, before → 0.2.0 | 8 MiB, before → 0.2.0 |
+|---|---|---|---|
+| response, binary | 4.1 → 3.4 ms | 1187 → 9.5 ms | 9.7 s → 45.5 ms |
+| response, UTF-8 | 2.7 → 3.0 ms | 1041 → 11.0 ms | 20.4 s → 49.6 ms |
+| request body | 2.4 → 2.6 ms | 1562 → 12.9 ms | 17.8 s → 47.2 ms |
+| streamed response, binary | | 1239 → 7.8 ms | 15.6 s → 37.6 ms |
+
+The differences at 100 octets are within the spread from run to run. `tests/browser/run.js SITE BROWSER --measure` in the repository repeats this.
 
 The system's proxy settings are not looked up, so there is no `system-proxy-unavailable` warning. Tests: the Lisp half on SBCL, CCL and ABCL over the loopback bridge; both halves with `http-parity`'s cases on Miser's wasm VM in headless Edge, and those that need no browser under Node.js.
 

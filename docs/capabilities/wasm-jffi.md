@@ -21,7 +21,7 @@ The two can live in one VM. When a version of JFFI is on upstream's main, the fo
 | Values | numbers, booleans, strings; everything else is a reference | strings |
 | References to JavaScript values | yes, released by a finalizer or by hand | no |
 | Promises | `then` with a Lisp closure | an envelope and a later message (`js-bridge-protocol`) |
-| Octet vectors | no (an error) | no, but see [Octets](#4-octets) |
+| Octet vectors | no (an error) | by address, beside the string ([Octets](#4-octets)) |
 | World kept between calls | yes: callbacks work after the program's start has returned | yes |
 | Unhandled Lisp error | a JavaScript `Error` with the text of the condition | a JavaScript `Error` with the type and the text |
 | JavaScript exception | `js-error` with one string | `host-call-error`; the bridge above keeps name and message apart |
@@ -102,7 +102,7 @@ It also changes the interface. While Lisp is suspended, a call from JavaScript r
 
 **JFFI does not carry them** (measured: a byte vector is refused with an error). A `Uint8Array` arrives as a reference; reading it element by element takes 0.9 s per MiB without Asyncify, 1.6 s with it.
 
-**Neither side needs base64, though.** Miser's public `miser-ffi:with-vector-data-pointer` gives the address of an octet vector on WebAssembly too, and JavaScript copies from or to the VM's memory at that address. On both VMs 1 MiB takes about 0.3 ms each way (measured, contents checked). In the fork the memory is `miser.HEAPU8`, which the worker build exports, so [js-bridge-protocol#4](https://github.com/egao1980/js-bridge-protocol/issues/4) can be done with no change to the VM. Details are in [miser#89](https://github.com/egao1980/miser/issues/89).
+**Neither side needs base64, though.** Miser's public `miser-ffi:with-vector-data-pointer` gives the address of an octet vector on WebAssembly too, and JavaScript copies from or to the VM's memory at that address. On both VMs 1 MiB takes about 0.3 ms each way (measured, contents checked). In the fork the memory is `miser.HEAPU8`, which the worker build exports, so [js-bridge-protocol#4](https://github.com/egao1980/js-bridge-protocol/issues/4) needed no change to the VM. It is done since: [js-bridge.md, Octets](js-bridge.md#octets), and the effect on HTTP bodies is in [http-protocol.md](http-protocol.md#in-a-web-worker-http-backend-fetch).
 
 ### 5. Its OPFS file system and `web-worker-storage`
 

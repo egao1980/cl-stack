@@ -90,7 +90,7 @@ About 80 systems load on the wasm VM with no patch: the JSON, log, HTML, TOML, d
 
 Known costs and gaps:
 
-- A request or response body crosses the bridge as text or base64: about 1.2 to 2.8 s per MB. Fine for JSON, not for a large download ([js-bridge-protocol#4](https://github.com/egao1980/js-bridge-protocol/issues/4)).
+- A request or response body crosses the bridge as octets, about 10 ms per MiB ([measured](http-protocol.md#in-a-web-worker-http-backend-fetch)), if the worker's script calls `jsBridge.attach`. A script that does not gets base64, 1 to 2 s per MiB.
 - One tab at a time has the storage. A second tab works in memory and says so.
 - No SQL, and crypto is `ironclad` in an interpreter. WebCrypto through the bridge would be the better backend. Neither is filed.
 - The DOM view draws part of the UI vocabulary: no tables, trees, menus, tabs or dialogs yet.
