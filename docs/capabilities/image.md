@@ -1,7 +1,7 @@
 # image-protocol (P2) — image decoding and encoding
 
 **Issues:** [#275](https://github.com/egao1980/cl-stack/issues/275) · terminal [#264](https://github.com/egao1980/cl-stack/issues/264)
-**Current (2026-12-06):** `image-protocol` **0.4.0**, `image-backend-stb` **0.3.1**, `image-backend-lisp` **0.1.0**.  
+**Current (2026-12-31):** `image-protocol` **0.5.0**, `image-backend-stb` **0.3.2**, `image-backend-lisp` **0.2.0**.  
 **Status:** the brief is **locked**.
 
 - Shipped first: [`image-protocol`](https://github.com/egao1980/image-protocol) 0.1.0 (`stack-image`: `decode-image` / `probe-image` / `encode-image` / `convert-image`, with header limits checked before any backend) and [`image-backend-stb`](https://github.com/egao1980/image-backend-stb) 0.2.1 (stb_image with Fedora's patch set, through `asdf-native`).
@@ -147,6 +147,26 @@ In fuzzing, any condition other than an `image-error` escaping a backend is a bu
 | **Pre-reduce** | `:reducing-gap`: Pillow's integer box reduce first. The default is 2 in `thumbnail` / `fit-image` and off in `resize-image` (as in Pillow). It is never used for images with alpha (Pillow drops it for them). A float gap counts as the decimal it prints as, so `1.7` (a single float) is Python's `1.7` | Faster large reductions. The same factor as Pillow for the gap a user writes |
 | **Where** | Protocol, pure Lisp, typed fixnum loops (12 MP Lanczos3 reduction in about 0.25 s on SBCL) | No native dependency. A backend fast path (`stb_image_resize2`, #3) can come later behind the same functions |
 | **Errors** | `image-invalid-argument` (operation, argument, value, reason). Depth 16 is `image-unsupported-feature`. The output size is checked against `*image-limits*` | Typed, like the rest of `image-error` |
+
+---
+
+## Icon files (0.5.0)
+
+[image-protocol#19](https://github.com/egao1980/image-protocol/issues/19), codecs in `image-backend-lisp` 0.2.0 ([#3](https://github.com/egao1980/image-backend-lisp/issues/3)). A Windows `.ico` and a macOS `.icns` hold several sizes of one picture, so `encode-image` takes a list of images (or an `image-sequence`) for these two formats.
+
+```lisp
+(img:encode-image (img:icon-images logo :ico) :ico)                ; 16 24 32 48 64 256
+(img:encode-image (img:icon-images logo :icns) :icns :retina t)    ; 16 32 64 128 256 512 1024
+```
+
+- `icon-images image format &key sizes filter backend` resizes one square image to the sizes of the format. It never enlarges.
+- `encode-image` sorts by size, so the order given does not change the file. Two images of one size, or several images for another format, are errors.
+- `:retina t` (`:icns` only) also stores an image as the 2x version of the size half as large.
+- **ICO:** every entry is a PNG, which Windows reads at any size since Vista. Reading also takes the uncompressed entries of older files, 1 to 32 bits with the AND mask.
+- **ICNS:** the chunk types `iconutil` writes: ARGB for 16 (`ic04`) and 32 (`ic05`), PNG for the rest. A PNG in `icp4` or `icp5` is read, not written: `iconutil` takes it for packed RGB and extracts noise. The packed types from before 10.5 signal `image-unsupported-feature`; the restart `continue` leaves that image out.
+- Both formats are off for decoding until `:formats` or `*enabled-formats*` names them. `decode-frames` gives every size, `decode-image` the largest.
+- Checked for every pixel in CI: Windows `LoadImage` and Pillow on ICO, macOS `sips` and Pillow on ICNS (Pillow does not read `ic04` and `ic05`), and files `iconutil` makes read here. `iconutil -c iconset` changes the colours of `ic04` and `ic05`, those of its own files too; it extracts ours as it extracts its own.
+- Demo: [harness/image-icons](https://github.com/egao1980/cl-stack-demos/tree/main/harness/image-icons).
 
 ---
 
