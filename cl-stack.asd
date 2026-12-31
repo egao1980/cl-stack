@@ -50,14 +50,15 @@
 
 (defsystem "cl-stack/pins-test"
   :description "Rove: pin file parse, QUICKSTART parity, every pinned tag on GHCR"
-  :depends-on ("rove" "cl-stack" "cl-stack/pins" "uiop")
+  :depends-on ("rove" "cl-stack" "cl-stack/pins" "cl-oci-client" "http-protocol" "babel" "uiop")
   :pathname "tests/pins"
   :serial t
   :components ((:file "package")
-               (:file "pins-test"))
+               (:file "pins-test")
+               (:file "registry-answers-test"))
   :perform (test-op (o c)
-             (unless (symbol-call :rove :run c)
-               (error "pins-test failed"))))
+                    (unless (symbol-call :rove :run c)
+                      (error "pins-test failed"))))
 
 (defsystem "cl-stack/corpus-smoke"
   :description "Rove smoke: corpus layout + first MIT HTTP slice"
