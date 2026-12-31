@@ -41,7 +41,7 @@ No backend the facade names depends back on it; a test walks the closure.
 | **Unicode** | not in | `cl-stack-unicode` |
 | **Entry point** | `run-app` returns the exit code, `main` leaves the process with it | The mapping can be tested in-process |
 | **Exit codes** | 0; a `cli-exit`'s own; 2 for a wrong command line; 130 after Ctrl-C; otherwise `condition-exit-code` (1 by default) | Shell conventions; an application adds methods for its own conditions |
-| **Encoding of the standard streams** | not touched | No public call exists yet: [process-protocol#72](https://github.com/egao1980/process-protocol/issues/72). No private per-Lisp code in a facade |
+| **Standard streams and their encoding** | not touched | No public call exists yet: [process-protocol#72](https://github.com/egao1980/process-protocol/issues/72). No private per-Lisp code in a facade. On ABCL `*error-output*` is the process's standard output, so log lines and messages go there until then |
 
 ## Glue
 
@@ -100,4 +100,4 @@ unknown-log-level (cli-protocol:cli-usage-error)   ; :name; USE-VALUE takes a le
 ## Non-goals
 
 - A second API over the protocols: applications call `stack-cli`, `stack-log`, `stack-config`, `stack-process` and `stack-pathlib` directly.
-- Packaging an executable: [app-package.md](app-package.md) (#1465). A packaged console application is a `cl-stack-cli` application.
+- Packaging an executable: [#1465](https://github.com/egao1980/cl-stack/issues/1465). A packaged console application is a `cl-stack-cli` application.
