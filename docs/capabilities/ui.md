@@ -3259,7 +3259,7 @@ Two expectations of 0.2.0's tests change with the wire's version, and nothing el
 
 **Proved before sealing** (2026-12-25, a throwaway prototype loaded into one image, never in `src/`): with it all 180 tests of `ui-wire/tests` and all 122 of `ui-wire/ws/tests` pass; without it the 50 new tests and the 2 changed ones fail. Twenty wrong prototypes were each caught by at least one test (a reusable code, code and token expiry ignored, the revoked flag ignored, tries not counted, the token kept, a token accepted for a URL, 1.1 members to a 1.0 end, a refusal that tells an old code from a wrong one, a private random source, a digest outside crypto-protocol, the program's rules ignored, sessions not ended, a credential left behind, a function rescuing a dead credential, a report or a refusal that repeats a secret). Not detectable through the public interface, and so not tested: that the comparison is `constant-time-equal` and has no early exit, and a token kept where neither a slot nor a printed form shows it.
 
-### ui-wire 0.7.0 to 0.15.0: the view end pairs, the suite as data, wire 1.2 and 1.3, returns
+### ui-wire 0.7.0 to 0.16.0: the view end pairs, the suite as data, wire 1.2 and 1.3, returns
 
 As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14), [ui-wire#4](https://github.com/egao1980/ui-wire/issues/4)). The details are in the [README](https://github.com/egao1980/ui-wire#readme).
 
@@ -3349,6 +3349,15 @@ As built, 2026-12-27 ([ui-wire#14](https://github.com/egao1980/ui-wire/issues/14
 - Tests: 363 in `ui-wire/tests`, 177 in `ui-wire/ws/tests` (one skipped on Windows).
 
 Not built: scripts of 1.1 for a **run** end (the `setup` needs a `credentials` member); assets declared after the endpoint is made; `data:` URLs.
+
+
+**0.16.0, a run with no thread, and a view end in JavaScript** (2026-12-31; [#47](https://github.com/egao1980/ui-wire/issues/47), for [cl-stack#1483](https://github.com/egao1980/cl-stack/issues/1483)). No message, key, version or script changed.
+
+- `(make-post-channel post &key on-close max-inbox-size)` is a `wire-channel` whose sending side is a function and whose receiving side the host feeds with `(post-channel-deliver channel text)`. It is for a run that is called once per message, such as a Lisp image in a web worker: deliver, `wire-pump`, `ui-step` when the run is live, `wire-pump`, and post back what was sent. A full inbox (4194304 characters by default) drops the message and returns `NIL`; the peer resyncs.
+- `js/wire-view.js` is the view end of the wire in JavaScript with no DOM and no dependency. `node js/run-conformance.js` plays the view scripts against it, and all 49 pass (`view/`, `1.2/view/`, `1.3/view/`, `gallery/`); ui-wire's CI runs it.
+- `js/dom-view.js` draws the tree as DOM for a part of ui-protocol's vocabulary (window, stack, text, heading, button, link, the inputs, checkbox, switch, select, slider, progress, separator, item-list, details, code-block). Other classes are drawn as the nearest known class above them, else as a plain box. It solves no layout and is not under the conformance scripts.
+- Both run in the published page [wasm-todo](https://egao1980.github.io/cl-blog/wasm-todo/): [wasm-pwa.md](wasm-pwa.md#two-published-pages).
+- Tests: 370 in `ui-wire/tests`.
 
 ### UFL pairing contract (the view end pairs, `ui-flutter` 0.3.0)
 

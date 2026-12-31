@@ -154,6 +154,28 @@ What #1465's description must leave open for this target (commented there): an e
 4. cl-blog: publish today's page (a one-line REPL against a world with the compiler, about 1 MB) now, or wait for the `ui-protocol` REPL.
 5. Threads: whether any planned app needs them. Without them a plain static host is enough; with them the host must send COOP / COEP headers and Miser's wasm build has to grow pthreads. Researched in [wasm-threads.md](wasm-threads.md): the recommendation is fibers in one image and more images for parallelism, with threads as an opt-in build.
 
+
+## Two published pages
+
+Built 2026-12-31 ([#1483](https://github.com/egao1980/cl-stack/issues/1483), [ui-wire#47](https://github.com/egao1980/ui-wire/issues/47)); the project is [harness/wasm-pages](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm-pages) in cl-stack-demos, and the post is [Common Lisp in a web worker](https://egao1980.github.io/cl-blog/posts/lisp-in-a-web-worker.html). Both use the study's shim `worker_main.c` and the pinned fork commit; neither waits for miser#80 or #1478.
+
+- [wasm-repl](https://egao1980.github.io/cl-blog/wasm-repl/): the one-line REPL, with what a form prints and all its values. The world keeps the evaluator.
+- [wasm-todo](https://egao1980.github.io/cl-blog/wasm-todo/): a `ui-protocol` program on a headless run behind the run end of `ui-wire` 0.16.0, on a post channel, stepped once per message. The page is the view end in JavaScript (`wire-view.js`, which passes the 49 view scripts) with a DOM drawer for a part of the vocabulary. This is choice 3 of the list above, taken as the small JavaScript view end.
+
+Measured in headless Edge against a local static server (the committed run of the project):
+
+| | REPL | To-do |
+|---|---|---|
+| Download, first visit | 1.17 MB | 2.28 MB |
+| World, gzip, unpacked in the worker | 1.04 MB (3.8 MB) | 2.14 MB (9.6 MB, level 3; 34.7 MB unstripped) |
+| First answer or tree: cold, from the cache, server stopped | 120, 89, 84 ms | 484, 389, 410 ms |
+| WebAssembly memory | 66.2 MiB | 72.7 MiB |
+| One call | 0.3 ms | 20 ms for an event (median of 16) |
+
+From GitHub Pages, the same script: the REPL answers 1.1 s after page start on the first visit and 96 ms from the service worker's cache; the to-do list shows its tree after 2.8 s and 483 ms. A static host sends a world uncompressed (it knows no type for it), so the build gzips it and the worker unpacks it.
+
+Left open: the REPL as a `ui-protocol` program (#1483, point 3); tables, trees, menus, tabs, dialogs and layout rectangles in the DOM drawer; anything that needs a timer or a thread in the run.
+
 ## Gaps filed
 
 | Issue | What |
