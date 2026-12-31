@@ -1,0 +1,140 @@
+# js-bridge-protocol: calls between a Lisp image and its JavaScript host
+
+**Issues:** [#1478](https://github.com/egao1980/cl-stack/issues/1478) (design), [miser#80](https://github.com/egao1980/miser/issues/80) (the VM side)
+**Status:** **published**. [`egao1980/js-bridge-protocol`](https://github.com/egao1980/js-bridge-protocol) OCI **0.1.0**, package `js-bridge-protocol`, nickname `stack-js-bridge`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Open: a reader for a pending call's bridge ([js-bridge-protocol#2](https://github.com/egao1980/js-bridge-protocol/issues/2)); the first VM backend ([#1505](https://github.com/egao1980/cl-stack/issues/1505)).
+**Used by:** the facade [`cl-stack-web-worker`](web-worker.md), `http-backend-fetch` ([#1479](https://github.com/egao1980/cl-stack/issues/1479)), storage ([#1480](https://github.com/egao1980/cl-stack/issues/1480)).
+
+A Common Lisp image that runs in a web worker (WebAssembly) has no FFI, no sockets and no threads. Everything it wants from the browser (timers, `fetch`, storage, the console) is a JavaScript function, and everything the page wants from it is a message. This protocol is that boundary, and nothing else: it knows no VM and no browser API.
+
+It is a protocol of its own, not part of the facade, because browser backends (`http-backend-fetch`) depend on it and the facade names those backends: a backend that depended on the facade would close a circle.
+
+Conventions: [API.md](../API.md). Conditions: [conditions.md](conditions.md).
+
+---
+
+## Locked decisions
+
+| Decision | Choice | Reason |
+|---|---|---|
+| **The primitive** | One generic function, `(bridge-call bridge name payload)`: two strings in, a string out, synchronous | It is what a VM without FFI can offer (Miser: `miser-sys:host-call`). One method is the whole VM glue, so Miser can be replaced (ECL is the backup) |
+| **Encoding** | JSON text through `json-protocol`, with its value mapping: object = `equal` hash table, array = vector, `true` = `T`, `false` = `NIL`, `null` = `:NULL` | No private encoding. `json-protocol` decodes and encodes with no backend loaded |
+| **Bytes** | Not in 0.1. A caller encodes them in a string | The Miser primitive has no byte argument; a byte primitive would be an optional later generic |
+| **Results that arrive later** | A call with an id; the JavaScript side answers at once and sends `result` messages for that id afterwards. `"more": true` keeps the call open (a stream) | The image runs one message to completion and never waits. A timer and a finished `fetch` are the same thing |
+| **No re-entry** | JavaScript never calls Lisp during a `bridge-call` | Same rule as the VM's |
+| **The entry** | One function, `(handle-message text)`, text in, text out, that never signals an `error` | The VM glue needs no error channel |
+| **Operations** | A global table of named functions of one argument | A world holds one application |
+| **Errors at the entry** | An unhandled `error` is answered as a failure; `*operation-error-hook*` sees it first, before unwinding | The page gets the condition's type and report; the facade logs through the hook |
+| **Loopback bridge** | In this system, plain Lisp | Tests and development on any Lisp need no browser. It is the reference for a real JavaScript side |
+| **VM backends** | Separate repositories, `js-bridge-backend-<vm>` | The stack's layout: a backend is not in its protocol's repository |
+
+## API
+
+### Lisp to JavaScript
+
+```lisp
+(defclass js-bridge () …)                 ; a VM glue subclasses it
+(defvar *js-bridge* nil)
+(with-js-bridge (bridge) &body body)
+
+(bridge-call bridge name payload)         ; generic, the primitive: JSON text → JSON text
+(bridge-name bridge)                      ; generic → "loopback", "miser"
+
+(js-call name payload &key bridge)        ; → the decoded value
+(js-call-async name payload callback &key error-callback bridge)   ; → pending-call
+(pending-call-id pending)                 ; a positive integer, unique per bridge
+(pending-call-function pending)           ; the name
+(pending-calls &key bridge)               ; → a fresh list
+(cancel-js-call pending &key bridge)      ; → T when it was still pending
+(js-functions &key bridge)                ; → the names the JavaScript side has, sorted
+```
+
+- PAYLOAD is any value `json-protocol` encodes; `:null` for none. BRIDGE defaults to `*js-bridge*`.
+- `js-call` sends `{"fn": NAME, "args": PAYLOAD}` and expects `{"ok": true, "value": V}` (a missing `value` is `:NULL`) or `{"ok": false, "error": {"name": N, "message": M}}`.
+- `js-call-async` sends the same with `"id": N`. The answer must be `ok`; a failure is signalled as for `js-call` and nothing stays pending. CALLBACK gets each result value. A failed result goes to ERROR-CALLBACK as a `js-call-error` object; with no ERROR-CALLBACK it is signalled inside `handle-message`.
+- The call stops being pending before its last callback runs.
+- `cancel-js-call` forgets the call and tells the JavaScript side (`bridge.cancel`, `{"id": N}`). Later results for it are dropped.
+- Names starting with `bridge.` are the protocol's: `bridge.functions` (→ array of names), `bridge.cancel`.
+
+### Host to Lisp
+
+```lisp
+(handle-message text &key bridge)         ; → text; *js-bridge* is bound to BRIDGE meanwhile
+
+(define-operation name (argument) &body body)
+(register-operation name function)        ; → NAME; replaces
+(find-operation name)                     ; → function or NIL; names are case sensitive
+(remove-operation name)                   ; → T when there was one
+(operation-names)                         ; → sorted
+(defvar *operation-error-hook* nil)       ; function of the condition
+```
+
+| Message | Does | Answer |
+|---|---|---|
+| `{"kind": "call", "id": X, "op": NAME, "args": V}` | calls the operation NAME with V (`:NULL` when absent) | `{"id": X, "ok": true, "value": R}`. `id` is echoed as it came, and absent when it was |
+| `{"kind": "result", "id": N, "ok": true, "value": V, "more": B}` | calls the pending call's callback with V | `{"ok": true}`; `{"ok": true, "stale": true}` when no call N is pending |
+| `{"kind": "result", "id": N, "ok": false, "error": {…}}` | the error callback, or the condition is signalled | `{"ok": true}`, or the failure |
+| anything else: not JSON, not an object, no or unknown `kind`, a call with no `op` | `bad-message` | the failure |
+
+A failure is `{"id": X, "ok": false, "error": {"name": TYPE, "message": REPORT}}`: TYPE is `(symbol-name (type-of condition))`, REPORT its `princ`. It answers an unknown operation, an `error` from an operation or a callback, a value JSON cannot carry, and a bad message alike.
+
+### The JavaScript half of a system
+
+```lisp
+(register-js-module name &key pathname provides)   ; → js-module; replaces
+(js-modules)  (find-js-module name)
+(js-module-name m)  (js-module-pathname m)  (js-module-provides m)
+(missing-js-functions &key bridge)        ; provided by modules, absent in (js-functions); sorted
+```
+
+A backend that needs JavaScript ships one file and registers it with the names it provides. A packager ([#1481](https://github.com/egao1980/cl-stack/issues/1481)) stages the files of `(js-modules)`; the facade compares at start. PATHNAME is evaluated where the system is loaded, so a world needs no ASDF.
+
+### Conditions and restarts
+
+| Condition | Parent | When | Restarts |
+|---|---|---|---|
+| `js-bridge-error` | `error` | root | |
+| `no-js-bridge` | `js-bridge-error` | a call with no bridge | `use-value` (a bridge; the call goes on) |
+| `js-call-error` (`-function`, `-name`, `-message`) | `js-bridge-error` | the JavaScript function failed | `retry`, `use-value` (the value `js-call` returns) |
+| `js-function-missing` | `js-call-error` | error name `FunctionMissing`: no such function | the same |
+| `bad-answer` (`-text`) | `js-bridge-error` | the answer is not an envelope | |
+| `bad-message` (`-text`) | `js-bridge-error` | inside `handle-message` only | |
+| `unknown-operation` (`-name`) | `js-bridge-error` | inside `handle-message` only | `use-value` |
+
+Inside `handle-message`, `use-value` answers the message with that value. `retry` is exported; `use-value` is the CLHS one. A VM backend turns its VM's failures into `js-call-error` or `js-function-missing`.
+
+### The loopback bridge
+
+```lisp
+(make-loopback-bridge)                              ; → loopback-bridge
+(loopback-register bridge name function &key async) ; → NAME
+(loopback-pump bridge &key limit)                   ; → the number of messages delivered
+(loopback-calls bridge)                             ; → ((name . args) …), oldest first
+```
+
+- A synchronous FUNCTION takes the args and returns the value. An `error` it signals is the failure, with the type name as error name.
+- An asynchronous FUNCTION takes the args and EMIT. `(funcall emit value &key more error)` queues a `result` message for that call, during the call or any time later; ERROR is a message string (error name `Error`).
+- `loopback-pump` delivers the queue through `handle-message`, oldest first, what is queued meanwhile included, until it is empty or LIMIT messages went. A failure answer does not stop it.
+- `bridge.functions` and `bridge.cancel` are built in, not listed and not recorded. A canceled call's queued and later results are dropped.
+
+## What a VM glue supplies
+
+1. A subclass of `js-bridge` with a `bridge-call` method (Miser: `(miser-sys:host-call "js-bridge" payload)`; the name argument is also in the payload as `fn`, so one host function is enough) and a `bridge-name`.
+2. The entry: each message from the host calls a Lisp function with its text and returns that function's string (Miser: `miser.call('<package>:<function>', text)`). The function is `handle-message`, or the facade's wrapper of it.
+3. The JavaScript side of the envelope: one host function that looks the `fn` up in a table of registered functions, catches what they throw, turns a returned promise into `result` messages, and has `bridge.functions` and `bridge.cancel`. The loopback bridge is its reference.
+
+Named backends: `js-bridge-backend-miser` (after miser#80). ECL would be `js-bridge-backend-ecl`.
+
+## What #1479 and #1480 build on
+
+- `http-backend-fetch`: `js-call` for a blocking request (synchronous XHR behind one JavaScript function), `js-call-async` with `"more"` results for streaming, `cancel-js-call` for cancellation, `register-js-module` for its JavaScript file. It depends on `http-protocol` and this protocol, not on the facade.
+- Storage: `js-call` to mount and flush; where the mount is configured is the facade's ([web-worker.md](web-worker.md)).
+
+## Tests
+
+`js-bridge-protocol/tests` (Rove), on any Lisp, no browser: calls, failures and their restarts, the wire text, results as later messages, streams, cancel, the entry and its failures, operations, modules.
+
+## Non-goals
+
+- Browser APIs (timers, fetch, storage, console): their backends own them.
+- The event loop, configuration, logging, the page protocol: the facade.
+- A JavaScript object model in Lisp, handles to JavaScript values, callbacks from JavaScript into running Lisp.
