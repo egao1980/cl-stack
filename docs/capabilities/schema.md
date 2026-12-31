@@ -76,6 +76,7 @@ Conventions: [API.md](../API.md). Used by [ag-ui.md](ag-ui.md), [llm.md](llm.md)
 (defgeneric arrow-schema (schema &key))
 (defgeneric avro-schema (schema &key))
 (defgeneric validate-object (object))
+(defgeneric validate-object-as (schema object))       ; 0.10.0, checks of the class the caller named
 (defgeneric validate-field (schema-name slot-name value))
 (defgeneric coerce-field (schema-name slot-name value))
 (defgeneric dump-field (schema-name slot-name value))  ; 0.4.0, one call per dumped slot
@@ -107,6 +108,14 @@ Conditions: `schema-error` → `schema-validation-error` (`schema-validation-err
 - `parse` signals `schema-field-invalid` (with `signal`) for each field issue: type mismatch, constraint, missing required field. The field's `use-value`, `skip-field`, `use-default` are active (`skip-field`, `use-default` exported).
 - Taking one drops that field's issues. Declining: every issue goes into the one `schema-validation-error` after the last field, as before. `(or …)` alternatives do not signal.
 - Demo: cl-stack-demos `harness/schema-dump`, section 6.
+
+### Checks of the named class (0.10.0, schema-protocol#58)
+
+- `(validate-object-as schema object)` runs once per object, right after `validate-object`, in `parse`, `validate` and `validate-value`. SCHEMA is the class object the caller named, or the slot / element type's for a nested value.
+- For a tagged union that is the union, while OBJECT is an instance of a variant: a check of the union does not run for a variant parsed on its own. `validate-object` cannot tell the two apart.
+- The default does nothing. Specialize on `(eql (find-class 'name))`, or on `schema-class` for a backend; report with `schema-issue`.
+- `schema-protocol-json` 0.8.7 uses it for the keywords beside `oneOf` + `discriminator`.
+- Demo: cl-stack-demos `harness/schema-union`.
 
 ---
 
