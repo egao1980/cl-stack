@@ -1,7 +1,9 @@
 # A Common Lisp app as a PWA: the Lisp side in WebAssembly, in a web worker
 
 **Issue:** [#1473](https://github.com/egao1980/cl-stack/issues/1473) (design record). **Status:** feasibility study, 2026-12-31. No protocol, no backend and no repository came out of it; the gaps are filed (list at the end).
-**Demo and evidence:** [cl-stack-demos `harness/wasm-worker`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm-worker): sources, build script, `demo-output.txt`, `measurements/*.json`, a video. Every number below is from there.
+**Demo and evidence:** [cl-stack-demos `harness/wasm-worker`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm-worker): sources, build script, `demo-output.txt`, `measurements/*.json`, a video. Every number below is from the study's build unless it says otherwise.
+
+**Since then** ([miser#80](https://github.com/egao1980/miser/issues/80), done in the fork on 2026-12-31): Miser has its own build for a web worker, `make wasm-worker`, with an entry that keeps the world loaded, calls from Lisp to JavaScript, and a start of 23 MiB instead of 66. The demo uses it, and its shim is gone. The paragraphs below that this changes say so.
 
 The owner's idea: "packing common Lisp application with web UI as a PWA application where every backend call goes into local web worker, which runs WASM code, which is actually our Miser image running in WASM", with "we don't rely on Miser, we can use other compatible implementations like ECL if it works" for the study, and then: "prefer miser if possible"; "ecl is mature but it is slow and does not accept AI contributions - I don't have time to adapt to it but keep it as a backup plan".
 
@@ -47,10 +49,18 @@ A small app is about **1 MB over the wire**; an app that keeps the compiler and 
 
 - Cold is on localhost, so it has no network latency; other runs of the same build gave 123 to 176 ms for the small worlds. Over a real link add the transfer of 1 MB (or 5 MB) once; after that the service worker serves everything.
 - The world stays loaded between calls (a counter in the image goes up), an error answers as its condition and the worker goes on, bignums, hash tables, `format` and Unicode behave.
-- 66 MiB is what the VM reserves at start for a 3.8 MB world; it did not grow during the calls. Which reservation that is and whether a world can ask for less is an open point ([miser#80](https://github.com/egao1980/miser/issues/80)).
+- 66 MiB is what the VM reserves at start for a 3.8 MB world; it did not grow during the calls. It was three stacks of 16 MiB each, which WebAssembly pays for at once, plus the world. Since miser#80 the default is 4 MiB each, and `save-the-world :control-stack-size` (in MiB) sets it:
+
+  | World | The study | Default now (4) | Size 2 | Size 1 |
+  |---|---:|---:|---:|---:|
+  | hello | 66.2 MiB | 23.0 | 15.9 | 12.8 |
+  | JSON app, ten libraries, stripped | 67.4 MiB | 24.3 | 17.6 | 14.6 |
+  | ten libraries, unstripped | 96.5 MiB | 48.0 | 40.0 | 40.0 |
+
+  This is the memory after the world is loaded, measured under Node; memory grows in steps, so some worlds end up with the same number, and a call that allocates can add a step. The calls of the demo work at size 1 too. Deep recursion needs more; running out of stack is a Lisp error, and the world goes on.
 - A CPU-bound call: summing a 100,000-element list built by `loop` takes about 40 ms.
 
-**How the call crosses.** Miser's `main.c` loads a world, calls its toplevel once and exits. The demo links the VM without it and with `worker_main.c`, which exports `miser_boot` (load the world from Emscripten's in-memory file system) and `miser_run` (call the toplevel again; the heap is kept). The request and the answer are two files in that file system. It is a shim that shows the shape, not the final entry.
+**How the call crosses.** `miser.boot(bytes)` loads a world once. `miser.call('my-app:answer', text)` calls any exported function of the world by name, a string in and a string out, and the heap is kept. `(miser-sys:host-call name text)` is the other direction: it calls the JavaScript function registered under that name in `miser.hostFunctions`, synchronously, and signals `miser-sys:host-call-error` if there is none or it fails. An unhandled Lisp error makes `miser.call` throw, and the world can be called again. A fiber suspended in one call can be resumed in a later one ([miser#85](https://github.com/egao1980/miser/issues/85)). The fork's `docs/manual.md` describes it under "Running in a web worker". (The study itself used a shim in C and two files in Emscripten's file system.)
 
 ## 3. What a real app would need
 
@@ -76,7 +86,7 @@ Build cost: ASDF compiles on the wasm VM in 11 s; the ten libraries load in 149 
 
 | Need | Stack protocol | In the worker | Issue |
 |---|---|---|---|
-| Calls between page and Lisp, Lisp and JavaScript | (none; the bridge) | page → Lisp shown by the demo; Lisp → JavaScript needs an import table in the VM glue, since there is no FFI | [#1478](https://github.com/egao1980/cl-stack/issues/1478), [miser#80](https://github.com/egao1980/miser/issues/80) |
+| Calls between page and Lisp, Lisp and JavaScript | (none; the bridge) | both directions are in the VM since miser#80, one string in and one out: `miser.call` and `miser-sys:host-call`. The bridge above them is #1478 | [#1478](https://github.com/egao1980/cl-stack/issues/1478), [miser#80](https://github.com/egao1980/miser/issues/80) |
 | HTTP client | `http-protocol` (loads) | a `fetch` backend: synchronous XHR for blocking calls (allowed in workers), `fetch` for streaming; CORS and forbidden headers are the browser's | [#1479](https://github.com/egao1980/cl-stack/issues/1479) |
 | Storage, paths | `cl-stack-pathlib` (loads), the CL file API | mount OPFS (synchronous access handles exist in workers) or IndexedDB under the file system; then no backend of its own is needed | [#1480](https://github.com/egao1980/cl-stack/issues/1480) |
 | Event loop, timers | `event-protocol` (loads), `concurrency-protocol` | the worker's own loop: Lisp runs to completion per message, a timer or a finished request is another message. No libuv | #1478 |
@@ -108,7 +118,7 @@ The demo is a hand-made PWA (manifest, icon, service worker). `app-package-backe
 
 - `manifest.webmanifest` (name, short name, description, start URL, scope, display mode, colours) and the icons (PNG 192 and 512, a maskable one) from the description's one icon source;
 - the page and the app's static assets;
-- the VM (`miser.js`, `miser.wasm`), the world built on the wasm VM and stripped, and a fixed `worker.js`;
+- the VM (`miser-worker.js`, `miser-worker.wasm`), the world built on the wasm VM and stripped, and a fixed `worker.js`;
 - a generated `sw.js`: the file list and a cache name derived from the content hash;
 - optionally precompressed copies and a zip.
 
@@ -126,7 +136,7 @@ What #1465's description must leave open for this target (commented there): an e
 
 | Piece | Size |
 |---|---|
-| miser#80: worker build target, call entry, import table, memory reservation | M, in the fork; the upstream proposal is the owner's call |
+| miser#80: worker build target, call entry, import table, memory reservation | done, in the fork; the upstream proposal is the owner's call |
 | #1478: bridge and facade (team-solve: a new meta system with a contract) | L |
 | #1479 `http-backend-fetch` | M |
 | #1480 storage | M |
@@ -134,7 +144,7 @@ What #1465's description must leave open for this target (commented there): an e
 | #1481 `app-package-backend-pwa` | M, after #1465 |
 | ui-wire#47 and #1483: channel, view end, the REPL app | L, after the owner's choice |
 
-**What it costs to run:** about 1 MB of download for a small app and 66 MiB of memory; first answer in 0.14 s cold on a fast link and 0.07 s afterwards; under a millisecond per call. Building a world with ten libraries takes about three minutes from source.
+**What it costs to run:** about 1 MB of download for a small app and 23 MiB of memory (66 before miser#80); first answer in 0.14 s cold on a fast link and 0.07 s afterwards; under a millisecond per call. Building a world with ten libraries takes about three minutes from source.
 
 ## The owner decides
 
@@ -148,7 +158,7 @@ What #1465's description must leave open for this target (commented there): an e
 
 | Issue | What |
 |---|---|
-| [miser#80](https://github.com/egao1980/miser/issues/80) | a browser-worker build and an entry that keeps the world loaded; Lisp to JavaScript calls; the 66 MiB start |
+| [miser#80](https://github.com/egao1980/miser/issues/80) | done: a browser-worker build and an entry that keeps the world loaded; Lisp to JavaScript calls; the 66 MiB start |
 | [#1478](https://github.com/egao1980/cl-stack/issues/1478) | design: facade and bridge (calls, event loop, environment, logging, what may load) |
 | [#1479](https://github.com/egao1980/cl-stack/issues/1479) | `http-backend-fetch` |
 | [#1480](https://github.com/egao1980/cl-stack/issues/1480) | persistent storage (OPFS / IndexedDB) |
