@@ -73,7 +73,7 @@ Build cost: ASDF compiles on the wasm VM in 11 s; the ten libraries load in 149 
 | Thing | On the wasm VM |
 |---|---|
 | Time, `sleep`, `get-internal-real-time` | work |
-| Files | work, against an in-memory file system; nothing persists |
+| Files | work, against an in-memory file system; nothing persists by itself, [`web-worker-storage`](web-worker-storage.md) keeps a directory |
 | Locks (`bt:make-lock`, `with-lock-held`) | work |
 | Threads (`bt:make-thread`) | `A thread cannot be made: Resource temporarily unavailable` |
 | Programs (`uiop:run-program`) | `PROGRAM-NOT-FOUND` |
@@ -88,7 +88,7 @@ Build cost: ASDF compiles on the wasm VM in 11 s; the ten libraries load in 149 
 |---|---|---|---|
 | Calls between page and Lisp, Lisp and JavaScript | (none; the bridge) | both directions are in the VM since miser#80, one string in and one out: `miser.call` and `miser-sys:host-call`. The bridge above them is #1478 | [#1478](https://github.com/egao1980/cl-stack/issues/1478), [miser#80](https://github.com/egao1980/miser/issues/80) |
 | HTTP client | `http-protocol` (loads) | a `fetch` backend: synchronous XHR for blocking calls (allowed in workers), `fetch` for streaming; CORS and forbidden headers are the browser's | [#1479](https://github.com/egao1980/cl-stack/issues/1479) |
-| Storage, paths | `cl-stack-pathlib` (loads), the CL file API | mount OPFS (synchronous access handles exist in workers) or IndexedDB under the file system; then no backend of its own is needed | [#1480](https://github.com/egao1980/cl-stack/issues/1480) |
+| Storage, paths | `cl-stack-pathlib` (loads), the CL file API | done: [`web-worker-storage`](web-worker-storage.md) keeps a directory in OPFS or IndexedDB; no backend of its own is needed | [#1480](https://github.com/egao1980/cl-stack/issues/1480) |
 | Event loop, timers | `event-protocol` (loads), `concurrency-protocol` | the worker's own loop: Lisp runs to completion per message, a timer or a finished request is another message. No libuv | #1478 |
 | Environment, configuration | `cl-stack-config` | from the app description and the page, not `getenv` | #1478 |
 | Logging | `log-protocol` (loads) | standard output already reaches the page through the VM's print callback; a console backend for structured records | #1478 |
