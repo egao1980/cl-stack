@@ -1,7 +1,7 @@
 # cl-stack-web-worker: the facade for an app that runs as a Lisp image in a web worker
 
 **Issues:** [#1478](https://github.com/egao1980/cl-stack/issues/1478) (design). Study: [wasm-pwa.md](wasm-pwa.md).
-**Status:** contract. Repository [`egao1980/cl-stack-web-worker`](https://github.com/egao1980/cl-stack-web-worker), package `cl-stack-web-worker`, nickname `stack-web-worker`.
+**Status:** **published**. [`egao1980/cl-stack-web-worker`](https://github.com/egao1980/cl-stack-web-worker) OCI **0.1.0**, package `cl-stack-web-worker`, nickname `stack-web-worker`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Tested on SBCL, CCL and ABCL against the loopback bridge; the run in a browser is [#1505](https://github.com/egao1980/cl-stack/issues/1505).
 
 A Common Lisp application with a web UI, packed as a PWA: every backend call of the page goes to a web worker that runs the Lisp image in WebAssembly. The application depends on `cl-stack-web-worker` and gets the protocols such a program needs, each with a backend that works there. It is the counterpart of [`cl-stack-http`](http-protocol.md) and [`cl-stack-cli`](cl-stack-cli.md): library systems depend on protocols only, and the facade is the place that names backends.
 
@@ -15,7 +15,7 @@ Conventions: [API.md](../API.md).
 
 | Concern | Protocol | Backend in a worker | Notes |
 |---|---|---|---|
-| Calls between page and Lisp, Lisp and JavaScript | [`js-bridge-protocol`](js-bridge.md) | the VM glue (`js-bridge-backend-miser`, to come); the loopback bridge elsewhere | the facade wraps the entry |
+| Calls between page and Lisp, Lisp and JavaScript | [`js-bridge-protocol`](js-bridge.md) | the VM glue (`js-bridge-backend-miser`, [#1505](https://github.com/egao1980/cl-stack/issues/1505)); the loopback bridge elsewhere | the facade wraps the entry |
 | Event loop, timers | [`event-protocol`](event-protocol.md) | `worker-event-backend`, in the facade | the worker's own loop is the loop |
 | Threads, locks | [`concurrency-protocol`](concurrency.md) | the Lisp's own | locks work; there are no threads (below) |
 | Configuration | [`cl-stack-config`](config.md) | the app's file, then the page | file < page < explicit |
@@ -65,10 +65,10 @@ Conventions: [API.md](../API.md).
 | `make-event-loop`, `close-event-loop`, `event-loop-closed-p` | honoured. Closing cancels what is scheduled |
 | `defer`, `call-soon`, `wake-call` | honoured: the function runs, in order, when the current message has been answered (`serve-message`) or in `run` |
 | `wake` | honoured: nothing to do on one thread |
-| `sleep*` | honoured: JavaScript function `timer.set` (`{"ms": N}`) through `js-call-async`; the callback runs in a later message |
+| `sleep*` | honoured: JavaScript function `timer.set` (`{"ms": N}`, rounded up) through `js-call-async`; the callback runs in a later message |
 | `cancel` | honoured, for deferred functions and timers |
 | `run` | runs what is ready, also what that schedules. With timers outstanding it signals **`event-would-block`**; restart `continue` returns from `run` and leaves the timers to later messages |
-| `stop` | honoured as the protocol says |
+| `stop` | honoured as the protocol says. Inside a timer callback it ends the next run ([cl-stack-web-worker#2](https://github.com/egao1980/cl-stack-web-worker/issues/2)) |
 | `register-io` | `event-protocol:unsupported-operation`: no descriptors |
 | `submit` | `event-protocol:unsupported-operation`: no thread to hop to. Restart `continue` runs the thunk on the loop as deferred work and then its callback (or error callback) |
 
@@ -77,7 +77,7 @@ Conventions: [API.md](../API.md).
 | `concurrency-protocol` | In a worker |
 |---|---|
 | locks, recursive locks, `with-lock`, `current-thread`, weak tables, `call-with-stack-guard` | honoured by the Lisp |
-| `make-thread` | the Lisp refuses (Miser: "A thread cannot be made"). A condition of the protocol with restarts is asked for there (filed) |
+| `make-thread` | the Lisp refuses (Miser: "A thread cannot be made"). A condition of the protocol with restarts is asked for in [concurrency-protocol#21](https://github.com/egao1980/concurrency-protocol/issues/21) |
 | waits with no timeout (`condition-wait`, `wait-on-semaphore`, `join-thread`) | would never return: nothing else runs. Same issue |
 
 ### Configuration
@@ -91,7 +91,7 @@ Conventions: [API.md](../API.md).
 - Layers: FILE (the app's TOML, staged with the app by the packager) < the page < OVERRIDES.
 - The page's values come from the JavaScript function `config.get` (no arguments, returns an object; the page hands the object to the worker when it starts it). A nested object is a table: `{"api": {"url": "u"}, "debug": true}` gives `APP_API__URL=u` and `APP_DEBUG=true`, read by cl-stack-config as its environment layer. Strings as they are, numbers printed, `true` / `false` as those words, `null` left out.
 - An array is not carried in 0.1: warning `page-value-ignored` (reader `page-value-ignored-key`, the dotted key), and the value is left out.
-- No `config.get` on the JavaScript side (`js-function-missing`): the page layer is empty.
+- No `config.get` on the JavaScript side (`js-function-missing`): the page layer is empty. An empty page layer does not fall back to the process environment ([cl-stack-config#22](https://github.com/egao1980/cl-stack-config/issues/22)).
 - **Storage ([#1480](https://github.com/egao1980/cl-stack/issues/1480)):** the mount is configured by `storage.mount` (default `/data`, returned as a directory pathname) and `storage.kind` (default `"opfs"`; `"idbfs"`, `"memory"`). `storage-settings` is what the storage implementation reads; it does the mounting.
 
 ### Logging
@@ -132,7 +132,7 @@ system-not-loadable (error)                      ; load-policy; CONTINUE
 
 ## JavaScript functions the facade calls
 
-`timer.set` (asynchronous, `{"ms"}`), `console.log`, `config.get`. Their JavaScript file comes with the first VM backend; the loopback stands in for them in tests.
+`timer.set` (asynchronous, `{"ms"}`), `console.log`, `config.get`. Their JavaScript file comes with the first VM backend ([#1505](https://github.com/egao1980/cl-stack/issues/1505)); the loopback stands in for them in tests.
 
 ## Tests
 

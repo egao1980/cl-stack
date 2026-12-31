@@ -89,7 +89,7 @@ Build cost: ASDF compiles on the wasm VM in 11 s; the ten libraries load in 149 
 | Which libraries an app may use | `policy-protocol` (loads) | a rule set for this target | #1478 |
 | Building the world | `cl-repo` | resolve for the target, hand over the closure, save a Miser world | [cl-repository#657](https://github.com/egao1980/cl-repository/issues/657) |
 
-The facade that picks these (as `cl-stack-http` does for HTTP and `cl-stack-cli` for command-line apps) is the design issue #1478.
+The facade that picks these (as `cl-stack-http` does for HTTP and `cl-stack-cli` for command-line apps) is [`cl-stack-web-worker`](web-worker.md), over [`js-bridge-protocol`](js-bridge.md) (#1478, both published at 0.1.0); the VM glue that puts them in a browser is [#1505](https://github.com/egao1980/cl-stack/issues/1505).
 
 ## 4. The UI transport
 
