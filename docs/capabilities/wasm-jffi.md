@@ -140,7 +140,7 @@ So JFFI itself is a small piece of work. The fork is also 20 commits behind upst
 
 ### 7. The review as the bar for anything of ours
 
-Whether the worker build is proposed upstream is still the owner's decision ([wasm-pwa.md](wasm-pwa.md#the-owner-decides)). The review shows what it would be measured by. The points in our words, and where the worker build, `host-call` and the smaller stacks stand:
+Whether the worker build is proposed upstream is still the owner's decision ([wasm-pwa.md](wasm-pwa.md#open-with-the-owner)). The review shows what it would be measured by. The points in our words, and where the worker build, `host-call` and the smaller stacks stand:
 
 | The review asks for | Ours today |
 |---|---|
