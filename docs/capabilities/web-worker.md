@@ -1,7 +1,7 @@
 # cl-stack-web-worker: the facade for an app that runs as a Lisp image in a web worker
 
 **Issues:** [#1478](https://github.com/egao1980/cl-stack/issues/1478) (design). Study: [wasm-pwa.md](wasm-pwa.md).
-**Status:** **published**. [`egao1980/cl-stack-web-worker`](https://github.com/egao1980/cl-stack-web-worker) OCI **0.2.0**, package `cl-stack-web-worker`, nickname `stack-web-worker`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Tested on SBCL, CCL and ABCL against the loopback bridge, and in a browser on Miser by the demo ([#1505](https://github.com/egao1980/cl-stack/issues/1505)): 0.9 MB to download, first answer after about 140 ms, 24 MiB of WebAssembly memory, 0.4 ms for a call.
+**Status:** **published**. [`egao1980/cl-stack-web-worker`](https://github.com/egao1980/cl-stack-web-worker) OCI **0.4.0**, package `cl-stack-web-worker`, nickname `stack-web-worker`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Tested on SBCL, CCL and ABCL against the loopback bridge, and in a browser on Miser by the demo ([#1505](https://github.com/egao1980/cl-stack/issues/1505)): 0.9 MB to download, first answer after about 140 ms, 24 MiB of WebAssembly memory, 0.4 ms for a call.
 
 A Common Lisp application with a web UI, packed as a PWA: every backend call of the page goes to a web worker that runs the Lisp image in WebAssembly. The application depends on `cl-stack-web-worker` and gets the protocols such a program needs, each with a backend that works there. It is the counterpart of [`cl-stack-http`](http-protocol.md) and [`cl-stack-cli`](cl-stack-cli.md): library systems depend on protocols only, and the facade is the place that names backends.
 
@@ -21,7 +21,7 @@ Conventions: [API.md](../API.md).
 | Configuration | [`cl-stack-config`](config.md) | the app's file, then the page | file < page < explicit |
 | Logging | [`log-protocol`](logging.md) | `console-log-backend`, in the facade | structured records to the console; to the page on request |
 | JSON | `json-protocol` | its built-in backend | no backend system to load |
-| HTTP client | `http-protocol` | `http-backend-fetch` ([#1479](https://github.com/egao1980/cl-stack/issues/1479)), added to the facade when it exists | |
+| HTTP client | `http-protocol` | [`http-backend-fetch`](http-protocol.md#in-a-web-worker-http-backend-fetch), since 0.4.0 | `http:get` blocks the worker; `send-async` streams and can be canceled |
 | Files | the CL file API, `cl-stack-pathlib` | the VM's in-memory file system; a persistent mount by [#1480](https://github.com/egao1980/cl-stack/issues/1480) | the facade says where the mount is |
 | What may load | `policy-protocol` | rules in `cl-stack-web-worker/load-policy` | a build-time check, not in the world |
 
@@ -46,7 +46,7 @@ Conventions: [API.md](../API.md).
 (cl-stack-web-worker:start-app config-file &key prefix overrides log-level page-log bridge)  ; → the config
 (cl-stack-web-worker:serve-message text)        ; the entry the VM glue calls → text
 (cl-stack-web-worker:ensure-backends &key bridge)   ; fill what is unset → (backends)
-(cl-stack-web-worker:backends)                  ; (:bridge … :events … :logging …)
+(cl-stack-web-worker:backends)                  ; (:bridge … :events … :logging … :http …)
 ```
 
 - `start-app`: `ensure-backends`, `setup-logging`, `load-page-config`, binds `cl-stack-config:*config*` globally to the result and returns it.
@@ -132,7 +132,7 @@ system-not-loadable (error)                      ; load-policy; CONTINUE
 
 ## JavaScript functions the facade calls
 
-`timer.set` (asynchronous, `{"ms"}`), `console.log`, `config.get`. They are in `js/web-worker.js` of [`js-bridge-backend-miser`](js-bridge.md#js-bridge-backend-miser); the loopback stands in for them in tests.
+`timer.set` (asynchronous, `{"ms"}`), `console.log`, `config.get`. They are in `js/web-worker.js` of [`js-bridge-backend-miser`](js-bridge.md#js-bridge-backend-miser); the loopback stands in for them in tests. HTTP requests need `js/http-fetch.js` of `http-backend-fetch`.
 
 ## Tests
 
@@ -143,5 +143,5 @@ system-not-loadable (error)                      ; load-policy; CONTINUE
 
 ## Non-goals
 
-- UI transport, the page side, PWA packaging ([#1481](https://github.com/egao1980/cl-stack/issues/1481)), `http-backend-fetch`, the storage mount itself.
+- UI transport, the page side, PWA packaging ([#1481](https://github.com/egao1980/cl-stack/issues/1481)), the storage mount itself.
 - Faking threads or blocking waits.

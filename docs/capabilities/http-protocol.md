@@ -484,9 +484,27 @@ For server backends on the stack's own sockets (http-server-protocol#49). Binary
 | Sync | [`http-backend-dexador`](https://github.com/egao1980/http-backend-dexador) | wave-1 `#30` |
 | Async | [`http-backend-async`](https://github.com/egao1980/http-backend-async) on `event-protocol` × libuv + libev | `#31` **done** (NB connect + async TLS WANT_*; cookies/redirects; a shared I/O loop per client since 0.3.0, see below) |
 | ABCL / JVM | [`http-backend-java`](https://github.com/egao1980/http-backend-java) (`java.net.http` + WebSocket) + [`event-backend-nio`](https://github.com/egao1980/event-backend-nio) | wave-1 scaffold; HTTP/2 via HttpClient |
+| Web worker | [`http-backend-fetch`](https://github.com/egao1980/http-backend-fetch) (`XMLHttpRequest`, `fetch`) | [below](#in-a-web-worker-http-backend-fetch) |
 | TLS natives | `egao1980/cl-stack-ssl` | async: socket-BIO + WANT_READ/WANT_WRITE on `register-io` (not run-to-completion) |
 
 Selection DX: ASDF + `*http-backend*`, the same as event. There is no plugin registry.
+
+### In a web worker: http-backend-fetch
+
+[`egao1980/http-backend-fetch`](https://github.com/egao1980/http-backend-fetch) OCI **0.1.0**, package `http-backend-fetch`: `(make-fetch-backend)`. For a Lisp image in a web worker ([web-worker.md](web-worker.md), [#1479](https://github.com/egao1980/cl-stack/issues/1479)); `cl-stack-web-worker` 0.4.0 sets it. It depends on protocols only and reaches the browser over [`js-bridge-protocol`](js-bridge.md). Demo: [cl-stack-demos `harness/http-fetch/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/http-fetch).
+
+| Decision | Choice | Reason |
+|---|---|---|
+| **`send`** | a synchronous `XMLHttpRequest` | the only blocking request a browser has, allowed in workers. It stops the worker until the response is there |
+| **`send-async`** | `fetch`; the response, its chunks and its end are later messages | streams, a read timeout, `cancel-request`, cancel tokens and `close` on the body, all through one abort signal |
+| **Fibers** | not used | `concurrency-protocol` has no scheduler on them yet ([concurrency-protocol#20](https://github.com/egao1980/concurrency-protocol/issues/20)). Callbacks work today |
+| **A read that would wait** | signals `unsupported-operation` | one thread: the message it waits for could never arrive. `listen` first; `body-pipe-on-data` tells of new octets |
+| **Bodies** | text when a response is UTF-8, else base64; requests base64 | the bridge carries JSON. On Miser's wasm VM about 1.2, 2.4 and 2.8 s per MB. A bytes primitive: [js-bridge-protocol#4](https://github.com/egao1980/js-bridge-protocol/issues/4), [miser#89](https://github.com/egao1980/miser/issues/89) |
+| **What the browser decides** | refused with `unsupported-operation` before anything is sent; the restart `continue` sends the request without the option | never dropped silently. `:verify`, `:proxy`, `:pool`, `:cookies`, content codings, a redirect limit other than the browser's 20, forbidden headers. The README has the table |
+| **A forced `:http-version`** | `http-version-not-available` | the browser chooses |
+| **No response** | `http-connection-error` | the browser does not say whether it was the connection or CORS; the message says that |
+
+The system's proxy settings are not looked up, so there is no `system-proxy-unavailable` warning. Tests: the Lisp half on SBCL, CCL and ABCL over the loopback bridge; both halves with `http-parity`'s cases on Miser's wasm VM in headless Edge, and those that need no browser under Node.js.
 
 ### Shared I/O loop (http-backend-async 0.3.x)
 
