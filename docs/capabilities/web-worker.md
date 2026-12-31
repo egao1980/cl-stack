@@ -1,11 +1,11 @@
 # cl-stack-web-worker: the facade for an app that runs as a Lisp image in a web worker
 
 **Issues:** [#1478](https://github.com/egao1980/cl-stack/issues/1478) (design). Study: [wasm-pwa.md](wasm-pwa.md).
-**Status:** **published**. [`egao1980/cl-stack-web-worker`](https://github.com/egao1980/cl-stack-web-worker) OCI **0.1.0**, package `cl-stack-web-worker`, nickname `stack-web-worker`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Tested on SBCL, CCL and ABCL against the loopback bridge; the run in a browser is [#1505](https://github.com/egao1980/cl-stack/issues/1505).
+**Status:** **published**. [`egao1980/cl-stack-web-worker`](https://github.com/egao1980/cl-stack-web-worker) OCI **0.2.0**, package `cl-stack-web-worker`, nickname `stack-web-worker`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Tested on SBCL, CCL and ABCL against the loopback bridge, and in a browser on Miser by the demo ([#1505](https://github.com/egao1980/cl-stack/issues/1505)): 0.9 MB to download, first answer after about 140 ms, 24 MiB of WebAssembly memory, 0.4 ms for a call.
 
 A Common Lisp application with a web UI, packed as a PWA: every backend call of the page goes to a web worker that runs the Lisp image in WebAssembly. The application depends on `cl-stack-web-worker` and gets the protocols such a program needs, each with a backend that works there. It is the counterpart of [`cl-stack-http`](http-protocol.md) and [`cl-stack-cli`](cl-stack-cli.md): library systems depend on protocols only, and the facade is the place that names backends.
 
-Nothing here knows which Lisp is in the `.wasm`. The one VM-specific piece is the bridge backend ([js-bridge.md](js-bridge.md), `js-bridge-backend-miser` after [miser#80](https://github.com/egao1980/miser/issues/80)); ECL is the backup. On any other Lisp the facade loads and runs against the loopback bridge, which is how it is tested.
+The one VM-specific piece is the bridge backend, [`js-bridge-backend-miser`](js-bridge.md#js-bridge-backend-miser): a dependency on Miser only (`:feature :miser`), and `ensure-backends` sets its bridge there. ECL is the backup. On any other Lisp the facade loads and runs against the loopback bridge, which is how it is tested.
 
 Conventions: [API.md](../API.md).
 
@@ -15,7 +15,7 @@ Conventions: [API.md](../API.md).
 
 | Concern | Protocol | Backend in a worker | Notes |
 |---|---|---|---|
-| Calls between page and Lisp, Lisp and JavaScript | [`js-bridge-protocol`](js-bridge.md) | the VM glue (`js-bridge-backend-miser`, [#1505](https://github.com/egao1980/cl-stack/issues/1505)); the loopback bridge elsewhere | the facade wraps the entry |
+| Calls between page and Lisp, Lisp and JavaScript | [`js-bridge-protocol`](js-bridge.md) | `js-bridge-backend-miser` on Miser; the loopback bridge elsewhere | the facade wraps the entry |
 | Event loop, timers | [`event-protocol`](event-protocol.md) | `worker-event-backend`, in the facade | the worker's own loop is the loop |
 | Threads, locks | [`concurrency-protocol`](concurrency.md) | the Lisp's own | locks work; there are no threads (below) |
 | Configuration | [`cl-stack-config`](config.md) | the app's file, then the page | file < page < explicit |
@@ -132,14 +132,14 @@ system-not-loadable (error)                      ; load-policy; CONTINUE
 
 ## JavaScript functions the facade calls
 
-`timer.set` (asynchronous, `{"ms"}`), `console.log`, `config.get`. Their JavaScript file comes with the first VM backend ([#1505](https://github.com/egao1980/cl-stack/issues/1505)); the loopback stands in for them in tests.
+`timer.set` (asynchronous, `{"ms"}`), `console.log`, `config.get`. They are in `js/web-worker.js` of [`js-bridge-backend-miser`](js-bridge.md#js-bridge-backend-miser); the loopback stands in for them in tests.
 
 ## Tests
 
 - The dependency closure: a protocol and a backend for each concern; nothing in it depends on the facade; no system the load policy refuses.
 - The event backend against the loopback bridge: order of deferred work, timers as later messages, cancel, `run` and `event-would-block`, the unsupported operations and their restarts.
 - Configuration layers, logging records and the fallback, `serve-message`, the load policy with its explanations.
-- All on SBCL (and CCL, ABCL in CI) with no browser. A run in a browser waits for miser#80.
+- All on SBCL (and CCL, ABCL in CI) with no browser. The demo runs the same application on the wasm VM under Node.js and in headless Edge.
 
 ## Non-goals
 
