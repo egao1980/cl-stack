@@ -83,7 +83,7 @@ Build cost: ASDF compiles on the wasm VM in 11 s; the ten libraries load in 149 
 | Environment, configuration | `cl-stack-config` | from the app description and the page, not `getenv` | #1478 |
 | Logging | `log-protocol` (loads) | standard output already reaches the page through the VM's print callback; a console backend for structured records | #1478 |
 | Processes | `process-protocol` | not possible; signal, do not pretend | (rule, #1478) |
-| Threads | `concurrency-protocol`, `atomic-protocol` | not in this build. With cross-origin isolation (COOP / COEP) Emscripten has pthreads, but Miser's wasm build is single-threaded today | not filed: no need shown yet |
+| Threads | `concurrency-protocol`, `atomic-protocol` | not in this build. Researched since: fibers in one image, more images in more workers, and pthreads as an opt-in build. See [wasm-threads.md](wasm-threads.md) | [#1499](https://github.com/egao1980/cl-stack/issues/1499) |
 | TLS, crypto | `crypto-protocol` | `ironclad` loads (pure Lisp, slow in an interpreter); WebCrypto through the bridge is the better backend | not filed |
 | SQL | `sql-protocol` | SQLite would have to be compiled into the VM | not filed |
 | Which libraries an app may use | `policy-protocol` (loads) | a rule set for this target | #1478 |
@@ -142,7 +142,7 @@ What #1465's description must leave open for this target (commented there): an e
 2. Miser upstream: whether the worker entry (miser#80) is proposed to `coalton-lang/miser`, and when. Nothing was posted.
 3. The UI in the worker (#1483): the view end (a small JavaScript view end, or the Flutter web shell with a `postMessage` channel), or the service-worker route with `ui-backend-webview`; and that UI work may start while the UI lanes are paused.
 4. cl-blog: publish today's page (a one-line REPL against a world with the compiler, about 1 MB) now, or wait for the `ui-protocol` REPL.
-5. Threads: whether any planned app needs them. Without them a plain static host is enough; with them the host must send COOP / COEP headers and Miser's wasm build has to grow pthreads.
+5. Threads: whether any planned app needs them. Without them a plain static host is enough; with them the host must send COOP / COEP headers and Miser's wasm build has to grow pthreads. Researched in [wasm-threads.md](wasm-threads.md): the recommendation is fibers in one image and more images for parallelism, with threads as an opt-in build.
 
 ## Gaps filed
 
