@@ -20,10 +20,10 @@ packaged app ──► app-package-protocol/runtime: where are my resources?
 |------|-------------|----------|
 | The executable | `cl-repo bundle` (cl-repository ≥ 0.30): `dist/<name>/` with the SBCL executable, `lib/` (natives it opened, their links rewritten) and `licenses/` | The input of a description (a payload of role `:program`). `app-package-protocol/bundle` drives it through process-protocol; nothing is rebuilt here |
 | tar, tar.gz, zip | compression-protocol `write-archive-bytes` (modes, dates, deterministic) | data and control tarballs, the `.app` tarball, the Windows zip |
-| `ar` | compression-protocol#66 (asked for by this work) | the `.deb` container |
+| `ar` | compression-protocol 0.17.0 (`:format :ar`, compression-protocol#66, asked for by this work) | the `.deb` container |
 | Digests | crypto-protocol/digest (SHA-256, MD5 for `md5sums`) | result checksums, `md5sums` |
 | PNG, resizing | image-protocol (`decode-image`, `resize-image`, `encode-image :png`) | every icon size comes from the one source set |
-| `.ico`, `.icns` | image-protocol#19 (asked for by this work) | Windows and macOS icons |
+| `.ico`, `.icns` | image-protocol 0.5.0 with image-backend-lisp 0.2.0 (`encode-image` of a list of images as `:ico` / `:icns`, `icon-images`; image-protocol#19, asked for by this work) | Windows and macOS icons |
 | Files | cl-stack-pathlib | reading payloads, writing trees |
 | External tools | process-protocol | `cl-repo bundle`; later `codesign`, `rpmbuild`, WiX |
 | Signing identity | secrets-protocol/store `secret-ref` | a reference, never key material |
@@ -44,6 +44,12 @@ Nothing in the stack packaged applications before this (`cl-repo bundle` says "n
 | `app-package-backend-windows` | `app-package-backend-windows` | `windows-portable-backend` | the protocol, json-protocol |
 
 Owner's rule: the protocol depends on protocols only; each backend is its own system the user loads; no cycles. A PNG codec (`image-backend-lisp` or `image-backend-stb`) and a deflate codec (`compression-backend-chipz`) are loaded by the user, as for any image-protocol or compression-protocol use.
+
+## What a package is (and is not)
+
+A backend turns a description into files. Nothing in the protocol's generic functions assumes that those files wrap a native executable, that there is an installer, or that a service means an OS service manager: `stage-application` returns a tree of files, `build-package` a result with a path, and each backend says through its capabilities what it can express and maps services, entry points and icons its own way. The first-slice backends happen to wrap an executable. A target with none is expected: cl-stack#1473 (a PWA: a directory of static assets with a web app manifest and a service worker, the Lisp side a Miser image compiled to WebAssembly in a web worker) takes identity and icons from the same description for its manifest, treats the entry point as a web UI served from static assets and maps a service to a worker. The one check that names an executable today (`:missing-executable`, in the protocol's `application-problems` method) moves into the backends that wrap one when that target is built.
+
+A packaged console program is expected to be a `cl-stack-cli` application (cl-stack#1469) once that facade is published. The protocol does not depend on it: an entry point is an executable in a payload, whatever built it.
 
 ## The description
 
@@ -133,8 +139,11 @@ Plain CLOS objects made by keyword constructors. A slot of the wrong type is a `
 | `(validate-application application backend)` | T. Signals each unsupported feature with `warn`, then `invalid-application` (an error holding the problems) when there are problems; restart `continue` returns NIL and lets the caller go on | protocol |
 | `(stage-application application backend)` | a fresh `install-tree` | backend; it starts from `(stage-payloads application backend)` |
 | `(package-file-name application backend)` | the package's file name | backend |
+| `(entry-point-path entry-point application backend)` | the path in the package of an entry point's executable (with `.exe` on a Windows backend when that is the staged file) | protocol |
 | `(build-package application backend &key output-directory overwrite)` | a `package-result` | backend primary method; the protocol's `:around` method validates first and refuses to replace an existing file |
 | `(sign-package result backend signing &key store)` | the result | described here, not built in this slice: the default method signals `package-unsupported-operation` |
+
+A backend's `application-problems` method specialises the backend argument only; the protocol's method specialises both, so the protocol's problems come first in the appended list.
 
 **Target-independent problems** (`problem-kind`, subject): `:missing-entry-point` (no entry point; the application), `:missing-executable` (an entry point whose executable is in no `:program` payload; with a backend whose OS is `:windows`, `<executable>.exe` counts), `:unknown-entry-point` (a service naming no entry point; the service), `:duplicate-destination` (two payload files landing on one path; the path), `:missing-source` (a payload source that does not exist; the payload), `:bad-icon` (a source that is not a square PNG; the source).
 
@@ -227,12 +236,12 @@ Reports name the application, the backend's format and the subject.
 - **Commands.** An `:on-path` entry point is `usr/bin/<name>`, a two-line `sh` script that `exec`s the executable with its arguments and `"$@"` (compression-protocol's tar writer has no symlinks).
 - **Desktop entry.** `usr/share/applications/<name>.desktop`: `Type=Application`, `Name`, `Comment`, `Exec` (the primary entry point by absolute path, `%U` when there are mime types or URL schemes), `Icon=<name>`, `Terminal` (`true` for `:console`), `Categories`, `Keywords`, `MimeType` (mime types, then `x-scheme-handler/<scheme>`), lists `;`-terminated. Autostart: the same file also at `etc/xdg/autostart/<name>.desktop`.
 - **Icons.** `usr/share/icons/hicolor/<s>x<s>/apps/<name>.png` for s in 16 24 32 48 64 128 256 512.
-- **Services.** `usr/lib/systemd/system/<service>.service` or `usr/lib/systemd/user/<service>.service`, as the service table. `postinst` runs `systemctl daemon-reload` and, for `:auto` system services, `systemctl enable --now`; `prerm` stops and disables; `postrm` reloads. Every `systemctl` call is guarded by `[ -d /run/systemd/system ]`. User hooks of shell `:sh` follow the generated part of their phase.
-- **control.** `Package`, `Version`, `Architecture`, `Maintainer`, `Installed-Size` (KiB, rounded up), `Depends` (requirements of format `:deb`, `name (relation)`), `Section`, `Priority`, `Homepage`, `Description` (the summary; the long text folded as continuation lines, a blank line as ` .`). `md5sums` lists every data file.
+- **Services.** `usr/lib/systemd/system/<service>.service` or `usr/lib/systemd/user/<service>.service`, as the service table (`Type=simple`; a log file is `/var/log/<name>/<file>` with `LogsDirectory=<name>`; a working directory is staged as a directory). `postinst` runs `systemctl daemon-reload` and, for `:auto` system services, `systemctl enable --now <service>.service`; `prerm` runs `systemctl disable --now`; `postrm` reloads. User-scope units are installed, not enabled: that is the user's `systemctl --user enable --now`. Every `systemctl` call is guarded by `[ -d /run/systemd/system ]`. Scripts start with `#!/bin/sh` and `set -e`; user hooks of shell `:sh` follow the generated part of their phase. A phase with nothing to do has no script.
+- **control.** `Package`, `Version`, `Architecture`, `Maintainer`, `Installed-Size` (KiB, rounded up), `Depends` (requirements of format `:deb`, `name (relation)`), `Section`, `Priority`, `Homepage`, `Description` (the summary; the long text folded as continuation lines, a blank line as ` .`). `md5sums` lists every data file in path order. `control.tar.gz` holds `./`, `control`, `md5sums`, then `conffiles` and the scripts that exist (`preinst`, `postinst`, `prerm`, `postrm`; mode 755); `data.tar.gz` holds `./` and every directory and file, names starting with `./`. Dates are fixed, so the same description gives the same bytes.
 - **Problems it adds:** `:missing-maintainer`, `:missing-summary`, `:bad-version` (a Debian version starts with a digit).
 - **Capabilities:** all features except `:signing`.
 - **Text as data** (exported, so it is checked without unpacking): `(control-file application backend)`, `(desktop-file application backend)`, `(systemd-unit application service backend)`, `(maintainer-script application backend phase)` (NIL when the phase has nothing).
-- **CI on Linux:** build the demo app with `cl-repo bundle`, package it, `dpkg-deb --info` and `--contents`, compare with `dpkg-deb --build` of the same tree (control fields, file list, modes), `lintian` when present, `sudo dpkg -i`, run the command, `systemctl is-active` the unit, `dpkg -r`.
+- **CI on Linux** (job `install`; `scripts/check-deb.sh` does the part that installs nothing): package a sample, `dpkg-deb --info` and `--contents`, compare with `dpkg-deb --build` of the same tree (control fields, file list, modes, owner ids, sizes), `lintian`, `sudo dpkg -i`, run the command, `systemctl is-enabled` and `is-active` the unit, `dpkg -r`, `dpkg -P`. The package of a real `cl-repo bundle` build is the demo's part.
 
 ## Backend: macOS `.app` (`app-package-backend-macos`)
 
@@ -249,8 +258,8 @@ Reports name the application, the backend's format and the subject.
 | `:data` | `Resources/data/` |
 
 - **`Info.plist`** (XML plist through xml-protocol): `CFBundleName`, `CFBundleDisplayName`, `CFBundleIdentifier`, `CFBundleVersion`, `CFBundleShortVersionString`, `CFBundleExecutable`, `CFBundlePackageType` `APPL`, `CFBundleInfoDictionaryVersion` `6.0`, `CFBundleIconFile`, `LSMinimumSystemVersion`, `NSHighResolutionCapable` true, `CFBundleURLTypes` for URL schemes. `PkgInfo` is `APPL????`.
-- **Icons.** `Resources/<name>.icns` with 16 32 64 128 256 512 1024.
-- **Services.** A user-scope service is `Library/LaunchAgents/<identifier>.<service>.plist`: `Label`, `ProgramArguments` (absolute, under the install location), `RunAtLoad`, `KeepAlive`, `ThrottleInterval`, `EnvironmentVariables`, `WorkingDirectory`.
+- **Icons.** `Resources/<name>.icns`: `image-protocol:icon-images` of the largest source for `:icns` (16 32 64 128 256 512 1024, never enlarged), encoded as `:icns`.
+- **Services.** A user-scope service is `Contents/Library/LaunchAgents/<identifier>.<service>.plist` (where `SMAppService` looks; `launchctl bootstrap` takes it as it is): `Label` (`<identifier>.<service>`), `ProgramArguments` (absolute, under the install location), `RunAtLoad`, `KeepAlive`, `ThrottleInterval`, `EnvironmentVariables`, `WorkingDirectory` (absolute; the directory is staged). A system-scope service has no file and `launchd-plist` returns NIL for it.
 - **Problems it adds:** `:missing-identifier`.
 - **Capabilities:** `:gui-entry-point` `:icons` `:desktop-entry` `:url-schemes` `:service-user-scope` `:service-restart` `:service-restart-delay` `:service-environment` `:service-working-directory`. Not expressible in an `.app` alone: a console primary entry point (no terminal), commands on PATH, file associations (this slice), autostart (login items need `SMAppService`), system-scope services, service accounts, dependencies and log files, OS requirements, hooks, signing (this slice).
 - **Signing and notarization (described, not built).** `make-signing :identity <secret-ref> :options (:entitlements <file> :hardened-runtime t :notarization <secret-ref>)`; `sign-package` will run `codesign` (and `notarytool`, `stapler`) through process-protocol on macOS, resolving the references against a secrets store at that moment. Until then the bundle is unsigned and `sign-package` signals `package-unsupported-operation`.
@@ -259,7 +268,7 @@ Reports name the application, the backend's format and the subject.
 
 ## Backend: Windows portable (`app-package-backend-windows`)
 
-`(make-windows-portable-backend &key architecture (archive :zip))`. Format `:windows-portable`, OS `:windows`. The tree's root is `<name>-<version>-windows-<architecture>/`; with `:archive :zip` the package is that name plus `.zip` (deflate), with `:archive nil` the folder.
+`(make-windows-portable-backend &key architecture (archive :zip))`. Format `:windows-portable`, OS `:windows`. The tree's root is `<name>-<version>-windows-<architecture>/`; with `:archive :zip` the package is that name plus `.zip` (deflate; a zip entry carries no Unix mode, which Windows does not need), with `:archive nil` the folder.
 
 | Role | Directory |
 |------|-----------|
@@ -271,10 +280,10 @@ Reports name the application, the backend's format and the subject.
 | `:data` | `data/` |
 
 - **Executables.** An entry point's executable is `<executable>.exe` in the payload. A `:gui` entry point's staged copy gets PE subsystem 2 (Windows GUI); `:console` stays 3. A file that is not a PE image is the problem `:not-a-pe-executable`. `(pe-subsystem octets)` → `:console`, `:gui` or another keyword; `(set-pe-subsystem octets kind)` → fresh octets.
-- **Icon.** `<name>.ico` in the root with 16 24 32 48 64 128 256. Putting the icon into the executable's resources is a follow-up.
-- **`install.ps1` / `uninstall.ps1`** (per user, no elevation except the service part): a Start Menu shortcut with the icon for the desktop entry, URL schemes and file associations under `HKCU\Software\Classes`, autostart in the `Run` key, user hooks of shell `:powershell`.
-- **Services.** `services.json` (json-protocol), one object per service: `name`, `displayName`, `description`, `binPath`, `arguments`, `startType` (`Automatic` / `Manual`), `account`, `dependencies`, `environment`, `recovery` (`restart`, `delaySeconds`). `install.ps1 -Services` registers them from that file (`New-Service`, `sc.exe failure`, the `Environment` value) and needs elevation; `uninstall.ps1 -Services` removes them. **A service program must answer the service control manager**; a plain console program registered this way is listed and configurable but stops with error 1053 when started. The service host for a Lisp image is a follow-up; this slice writes and registers the definition.
-- **Capabilities:** `:console-entry-point` `:gui-entry-point` `:icons` `:desktop-entry` `:file-associations` `:url-schemes` `:autostart` `:service-system-scope` `:service-restart` `:service-restart-delay` `:service-user-account` `:service-environment` `:service-dependencies` `:install-hooks`. Not: commands on PATH, user-scope services, service working directory and log file, OS requirements, signing.
+- **Icon.** `<name>.ico` in the root: `image-protocol:icon-images` of the largest source for `:ico` (16 24 32 48 64 128 256, never enlarged), encoded as `:ico`. Putting the icon into the executable's resources is a follow-up.
+- **`install.ps1` / `uninstall.ps1`** (per user, no elevation except the service part): a Start Menu shortcut with the icon for the desktop entry, URL schemes under `HKCU\Software\Classes`, autostart in the `Run` key, user hooks of shell `:powershell`. The scripts are there only when there is something for them to do. File associations are not written: Windows associates by file extension and the description has MIME types only (follow-up).
+- **Services.** `services.json` (json-protocol), one object per service: `name`, `displayName`, `description`, `binPath`, `arguments`, `startType` (`Automatic` / `Manual`), `account`, `dependencies`, `environment`, `recovery` (`restart`, `delaySeconds`; null when the service is not restarted). `binPath` is relative to the folder; the script makes it absolute. `install.ps1 -Services` registers them from that file (`New-Service`, `sc.exe failure`, the `Environment` value) and needs elevation; `uninstall.ps1 -Services` removes them. **A service program must answer the service control manager**; a plain console program registered this way is listed and configurable but stops with error 1053 when started. The service host for a Lisp image is a follow-up; this slice writes and registers the definition.
+- **Capabilities:** `:console-entry-point` `:gui-entry-point` `:icons` `:desktop-entry` `:url-schemes` `:autostart` `:service-system-scope` `:service-restart` `:service-restart-delay` `:service-user-account` `:service-environment` `:service-dependencies` `:install-hooks`. Not: commands on PATH, file associations, user-scope services, service working directory and log file, OS requirements, signing.
 - **Text as data:** `(service-definitions application backend)` (the parsed list), `(services-json application backend)`, `(install-script application backend)`, `(uninstall-script application backend)`.
 - **CI on Windows:** bundle and package the demo app, expand the zip, run the executable, check the subsystem of a GUI build, run `install.ps1 -Services`, compare `sc.exe qc` with `services.json`, `uninstall.ps1 -Services`.
 
