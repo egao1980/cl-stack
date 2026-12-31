@@ -80,7 +80,7 @@
   ("vom" "0.1.4")
   ;; Schema
   ("schema-protocol" "0.10.2")
-  ("schema-protocol-json" "0.8.3")
+  ("schema-protocol-json" "0.8.7")
   ("schema-protocol-proto" "0.5.1")
   ("schema-protocol-xsd" "0.2.0")
   ("schema-protocol-arrow" "0.1.2")
