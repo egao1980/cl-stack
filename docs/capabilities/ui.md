@@ -3356,7 +3356,7 @@ Not built: scripts of 1.1 for a **run** end (the `setup` needs a `credentials` m
 - `(make-post-channel post &key on-close max-inbox-size)` is a `wire-channel` whose sending side is a function and whose receiving side the host feeds with `(post-channel-deliver channel text)`. It is for a run that is called once per message, such as a Lisp image in a web worker: deliver, `wire-pump`, `ui-step` when the run is live, `wire-pump`, and post back what was sent. A full inbox (4194304 characters by default) drops the message and returns `NIL`; the peer resyncs.
 - `js/wire-view.js` is the view end of the wire in JavaScript with no DOM and no dependency. `node js/run-conformance.js` plays the view scripts against it, and all 49 pass (`view/`, `1.2/view/`, `1.3/view/`, `gallery/`); ui-wire's CI runs it.
 - `js/dom-view.js` draws the tree as DOM for a part of ui-protocol's vocabulary (window, stack, text, heading, button, link, the inputs, checkbox, switch, select, slider, progress, separator, item-list, details, code-block). Other classes are drawn as the nearest known class above them, else as a plain box. It solves no layout and is not under the conformance scripts.
-- Both run in the published page [wasm-todo](https://egao1980.github.io/cl-blog/wasm-todo/): [wasm-pwa.md](wasm-pwa.md#two-published-pages).
+- Both run in the published page [wasm-todo](https://egao1980.github.io/cl-blog/wasm-todo/): [wasm-pwa.md](wasm-pwa.md#three-published-pages).
 - Tests: 370 in `ui-wire/tests`.
 
 ### UFL pairing contract (the view end pairs, `ui-flutter` 0.3.0)
