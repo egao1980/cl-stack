@@ -18,7 +18,7 @@ packaged app ──► app-package-protocol/runtime: where are my resources?
 
 | Need | Stack piece | Used how |
 |------|-------------|----------|
-| The executable | `cl-repo bundle` (cl-repository ≥ 0.30): `dist/<name>/` with the SBCL executable, `lib/` (natives it opened, their links rewritten) and `licenses/` | The input of a description (a payload of role `:program`). `app-package-protocol/bundle` drives it through process-protocol; nothing is rebuilt here |
+| The executable | `cl-repo bundle` (cl-repository ≥ 0.30; ≥ 0.57.0 for `--gui` and the manifest): `dist/<name>/` with the SBCL executable, `lib/` (natives it opened, their links rewritten, the helper programs and data files beside them), `licenses/` and `bundle.sexp` | The input of a description (a payload of role `:program`); `bundle-manifest` reads `bundle.sexp`. `app-package-protocol/bundle` drives it through process-protocol; nothing is rebuilt here |
 | tar, tar.gz, zip | compression-protocol `write-archive-bytes` (modes, dates, deterministic) | data and control tarballs, the `.app` tarball, the Windows zip |
 | `ar` | compression-protocol 0.17.0 (`:format :ar`, compression-protocol#66, asked for by this work) | the `.deb` container |
 | Digests | crypto-protocol/digest (SHA-256, MD5 for `md5sums`) | result checksums, `md5sums` |
@@ -28,15 +28,15 @@ packaged app ──► app-package-protocol/runtime: where are my resources?
 | External tools | process-protocol | `cl-repo bundle`; later `codesign`, `rpmbuild`, WiX |
 | Signing identity | secrets-protocol/store `secret-ref` | a reference, never key material |
 | JSON, XML | json-protocol, xml-protocol | `services.json`, plists |
-| Helper executable and natives of a UI app | cl-stack-webview: the helper is "beside the library"; `cl-repo bundle` copies libraries, not helpers or data files (cl-repository#350) | a payload of role `:helper` puts it there |
+| Helper executable and natives of a UI app | cl-stack-webview: the helper is "beside the library"; `cl-repo bundle` 0.57.0 copies it there | part of the `:program` payload; a payload of role `:helper` for one that the bundle does not have |
 
-Nothing in the stack packaged applications before this (`cl-repo bundle` says "not covered yet: app bundles, Windows GUI, AppImage, installers").
+Nothing in the stack packaged applications before this (`cl-repo bundle` leaves `.app` bundles, AppImage, archives and installers to other tools).
 
 ## Systems
 
 | System | Package | Holds | Depends on |
 |--------|---------|-------|------------|
-| `app-package-protocol` | `app-package-protocol` (nickname `stack-app-package`) | description, features, install tree, generic functions, conditions | compression-protocol, crypto-protocol/digest, image-protocol, secrets-protocol/store, cl-stack-pathlib |
+| `app-package-protocol` | `app-package-protocol` (nickname `stack-app-package`) | description, features, install tree, generic functions, `bundle-manifest`, conditions | compression-protocol, crypto-protocol/digest, image-protocol, secrets-protocol/store, cl-stack-pathlib |
 | `app-package-protocol/bundle` | same package | `bundle-command`, `bundle-application` | + process-protocol |
 | `app-package-protocol/runtime` | `app-package-runtime` | what the packaged app loads to find its directories | ASDF/UIOP only |
 | `app-package-backend-deb` | `app-package-backend-deb` | `deb-backend` | the protocol |
@@ -194,13 +194,20 @@ The layout file is read with `*read-eval*` NIL. A UI app passes `(role-directory
 
 ## UI applications
 
-- An entry point is `:console` or `:gui`. A GUI entry point starts in its window with no console: the Windows backend sets the GUI subsystem in the staged executable's PE header (what SBCL's `:application-type :gui` does at save time); a `.app` opens from Finder; a desktop entry has `Terminal=false`.
-- Natives are in the `:program` payload already (`cl-repo bundle` puts them in `lib/`, or beside the executable on Windows). A helper executable is a payload of role `:helper`: every first-slice backend puts `:helper` in the program directory, which is where cl-stack-webview looks ("beside the library" on Windows; on Linux and macOS the library is in `lib/`, see cl-repository#350). Web assets are a payload of role `:resource`.
+- An entry point is `:console` or `:gui`. A GUI entry point starts in its window with no console: on Windows the executable is built with `cl-repo bundle --gui` (`bundle-application :gui t`), and only an executable without a `bundle.sexp` gets the GUI subsystem set in its staged copy; a `.app` opens from Finder; a desktop entry has `Terminal=false`.
+- Natives are in the `:program` payload already (`cl-repo bundle` puts them in `lib/`, or beside the executable on Windows). So are helper programs beside such a library: cl-repo 0.57.0 copies them with it (the manifest's `:helpers`). Another helper executable is a payload of role `:helper`: every first-slice backend puts `:helper` in the program directory. Until cl-stack-webview#10 is fixed, a bundled app finds the helper of the build machine's store, not its own. Web assets are a payload of role `:resource`.
 - What a UI backend needs that it does not export yet is an issue on that backend, not a workaround here.
 
 ## Image building
 
-`app-package-protocol/bundle`: `(bundle-command system &key output compression (cl-repo "cl-repo"))` is the argument list, program first: `("cl-repo" "bundle" SYSTEM "--output" DIR "--compression")`, absent options left out. `(bundle-application system &key directory output compression cl-repo)` runs it in DIRECTORY through process-protocol and returns the output directory (default `dist/<system>/` under DIRECTORY). A failure, or a program that cannot be started, is `bundle-failed` (`bundle-failed-command`, `-exit-code` or NIL, `-output`), restarts `retry` and `use-value` (a directory that already holds the bundle).
+`app-package-protocol/bundle`: `(bundle-command system &key output compression gui (cl-repo "cl-repo"))` is the argument list, program first: `("cl-repo" "bundle" SYSTEM "--output" DIR "--compression" "--gui")`, absent options left out. `(bundle-application system &key directory output compression gui cl-repo)` runs it in DIRECTORY through process-protocol and returns the bundle's directory: the one cl-repo prints last, or with a cl-repo before 0.57.0 the output directory (default `dist/<system>/` under DIRECTORY). `:gui t` needs 0.57.0; the report of the failure says so. A failure, or a program that cannot be started, is `bundle-failed` (`bundle-failed-command`, `-exit-code` or NIL, `-output`), restarts `retry` and `use-value` (a directory that already holds the bundle).
+
+**What a bundle is** comes from its manifest, `bundle.sexp` (cl-repo 0.57.0; format in cl-repository's `docs/reference.md`), not from file names. Both functions are in the core system, for backends:
+
+- `(bundle-manifest directory)`: the property list (`:executable`, `:application-type` `:console` or `:gui`, `:libraries`, `:helpers`, `:data`, `:licenses`, `:os`, `:arch`, …), or NIL without one. One that cannot be read, or of another `:bundle-format` than 1, is `invalid-bundle-manifest`.
+- `(entry-point-bundle entry-point application backend)`: the manifest of the bundle whose program the entry point runs, or NIL.
+
+A directory without a manifest is packaged as before. The deb and macOS backends need nothing from the manifest: they keep the bundle's layout, in which libraries and helpers have their place.
 
 ## Conditions
 
@@ -217,6 +224,7 @@ All errors are `app-package-error`.
 | `package-exists` | `package-exists-path` | `continue` |
 | `package-unsupported-operation` | `unsupported-operation-name`, `-backend` | |
 | `bundle-failed` | see above | `retry`, `use-value` |
+| `invalid-bundle-manifest` | `invalid-bundle-manifest-path`, `-reason` | |
 
 Reports name the application, the backend's format and the subject.
 
@@ -279,7 +287,7 @@ Reports name the application, the backend's format and the subject.
 | `:configuration` | `config/` |
 | `:data` | `data/` |
 
-- **Executables.** An entry point's executable is `<executable>.exe` in the payload. A `:gui` entry point's staged copy gets PE subsystem 2 (Windows GUI); `:console` stays 3. A file that is not a PE image is the problem `:not-a-pe-executable`. `(pe-subsystem octets)` → `:console`, `:gui` or another keyword; `(set-pe-subsystem octets kind)` → fresh octets.
+- **Executables.** An entry point's executable is `<executable>.exe` in the payload. The program of a bundle with a manifest is staged as it was built; one that the manifest calls `:console` is the problem `:console-bundle` for a `:gui` entry point. Another executable of a `:gui` entry point (no manifest: another tool, an older cl-repo) gets PE subsystem 2 (Windows GUI) in its staged copy. A file that is not a PE image is the problem `:not-a-pe-executable`. `(pe-subsystem octets)` → `:console`, `:gui` or another keyword; `(set-pe-subsystem octets kind)` → fresh octets.
 - **Icon.** `<name>.ico` in the root: `image-protocol:icon-images` of the largest source for `:ico` (16 24 32 48 64 128 256, never enlarged), encoded as `:ico`. Putting the icon into the executable's resources is a follow-up.
 - **`install.ps1` / `uninstall.ps1`** (per user, no elevation except the service part): a Start Menu shortcut with the icon for the desktop entry, URL schemes under `HKCU\Software\Classes`, autostart in the `Run` key, user hooks of shell `:powershell`. The scripts are there only when there is something for them to do. File associations are not written: Windows associates by file extension and the description has MIME types only (follow-up).
 - **Services.** `services.json` (json-protocol), one object per service: `name`, `displayName`, `description`, `binPath`, `arguments`, `startType` (`Automatic` / `Manual`), `account`, `dependencies`, `environment`, `recovery` (`restart`, `delaySeconds`; null when the service is not restarted). `binPath` is relative to the folder; the script makes it absolute. `install.ps1 -Services` registers them from that file (`New-Service`, `sc.exe failure`, the `Environment` value) and needs elevation; `uninstall.ps1 -Services` removes them. **A service program must answer the service control manager**; a plain console program registered this way is listed and configurable but stops with error 1053 when started. The service host for a Lisp image is a follow-up; this slice writes and registers the definition.
@@ -300,7 +308,7 @@ Reports name the application, the backend's format and the subject.
 | 7 | Staging target | A tree in memory, not a directory | NTFS has no modes; one tree feeds tar, zip, `ar` and a directory |
 | 8 | No symlinks in the tree | Commands on PATH are `sh` wrappers | compression-protocol's tar writer writes none; ask when a format needs one |
 | 9 | Finding files at run time | A layout file beside the executable and a dependency-free runtime system | The same app code works from `/usr/lib`, an `.app` and a folder; it is what UI apps need for assets and helpers |
-| 10 | GUI on Windows | The backend sets the PE subsystem in the staged copy | `cl-repo bundle` has no option yet (cl-repository#350); two bytes of a documented header, the same change SBCL makes |
+| 10 | GUI on Windows | `cl-repo bundle --gui` builds the program; the backend sets the PE subsystem only in the staged copy of an executable without a `bundle.sexp` | Since cl-repo 0.57.0 (cl-repository#350) the program is built for it and has safe standard streams. The header change (two bytes, the same change SBCL makes) stays because decision 2 promises a package from any executable |
 | 11 | Windows service start | Definition and registration only | A service must speak to the service control manager; that host is its own piece of work |
 | 12 | macOS output | `.app` in a `tar.gz` | A zip from compression-protocol carries no Unix modes; `.dmg` and `.pkg` are follow-ups |
 | 13 | Signing | `signing` holds a `secret-ref`; `sign-package` exists and is unsupported in this slice | No key material in a description; the reference is resolved only when signing runs |
