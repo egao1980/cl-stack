@@ -1,7 +1,7 @@
 # cl-stack-web-worker: the facade for an app that runs as a Lisp image in a web worker
 
 **Issues:** [#1478](https://github.com/egao1980/cl-stack/issues/1478) (design). Study: [wasm-pwa.md](wasm-pwa.md).
-**Status:** **published**. [`egao1980/cl-stack-web-worker`](https://github.com/egao1980/cl-stack-web-worker) OCI **0.4.0**, package `cl-stack-web-worker`, nickname `stack-web-worker`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Tested on SBCL, CCL and ABCL against the loopback bridge, and in a browser on Miser by the demo ([#1505](https://github.com/egao1980/cl-stack/issues/1505)): 0.9 MB to download, first answer after about 140 ms, 24 MiB of WebAssembly memory, 0.4 ms for a call.
+**Status:** **published**. [`egao1980/cl-stack-web-worker`](https://github.com/egao1980/cl-stack-web-worker) OCI **0.4.1**, package `cl-stack-web-worker`, nickname `stack-web-worker`. Demo: [cl-stack-demos `harness/web-worker-app/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-app). Tested on SBCL, CCL and ABCL against the loopback bridge, and in a browser on Miser by the demo ([#1505](https://github.com/egao1980/cl-stack/issues/1505)): 0.9 MB to download, first answer after about 140 ms, 24 MiB of WebAssembly memory, 0.4 ms for a call.
 
 A Common Lisp application with a web UI, packed as a PWA: every backend call of the page goes to a web worker that runs the Lisp image in WebAssembly. The application depends on `cl-stack-web-worker` and gets the protocols such a program needs, each with a backend that works there. It is the counterpart of [`cl-stack-http`](http-protocol.md) and [`cl-stack-cli`](cl-stack-cli.md): library systems depend on protocols only, and the facade is the place that names backends.
 
@@ -22,7 +22,7 @@ Conventions: [API.md](../API.md).
 | Logging | [`log-protocol`](logging.md) | `console-log-backend`, in the facade | structured records to the console; to the page on request |
 | JSON | `json-protocol` | its built-in backend | no backend system to load |
 | HTTP client | `http-protocol` | [`http-backend-fetch`](http-protocol.md#in-a-web-worker-http-backend-fetch), since 0.4.0 | `http:get` blocks the worker; `send-async` streams and can be canceled |
-| Files | the CL file API, `cl-stack-pathlib` | the VM's in-memory file system; a persistent mount by [#1480](https://github.com/egao1980/cl-stack/issues/1480) | the facade says where the mount is |
+| Files | the CL file API, `cl-stack-pathlib` | the VM's in-memory file system, and below a mount [`web-worker-storage`](web-worker-storage.md) (OPFS, or IndexedDB), since 0.3.0 | `start-app` with `:storage t` mounts it |
 | What may load | `policy-protocol` | rules in `cl-stack-web-worker/load-policy` | a build-time check, not in the world |
 
 ## Decisions
@@ -43,13 +43,13 @@ Conventions: [API.md](../API.md).
 ## API
 
 ```lisp
-(cl-stack-web-worker:start-app config-file &key prefix overrides log-level page-log bridge)  ; → the config
+(cl-stack-web-worker:start-app config-file &key prefix overrides log-level page-log storage bridge)  ; → the config
 (cl-stack-web-worker:serve-message text)        ; the entry the VM glue calls → text
 (cl-stack-web-worker:ensure-backends &key bridge)   ; fill what is unset → (backends)
 (cl-stack-web-worker:backends)                  ; (:bridge … :events … :logging … :http …)
 ```
 
-- `start-app`: `ensure-backends`, `setup-logging`, `load-page-config`, binds `cl-stack-config:*config*` globally to the result and returns it.
+- `start-app`: `ensure-backends`, `setup-logging`, `load-page-config`, binds `cl-stack-config:*config*` globally to the result and returns it. With `:storage t` it then mounts the persistent files; `storage-unavailable` passes through, with its restart `continue`.
 - `serve-message`: `js-bridge-protocol:handle-message` on the current bridge, with an `*operation-error-hook*` that logs the condition at `:error` (logger `"cl-stack-web-worker"`, fields `:condition` the type name), then runs the event loop's ready work, then returns the answer. It never signals an `error`.
 - Operations are `js-bridge-protocol:define-operation`; the facade adds no second API over the protocols.
 
@@ -92,7 +92,7 @@ Conventions: [API.md](../API.md).
 - The page's values come from the JavaScript function `config.get` (no arguments, returns an object; the page hands the object to the worker when it starts it). A nested object is a table: `{"api": {"url": "u"}, "debug": true}` gives `APP_API__URL=u` and `APP_DEBUG=true`, read by cl-stack-config as its environment layer. Strings as they are, numbers printed, `true` / `false` as those words, `null` left out.
 - An array is not carried in 0.1: warning `page-value-ignored` (reader `page-value-ignored-key`, the dotted key), and the value is left out.
 - No `config.get` on the JavaScript side (`js-function-missing`): the page layer is empty. An empty page layer does not fall back to the process environment ([cl-stack-config#22](https://github.com/egao1980/cl-stack-config/issues/22)).
-- **Storage ([#1480](https://github.com/egao1980/cl-stack/issues/1480)):** the mount is configured by `storage.mount` (default `/data`, returned as a directory pathname) and `storage.kind` (default `"opfs"`; `"idbfs"`, `"memory"`). `storage-settings` is what the storage implementation reads; it does the mounting.
+- **Storage ([#1480](https://github.com/egao1980/cl-stack/issues/1480)):** the mount is configured by `storage.mount` (default `/data`, returned as a directory pathname) and `storage.kind` (default `"opfs"`; `"idbfs"`, `"memory"`). `storage-settings` gives the arguments of [`web-worker-storage:mount-storage`](web-worker-storage.md), which `start-app` calls with `:storage t`.
 
 ### Logging
 
@@ -143,5 +143,5 @@ system-not-loadable (error)                      ; load-policy; CONTINUE
 
 ## Non-goals
 
-- UI transport, the page side, PWA packaging ([#1481](https://github.com/egao1980/cl-stack/issues/1481)), the storage mount itself.
+- UI transport, the page side, PWA packaging ([#1481](https://github.com/egao1980/cl-stack/issues/1481)).
 - Faking threads or blocking waits.
