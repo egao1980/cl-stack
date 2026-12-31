@@ -138,7 +138,7 @@ What #1465's description must leave open for this target (commented there): an e
 |---|---|
 | miser#80: worker build target, call entry, import table, memory reservation | done, in the fork; the upstream proposal is the owner's call |
 | #1478: bridge and facade (team-solve: a new meta system with a contract) | L |
-| #1479 `http-backend-fetch` | M |
+| #1479 `http-backend-fetch` | done |
 | #1480 storage | M |
 | cl-repository#657: target platform, closure export, Miser world | L |
 | #1481 `app-package-backend-pwa` | M, after #1465 |
@@ -182,7 +182,7 @@ Left open: the REPL as a `ui-protocol` program (#1483, point 3); tables, trees, 
 |---|---|
 | [miser#80](https://github.com/egao1980/miser/issues/80) | done: a browser-worker build and an entry that keeps the world loaded; Lisp to JavaScript calls; the 66 MiB start |
 | [#1478](https://github.com/egao1980/cl-stack/issues/1478) | design: facade and bridge (calls, event loop, environment, logging, what may load) |
-| [#1479](https://github.com/egao1980/cl-stack/issues/1479) | `http-backend-fetch` |
+| [#1479](https://github.com/egao1980/cl-stack/issues/1479) | done: [`http-backend-fetch`](http-protocol.md#in-a-web-worker-http-backend-fetch) |
 | [#1480](https://github.com/egao1980/cl-stack/issues/1480) | persistent storage (OPFS / IndexedDB) |
 | [#1481](https://github.com/egao1980/cl-stack/issues/1481) | `app-package-backend-pwa` |
 | [ui-wire#47](https://github.com/egao1980/ui-wire/issues/47) | a `postMessage` channel, a thread-free pump, a view end for a page |
