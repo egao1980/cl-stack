@@ -151,5 +151,5 @@ system-not-loadable (error)                      ; load-policy; CONTINUE
 
 ## Non-goals
 
-- UI transport, the page side, PWA packaging ([#1481](https://github.com/egao1980/cl-stack/issues/1481)).
+- UI transport, the page side, PWA packaging ([app-package-backend-pwa](app-package.md#backend-pwa-app-package-backend-pwa)).
 - Interrupting a computation that does not yield.

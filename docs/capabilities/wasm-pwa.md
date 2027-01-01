@@ -107,7 +107,7 @@ Lisp runs to completion for each message. A timer or a finished request is anoth
 
 ## Packaging
 
-The demo's PWA is hand-made. `app-package-backend-pwa` (#1481) would generate it from the app description of [#1465](https://github.com/egao1980/cl-stack/issues/1465): manifest, icons, page, VM, stripped world, and a service worker with its file list.
+`app-package-backend-pwa` ([#1481](https://github.com/egao1980/cl-stack/issues/1481)) writes the whole directory from the app description of [#1465](https://github.com/egao1980/cl-stack/issues/1465): manifest, icons, page, worker, VM, stripped world, and a service worker with its file list. See [app-package.md](app-package.md#backend-pwa-app-package-backend-pwa); [`harness/pwa-packaging`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/pwa-packaging) packages the departures board with it. The published `wasm-pwa` page is the earlier hand-made one.
 
 How an update arrives: a new build has a new cache name. The new service worker fills its cache beside the old one and takes over when every tab of the old build is closed.
 
@@ -120,4 +120,4 @@ Two traps found:
 
 1. Whether to propose the worker VM to `coalton-lang/miser`. Nothing was posted.
 2. Whether any app needs threads. Without them any static host works; with them the host must send COOP and COEP headers.
-3. The next slice: PWA packaging (#1481), which can call `cl-repo bundle --target`, the REPL as a `ui-protocol` program (#1483).
+3. The next slice: the REPL as a `ui-protocol` program (#1483).
