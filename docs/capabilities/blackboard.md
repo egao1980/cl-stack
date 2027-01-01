@@ -3,7 +3,7 @@
 A blackboard is a shared store of named sections. Code writes a section, watchers notice the write, and the scheduler runs the handlers that were waiting for it. This brief is the contract for that loop and for the copy-on-write (COW) workspaces that branch off the board.
 
 **Issues:** [#192](https://github.com/egao1980/cl-stack/issues/192) epic · [#193](https://github.com/egao1980/cl-stack/issues/193) protocol · [#194](https://github.com/egao1980/cl-stack/issues/194) capabilities · adapters [#195](https://github.com/egao1980/cl-stack/issues/195) llm · [#196](https://github.com/egao1980/cl-stack/issues/196) wire · product [#197](https://github.com/egao1980/cl-stack/issues/197)  
-**Current (2027-01-01):** `blackboard-protocol` **0.7.0**, `capability-protocol` **0.6.1**, `blackboard-journal` **0.7.0**, `blackboard-wire` **0.3.0**.  
+**Current (2027-01-01):** `blackboard-protocol` **0.8.0**, `capability-protocol` **0.6.1**, `blackboard-journal` **0.7.1**, `blackboard-wire` **0.3.0**.  
 **Status:** wave-1 is **done** (`blackboard-protocol` **0.1.1** with the colocated `capability-protocol` **0.2.1**). `blackboard-protocol` **0.2.3** and `capability-protocol` **0.2.3** add policy interceptors and a decision interceptor. The journal is in [`blackboard-journal`](https://github.com/egao1980/blackboard-journal) **0.1.0**. The MCP, A2A and AG-UI adapters are in [`blackboard-wire`](https://github.com/egao1980/blackboard-wire) **0.1.1**. The cookbook is [blackboard.md](../cookbooks/blackboard.md).
 
 The sibling brief is [capability.md](capability.md). This is **not** agent-wire. MCP, A2A, AG-UI and `llm-protocol` are optional adapters that post to the board or implement capabilities. The core `.asd` must not depend on them.
@@ -70,6 +70,15 @@ Demiurge also has an unused synchronous KS scan (`find-eligible-ks`) and a boots
 
 **Section-write interceptors.** `(add-section-write-interceptor bb id function)` registers `function` on the root. It is called as `(function board changes)` once per update on the board or one of its workspaces, before the commit, with one `section-change` per section (`section-change-kind` `:write` or `:remove`, `-key`, `-value`, `-old-value`, `-old-bound-p`). It refuses by a non-local exit, usually `(error 'section-write-refused :changes … :message …)`: no section changes and no watcher fires. Interceptors run in the order added, under the board's lock: quick, and without touching the board. `remove-section-write-interceptor`, `list-section-write-interceptors`. Demo: [cl-stack-demos `harness/blackboard-update`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/blackboard-update).
 
+### Choosing what runs next (0.8.0)
+
+`(setf (blackboard-ksar-chooser bb) function)` puts the choice between waiting KSARs outside the scheduler ([blackboard-protocol#41](https://github.com/egao1980/blackboard-protocol/issues/41)).
+
+- It is called as `(function board ksars)` with the root and the KSARs that can run now, in agenda order, and only when there is more than one. It returns one of them.
+- Anything else it returns, or an error, means the agenda order. The error is in `blackboard-errors`.
+- No lock is held, so it may read and write sections. Calls come one at a time. It must not run the scheduler.
+- Consumer: the control board of demiurge spaces, where rules over sections choose and the choice is explained.
+
 ### The journal follows memory (blackboard-journal 0.2.0)
 
 `enable-blackboard-journal` adds a section-write interceptor to the root ([blackboard-journal#3](https://github.com/egao1980/blackboard-journal/issues/3)).
@@ -113,6 +122,7 @@ Demo with two processes: [cl-stack-demos `harness/blackboard-remote`](https://gi
 - **Approvals.** A policy rule that asks becomes a section, and the request waits until a person answers it or the deadline refuses it.
 - **Tool `collab` on a space** (demiurge 0.10.0, system `demiurge/collab`): the tool of `collab-mcp` behind the gate of the space, its records as read-only sections. [SPACE-S3.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S3.md), demo [collab](https://github.com/egao1980/demiurge/tree/main/demos/collab).
 - **Rules experts** (demiurge 0.12.0): a Datalog program (`logic-protocol`) over the sections an expert watches. A conclusion names its rule and facts, and is retracted when a fact goes. [SPACE-S5C.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S5C.md), demo [rules](https://github.com/egao1980/demiurge/tree/main/demos/rules).
+- **Control board** (demiurge 0.14.0): strategy, focus, handoff and rating rules are sections. They choose which waiting expert runs next, and `why-ran` says why. [SPACE-S5D.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S5D.md), demo [control](https://github.com/egao1980/demiurge/tree/main/demos/control).
 
 ---
 
