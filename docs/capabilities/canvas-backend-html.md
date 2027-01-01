@@ -22,7 +22,7 @@ The API is in the repository's README. This page records the decisions and what 
 |---|---|
 | 1. canvas-protocol loads and runs on Miser in the worker | Done; the fixed measurer too, from unicode-backend-cl-unicode 0.8.0 |
 | 2. This backend, with a chart demo | Done: 0.1.0 |
-| 3. `ui-backend-rendered` on it, with input from the page | Designed [below](#input-for-the-drawn-ui-slice-3-designed-not-built), not built: [cl-stack#1514](https://github.com/egao1980/cl-stack/issues/1514) |
+| 3. `ui-backend-rendered` on it, with input from the page | [ui-backend-rendered-html](ui-backend-rendered-html.md): [cl-stack#1514](https://github.com/egao1980/cl-stack/issues/1514) |
 
 ## Decisions
 
@@ -111,34 +111,13 @@ Text is laid out in Lisp, so that a layout (a chart's labels, a text field's car
 
 One browser quirk is handled in the JavaScript: scaling a part of an image straight from the image lets Chromium blend in the pixels next to the part (5 in 255 in the conformance case), so a part is copied out first.
 
-## Input for the drawn UI (slice 3: designed, not built)
+## The drawn UI
 
-`ui-backend-rendered` draws a `ui-protocol` program itself and asks a host for the rest. In a browser the host is split: Lisp in the worker, the DOM in the page. Every row below is a message of the page to the worker or a note of the worker to the page.
-
-| `ui-backend-rendered` | In the browser |
-|---|---|
-| `host-capabilities` | `:redraw :cursor :clipboard :input-method :appearance` |
-| renderer, `host-measurer` | this backend |
-| `host-scale-factor` | `devicePixelRatio`, sent with every resize and on change |
-| `host-appearance` | `prefers-color-scheme` |
-| `host-request-redraw` | one pending `request-frame`; the frame draws `rendered-draw-list` clipped to `rendered-damage`, without clearing |
-| `rendered-next-timer` | the worker's timer |
-| `host-set-cursor` | `canvas.style.cursor` |
-| pointer | `pointerdown/move/up/cancel` with pointer capture, positions in CSS pixels of the canvas; moves coalesced to one a frame |
-| wheel | `wheel` in pixels whatever the `deltaMode`; the listener is not passive, so the page does not scroll under the UI |
-| keyboard | `keydown/keyup` as canvas-protocol chords. Chords the browser keeps (new tab, close) never arrive |
-| text and IME: `host-set-text-input`, `host-place-input-method`, `host-cancel-composition` | a hidden `<textarea>` over the caret. It has the focus while a text field has it (this also opens an on-screen keyboard), `input` and the composition events become text and composition events, and it is moved with the caret so the IME window is where the text is |
-| focus | focus and blur of the canvas and of the window |
-| `host-clipboard-text` | writing: the page keeps the text for its `copy` and `cut` events. Reading on demand cannot be done from the worker: a `paste` on the hidden field delivers the text as input, and the reader answers the last text copied or pasted here |
-| resize | a `ResizeObserver` with `device-pixel-content-box` |
-
-**No browser equivalent, so refused:** a tray (`:tray`, `host-trays-changed`), several native windows (`:windows`, `host-activate-window`) and native menus. They are absent from the capabilities, and the operations signal the backend's unsupported condition instead of doing nothing. Menus and dialogs are drawn in the one canvas.
-
-To check first: `ui-backend-rendered` depends on `bordeaux-threads` and `cl-stack-unicode`; Miser has no threads and no boundaries yet.
+[ui-backend-rendered-html](ui-backend-rendered-html.md) is the host of `ui-backend-rendered` in a browser: input, the text field for typing and input methods, the clipboard, frames. It draws with this backend.
 
 ## Accessibility
 
-A canvas is one element to assistive technology. This backend offers what a picture can have: the page gives the canvas `role="img"` and a label (the demo does). A drawn user interface would have no roles, no focus order and no text. That gap is filed with a proposal, a hidden DOM tree made from the same `ui-protocol` model through `ui-wire` and kept over the drawn boxes: [cl-stack#1515](https://github.com/egao1980/cl-stack/issues/1515). It is not built. Until it is, a UI in a browser that must be accessible uses `ui-wire`'s DOM view, and the canvas is for charts and drawings.
+A canvas is one element to assistive technology. This backend offers what a picture can have: the page gives the canvas `role="img"` and a label (the demo does). A drawn user interface needs roles, a focus order and text: [the design](ui-backend-rendered-html.md#accessibility-design-not-built) puts an unseen tree of real elements over the canvas. It is not built. Until it is, a UI in a browser that must be accessible uses `ui-wire`'s DOM view, and the canvas is for charts and drawings.
 
 ## Size and start
 
