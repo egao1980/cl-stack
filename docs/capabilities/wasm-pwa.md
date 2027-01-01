@@ -42,7 +42,7 @@ The post is [Common Lisp in a web worker](https://egao1980.github.io/cl-blog/pos
 | UI over `postMessage`, a JavaScript view end | `ui-wire` 0.16.0 | done for part of the vocabulary |
 | Manifest, service worker, icons | written by hand in the demo | [#1481](https://github.com/egao1980/cl-stack/issues/1481) |
 | Building the world | `cl-repo bundle --target emscripten/wasm32 --miser <dir>` (cl-repo 0.59.0, [reference](https://github.com/egao1980/cl-repository/blob/main/docs/reference.md#a-miser-world-for-the-browser)) | done; `harness/web-worker-canvas` uses it, the other demos still have a script |
-| The REPL as a `ui-protocol` program | | [#1483](https://github.com/egao1980/cl-stack/issues/1483) |
+| The REPL as a `ui-protocol` program | [`harness/web-worker-repl`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-repl): transcript, history, restarts as buttons; 10.5 MB | built; publishing is open ([#1483](https://github.com/egao1980/cl-stack/issues/1483)) |
 
 Related notes: [threads](wasm-threads.md) (fibers in one image, more images for parallelism, threads in one image as an opt-in build) and [upstream's JavaScript FFI](wasm-jffi.md) (we keep `host-call`).
 
@@ -120,4 +120,4 @@ Two traps found:
 
 1. Whether to propose the worker VM to `coalton-lang/miser`. Nothing was posted.
 2. Whether any app needs threads. Without them any static host works; with them the host must send COOP and COEP headers.
-3. The next slice: the REPL as a `ui-protocol` program (#1483).
+3. Whether to publish the REPL of `harness/web-worker-repl` on cl-blog (#1483).
