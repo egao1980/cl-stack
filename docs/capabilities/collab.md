@@ -88,7 +88,7 @@ Helpers for backends (0.2.0), so every store keeps the same rules: `version-stri
 
 ## collab-mcp
 
-**Repo:** [egao1980/collab-mcp](https://github.com/egao1980/collab-mcp) · **Status:** 0.4.0, alpha (slice 1 + LAN) · **Demo:** [harness/collab-mcp](https://github.com/egao1980/cl-stack-demos/tree/main/harness/collab-mcp)
+**Repo:** [egao1980/collab-mcp](https://github.com/egao1980/collab-mcp) · **Status:** 0.7.0, alpha (slice 1 + LAN + board for agents) · **Demo:** [harness/collab-mcp](https://github.com/egao1980/cl-stack-demos/tree/main/harness/collab-mcp)
 
 ```lisp
 (collab-mcp:start-server (collab-protocol:make-memory-store)
@@ -100,7 +100,8 @@ Helpers for backends (0.2.0), so every store keeps the same rules: `version-stri
 ;;        COLLAB_URL=http://mini-me.local:7392/mcp collab-mcp call who
 ```
 
-- One MCP tool `collab`, argument `op`: 20 ops over collab-protocol generics (`(collab-ops)`), any store. `make-collab-server` for an in-process server.
+- One MCP tool `collab`, argument `op`: 26 ops over collab-protocol generics (`(collab-ops)`), any store. `make-collab-server` for an in-process server.
+- **The tool alone (0.7.0):** system and package `collab-mcp/tool`, with no HTTP server, SQL or command line. `(mcp-protocol:register-tool server (collab-mcp/tool:make-collab-tool store))` mounts it on any MCP server (`:server-name`, `:server-version`: what `hello` reports). Also `call-collab`, `collab-ops` and the readings `inbox-text`, `message-text`, `unread-text`.
 - Streamable HTTP at `/mcp`, port 7392. Listens on 127.0.0.1 plus each `:hosts` / `--host` address, never all interfaces by default (`collab-server-hosts`).
 - **No token by default (0.4.0):** no principal; the lane and host a caller states are taken as given; anyone who can reach the port can read and write. `:tokens` / `:token-file` / `--token-file` turn on `bearer-authenticator` (`TOKEN PRINCIPAL` lines: `read-token-file`, `ensure-token-file`, `token-file-error`). `GET /health` tells only the version.
 - The Host / Origin guard (`middleware-cors`) is on in every mode: it admits loopback names, each listen address and each `:allow-hosts` / `--allow-host` name (e.g. `NAME.local`); anything else is 403.
