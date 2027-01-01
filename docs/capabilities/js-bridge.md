@@ -148,7 +148,7 @@ Named backends: [`js-bridge-backend-miser`](#js-bridge-backend-miser). ECL would
 
 ## js-bridge-backend-miser
 
-[`egao1980/js-bridge-backend-miser`](https://github.com/egao1980/js-bridge-backend-miser) OCI **0.2.0**, package `js-bridge-backend-miser`. It depends on `js-bridge-protocol` only; `cl-stack-web-worker` names it, on Miser.
+[`egao1980/js-bridge-backend-miser`](https://github.com/egao1980/js-bridge-backend-miser) OCI **0.3.0**, package `js-bridge-backend-miser`. It depends on `js-bridge-protocol` only; `cl-stack-web-worker` names it, on Miser.
 
 ```lisp
 (make-miser-bridge &key host-call)   ; → miser-bridge; HOST-CALL is for tests, default MISER-SYS:HOST-CALL
@@ -165,7 +165,8 @@ Two JavaScript modules, classic scripts for a worker or Node.js:
 
 ```js
 jsBridge.register(name, fn, { async })   // fn(args) → value; fn(args, call) for js-call-async
-jsBridge.hostFunctions                    // for createMiser
+jsBridge.vmOptions(options)               // createMiser(jsBridge.vmOptions({ print })): the host functions, and the bridge knows the VM
+jsBridge.hostFunctions                    // the same by hand, for createMiser, with
 jsBridge.attach(miser)                    // octets go through the VM's memory; returns miser
 jsBridge.withOctets(value, [bytes, ...])  // what fn returns to send octets along
 jsBridge.keptOctets()                     // how many octets still wait for Lisp
@@ -190,7 +191,7 @@ call.emit(value, { more, octets })  call.fail(error)  call.signal   // an AbortS
 | What a function sends | is read when Lisp takes it, not before: leave it unchanged until then |
 | An error in between | the parcel is forgotten; `jsBridge.keptOctets()` is 0 |
 | Limits | one vector of 768 MiB went both ways (the largest tried), in 2 GiB of memory in all. An answer with no room is a `storage-condition`; the world goes on |
-| Without `attach` | base64, so a worker's script from before 0.2.0 works, slowly |
+| Without `vmOptions` or `attach` | base64, so a worker's script from before 0.2.0 works, slowly; `console.warn` says so once, when octets first cross |
 
 Tests under Node.js, in a whole world and in one stripped to level 3, cover growth, a full heap, errors in between and both routes; the largest vector is from a separate probe.
 
