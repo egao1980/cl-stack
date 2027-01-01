@@ -1,7 +1,7 @@
 # unicode-protocol
 
 **Status:** protocol surface **locked** · backends **shipped** (cl-unicode, SBCL, ICU4C, ICU4J) · OCI live  
-**Repos:** [`egao1980/unicode-protocol`](https://github.com/egao1980/unicode-protocol) (`stack-unicode`) **0.2.0** · [`egao1980/cl-stack-unicode`](https://github.com/egao1980/cl-stack-unicode) **0.1.0**  
+**Repos:** [`egao1980/unicode-protocol`](https://github.com/egao1980/unicode-protocol) (`stack-unicode`) **0.4.0** · [`egao1980/cl-stack-unicode`](https://github.com/egao1980/cl-stack-unicode) **0.1.0**  
 **Related:** Babel octets↔string in [text-unicode.md](text-unicode.md); i18n and l10n in [i18n.md](i18n.md) / [l10n.md](l10n.md); cookbook [unicode.md](../cookbooks/unicode.md); [#151](https://github.com/egao1980/cl-stack/issues/151)
 
 A **CLOS** Unicode protocol shaped after ICU. It covers character properties, Normalizer2, root case mapping, IDNA/UTS#46, BreakIterator and UnicodeSet. It is **not** a mirror of the cl-unicode API. It does **not** include MessageFormat, collation or number formatting.
@@ -29,7 +29,7 @@ A **CLOS** Unicode protocol shaped after ICU. It covers character properties, No
 | Normalize forms | `:nfc` `:nfd` `:nfkc` `:nfkd`, plus optional `:nfkc-casefold` |
 | Case | Locale-**independent** here. Locale-aware case belongs to `l10n-protocol`. |
 | IDNA | UTS #46 mapping in the protocol (`idna-map`). The checks (hyphens, Bidi, ContextJ, A-labels, DNS length, opt-in CONTEXTO) live in [`cl-stack-idna`](https://github.com/egao1980/cl-stack-idna). **Do not** mutate the Ultralisp [`cl-idna`](https://github.com/egao1980/cl-idna). |
-| Breaks | `:grapheme` `:word` `:line` `:sentence` |
+| Breaks | `:grapheme` `:word` `:line` `:sentence`; `(backend-break-kinds backend)` lists the ones a backend has (0.4.0) |
 | Octets↔string | **Out**. That is Babel (#94). |
 | MF2 / locale / collate / numfmt | **Out**. Those are the i18n / l10n protocols. |
 
@@ -54,7 +54,7 @@ l10n-protocol         ← collate + number/date/currency/list + locale case
 | [`unicode-backend-icu`](https://github.com/egao1980/unicode-backend-icu) **0.3.0** | Tier `:cl-stack`. ICU4C + [`cl-stack-icu`](https://github.com/egao1980/cl-stack-icu) **79.1.3** (linux/darwin/**windows**; `asdf-native` components, keg-only Homebrew `icu4c` fallback) | Full, including `:breaks :uset :joining-type` |
 | [`unicode-backend-icu4j`](https://github.com/egao1980/unicode-backend-icu4j) **0.3.0** | Tier `:cl-stack` on ABCL. ICU4J + [`cl-stack-icu4j`](https://github.com/egao1980/cl-stack-icu4j) **79.1.0** | Full on ABCL |
 | [`unicode-backend-sbcl`](https://github.com/egao1980/unicode-backend-sbcl) **0.3.0** | Tier `:native`. SBCL `sb-unicode` | `:properties :normalize :casefold :script :char-name` (no `:idna`, no `:joining-type`) |
-| [`unicode-backend-cl-unicode`](https://github.com/egao1980/unicode-backend-cl-unicode) **0.7.0** | Tier `:pure-lisp`. Portable tables (Unicode 18.0) | `:properties :normalize :casefold :idna :script :char-name :emoji :joining-type` |
+| [`unicode-backend-cl-unicode`](https://github.com/egao1980/unicode-backend-cl-unicode) **0.8.0** | Tier `:pure-lisp`. Portable tables (Unicode 18.0) | `:properties :normalize :casefold :idna :script :char-name :emoji :joining-type :breaks` (`:grapheme` and `:word`, by the rules of UAX #29 without ICU's dictionaries; `:line` and `:sentence` are [#50](https://github.com/egao1980/unicode-backend-cl-unicode/issues/50)) |
 
 ### Joining_Type (0.3.0)
 
@@ -69,6 +69,21 @@ l10n-protocol         ← collate + number/date/currency/list + locale case
 - An explicit backend (`*unicode-backend*`, `with-unicode-backend`, `:backend`) never falls through: a missing capability signals `unicode-unsupported`.
 - [`cl-stack-unicode`](https://github.com/egao1980/cl-stack-unicode) picks what to load with `.asd` feature gates: ICU on SBCL/CCL/ECL where cl-stack-icu ships natives, ICU4J on ABCL, else the SBCL backend on SBCL, else cl-unicode. Only one backend is loaded. With cl-repository the gates resolve for the client's Lisp (cl-repository#469).
 - Costs on SBCL 2.6.11 darwin-arm64, cl-stack-pathlib + backend (warm): ICU +0.1 s, +2.3 MB heap, +2.4 MB executable, plus 76 MB of natives reopened by path at startup; cl-unicode +0.2 s, +12 MB heap, +13 MB executable.
+
+### Breaks without ICU (unicode-backend-cl-unicode 0.8.0)
+
+`:grapheme` and `:word` by UAX #29, Unicode 18.0.0: every line of GraphemeBreakTest.txt (853) and WordBreakTest.txt (1944) passes. Clusters were the same as ICU's on 40000 random strings. Words differ from ICU in Han, Hiragana, Katakana, Hangul and the scripts of South East Asia only, where ICU cuts with dictionaries.
+
+`map-breaks` in milliseconds, 2027-01-01, Windows x64 (SBCL 2.6.11; Miser `123eb7f` in WebAssembly, Node.js):
+
+| Characters | SBCL | WebAssembly, whole world | WebAssembly, stripped (level 3) |
+|---|---|---|---|
+| 1024 mixed, clusters / words | 0.06 / 0.05 | 5.4 / 3.7 | 2.1 / 1.5 |
+| 102400 mixed, clusters / words | 5.3 / 4.6 | 465 / 361 | 199 / 149 |
+| 1024 ASCII, clusters / words | 0.05 / 0.04 | 3.6 / 2.7 | 1.5 / 1.2 |
+| 102400 ASCII, clusters / words | 4.9 / 4.5 | 324 / 264 | 150 / 113 |
+
+`layout-text` of 600 mixed characters with canvas-protocol's fixed measurer: 0.06 ms on SBCL, 2.2 ms in the stripped world. The world of the [canvas demo](canvas-backend-html.md) grows by 10.5 kB (brotli, 1.116 to 1.127 MB).
 
 The shared conformance suite is `unicode-protocol/conformance` (Rove). A backend sets `*test-backend-maker*` and then calls `(rove:run …)`.
 

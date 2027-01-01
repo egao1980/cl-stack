@@ -92,8 +92,8 @@
   ("cl-stack-calendars" "0.78.1")
   ("cl-stack-calendar-l10n" "0.2.0")
   ;; Unicode / i18n / l10n
-  ("unicode-protocol" "0.3.0")
-  ("unicode-backend-cl-unicode" "0.7.0")
+  ("unicode-protocol" "0.4.0")
+  ("unicode-backend-cl-unicode" "0.8.0")
   ("unicode-backend-sbcl" "0.3.0")
   ("unicode-backend-icu" "0.3.0")
   ("unicode-backend-icu4j" "0.3.0")
