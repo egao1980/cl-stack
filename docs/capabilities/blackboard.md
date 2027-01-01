@@ -3,7 +3,7 @@
 A blackboard is a shared store of named sections. Code writes a section, watchers notice the write, and the scheduler runs the handlers that were waiting for it. This brief is the contract for that loop and for the copy-on-write (COW) workspaces that branch off the board.
 
 **Issues:** [#192](https://github.com/egao1980/cl-stack/issues/192) epic · [#193](https://github.com/egao1980/cl-stack/issues/193) protocol · [#194](https://github.com/egao1980/cl-stack/issues/194) capabilities · adapters [#195](https://github.com/egao1980/cl-stack/issues/195) llm · [#196](https://github.com/egao1980/cl-stack/issues/196) wire · product [#197](https://github.com/egao1980/cl-stack/issues/197)  
-**Current (2027-01-01):** `blackboard-protocol` **0.6.0**, `capability-protocol` **0.6.1**.  
+**Current (2027-01-01):** `blackboard-protocol` **0.7.0**, `capability-protocol` **0.6.1**, `blackboard-journal` **0.5.0**, `blackboard-wire` **0.2.0**.  
 **Status:** wave-1 is **done** (`blackboard-protocol` **0.1.1** with the colocated `capability-protocol` **0.2.1**). `blackboard-protocol` **0.2.3** and `capability-protocol` **0.2.3** add policy interceptors and a decision interceptor. The journal is in [`blackboard-journal`](https://github.com/egao1980/blackboard-journal) **0.1.0**. The MCP, A2A and AG-UI adapters are in [`blackboard-wire`](https://github.com/egao1980/blackboard-wire) **0.1.1**. The cookbook is [blackboard.md](../cookbooks/blackboard.md).
 
 The sibling brief is [capability.md](capability.md). This is **not** agent-wire. MCP, A2A, AG-UI and `llm-protocol` are optional adapters that post to the board or implement capabilities. The core `.asd` must not depend on them.
@@ -66,6 +66,8 @@ Demiurge also has an unused synchronous KS scan (`find-eligible-ks`) and a boots
 - `merge-workspace :strategy :fail-on-conflict` resolves its conflicts outside the lock (the handler may read the parent) and commits only while the parent still has the values the conflicts showed; otherwise the conflicts are raised again.
 - `:merge-fn` is not called for an unbound section: the value is stored as it is.
 
+`(update-sections bb '((:write key value) (:remove key)))` is the same with the changes as a list (0.7.0, [blackboard-protocol#39](https://github.com/egao1980/blackboard-protocol/issues/39)): one update, returns `T`. It also works on a board in another process, below.
+
 **Section-write interceptors.** `(add-section-write-interceptor bb id function)` registers `function` on the root. It is called as `(function board changes)` once per update on the board or one of its workspaces, before the commit, with one `section-change` per section (`section-change-kind` `:write` or `:remove`, `-key`, `-value`, `-old-value`, `-old-bound-p`). It refuses by a non-local exit, usually `(error 'section-write-refused :changes … :message …)`: no section changes and no watcher fires. Interceptors run in the order added, under the board's lock: quick, and without touching the board. `remove-section-write-interceptor`, `list-section-write-interceptors`. Demo: [cl-stack-demos `harness/blackboard-update`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/blackboard-update).
 
 ### The journal follows memory (blackboard-journal 0.2.0)
@@ -75,13 +77,13 @@ Demiurge also has an unused synchronous KS scan (`find-eligible-ks`) and a boots
 - Every update is one journal event, appended inside the lock of the board written and before the commit: `write-section`, `remove-section`, a direct `update-sections`, the commit of `merge-workspace`. Replay of a board written by several threads gives the board memory had.
 - An update the journal cannot record signals (for example `task-serialization-error`) and changes nothing. Add gate interceptors before `enable-blackboard-journal`: one added later can refuse an update that is already journaled.
 - Events: `"write-section"` and `"remove-section"` for one section, `"update-sections"` (`:workspace`, `:changes`) for several. A merge is its parent's update followed by `"merge-workspace"` with `:committed t`; replay completes the workspace and does not merge again, so a `:fail-on-conflict` merge answered by a restart replays as answered. Journals of 0.1.0 still replay.
-- Not journaled yet: a fork from another workspace's board (replayed as a child of the root), `discard-workspace`, `cancel-workspace` ([blackboard-journal#9](https://github.com/egao1980/blackboard-journal/issues/9)).
+- Workspaces (0.5.0, [blackboard-journal#9](https://github.com/egao1980/blackboard-journal/issues/9)): the fork event names the workspace whose board was forked, and replay forks from it; `discard-workspace` and `cancel-workspace` are one event each. A fork event without that name replays as a child of the root, as before. The journal knows a workspace by its name: reused names, [blackboard-journal#12](https://github.com/egao1980/blackboard-journal/issues/12).
 
 ### Snapshots and compaction (blackboard-journal 0.4.0)
 
 `(snapshot-blackboard bb &key compact)` appends one event, `"snapshot-blackboard"`, and returns it ([blackboard-journal#5](https://github.com/egao1980/blackboard-journal/issues/5)).
 
-- The snapshot has the root's sections and the steps that make the rest: each fork, each update of a workspace, each merge, each KSAR still on the agenda. It is taken under the root board's lock, so it is the board at its place in the journal.
+- The snapshot has the root's sections and the steps that make the rest: each fork, each update of a workspace, each merge, discard and cancel, each KSAR still on the agenda. It is taken under the root board's lock, so it is the board at its place in the journal.
 - `replay-blackboard` starts from the newest snapshot and applies the events after it. A journal with no snapshot replays as before, every event.
 - After a snapshot, replay puts back the KSARs that were on the agenda at the snapshot and the later ones, not every KSAR ever enqueued.
 - `:compact t` removes the events before the snapshot (`task-protocol:delete-task-events-before`, task-protocol 0.10.0); the second value is their number. The SQL journal has no method yet (task-backend-sql#14): there `:compact` signals and the snapshot stays.
@@ -89,6 +91,17 @@ Demiurge also has an unused synchronous KS scan (`find-eligible-ks`) and a boots
 - Measured on the in-memory journal, 100 000 writes: replay 33 ms for the whole history, 3.9 ms from a snapshot, 0.05 ms after `:compact t`.
 
 Demo: [cl-stack-demos `harness/blackboard-journal`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/blackboard-journal).
+
+### A board in another process (blackboard-wire 0.2.0)
+
+One process owns the board. `(blackboard-wire/mcp:section-tool board :decide f)` is an MCP tool for its sections, `(blackboard-wire/mcp:make-remote-blackboard client)` stands for the board elsewhere ([blackboard-wire#4](https://github.com/egao1980/blackboard-wire/issues/4)).
+
+- **Fail closed.** `f` gets the operation (`:list`, `:read`, `:write`, `:remove`) and the key, before the board is touched. Only the value `:permit` lets the request through. No function, an error in it or another value refuses. One refused change refuses the whole update.
+- **A refusal gives nothing away.** It names the operations and keys the client sent, the same for a bound and an unbound section. A list leaves out the keys whose read is refused.
+- **Remote board.** The section operations work on it, each in one call, `update-sections` with a list of changes. A refused write is `section-write-refused`, as on a local board; a refused read or list is `wire-refused`. Functions, interceptors, watchers, workspaces and the scheduler signal `wire-unsupported`.
+- **Values** are S-expression text, read without evaluation: numbers, characters, strings, keywords, `T`, `NIL`, lists, vectors. No hash tables.
+
+Demo with two processes: [cl-stack-demos `harness/blackboard-remote`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/blackboard-remote).
 
 ---
 
