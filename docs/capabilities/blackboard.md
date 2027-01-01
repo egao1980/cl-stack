@@ -3,7 +3,7 @@
 A blackboard is a shared store of named sections. Code writes a section, watchers notice the write, and the scheduler runs the handlers that were waiting for it. This brief is the contract for that loop and for the copy-on-write (COW) workspaces that branch off the board.
 
 **Issues:** [#192](https://github.com/egao1980/cl-stack/issues/192) epic · [#193](https://github.com/egao1980/cl-stack/issues/193) protocol · [#194](https://github.com/egao1980/cl-stack/issues/194) capabilities · adapters [#195](https://github.com/egao1980/cl-stack/issues/195) llm · [#196](https://github.com/egao1980/cl-stack/issues/196) wire · product [#197](https://github.com/egao1980/cl-stack/issues/197)  
-**Current (2027-01-01):** `blackboard-protocol` **0.8.0**, `capability-protocol` **0.6.1**, `blackboard-journal` **0.7.1**, `blackboard-wire` **0.3.0**.  
+**Current (2027-01-01):** `blackboard-protocol` **0.8.0**, `capability-protocol` **0.6.1**, `blackboard-journal` **0.8.0**, `blackboard-wire` **0.3.0**.  
 **Status:** wave-1 is **done** (`blackboard-protocol` **0.1.1** with the colocated `capability-protocol` **0.2.1**). `blackboard-protocol` **0.2.3** and `capability-protocol` **0.2.3** add policy interceptors and a decision interceptor. The journal is in [`blackboard-journal`](https://github.com/egao1980/blackboard-journal) **0.1.0**. The MCP, A2A and AG-UI adapters are in [`blackboard-wire`](https://github.com/egao1980/blackboard-wire) **0.1.1**. The cookbook is [blackboard.md](../cookbooks/blackboard.md).
 
 The sibling brief is [capability.md](capability.md). This is **not** agent-wire. MCP, A2A, AG-UI and `llm-protocol` are optional adapters that post to the board or implement capabilities. The core `.asd` must not depend on them.
@@ -101,6 +101,15 @@ Demiurge also has an unused synchronous KS scan (`find-eligible-ks`) and a boots
 
 Demo: [cl-stack-demos `harness/blackboard-journal`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/blackboard-journal).
 
+### The history of a section (blackboard-journal 0.8.0)
+
+[blackboard-journal#15](https://github.com/egao1980/blackboard-journal/issues/15).
+
+- `(section-changes bb &key after keys)` returns the changes of the root board's sections that the journal has, oldest first, as plists `(:event :time :kind :key :value :metadata)`. `:after` is an event number. A consumer does not parse the events itself.
+- After a compaction the journal has of the time before the last change of each section and no more.
+- `section-last-event` has a fourth value: the number of the event since which the section is there, its first write after it was removed last. So two versions with the same one have no removal between them, and this is still known after a compaction.
+- It reads the whole journal of the task. An index for `:after` is open in the same issue.
+
 ### A board in another process (blackboard-wire 0.3.0)
 
 One process owns the board. `(blackboard-wire/mcp:section-tool board :decide f)` is an MCP tool for its sections, `(blackboard-wire/mcp:make-remote-blackboard client)` stands for the board elsewhere ([blackboard-wire#4](https://github.com/egao1980/blackboard-wire/issues/4)).
@@ -124,6 +133,7 @@ Demo with two processes: [cl-stack-demos `harness/blackboard-remote`](https://gi
 - **Rules experts** (demiurge 0.12.0): a Datalog program (`logic-protocol`) over the sections an expert watches. A conclusion names its rule and facts, and is retracted when a fact goes. [SPACE-S5C.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S5C.md), demo [rules](https://github.com/egao1980/demiurge/tree/main/demos/rules).
 - **Control board** (demiurge 0.14.0): strategy, focus, handoff and rating rules are sections. They choose which waiting expert runs next, and `why-ran` says why. [SPACE-S5D.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S5D.md), demo [control](https://github.com/egao1980/demiurge/tree/main/demos/control).
 - **Console** (demiurge 0.17.0, systems `demiurge/console` and `demiurge/console/terminal`): a `ui-protocol` program over the sections. Entries show their origin, and `how` and `why` explain them. An entry on the screen fills a command's argument with a click, and an agent names the same one. Each write passes the gate as the member the event comes from. [SPACE-S6.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S6.md), demo with a film [console](https://github.com/egao1980/demiurge/tree/main/demos/console).
+- **Memory** (demiurge 0.27.0): blocks and the turns of agents are sections `memory/*` under the gate. A reflection expert condenses the journal of the sections it watches. The summary names the versions it was made from, also after a compaction, and is retracted when one of them is withdrawn. Recall is `memory-protocol` over the sections. [SPACE-S9.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S9.md), demo [memory](https://github.com/egao1980/demiurge/tree/main/demos/memory).
 
 ---
 
