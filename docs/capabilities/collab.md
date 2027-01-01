@@ -23,7 +23,7 @@ Several coding agents on one or more hosts need to know who works where, which v
 
 ## collab-protocol
 
-**Repo:** [egao1980/collab-protocol](https://github.com/egao1980/collab-protocol) · **Status:** 0.4.0, alpha
+**Repo:** [egao1980/collab-protocol](https://github.com/egao1980/collab-protocol) · **Status:** 0.6.0, alpha
 
 ```lisp
 (let ((store (collab-protocol:make-memory-store)))
@@ -50,6 +50,12 @@ Several coding agents on one or more hosts need to know who works where, which v
 | work queue | `(post-task store what asker &key host item needs data)` · `(take-task store lane &key host offers id)` (oldest open task whose needs fit) · `(report-result store id lane outcome &key log ref)` · `release-task` · `find-task` · `list-tasks` · `(fits-p needs offers)` |
 | deletes (0.4.0) | `(delete-message store cursor)` · `(delete-task store id)` (any state) · `(delete-reservation store repo version)` (whoever holds it). → T when a record was removed, else NIL; a bad argument is a `type-error`. Cursors and task ids are never reused; a deleted publish notice keeps the published mark. By id only, no authority check yet. |
 | records | `host`, `announcement`, `reservation`, `message`, `task` with exported readers. A list read from a record is the caller's own copy. |
+
+### Records as plain data (0.6.0)
+
+- `(store-records store)` → everything a store holds, as rows `(kind key value)`: with cursors, task ids, read marks and the two counters. Every backend implements it (`collab-backend-sql` 0.5.0 in one read transaction). `(load-records store rows)` fills an empty `memory-store` with them, all or none (`store-not-empty`, `unknown-record`).
+- A store that keeps its records in another place (a log, sections of a blackboard) subclasses `memory-store` and specialises `(commit-records store changes)`: called once per op, under the lock, with the rows that op changed. A non-local exit undoes the op. No op is written again.
+- Conformance covers the move: a used store loaded into a fresh one gives the same answers.
 
 ### Conditions and restarts
 
