@@ -1,7 +1,7 @@
 # ui-backend-rendered-html: the drawn UI in a browser
 
 **Repo:** [`egao1980/ui-backend-rendered-html`](https://github.com/egao1980/ui-backend-rendered-html), package `ui-backend-rendered-html`. Issues: [cl-stack#1514](https://github.com/egao1980/cl-stack/issues/1514) (the host), [cl-stack#1515](https://github.com/egao1980/cl-stack/issues/1515) (accessibility).
-**State:** the host is under [Contract](#contract). [Accessibility](#accessibility-design-not-built) is designed and not built: a drawn UI in a browser is not accessible yet.
+**State:** the host is built, 0.1.0, as the [Contract](#contract) says; see [As built](#as-built-010). [Accessibility](#accessibility-design-not-built) is designed and not built: a drawn UI in a browser is not accessible yet.
 
 A Lisp image in a web worker runs a `ui-protocol` program, draws its widgets itself ([`ui-backend-rendered`](ui.md#ui3-contract-the-core-ui-backend-rendered)) and puts the picture on a canvas of the page ([`canvas-backend-html`](canvas-backend-html.md)). This system is the host between the two: Lisp in the worker, a JavaScript file with a half for the worker and a half for the page.
 
@@ -41,7 +41,7 @@ Miser `ef29d48` in WebAssembly under Node.js, one thread, strip level 3, Apple s
 | `(html-backend-canvas backend)` `(html-backend-renderer backend)` `(html-backend-run backend)` | The name; the renderer; the run or NIL |
 | `(start-html-ui program &rest options &key backend &allow-other-keys)` | Run PROGRAM with `ui:run-ui` in a thread of concurrency-protocol. OPTIONS are `run-ui`'s; without `:backend` a new one on `"main"`. Values: the backend, the thread |
 | `(html-frame-statistics backend)` | A fresh plist: `:frames` drawn, `:requested` frames asked for, `:turns` of the loop |
-| `(html-event object)` | The core's event for one event of the page, or NIL for one that says nothing to the core. Pure, without a run |
+| `(html-events object &key (platform :other))` | The core's events for one event of the page, a fresh list; `()` for one that says nothing to the core. Pure, without a run |
 | `(html-chord key modifiers &key alt-graph platform)` | The chord for a key of a `KeyboardEvent`, or NIL. Pure |
 | `html-ui-error` | Root of the conditions here |
 | `malformed-page-event`, `malformed-page-event-type` | A message of the page that is none. Its report has the event's type and never its text |
@@ -54,9 +54,9 @@ Miser `ef29d48` in WebAssembly under Node.js, one thread, strip level 3, Apple s
 - The page's operations `ui.open` and `ui.input` put down what came, wake the thread and return. They wait for nothing, so no later operation is held up.
 - `backend-start` waits for the page's `ui.open`. So it does not matter which comes first, and the first picture has the right size.
 - One wait: `backend-wait` waits on a semaphore, no longer than `rendered-next-timer` and the SECONDS it was given. What ends the wait: an event, `backend-wake` (any thread: `ui-send`, `ui-call`, a finished task), a frame of the browser. At most one permit is outstanding.
-- One turn: take every event of the page, each through `html-event` and `rendered-input`; fire the timers that are due; `ui-run-step`; tell the page what is new; draw if a frame is granted, or ask for one. Before drawing, the events that came meanwhile are given to the core (the core's rule for questions).
+- One turn: take every event of the page, each through `html-events` and `rendered-input`; fire the timers that are due; `ui-run-step`; tell the page what is new; draw if a frame is granted, or ask for one. Before drawing, the events that came meanwhile are given to the core (the core's rule for questions).
 - `backend-wait` is true when anything was taken. `backend-run-loop` repeats the turn while the run is live.
-- A run that ends, and one that fails, tells the page (`ended`, with the class of the condition and no more). The condition is `join-thread`'s.
+- A run that ends, and one that fails, tells the page once: the note `ended` is `{"error": null}` or `{"error": "the class of the condition"}` and no more. The condition is `join-thread`'s.
 - `make-ui-run` with an `html-backend` and a loop of the caller's own works too: every function here belongs to the thread that started the run.
 
 ### Frames
@@ -89,7 +89,7 @@ Everything is JSON with integers. **Lengths are in 1/64 of a CSS pixel**, which 
 
 **`ui.open`**: `{"canvas", "width", "height", "pixelWidth", "pixelHeight", "ratio", "appearance", "platform", "focused"}`. Appearance is `light` or `dark`, platform `apple` or `other`. A second `ui.open` for the same canvas is a page that came back: it counts as a resize, a scale, an appearance and a focus, and the page is told everything again.
 
-**`ui.input`**: `{"canvas", "events": [...]}`, oldest first. Nothing is done unless all events of the message are well formed.
+**`ui.input`**: `{"canvas", "events": [...]}`, oldest first. Nothing is done unless all events of the message are well formed: a missing key that is not optional, a number that is no integer, a word not listed here, a negative size and a ratio below 1 are `malformed-page-event`. `mods` (none), `clicks` (1), `repeat` and `altGraph` (false), `start` and `length` (null) are optional. Without a run a message changes what is known of the page (size, ratio, appearance) and the rest is forgotten; `ui.input` before `ui.open` is `page-not-open`.
 
 | `type` | Keys | The core's event |
 |---|---|---|
@@ -101,28 +101,37 @@ Everything is JSON with integers. **Lengths are in 1/64 of a CSS pixel**, which 
 | `text` | `text` | `:text`; nothing when empty |
 | `composition` | `id text start length` | `:composition`. `start` and `length` count characters, not UTF-16 units, and may be null |
 | `commit` | `id text` | `:composition` with an empty text, then `:text` unless it is empty |
-| `paste` | `text` | the text becomes the clipboard's, then the chord of Paste on this platform |
-| `focus` | `focused` | `:window-focus` |
-| `resize` | `width height pixelWidth pixelHeight ratio` | `:resize`, and `:scale` when the ratio is another |
-| `appearance` | `appearance` | `:appearance`, unless the backend was given a scheme |
+| `paste` | `text` | the chord of Paste on this platform; the loop first makes the text the clipboard's |
+| `focus` | `focused` | `:window-focus`. Like the size and the appearance it is remembered for a run that starts later |
+| `resize` | `width height pixelWidth pixelHeight ratio` | `:resize`, `:scale`; nothing when the width or the height is 0, a page that is not shown. The loop drops a `:scale` that is the one in use |
+| `appearance` | `appearance` | `:appearance`; the loop drops it when the backend was given a scheme |
 
 `mods` is a list of `control` `shift` `alt` `meta`.
 
-**`ui.note`**, a JavaScript function of the worker: `{"canvas", ...}` with the members that are new since the last one, at most one call a turn: `cursor` `input` `caret` `cancel` `clipboard` `edges` `frame` `ended`. `edges` is `[first, last]`: whether the focus is on the first, on the last node that Tab reaches.
+**`ui.note`**, a JavaScript function of the worker: `{"canvas", ...}` with the members that are new since the last one, at most one call a turn: `cursor` `input` `caret` `cancel` `clipboard` `edges` `frame` `ended`. `edges` is `[first, last]`: whether the focus is on the first, on the last node that Tab reaches. `frame` is the number of the frame just drawn. `clipboard`, `cancel`, `frame` and `ended` are news each time; the others only when they differ from what the page was told last.
 
 **Chords** follow the rules of the [window host](ui.md#events-1): a letter in lower case, Shift stays on letters, Space and named keys and is used up on any other character, `+` is `Plus`, AltGr gives no chord. New here: on a Mac, Option with a character gives no chord, because the browser reports the character it makes. `Dead`, `Process`, `Unidentified` and a modifier alone give none.
 
 ### The page
 
-`renderedUi.attach({ stage, canvas, name, call })` with `stage` an element that holds the canvas, and `call(operation, arguments)` a promise. Returns `{ note(note), detach() }`.
+`js/rendered-ui.js` defines `renderedUi` in a page, in a worker and for `require` (`module.exports`). It uses no other file and reaches the DOM through `stage.ownerDocument` and its `defaultView` only.
+
+| | |
+|---|---|
+| `renderedUi.attach({ stage, canvas, name, call, ... })` | In the page. `stage` is an element that holds the canvas and can have the focus (`tabindex="0"`), `name` the canvas's name in Lisp, `call(operation, arguments)` a promise. It sends `ui.open` at once. Returns `{ note(note), detach() }` |
+| its options | `browserKey(event)`: true for a key that stays the browser's. `onFrame(number)`, `onEnded(error)`, `onError(error)` for a call that failed (by default `console.error`); the next message goes on |
+| `renderedUi.install(bridge, post)` | In the worker. Registers `ui.note` with `bridge.register` (the `jsBridge`); each note goes to `post(note)`, which brings it to the page's `note` |
 
 - **The stage has the listeners**, for keys, focus, text and the pointer, and the focus is somewhere inside it. What has it may change: the stage itself, the text field, later a node of the accessibility tree. `focus` is sent when the focus enters or leaves the stage, never when it moves inside.
 - **One message under way.** What happens meanwhile is queued; moves of the pointer are merged into the last, wheel amounts are added, sizes replace each other. So the queue grows with keys only. Moves and wheels wait for the browser's next frame, everything else goes at once and takes them along, in order.
-- **The text field** is a transparent `<textarea>`, or an `<input type="password">` for a secret, over the caret. It has the focus while the core wants text. Characters come from `beforeinput`, which is prevented: the field stays empty and keeps nothing. During a composition the browser owns it.
-- **Keys** go to Lisp and are prevented, except: a character that the text field will deliver, what belongs to an input method, paste and the browser's own (`F5`, `F11`, `F12`, with the command key `R` `L` `T` `N` `W` `+` `-` `0` and the digits). `browserKey(event)` replaces that list.
+- **The text field** is a transparent `<textarea>`, or an `<input type="password">` for a secret, over the caret. It has the focus while the core wants text. Characters come from `beforeinput`, which is prevented: the field stays empty and keeps nothing. During a composition the browser owns it; each composition has a number of its own, and the field is empty again after it. When Lisp cancels one, the field starts afresh. A note moves the focus only when it is inside the stage already. Focus given to the stage while there is a field goes on to the field.
+- **Keys** go to Lisp and are prevented, except: a character that the text field will deliver (AltGr's too), what belongs to an input method, paste while there is a field, and the browser's own (`F5`, `F11`, `F12`, with the command key `R` `L` `T` `N` `W` `+` `-` and the digits). The command key is Meta on an Apple platform and Control elsewhere. Deleting or a line break that comes as `beforeinput` without a key is sent as `Backspace`, `Delete` or `Enter`. `browserKey(event)` replaces that list.
 - **Tab is no trap.** It moves the core's focus, and at the edge told by `edges` it is the browser's and leaves the stage.
 - **Copying** writes with `navigator.clipboard.writeText`. It needs HTTPS or localhost and a recent press of a key or button.
 - **Pointer capture** from `down` to `up`. `pointercancel` is an `up` outside of the window and a `leave`, so nothing is clicked. A finger works as a mouse with one button, and leaves when it is lifted.
+- **Clicks** are counted here: presses of the same button within half a second and 5 pixels. `detail` is no help, pointer events have none.
+- **Wheel** in lines or pages becomes pixels. With Control it is the browser's zoom.
+- After `ended` and after `detach()` nothing is sent; `detach()` takes away the field, the listeners and the observers.
 - `contextmenu` is prevented: the program has its own.
 
 ### Locked decisions
@@ -140,6 +149,32 @@ Everything is JSON with integers. **Lengths are in 1/64 of a CSS pixel**, which 
 - A finger does not scroll by dragging.
 - No window title, no drops of files, no capture for agents.
 - Right-to-left text is refused by `canvas-backend-html`.
+
+## As built (0.1.0)
+
+Demo: [`harness/web-worker-drawn-ui`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-drawn-ui), the gallery of `ui-protocol` in headless Chrome, with a video.
+
+Headless Chrome 160 on macOS, Apple silicon, Miser `ef29d48`:
+
+| | |
+|---|---|
+| First frame after the page started, median of 7 first visits, `vocabulary` | 566 ms (the world boots in 19 ms) |
+| From the input to the frame, median of 30: `counter` (Enter) | 47.7 ms, at worst 58.4 |
+| …`form` (a character) | 39.4 ms, at worst 40.8 |
+| …`vocabulary` (Tab) | 34.2 ms, at worst 55.4 |
+| 300 moves of the pointer in 30 bursts | 10 messages to Lisp |
+| Download of a first visit, brotli | 2.06 MB in 15 files; the world is 1.91 MB, the host's JavaScript 4.8 kB |
+| WebAssembly memory | 48.6 MiB |
+
+- **Found in the browser, not by the sealed tests:**
+  - Where threads are fibers, `ui-stop` from any thread ends the run at once in that thread and wakes nobody ([ui-protocol#140](https://github.com/egao1980/ui-protocol/issues/140)). The host wakes its loop in `backend-quit`.
+  - A page that calls `stage.focus()` while a field is open took the focus from the field, and typed text was lost. It goes on to the field now.
+- `ui-stop` on a run that waits for its page takes effect when the page opens.
+- `ended` says `serious-condition` when the run was aborted and the host did not see why: `run-ui` called directly with a program whose `ui-init` fails.
+- A run that loses its canvas to another one sends no `ended`. To change the program, end the run, wait for `ended`, attach again.
+- A program's `:task` commands do not work in a web worker until ui-protocol#140: they start a thread of bordeaux-threads.
+- A program that schedules something for right now, again and again, keeps the thread in one turn.
+- Not tried: Firefox, Safari, phones, a real input method of the system, and a pixel ratio that changes while the page is open in a real browser.
 
 ## Accessibility (design, not built)
 
@@ -168,7 +203,7 @@ stage            listeners, holds the focus
 
 With `ui-wire` the picture and the tree would be two views of one program, and every difference between them (focus, selection, an open list) would have to be argued away.
 
-**2. Cost: the tree is on, and made after the first frame.** Measured on the VM for 20 inputs each in four programs: an update takes 0 to 8 ms, mostly 1 or less, and is empty for more than half of the inputs. A whole tree of 33 nodes takes 10 ms and 4 kB, less than its picture (17 ms). A page cannot find out whether a screen reader runs, and a button "turn on accessibility" is a barrier to those who need it. So it is not asked for. `:accessibility nil` in `make-html-backend` is for an application that has its own.
+**2. Cost: the tree is on, and made after the first frame.** Measured on the VM for 20 inputs each in four programs: an update takes 0 to 8 ms, mostly 1 or less, and is empty for more than half of the inputs. A whole tree of 33 nodes takes 10 ms and 4 kB, less than its picture (17 ms). A page cannot find out whether a screen reader runs, and a button "turn on accessibility" is a barrier to those who need it. So it is not asked for. An option `:accessibility nil` of `make-html-backend` will be for an application that has its own.
 
 - The core calls `host-accessibility-changed` once; the loop then asks for the update **after** the frame is drawn, at most once a frame. A busy picture is never held up by the tree.
 - While something animates, updates come at most every 100 ms.
