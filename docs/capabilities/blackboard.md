@@ -75,7 +75,18 @@ Demiurge also has an unused synchronous KS scan (`find-eligible-ks`) and a boots
 - Every update is one journal event, appended inside the lock of the board written and before the commit: `write-section`, `remove-section`, a direct `update-sections`, the commit of `merge-workspace`. Replay of a board written by several threads gives the board memory had.
 - An update the journal cannot record signals (for example `task-serialization-error`) and changes nothing. Add gate interceptors before `enable-blackboard-journal`: one added later can refuse an update that is already journaled.
 - Events: `"write-section"` and `"remove-section"` for one section, `"update-sections"` (`:workspace`, `:changes`) for several. A merge is its parent's update followed by `"merge-workspace"` with `:committed t`; replay completes the workspace and does not merge again, so a `:fail-on-conflict` merge answered by a restart replays as answered. Journals of 0.1.0 still replay.
-- Not yet: snapshots ([blackboard-journal#5](https://github.com/egao1980/blackboard-journal/issues/5)). Do not `compact-journal` a board's task: replay then gives an empty board.
+- Not journaled yet: a fork from another workspace's board (replayed as a child of the root), `discard-workspace`, `cancel-workspace` ([blackboard-journal#9](https://github.com/egao1980/blackboard-journal/issues/9)).
+
+### Snapshots and compaction (blackboard-journal 0.4.0)
+
+`(snapshot-blackboard bb &key compact)` appends one event, `"snapshot-blackboard"`, and returns it ([blackboard-journal#5](https://github.com/egao1980/blackboard-journal/issues/5)).
+
+- The snapshot has the root's sections and the steps that make the rest: each fork, each update of a workspace, each merge, each KSAR still on the agenda. It is taken under the root board's lock, so it is the board at its place in the journal.
+- `replay-blackboard` starts from the newest snapshot and applies the events after it. A journal with no snapshot replays as before, every event.
+- After a snapshot, replay puts back the KSARs that were on the agenda at the snapshot and the later ones, not every KSAR ever enqueued.
+- `:compact t` removes the events before the snapshot (`task-protocol:delete-task-events-before`, task-protocol 0.10.0); the second value is their number. The SQL journal has no method yet (task-backend-sql#14): there `:compact` signals and the snapshot stays.
+- A board task compacted with `task-protocol:compact-journal` replays too (0.2.0 gave an empty board), but that call does not shorten a board's history.
+- Measured on the in-memory journal, 100 000 writes: replay 33 ms for the whole history, 3.9 ms from a snapshot, 0.05 ms after `:compact t`.
 
 Demo: [cl-stack-demos `harness/blackboard-journal`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/blackboard-journal).
 
