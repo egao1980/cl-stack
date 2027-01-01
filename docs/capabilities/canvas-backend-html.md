@@ -1,8 +1,8 @@
 # canvas-backend-html: canvas-protocol draw lists on a browser canvas
 
-**Repo:** [`egao1980/canvas-backend-html`](https://github.com/egao1980/canvas-backend-html), OCI **0.1.0**, package `canvas-backend-html`. Issue: [cl-stack#1513](https://github.com/egao1980/cl-stack/issues/1513).
-**Depends on:** [`canvas-protocol`](canvas.md) 0.22.0 and [`js-bridge-protocol`](js-bridge.md) 0.1.0, and nothing else. An application in a web worker gets the bridge from the facade [`cl-stack-web-worker`](web-worker.md); the facade does not name this backend, because that would put canvas-protocol into every worker application.
-**Demo:** [cl-stack-demos `harness/web-worker-canvas`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-canvas), with a video. All numbers below are from its committed run: headless Edge 159 on Windows x64, Miser `123eb7f` in WebAssembly, a line chart of 112 draw operations on 640 × 360 units.
+**Repo:** [`egao1980/canvas-backend-html`](https://github.com/egao1980/canvas-backend-html), OCI **0.2.0**, package `canvas-backend-html`. Issue: [cl-stack#1513](https://github.com/egao1980/cl-stack/issues/1513).
+**Depends on:** [`canvas-protocol`](canvas.md) 0.22.0 and [`js-bridge-protocol`](js-bridge.md) 0.2.0, and nothing else. An application in a web worker gets the bridge from the facade [`cl-stack-web-worker`](web-worker.md); the facade does not name this backend, because that would put canvas-protocol into every worker application.
+**Demo:** [cl-stack-demos `harness/web-worker-canvas`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/web-worker-canvas), with a video. Unless a table says otherwise, the numbers below are from its run with 0.1.0: headless Edge 159 on Windows x64, Miser `123eb7f` in WebAssembly, a line chart of 112 draw operations on 640 × 360 units.
 
 A Lisp image in a web worker builds a draw list (a chart, a drawing, later a whole drawn UI) and this backend draws it on an HTML canvas. It is a `canvas:draw-renderer` and a `canvas:text-measurer`, and a JavaScript file.
 
@@ -55,7 +55,19 @@ Every number in a batch is an integer in 1/1024ths of a unit; JavaScript divides
 
 The float path of the JSON encoder costs 0.5 ms a float on Miser where `princ` costs 0.018 ms ([json-protocol#120](https://github.com/egao1980/json-protocol/issues/120)). In the browser the change took the picture from 136 ms to 70.3 ms. Integers are also what any VM prints fast, and 1/1024 is finer than a canvas can show: at three pixels a unit it is 1/341 of a pixel.
 
-When `js-bridge-protocol` carries octet vectors ([js-bridge-protocol#4](https://github.com/egao1980/js-bridge-protocol/issues/4), another lane), a batch can become bytes; pixels (`canvas-pixels`, `make-html-image`) should move first, since they are JSON number arrays now.
+The batch stays JSON. With json-protocol 0.22.1, encoding it takes 5 of the 34 ms of a picture (headless Chrome 160, Apple silicon), so bytes could save a seventh at most.
+
+### Pixels are octets
+
+`canvas-pixels` and `make-html-image` carry their pixels as octet vectors beside the JSON since 0.2.0; the Lisp signatures are those of 0.1.0. Measured on Miser `b6f2b6a` in headless Chrome 160 on Apple silicon, medians of 9, json-protocol 0.22.1 in every column:
+
+| | 0.1.0, JSON numbers | 0.2.0 | 0.2.0, worker without `jsBridge.attach` (base64) |
+|---|---|---|---|
+| Read-back of 640 × 360 pixels | 2336 ms | 1.3 ms | 678 ms |
+| Image of 256 × 256 pixels | 672 ms | 19 ms | 253 ms |
+| The 41 conformance cases | 3.3 s | 0.5 s | |
+
+Of the 19 ms of the image, 18 are Lisp packing one list a pixel ([canvas-backend-html#3](https://github.com/egao1980/canvas-backend-html/issues/3)).
 
 ### Text: the browser measures, Lisp lays out
 
@@ -73,7 +85,7 @@ Text is laid out in Lisp, so that a layout (a chart's labels, a text field's car
 | Wrapped paragraph, 68 lines in 15 layouts: each line against `measureText` of that line | equal |
 | Ink of 30 drawn texts read back as pixels, at 1 and at 2 pixels a unit, against the browser's bounding box at the device size | within 2 pixels on every edge (the box is rounded outwards, the edge is antialiased) |
 
-**Device pixel ratio.** The canvas has `width × ratio` pixels and Lisp draws with `:scale ratio`; a layout stays in units. That is sound only if a text drawn under a scale is as wide as measured at the unit size. Measured in Edge for 12 combinations (serif, sans-serif, monospace; 16 px at 2, 13 px at 1.5, 11 px at 3): `width × scale` equals the width measured at the device size to 0.001 pixel, and the ink ends on the same pixel. So one measurement serves every ratio, and a change of ratio redraws without measuring again. The page learns of a change from `matchMedia('(resolution: …dppx)')` and tells the worker.
+**Device pixel ratio.** The canvas has `width × ratio` pixels and Lisp draws with `:scale ratio`; a layout stays in units. That is sound only if a text drawn under a scale is as wide as measured at the unit size. Measured in Edge for 12 combinations (serif, sans-serif, monospace; 16 px at 2, 13 px at 1.5, 11 px at 3): `width × scale` equals the width measured at the device size to 0.001 pixel, and the ink ends on the same pixel. The system font of macOS is the exception: its spacing depends on the size, so `system-ui` at 12.5 px drawn at 2 is wider than at 25 px. The drawn text still has the width Lisp laid out, because the canvas scales the text it measured. So one measurement serves every ratio, and a change of ratio redraws without measuring again. The page learns of a change from `matchMedia('(resolution: …dppx)')` and tells the worker.
 
 **Fonts** are named by family; generic families go unquoted. A font file becomes a family with `load-font` (callback in a later message): it uses `FontFace` and the worker's own font set. Both exist in workers: MDN marks [`FontFace`](https://developer.mozilla.org/en-US/docs/Web/API/FontFace) as available in web workers, and [`WorkerGlobalScope.fonts`](https://developer.mozilla.org/en-US/docs/Web/API/WorkerGlobalScope/fonts) is Baseline since September 2022. A worker does not see fonts the page loaded with `@font-face`: a font the canvas needs is loaded in the worker. After a load the application clears the measurer's cache and draws again; until then the browser measures and draws with its fallback, consistently.
 
@@ -95,7 +107,7 @@ Text is laid out in Lisp, so that a layout (a chart's labels, a text field's car
 | Text from right to left | `unsupported-draw-operation`; restart `skip-operation` draws the rest |
 | An image that is not an `html-image` | `unsupported-draw-operation`; `use-placeholder` draws its box |
 | A canvas or image name JavaScript does not know, a malformed batch | `js-bridge-protocol:js-call-error` (`CanvasMissing`, `ImageMissing`, `BadBatch`) |
-| Images from a URL, text along a path, bidi | not there |
+| Images from a URL ([#4](https://github.com/egao1980/canvas-backend-html/issues/4)), bidi ([#5](https://github.com/egao1980/canvas-backend-html/issues/5)), text along a path | not there |
 
 One browser quirk is handled in the JavaScript: scaling a part of an image straight from the image lets Chromium blend in the pixels next to the part (5 in 255 in the conformance case), so a part is copied out first.
 
@@ -145,5 +157,5 @@ Stripping copes: the whole world is 37.8 MB, the stripped one 6.4 MB, and the sa
 | Level | What it shows | Count |
 |---|---|---|
 | SBCL 2.6.11, loopback bridge | golden batches of every operation, the measurer's conformance and its agreement with the fixed measurer, calls, failures, restarts | 28 tests |
-| Node.js on the real worker VM, stripped and whole world | the worlds load; canvas-protocol runs on Miser; Lisp's batches cross the real bridge and are read by the real `html-canvas.js`. Node.js has no canvas: a context that records its calls stands in, so this level shows no pixel and no font | 10 checks on each world |
-| Headless Edge, new profile, 127.0.0.1 | the 41 conformance cases as pixels with the judge's tolerances; text widths and ink; the worker's and the page's picture; frames; refusals; the page as a person uses it (resize, pixel ratio 2, dark scheme, animation) | 25 checks |
+| Node.js on the real worker VM, stripped and whole world | the worlds load; canvas-protocol runs on Miser; Lisp's batches cross the real bridge and are read by the real `html-canvas.js`. Node.js has no canvas: a context that records its calls stands in, so this level shows no pixel and no font | 11 checks on each world |
+| Headless Edge or Chrome, new profile, 127.0.0.1 | the 41 conformance cases as pixels with the judge's tolerances; text widths and ink; the worker's and the page's picture; an image and a read-back pixel by pixel; frames; refusals; the page as a person uses it (resize, pixel ratio 2, dark scheme, animation) | 27 checks |
