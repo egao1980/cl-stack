@@ -20,7 +20,7 @@ The API is in the repository's README. This page records the decisions and what 
 
 | Slice | State |
 |---|---|
-| 1. canvas-protocol loads and runs on Miser in the worker | Done, with one refusal: [the fixed measurer](#what-does-not-port) |
+| 1. canvas-protocol loads and runs on Miser in the worker | Done; the fixed measurer too, from unicode-backend-cl-unicode 0.8.0 |
 | 2. This backend, with a chart demo | Done: 0.1.0 |
 | 3. `ui-backend-rendered` on it, with input from the page | Designed [below](#input-for-the-drawn-ui-slice-3-designed-not-built), not built: [cl-stack#1514](https://github.com/egao1980/cl-stack/issues/1514) |
 
@@ -62,7 +62,7 @@ When `js-bridge-protocol` carries octet vectors ([js-bridge-protocol#4](https://
 Text is laid out in Lisp, so that a layout (a chart's labels, a text field's caret) is the same data on every backend, and it is drawn by the browser. They agree because every width Lisp uses comes from the browser that draws.
 
 - **One call, cached.** `canvas.measure` takes a list of `{font, text}` and answers, for each, the font's ascent and descent (`fontBoundingBoxAscent/Descent`), where the grapheme clusters end, and the width of the text up to each of them (`measureText` of each prefix). Kerning and ligatures are therefore in the numbers. `render-draw-list` measures all texts of a picture first, one call a font; the first picture of the chart makes 12 measure calls, the later ones none. The cache is keyed by font and text and bounded (4096 runs).
-- **Clusters come from the browser** (`Intl.Segmenter`, [across browsers since April 2024](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter)). Two reasons: the browser that shapes the text is the authority on its clusters, and Miser's only Unicode backend has no boundaries at all ([unicode-backend-cl-unicode#49](https://github.com/egao1980/unicode-backend-cl-unicode/issues/49)). The backend does not depend on `cl-stack-unicode`.
+- **Clusters come from the browser** (`Intl.Segmenter`, [across browsers since April 2024](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter)). Two reasons: the browser that shapes the text is the authority on its clusters, and Miser's only Unicode backend had no boundaries when this was built (it has them from 0.8.0, [unicode-backend-cl-unicode#49](https://github.com/egao1980/unicode-backend-cl-unicode/issues/49)); the first reason stands. The backend does not depend on `cl-stack-unicode`.
 - **Line breaking** follows the rules of canvas-protocol's fixed measurer (break at spaces; inside a word only when the word alone is too wide), and `run-measurer-conformance` passes on SBCL. With the fixed measurer's widths the two measurers agree on all 390 layouts of the test (13 texts × 6 widths × 5 option sets).
 - **Line height** is CSS's: a line is `size × line-height` high with the font's box in the middle; without one it is ascent plus descent.
 - **Right to left** is refused: the measurer signals `text-measurement-unsupported` with `:bidi`, the renderer `unsupported-draw-operation`.
@@ -89,9 +89,8 @@ Text is laid out in Lisp, so that a layout (a chart's labels, a text field's car
 | | On Miser in a web worker |
 |---|---|
 | canvas-protocol's HTML side (`freeze`, components, `to-html`) | works |
-| Draw lists, charts (`chart-draw-list`), bounds, the recording renderer, the conformance judge (Datalog) | work, **with a measurer passed** |
-| The fixed measurer, and so the default `:measurer` of `chart-draw-list`, `draw-list-bounds`, `draw-operation-bounds`, `draw-operation-placeholder`, `make-recording-renderer`, `run-draw-conformance` | signals `unicode-unsupported` (`:breaks`): unicode-backend-cl-unicode#49. Pass the renderer's measurer |
-| `run-measurer-conformance` | the same condition: it asks for the clusters itself. It runs on SBCL |
+| Draw lists, charts (`chart-draw-list`), bounds, the recording renderer, the conformance judge (Datalog) | work, with the renderer's measurer or the default fixed one (the latter from unicode-backend-cl-unicode 0.8.0) |
+| `run-measurer-conformance` | works from unicode-backend-cl-unicode 0.8.0: the fixed measurer passes, in the whole world and in one stripped to level 3 |
 | All 41 cases of `run-draw-conformance` | pass as pixels in Edge, judged by Lisp in the worker |
 | Text from right to left | `unsupported-draw-operation`; restart `skip-operation` draws the rest |
 | An image that is not an `html-image` | `unsupported-draw-operation`; `use-placeholder` draws its box |
