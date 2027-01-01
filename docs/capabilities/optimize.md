@@ -2691,6 +2691,12 @@ Exact methods prove their answer and take only what they can prove: linear, conv
 - **Backends.** `backend-solve-range` has a default method that knows no range, so every backend works as before. One with its own method declares the capability `:ranges`; the conformance suite solves its problems again inside every range it gives. A subclass that changes `backend-solve` must change this method too.
 - **On Cassowary.** Each row of the tableau carries how its constant moves with the right-hand side asked about, and every comparison of constants narrows the range in which the same pivots are made.
 
+## A budget for the core of a session (0.14.0)
+
+**Built (2027-01-01)**, [optimize-protocol#42](https://github.com/egao1980/optimize-protocol/issues/42). First user: the `optimize` experts of demiurge 0.21.0 (demiurge#96).
+
+`session-infeasible-core` and `optimize-protocol/logic:explain-core` take `:budget`, with the meaning it has in `infeasible-core` since 0.8.0: it goes to each solve of the search, a row stays unless the rest was proven infeasible within it, and NIL also means "not proven infeasible". With integer variables a restriction without its bound rows may have no end of search, so a caller that solves a session under a budget gives the core one too.
+
 ## With the rest of the logic family
 
 - **Rules with constraints inside** are their own protocol on top of this one and logic-protocol: [constraint-logic](constraint-logic.md) (decided 2026-12-24). It needs projection and entailment from here (OP7).
