@@ -267,7 +267,7 @@
   ("agent-runtime-backend-podman" "0.1.1")
   ("browser-protocol" "0.5.0")
   ("websearch-protocol" "0.2.1")
-  ("blackboard-journal" "0.1.0")
+  ("blackboard-journal" "0.2.0")
   ("blackboard-wire" "0.1.1")
   ("conversation-backend-sql" "0.1.1")
   ("llm-backend-vllm-cpp" "0.4.3")

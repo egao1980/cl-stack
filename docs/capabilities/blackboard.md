@@ -68,6 +68,17 @@ Demiurge also has an unused synchronous KS scan (`find-eligible-ks`) and a boots
 
 **Section-write interceptors.** `(add-section-write-interceptor bb id function)` registers `function` on the root. It is called as `(function board changes)` once per update on the board or one of its workspaces, before the commit, with one `section-change` per section (`section-change-kind` `:write` or `:remove`, `-key`, `-value`, `-old-value`, `-old-bound-p`). It refuses by a non-local exit, usually `(error 'section-write-refused :changes … :message …)`: no section changes and no watcher fires. Interceptors run in the order added, under the board's lock: quick, and without touching the board. `remove-section-write-interceptor`, `list-section-write-interceptors`. Demo: [cl-stack-demos `harness/blackboard-update`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/blackboard-update).
 
+### The journal follows memory (blackboard-journal 0.2.0)
+
+`enable-blackboard-journal` adds a section-write interceptor to the root ([blackboard-journal#3](https://github.com/egao1980/blackboard-journal/issues/3)).
+
+- Every update is one journal event, appended inside the lock of the board written and before the commit: `write-section`, `remove-section`, a direct `update-sections`, the commit of `merge-workspace`. Replay of a board written by several threads gives the board memory had.
+- An update the journal cannot record signals (for example `task-serialization-error`) and changes nothing. Add gate interceptors before `enable-blackboard-journal`: one added later can refuse an update that is already journaled.
+- Events: `"write-section"` and `"remove-section"` for one section, `"update-sections"` (`:workspace`, `:changes`) for several. A merge is its parent's update followed by `"merge-workspace"` with `:committed t`; replay completes the workspace and does not merge again, so a `:fail-on-conflict` merge answered by a restart replays as answered. Journals of 0.1.0 still replay.
+- Not yet: snapshots ([blackboard-journal#5](https://github.com/egao1980/blackboard-journal/issues/5)). Do not `compact-journal` a board's task: replay then gives an empty board.
+
+Demo: [cl-stack-demos `harness/blackboard-journal`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/blackboard-journal).
+
 ---
 
 ## Workspaces
