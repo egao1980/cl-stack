@@ -112,6 +112,7 @@ Demo with two processes: [cl-stack-demos `harness/blackboard-remote`](https://gi
 - **Tool `space`** (demiurge 0.9.0): the section operations above, and history, watch, fork, merge, approvals and questions to an expert. The bearer token decides the member. Without tokens it is served on loopback only. [SPACE-S2.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S2.md), demo [serve-space](https://github.com/egao1980/demiurge/tree/main/demos/serve-space).
 - **Approvals.** A policy rule that asks becomes a section, and the request waits until a person answers it or the deadline refuses it.
 - **Tool `collab` on a space** (demiurge 0.10.0, system `demiurge/collab`): the tool of `collab-mcp` behind the gate of the space, its records as read-only sections. [SPACE-S3.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S3.md), demo [collab](https://github.com/egao1980/demiurge/tree/main/demos/collab).
+- **Rules experts** (demiurge 0.12.0): a Datalog program (`logic-protocol`) over the sections an expert watches. A conclusion names its rule and facts, and is retracted when a fact goes. [SPACE-S5C.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S5C.md), demo [rules](https://github.com/egao1980/demiurge/tree/main/demos/rules).
 
 ---
 
