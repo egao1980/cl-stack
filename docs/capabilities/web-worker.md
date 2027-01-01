@@ -120,7 +120,7 @@ web-worker-load                               ; the defpolicy
 - Needs are facts: declared for the stack's systems that are known to need them (`process-backend-uiop` processes; `event-backend-libuv`, `event-backend-libev` native libraries and threads; `http-backend-async`, `usocket` sockets; `cl-stack-executors` threads; `cl-stack-ssl`, `sql-backend-sqlite3` native libraries), and derived: a system with an `asdf-native` `:native-library` component needs native libraries.
 - Loading alone is not refused for `cffi` or `bordeaux-threads`: they load on the wasm VM and fail only when used, and half the stack's closure contains them.
 - `system-not-loadable` (`-system`, `-refused`): an `error`; restart `continue` returns T. Its report has `policy-explain` of each refusal.
-- The closure is the one ASDF resolves on the Lisp that runs the check (see [cl-repository#657](https://github.com/egao1980/cl-repository/issues/657)).
+- The closure is the one ASDF resolves on the Lisp that runs the check. `cl-repo sync --target emscripten/wasm32` (0.58.0) resolves it for the browser and refuses packages with natives.
 
 ### Conditions
 
