@@ -25,7 +25,7 @@ The post is [Common Lisp in a web worker](https://egao1980.github.io/cl-blog/pos
 | [wasm-todo](https://egao1980.github.io/cl-blog/wasm-todo/) | a `ui-protocol` to-do list over `ui-wire`, drawn as DOM | 2.28 MB | 73 MiB |
 | [wasm-pwa](https://egao1980.github.io/cl-blog/wasm-pwa/) | the departures board: fetches, stores, starts offline | 2.8 MB | 33 MiB |
 
-- The first two were built for the study, on an older shim ([cl-stack-demos#714](https://github.com/egao1980/cl-stack-demos/issues/714)). That is why they use more memory.
+- The first two were built for the study, on an older shim. That is why they use more memory. Their demos are built with the published VM and `cl-repo bundle` since 2027-01-01 and need 24 MiB (the REPL) and 30 to 36 MiB (the to-do list) in headless Chrome 160 on macOS arm64; the pages above have not been rebuilt.
 - The third runs on the published libraries below. GitHub Pages only serves files, so its board is always edition 1.
 - From GitHub Pages the REPL answers in about 1.1 s on the first visit and 0.1 s after. The board shows in about 2.4 s, then 0.4 s (single runs).
 - Builds: [`harness/wasm-pages`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm-pages) and `harness/web-worker-pwa`.
@@ -69,7 +69,7 @@ Headless Edge, local server with brotli. "First answer" counts from the start of
 | Memory | 23 MiB | 33 MiB |
 | One call | under 1 ms | 20 ms for a UI event |
 
-- The world is most of the download: 0.8 MB for hello, 0.9 MB for ten libraries stripped to level 3, 4.7 MB if you keep the compiler and every library whole.
+- The world is most of the download: 0.8 MB for hello, 0.9 MB for ten libraries stripped to level 3, 4.2 MB if you keep the compiler and every library whole (strip level 1).
 - Memory was 66 MiB in the study. Three stacks of 16 MiB each; they are 4 MiB now, and `save-the-world :control-stack-size` sets it.
 - Building a world with ten libraries takes about three minutes from source.
 - The full tables are in [`harness/wasm-worker`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm-worker).
