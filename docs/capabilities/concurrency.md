@@ -67,6 +67,82 @@ Timeouts are non-negative reals in seconds, NIL = no limit. Anything else is a `
 
 An unhandled `error` in a thread ends that thread and is kept for `join-thread`. Warnings and other signals pass through.
 
+### The fiber kernel (images with no native threads)
+
+**Issue:** [concurrency-protocol#20](https://github.com/egao1980/concurrency-protocol/issues/20) · research: [wasm-threads.md](wasm-threads.md)
+
+On Miser's single-threaded WebAssembly VM no thread can be made. There a *thread* of this library is a Miser fiber, and every wait parks the fiber, so locks, semaphores, condition variables and joins keep their meaning, and with them futures (`cl-stack-executors`) and promises (`event-protocol/promises`). The **host** is the stack that is not such a thread: the function that JavaScript calls, a REPL, a test run.
+
+```lisp
+;; what JavaScript calls for each message and each timer
+(defun on-message (text)
+  (deliver text)                       ; signals a semaphore, settles a future, makes a thread
+  (multiple-value-bind (status seconds) (stack-concurrency:run-scheduler :time-limit 0.01)
+    (ecase status
+      (:runnable "0")                  ; more to run: call again after other messages
+      (:waiting  (format nil "~,3F" seconds)) ; call again in SECONDS (setTimeout)
+      ((:parked :idle :native) ""))))  ; only a message can go on / no thread left / no host needed
+```
+
+| API | |
+|--|--|
+| `(run-scheduler &key time-limit)` → status, seconds | Runs runnable threads, each until it parks, yields or ends, until none is runnable or `time-limit` seconds are over (checked between switches; 0 still makes one switch). Call it from the host only. |
+| `(scheduler-status)` → status, seconds | The same two values, running nothing. Any caller. |
+| `(thread-sleep seconds)` → NIL | `cl:sleep` on native threads. In a fiber it parks; `cl:sleep` there stops the whole image. |
+| `(concurrency-kernel)` → `:threads` / `:fibers` | The kernel in use. |
+| `(select-concurrency-kernel kernel)` → the kernel in use | `:automatic` (default), `:threads` or `:fibers`. |
+
+**Status:** `:runnable` (a thread can run now), `:waiting` with the seconds (a positive real) to the next deadline, `:parked` (threads are left, and only the host can wake one), `:idle` (no thread is left), `:native` (threads run by themselves; nothing to drive). The second value is NIL except with `:waiting`. An elapsed deadline counts as runnable.
+
+**Which kernel.** `:automatic` is decided in the running process, at the first operation that needs to know, and again when a saved world starts: worlds are saved by the native VM and run on both WebAssembly VMs, so neither a feature at load nor a value in the saved world can tell. Rule: `:threads`, except on a WebAssembly VM (`machine-type`) that cannot make a thread, which is tried once. A native image that fails to make a thread gets that error; it never turns into fibers. An explicit choice stays, also in a saved world. Objects made before the choice, at load for example, work under either kernel.
+
+`concurrency-features` has six more keys:
+
+| Key | `:threads` | `:fibers` | Meaning |
+|--|--|--|--|
+| `:kernel` | `:threads` | `:fibers` | |
+| `:parallelism` | T | NIL | two threads can run at once |
+| `:preemption` | T | NIL | a thread that computes can be stopped for another one |
+| `:interrupts` | `:any-time` | `:at-switch` | when `interrupt-thread` and `destroy-thread` act |
+| `:host-bindings` | `:hidden` | `:visible` | what a new thread sees of the host's dynamic bindings |
+| `:unhandled-signal` | `:returns` | `:fails` | `(signal <error>)` in a thread with no handler |
+
+`:locks` and `:semaphores` are `:fibers` there.
+
+**Rules of the fiber kernel**
+
+- `make-thread`, `signal-semaphore`, `condition-notify`, `release-lock` and the other waking operations never switch. Switches happen in waits, `thread-sleep` and `thread-yield`, and when a thread ends. Threads run first come, first served; one that yields goes to the end. Deadlines are looked at before each switch, so they pass while others yield.
+- A wait on the host runs the other threads until it can end. With no runnable thread it sleeps to the next deadline, its own or a thread's (on a worker this holds the worker). With neither, nothing in the image can end it: `unwakeable-wait`.
+- A wait in a thread is never an error: a later message may end it. Threads that deadlock with each other show as `:parked`.
+- An interrupt for a parked thread makes it runnable and runs in it before its wait goes on; for the host, when the host runs again (in a wait, or before `run-scheduler` returns); for the calling thread, at once. A destroyed thread that never started never runs.
+- An error in a thread is kept for `join-thread`. It does not reach `run-scheduler`.
+- A fiber that the program itself makes and resumes inside a thread (a generator) may use free locks and permits. Where it would have to park it gets `cannot-park`: Miser can only return it to the scheduler, not to the fiber that resumed it.
+- The kernel belongs to the one native thread of the image.
+
+**Not honoured, and said so**
+
+- *Preemption.* A thread that computes holds the image; `thread-yield` in the loop is the way to share. `interrupt-thread`, `destroy-thread` and the `:time-limit` cannot reach it meanwhile.
+- *The host's dynamic bindings are visible* in threads that run while the host waits: a Miser fiber runs on top of them. Between two threads nothing leaks. Code that must not see them runs its program in a thread, with only `run-scheduler` on the host.
+- *`(signal <error>)` with no handler* fails the thread (`thread-failed` with the cause), because Miser catches it at the bottom of every fiber. Handled signals, warnings and other conditions are as everywhere.
+
+| Condition | Parent | When | Restarts |
+|--|--|--|--|
+| `unwakeable-wait` (`object`) | `concurrency-error` | A host wait that nothing in the image can end. `object` is the lock, semaphore, condition variable or thread. The waiter is gone from its queue, and `condition-wait` holds the lock again. | `retry` (look again, for a handler that woke something) |
+| `cannot-park` (`object`) | `concurrency-error` | See above. `object` as above, or the thread for `thread-sleep` and `thread-yield` | — |
+| `scheduler-busy` | `concurrency-error` | `run-scheduler` called from a thread | — |
+| `kernel-not-available` (`kernel`, `reason`) | `concurrency-error` | `select-concurrency-kernel`: `:unsupported` (this Lisp or this VM cannot), `:threads-alive` (a change while threads are alive) | — |
+
+**Why so**
+
+| Decision | Reason |
+|--|--|
+| The scheduler lives here, the host drives it | The kernel knows who is runnable and when; only the host knows about messages and timers. One call returns all a host needs, so the facade (#1478), an event backend (#1500) and a test drive it alike. |
+| The hook exists on every kernel | The same host code runs on the VM with threads and on SBCL, and gets `:native`. |
+| Choice at run time, not by a feature | One world runs on both VMs. |
+| Not "when `make-thread` fails" | A lock may be held by then, and a native process at its thread limit would change its semantics in silence. |
+| A time limit | A worker has to return to JavaScript to get messages. |
+| A host wait signals only when nothing can end it | The host cannot be parked: the call from JavaScript has to return. Tests and a REPL can still join threads. |
+
 ### Tests
 
 - `concurrency-protocol/conformance`: the behaviour cases, portable (no reader conditionals), reusable by any later implementation: `(rove:run "concurrency-protocol/conformance")`. Mutual exclusion under 8 threads (plain, recursive, acquire/release, with timeout), semaphore counts and bounding, condition-variable wake-ups and a bounded queue, join values, errors and timeouts with their restarts, interrupt delivery into running and sleeping threads, destroy with cleanup, special bindings.
