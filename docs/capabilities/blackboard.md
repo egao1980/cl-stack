@@ -3,7 +3,7 @@
 A blackboard is a shared store of named sections. Code writes a section, watchers notice the write, and the scheduler runs the handlers that were waiting for it. This brief is the contract for that loop and for the copy-on-write (COW) workspaces that branch off the board.
 
 **Issues:** [#192](https://github.com/egao1980/cl-stack/issues/192) epic · [#193](https://github.com/egao1980/cl-stack/issues/193) protocol · [#194](https://github.com/egao1980/cl-stack/issues/194) capabilities · adapters [#195](https://github.com/egao1980/cl-stack/issues/195) llm · [#196](https://github.com/egao1980/cl-stack/issues/196) wire · product [#197](https://github.com/egao1980/cl-stack/issues/197)  
-**Current (2026-12-26):** `blackboard-protocol` **0.5.0**, `capability-protocol` **0.6.0**.  
+**Current (2027-01-01):** `blackboard-protocol` **0.6.0**, `capability-protocol` **0.6.1**.  
 **Status:** wave-1 is **done** (`blackboard-protocol` **0.1.1** with the colocated `capability-protocol` **0.2.1**). `blackboard-protocol` **0.2.3** and `capability-protocol` **0.2.3** add policy interceptors and a decision interceptor. The journal is in [`blackboard-journal`](https://github.com/egao1980/blackboard-journal) **0.1.0**. The MCP, A2A and AG-UI adapters are in [`blackboard-wire`](https://github.com/egao1980/blackboard-wire) **0.1.1**. The cookbook is [blackboard.md](../cookbooks/blackboard.md).
 
 The sibling brief is [capability.md](capability.md). This is **not** agent-wire. MCP, A2A, AG-UI and `llm-protocol` are optional adapters that post to the board or implement capabilities. The core `.asd` must not depend on them.
@@ -55,6 +55,19 @@ Do **not** copy these Demiurge bugs:
 
 Demiurge also has an unused synchronous KS scan (`find-eligible-ks`) and a bootstrap `execute-steps`. **Do not ship those as the loop.**
 
+### Several sections in one step (0.6.0)
+
+`(update-sections bb function)` calls `function` with an update object while the board's lock is held ([blackboard-protocol#35](https://github.com/egao1980/blackboard-protocol/issues/35)).
+
+- `read-section`, `section-bound-p`, `list-sections`, `write-section` and `remove-section` on the update object read the board with the update's own writes on top, and stage writes and removals.
+- When `function` returns, the staged changes are committed together and `update-sections` returns its values. A non-local exit commits nothing.
+- No other thread reads or writes the board in between. Afterwards each watcher that requires a changed section fires once, with the first changed section it requires as the triggered key and a context read at the commit.
+- `write-section`, `remove-section` and `merge-workspace` are each one update. Inside `function` use only the update object: a write to the board itself signals `blackboard-error`.
+- `merge-workspace :strategy :fail-on-conflict` resolves its conflicts outside the lock (the handler may read the parent) and commits only while the parent still has the values the conflicts showed; otherwise the conflicts are raised again.
+- `:merge-fn` is not called for an unbound section: the value is stored as it is.
+
+**Section-write interceptors.** `(add-section-write-interceptor bb id function)` registers `function` on the root. It is called as `(function board changes)` once per update on the board or one of its workspaces, before the commit, with one `section-change` per section (`section-change-kind` `:write` or `:remove`, `-key`, `-value`, `-old-value`, `-old-bound-p`). It refuses by a non-local exit, usually `(error 'section-write-refused :changes … :message …)`: no section changes and no watcher fires. Interceptors run in the order added, under the board's lock: quick, and without touching the board. `remove-section-write-interceptor`, `list-section-write-interceptors`. Demo: [cl-stack-demos `harness/blackboard-update`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/blackboard-update).
+
 ---
 
 ## Workspaces
@@ -64,7 +77,7 @@ Demiurge also has an unused synchronous KS scan (`find-eligible-ks`) and a boots
 | `fork-workspace` | Starts with empty overrides and empty local watchers. Reads go up the parent chain. It uses the **shared root agenda** and the shared capability and KS registries, and it is registered on the root. |
 | `read-section` | Returns the override if there is one, else the parent's value (full COW chain). |
 | `write-section` | Writes the override only. It fires the **local** watchers and enqueues the KSAR on the **root**, with the workspace and handler. |
-| `merge-workspace` | Publishes the overrides to the parent. `write-section` retriggers the parent's watchers. |
+| `merge-workspace` | Publishes the overrides and removals to the parent as one `update-sections` (0.6.0): all or none, and each parent watcher fires once. |
 | `discard-workspace` | Drops the overrides, unwatches the locals and unregisters. Idempotent. The parent is unchanged. |
 | `cancel-workspace` | Sets the status and stops requeues. A handler must see the cancel before it does any work. |
 | Status | `:active` `:completed` `:failed` `:discarded` |
