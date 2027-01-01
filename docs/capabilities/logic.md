@@ -17,6 +17,7 @@ list traversal and numeric identity comparisons.
 | `logic-protocol/sat` | in `egao1980/logic-protocol` (separate system) | **The bridge**: grounds a finite Datalog program into clauses; reachability, conflict and widening queries | **L2** |
 | `canvas-protocol` minor | [`egao1980/canvas-protocol`](https://github.com/egao1980/canvas-protocol) | Rule-driven forms: fact deltas → htmx out-of-band swaps | **L3** |
 | migrations | ai-agent-protocol, cl-stack-code, agent-tools, compute-protocol, lisp-mcp, cl-stack-pathlib, others | Every rule or logic computation in the stack moves onto these protocols ([L4 migrations](#l4--migrations-expected-not-optional)); Quint export + MBT replay for plan mode | **L4a–L4f** |
+| `logic-protocol/choices` | in `egao1980/logic-protocol` (separate system) | One layer of choice rules and integrity constraints over a program's model, solved on sat-protocol ([below](#choices-and-constraints-logic-protocol-0110)) | built, `logic-protocol` 0.11.0 |
 | `logic-backend-asp` | new `egao1980/logic-backend-asp` | Answer-set programming: ground, then search on sat-protocol (choice rules, integrity constraints, optimisation) | **L5** (scheduled, after L2) |
 | `logic-backend-prolog` | new `egao1980/logic-backend-prolog` + a cl-stack-systems import | Full Prolog through an existing CL Prolog, imported unmodified | **L6** (when a consumer needs it) |
 | `sat-protocol` 0.2 / 0.3 | [`egao1980/sat-protocol`](https://github.com/egao1980/sat-protocol) | 0.2: cardinality and pseudo-Boolean constraints, `minimize` strategies, budgets, hints, lexicographic objectives, final-conflict cores. 0.3: incremental `sat-session` ([L2b](#l2b--sat-protocol-02-optimisation-cardinality-cores-sessions-cdcl)) | **L2b-1**, **L2b-2** |
@@ -532,6 +533,29 @@ For callers that build many small models from one rule set, such as a holiday ca
 - **Datalog fresh load:** an update that only asserts, into a model that is small next to it (rules-only, empty, a copy or an `:assume` overlay of one), rebuilds the reached relations from scratch with no incremental bookkeeping. Same model and delta. Positions are indexed on first lookup.
 - **Cost:** a calendar year model (43 rules with negation and aggregates, 1162 facts) takes 0.47 ms by `:assume`, 0.49 ms by `copy-program`, 0.77 ms by `make-program` (was 2.0 / — / 3.4 ms on 0.7.0; SBCL arm64).
 
+## Choices and constraints (logic-protocol 0.11.0)
+
+**Built (2027-01-01)**, [logic-protocol#42](https://github.com/egao1980/logic-protocol/issues/42). First user: the `constraints` experts and checkers of demiurge 0.21.0 (demiurge#96).
+
+The program says what holds, a choice what may be picked, a constraint what may not hold together. The system `logic-protocol/choices` (nick `stack-logic-choices`) finds a pick, or the rules and facts that leave none. It depends on `logic-protocol` and `sat-protocol` and loads no backend of either; `logic-protocol` itself still needs no solver.
+
+```lisp
+(defvar *rules*
+  (list (parse-rule '(rule (choice 1 1 (each (:at ?t ?s) (:slot ?s))) :- (:task ?t)) :name "one-slot")
+        (parse-rule '(rule :- (:before ?a ?b) (:at ?a ?s) (:at ?b ?r) (>= ?s ?r)) :name "in-order")))
+
+(solve-choices program *rules* &key fixed backend budget logic-budget) ; => a CHOICE-ANSWER
+(check-choices program *rules*)                                        ; the checks alone
+```
+
+- **`(each ATOM LIT…)`** is new in the grammar of a choice: the atom for every binding of its own variables under which the literals hold, clingo's `atom : lit, …`. `rule-choice-elements` reads the elements; their conditions count for safety and stratification.
+- **The answer:** `answer-status` is `:solution`, `:none` or `:budget`. `answer-facts` are the chosen facts, sorted; `answer-support` names the choice and the facts that allow one. `answer-core` has the `ground-instance`s that cannot hold together (`instance-rule`, `instance-body`, `instance-atoms`), none of them superfluous when no budget was given.
+- **`:fixed`** checks a given pick with the same rules: of those relations exactly the given atoms are true. `answer-unsupported` lists atoms that no choice allows.
+- **The subset:** one layer of choices on a definite program, so the answers are those of ASP. No rule of the program derives a chosen relation, a choice reads none, and a constraint reads nothing the program derives from one: `logic-choice-error`. Weak constraints are not taken.
+- **`logic-backend-asp` (L5)** is still to come: recursion through choices, aggregates over them and `#minimize`. Rules written for this system stay valid there, and it can take over the grounding.
+- **Deterministic** on a deterministic SAT backend: the facts are sorted and every call starts anew.
+- **Tests:** 23, among them 60 random colourings of small graphs against brute force.
+
 ## Policies as plain Lisp (policy-protocol 0.7.0)
 
 For callers that cannot load the logic stack at run time: a policy is written once with `defpolicy`, compiled to one plain `defun`, and the printed form is committed ([policy-protocol#22](https://github.com/egao1980/policy-protocol/issues/22); first user cl-stack-ssl#81, macOS trust settings). Measured for cl-stack-ssl: the logic stack adds 11 systems and +109–132 ms load on SBCL, +164 ms on CCL, +2.6 s on ABCL; one decision takes 0.35 ms (SBCL) to 7.9 ms (ABCL) by `evaluate-policy`.
@@ -622,6 +646,10 @@ Optima and cores come with proofs too ([sat-protocol#12](https://github.com/egao
 - Core: a proof that the CNF under the core alone is UNSAT. Every core member must be an input.
 - Trusted: the cardinality encodings (exhaustive small-scope test in sat-protocol) and the formula-to-CNF mapping.
 - The conformance minimize, lex, strategy, core and final-conflict tests check certificates on every logging backend.
+
+### A budget for cores (sat-protocol 0.9.0)
+
+`(unsat-core formula … :budget n)`, [sat-protocol#30](https://github.com/egao1980/sat-protocol/issues/30): each search of the core gets `n` decisions, as `infeasible-core` has it in [optimize](optimize.md). A formula not proven unsatisfiable within `n` signals `sat-budget-exceeded`, as `solve` does. After that an element stays unless the rest was proven unsatisfiable within `n`, so the core is unsatisfiable and may be larger than a minimal one. The search of a `:certificate` is not bounded. Backends need no change: the budget goes through `backend-final-conflict`.
 
 ### Quint models (sat-protocol 0.6.0, sat-backend-cdcl 0.4.0)
 
