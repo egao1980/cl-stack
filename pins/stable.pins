@@ -257,7 +257,7 @@
   ;; Agents / Demiurge / knowledge-source runtime
   ("demiurge" "0.14.0")
   ("eval-protocol" "0.4.0")
-  ("task-protocol" "0.10.0")
+  ("task-protocol" "0.10.1")
   ("task-backend-sql" "0.4.0")
   ("memory-protocol" "0.1.1")
   ("decision-protocol" "0.4.0")
