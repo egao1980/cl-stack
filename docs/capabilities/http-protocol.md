@@ -491,7 +491,7 @@ Selection DX: ASDF + `*http-backend*`, the same as event. There is no plugin reg
 
 ### In a web worker: http-backend-fetch
 
-[`egao1980/http-backend-fetch`](https://github.com/egao1980/http-backend-fetch) OCI **0.2.0**, package `http-backend-fetch`: `(make-fetch-backend)`. For a Lisp image in a web worker ([web-worker.md](web-worker.md), [#1479](https://github.com/egao1980/cl-stack/issues/1479)); `cl-stack-web-worker` 0.4.0 sets it. It depends on protocols only and reaches the browser over [`js-bridge-protocol`](js-bridge.md). Demo: [cl-stack-demos `harness/http-fetch/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/http-fetch).
+[`egao1980/http-backend-fetch`](https://github.com/egao1980/http-backend-fetch) OCI **0.3.0**, package `http-backend-fetch`: `(make-fetch-backend)`. For a Lisp image in a web worker ([web-worker.md](web-worker.md), [#1479](https://github.com/egao1980/cl-stack/issues/1479)); `cl-stack-web-worker` 0.4.0 sets it. It depends on protocols only and reaches the browser over [`js-bridge-protocol`](js-bridge.md). Demo: [cl-stack-demos `harness/http-fetch/`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/http-fetch).
 
 | Decision | Choice | Reason |
 |---|---|---|
@@ -502,6 +502,7 @@ Selection DX: ASDF + `*http-backend*`, the same as event. There is no plugin reg
 | **Bodies** | octets beside the JSON ([js-bridge.md](js-bridge.md#octets)), since 0.2.0; text has no path of its own | measured below: text through JSON cost a hundred times more. The worker's script has to call `jsBridge.attach` |
 | **What the browser decides** | refused with `unsupported-operation` before anything is sent; the restart `continue` sends the request without the option | never dropped silently. `:verify`, `:proxy`, `:pool`, `:cookies`, content codings, a redirect limit other than the browser's 20, forbidden headers. The README has the table |
 | **A forced `:http-version`** | `http-version-not-available` | the browser chooses |
+| **The browser's HTTP cache** | the browser's default; since 0.3.0 a cache mode on the backend (`:cache`) or on a request (`:extras '(:cache :no-cache)`), which wins. Refused in `send` | the default is what a page gets, but it can answer 200 offline from a kept answer: a request that has to reach the server says so. `XMLHttpRequest` has no mode |
 | **No response** | `http-connection-error` | the browser does not say whether it was the connection or CORS; the message says that |
 
 What a body costs, whole requests in headless Edge 159 on the Windows workstation, from the page to the worker, Lisp, a server on the same machine and back (medians of 101 for 100 octets, 7 for 1 MiB, 3 for 8 MiB; the same Miser VM, `123eb7f`):

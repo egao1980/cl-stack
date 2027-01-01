@@ -334,7 +334,7 @@
   ;; Lisp in a web worker
   ("js-bridge-protocol" "0.2.0")
   ("js-bridge-backend-miser" "0.2.0")
-  ("http-backend-fetch" "0.2.0")
+  ("http-backend-fetch" "0.3.0")
   ("web-worker-storage" "0.1.1")
   ("cl-stack-web-worker" "0.4.2")
   ("sat-protocol" "0.8.1")
