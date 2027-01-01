@@ -1,8 +1,8 @@
 # Threads and processes for a Lisp image in WebAssembly
 
-**Issue:** [#1499](https://github.com/egao1980/cl-stack/issues/1499) (research). **Status:** design note, 2026-12-31. Nothing was built into Miser, the facade ([#1478](https://github.com/egao1980/cl-stack/issues/1478)) or a protocol; the follow-ups are filed (list at the end).
+**Issue:** [#1499](https://github.com/egao1980/cl-stack/issues/1499) (research). **Status:** design note, 2026-12-31. Built since: the VM with threads, `make wasm-worker-threads` in the Miser fork ([miser#92](https://github.com/egao1980/miser/pull/92)), see [section 2](#2-threads-inside-one-image-emscripten-pthreads). Nothing else was built into the facade ([#1478](https://github.com/egao1980/cl-stack/issues/1478)) or a protocol; the follow-ups are filed (list at the end).
 **Follows:** [wasm-pwa.md](wasm-pwa.md), the study that put a Miser image in a web worker.
-**Experiments:** [cl-stack-demos `harness/wasm-threads`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm-threads): scripts, `demo-output.txt`, `measurements.json`. Every measured number below is from there (Miser fork at `b4d2ae8`, Emscripten 4.0.20, Node 22.16, headless Edge 159, the Windows workstation).
+**Experiments:** [cl-stack-demos `harness/wasm-threads`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/wasm-threads): scripts, `demo-output.txt`, `measurements.json`. The measured numbers below are from its first version (Miser fork at `b4d2ae8`, Emscripten 4.0.20, Node 22.16, headless Edge 159, the Windows workstation), except those of the built VM with threads, which are from the fork at `a7d6b02`. Since `make wasm-worker` an image starts with 23 MiB, not 66.
 
 The owner's question: "take a look into threading implementation. If we need to use web workers as process backend or some other ways of implementing that on WASM, please research."
 
@@ -14,7 +14,7 @@ Each claim below is marked **measured** (an experiment of this note), **source**
 
 1. **Default: one single-threaded image per worker, on any static host.** Concurrency inside the image is Miser's **fibers**: they already run on the stock WebAssembly VM, need no Asyncify, no JSPI and no special headers, and a fiber stays parked between calls from JavaScript (measured). Blocking-style code (`await`, `future-value`, a blocking HTTP call) is a fiber that parks until a later message.
 2. **Parallelism is more images in more workers, with messages between them.** A second image starts in 48 ms and a message from image to image and back costs under a millisecond (measured). The price is 66 MiB of WebAssembly memory per image and no shared heap.
-3. **Threads inside one image (Emscripten pthreads) stay an opt-in build.** The VM is thread-safe by design and its wasm build links with pthreads after one flag; four threads then run in one image in the browser (measured). It needs a cross-origin isolated page, which GitHub Pages cannot serve, so it cannot be the default.
+3. **Threads inside one image (Emscripten pthreads) stay an opt-in build.** The VM is thread-safe by design and its wasm build links with pthreads after one flag; four threads then run in one image in the browser (measured). It is a make target of the fork now, and our concurrency libraries pass their suites on it. It needs a cross-origin isolated page, which GitHub Pages cannot serve, so it cannot be the default.
 4. **Workers as a `process-protocol` backend: build it last, and small.** It can honour `launch`, streams, exit code and `kill`; it cannot run a program that is not a Lisp world, and a blocking `run` needs the fiber work of step 1 first.
 5. **Not now:** Asyncify (Miser does not need it), JSPI and wasm stack switching (nothing here waits for them), SharedWorker (one image for several tabs; a later optimisation), ECL threads (not tried; its collector makes it harder).
 
@@ -26,7 +26,7 @@ Each claim below is marked **measured** (an experiment of this note), **source**
 |---|---|---|---|---|---|---|
 | **A. Fibers in one image** | Concurrency without parallelism: many tasks, blocking-style waits | Nothing: any static host | Nothing new in Miser's VM. A way for Lisp to call JavaScript (miser#80) and an entry that runs "until every fiber is parked" | All of `concurrency-protocol` except preemption and `interrupt-thread` of a running fiber, once it has a fiber kernel; `event-protocol` on the worker loop; futures and promises | All that run wasm | **First** |
 | **B. One image per worker, messages** | Parallelism, isolation, a crash kills one image | Nothing | Nothing | An executor of images (tasks named, not closures); actors; futures resolved by later messages | All; nested workers too | **Second** |
-| **C. pthreads in one image** | Shared-heap threads, real parallelism, blocking waits | Cross-origin isolation (COOP + COEP) | A `-pthread` build target; nothing else found | All of `concurrency-protocol`, the thread pool, `submit` as they are | All current ones, when isolated | **Opt-in** |
+| **C. pthreads in one image** | Shared-heap threads, real parallelism, blocking waits | Cross-origin isolation (COOP + COEP) | `make wasm-worker-threads` (built) | All of `concurrency-protocol`, the thread pool, `submit` as they are | All current ones, when isolated | **Opt-in** |
 | **D. Workers as processes** | `launch` / `run` of another Lisp world | Nothing | As B | Part of `process-protocol`: see below | As B | **Last, small** |
 | **E. Asyncify** | Pause C code at any call | Nothing | A rebuild that is larger and slower | Would let a C primitive block | All | **No**: fibers do it |
 | **F. JSPI** | A wasm call that suspends on a promise | Nothing | A build with `-sJSPI`, an entry called through a promising export | As E | Chrome 137, Firefox 153, Safari 27 | **No need yet** |
@@ -85,7 +85,7 @@ So a "process" costs 50 ms and 66 MiB, and talking to it costs less than a milli
 - Isolation is two response headers on the document: `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` ([web.dev, coop-coep](https://web.dev/articles/coop-coep), updated 2022-06-21). With `require-corp`, every cross-origin subresource must opt in (a `Cross-Origin-Resource-Policy` header, or CORS); `credentialless` relaxes that by dropping credentials ([MDN, Cross-Origin-Embedder-Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Embedder-Policy), modified 2026-09-04) but is in Chrome 96 and Firefox 119 only, not Safari ([browser-compat-data](https://github.com/mdn/browser-compat-data/blob/main/http/headers/Cross-Origin-Embedder-Policy.json)). `same-origin` also cuts the page off from windows it opens, which breaks sign-in popups.
 - **GitHub Pages does not send them and cannot be told to.** The request is [community discussion 13309](https://github.com/orgs/community/discussions/13309), open since 2022-03-23; the one reply from GitHub (2023-07-10) says custom headers are something they would support, with no date; the latest comments are from October and December 2026. So cl-blog and the cl-stack site cannot host a threaded image directly.
 - **The service-worker workaround** ([coi-serviceworker](https://github.com/gzuidhof/coi-serviceworker)): a service worker answers the page's own requests again with the two headers added. Its limits, from its README and from how service workers work: the first visit reloads the page once; the script must be its own file on the site's origin, not bundled and not from a CDN; it needs HTTPS or localhost; it is one more service worker to reconcile with the PWA's own (the demo's `sw.js` would have to add the headers itself); it does nothing where service workers are off; and one user in the GitHub discussion reports it stopped working in Firefox in August 2025 (unverified here). Not tried in this study (inference: it would work in Edge, since the headers are what the measured run used).
-- Measured: the same page and files from a plain server and from one that sends the two headers. Plain: `crossOriginIsolated` is false, there is no `SharedArrayBuffer`, and the pthreads VM never becomes ready (no error, it hangs; a loader must check first). With the headers: four threads run in one image.
+- Measured: the same page and files from a plain server and from one that sends the two headers. Plain: `crossOriginIsolated` is false, there is no `SharedArrayBuffer`, and the hand-linked pthreads VM never became ready (no error, it hung). The built one fails at once with an error that names the two headers. With the headers: four threads run in one image.
 
 **What it needs from Miser's VM.**
 
@@ -93,9 +93,23 @@ So a "process" costs 50 ms and 66 MiB, and talking to it costs less than a milli
 - *Source:* the wasm build is single-threaded only because it is linked without `-pthread`. Emscripten then provides a `pthread_create` that fails, which is the "A thread cannot be made: Resource temporarily unavailable" that the first study saw.
 - *Measured:* `make wasm CFLAGS="-O2 -pthread" LDFLAGS="-pthread -sPROXY_TO_PTHREAD -sPTHREAD_POOL_SIZE=8"` fails on one thing: `-pthread + ALLOW_MEMORY_GROWTH may run non-wasm code slowly [-Wpthreads-mem-growth] [-Werror]`. With `-Wno-pthreads-mem-growth` it links (276 KB of wasm against 260 KB; 127 KB of JavaScript against 106 KB), and under Node Miser's own `miser-thread` then passes every probe: four threads, 80,000 atomic increments, 80,000 increments under a mutex, 2,000 semaphore round trips between two threads in 105 ms, allocation in four threads with collections, and the same CPU-bound work in 115 ms on four threads against 779 ms on one. The last ratio is more than four, so the one-thread figure has some other cost in it; read it as "the threads run in parallel", not as a speed-up factor.
 - *Measured:* in headless Edge, with the VM itself in a worker and its threads as nested workers, `(spin-in-threads 4 …)` takes 96 ms against 245 ms for the same work in one thread. The image still reports 66.4 MiB: threads share one heap, where four images would hold 265 MiB.
-- *Not tried:* `concurrency-protocol`'s conformance suite on that build, a long run, memory growth while threads run (the warning that was silenced is about JavaScript views of a growing shared memory: [Emscripten, pthreads](https://emscripten.org/docs/porting/pthreads.html)), and wasm64.
 - Emscripten's rules that shape the build (same page): the main browser thread cannot block, so the image has to live in a worker or use `PROXY_TO_PTHREAD` (ours already lives in a worker); without `PTHREAD_POOL_SIZE` a new thread starts only after a return to the event loop, so a pool is needed for `make-thread` followed by `join-thread`; signals are not supported.
-- One thing found: an unhandled error in a Miser thread ends the whole process under Node. In a worker that takes the image down; `concurrency-protocol`'s trampoline already catches errors for threads it makes (source: `%trampoline` in `src/api.lisp`), so code that goes through the protocol is covered.
+- One thing found: an unhandled error in a Miser thread ends the whole process under Node. In the VM for a web worker it now ends that thread only (below); `concurrency-protocol`'s trampoline catches errors for threads it makes anyway (source: `%trampoline` in `src/api.lisp`).
+
+**What is built** (`make wasm-worker-threads`, fork at `a7d6b02`; manual: "Threads in a web worker"). All of it measured, under Node 22 and in headless Edge 159.
+
+- **Flags**: those of `make wasm-worker` and `-pthread -Wno-pthreads-mem-growth -sPTHREAD_POOL_SIZE_STRICT=2 -sPTHREAD_POOL_SIZE=Module["threads"]??8`. The VM without threads is byte for byte what it was. Both run the same worlds.
+- **Loader.** On a page that is not isolated `createMiser` rejects at once and names the two headers; a page can then load `miser-worker.js`.
+- **How many threads.** As many at once as were started with the VM (option `threads`, default 8); one more signals an error, because a browser cannot start a worker while Lisp runs. A finished thread leaves its worker to the next: 100 in turn within one call work with 8.
+- **Memory growth stays on.** Emscripten calls growth with pthreads "especially tricky" ([Emscripten, pthreads](https://emscripten.org/docs/porting/pthreads.html), read 2026-12-31): JavaScript has to look for a grown memory at each access, which is slow where JavaScript does much of it (here it does not), and its old views are too short. Growth while four threads allocate is tested, during a call and between calls. The rule for JavaScript: read `miser.HEAPU8` for each use, and give browser functions a copy (`slice`), since `TextDecoder`, `Blob`, `WebSocket.send` and others refuse shared memory. A fixed maximum would have cost every page that memory at the start.
+- **`miser.call` and `host-call`.** A call runs in Lisp's main thread. Threads go on when it returns. `host-call` from another thread is run by the VM's worker, where the host functions are, as soon as that worker is idle or its Lisp thread waits; the caller waits. Fibers work in every thread.
+- **Errors.** An unhandled error or `exit` in a thread is reported through `printErr` and ends that thread only; `join-thread` signals. `(exit :abort t)` ends the VM.
+- **Our suites** pass under Node and in Edge: `concurrency-protocol` 91 conformance and 22 protocol tests, `cl-stack-executors` 65 and 4, as on native Miser. `concurrency-protocol` uses its own Miser backend, on `miser-thread`. In a browser they need more than 8 threads ready (16 used). One conformance case failed once in 15 runs, because `atomic-protocol` has only its lock fallback on Miser ([atomic-protocol#9](https://github.com/egao1980/atomic-protocol/issues/9)).
+- **Long run** in Edge: ten minutes of mixed work in four threads, 605,614 rounds without an error, memory unchanged from the first look at 10 s.
+- **Speed.** Arithmetic on 1, 2, 4, 8 threads: 3005, 1713, 877, 471 ms (3.4 times as fast on four). Allocation: 2821, 2113, 1245, 1036 ms. Code that makes no thread ran between 2% faster and 20% slower than on the VM without threads, in three runs.
+- **Cost.** 36 KB more to download, 10 KB with brotli. Ready in 66 ms with 8 threads, against 44 ms. Each thread at once adds about 15 MiB of stacks.
+- **One trap.** A thread that starts right after the image is ready runs 8 times slower than one that starts later, for as long as it runs: V8 leaves it in its first, quick compilation ([miser#94](https://github.com/egao1980/miser/issues/94)). Make a short call that computes, and wait a second, first.
+- *Not tried:* wasm64, the service-worker workaround, Firefox and Safari.
 
 **ECL as the backup.** *Source:* ECL's `INSTALL` (develop branch, WebAssembly section) builds with `--disable-shared`, `--with-tcp=no`, `--with-cmp=no`, says nothing about threads, and requires the Binaryen pass `--spill-pointers` and `-O0` so that the collector can find roots on the stack. `cl-stack-mobile` builds it without threads (wasm-pwa.md). *Inference:* threads there mean Boehm's collector stopping and scanning several wasm stacks under pthreads, which nobody has reported working; an [open question on ECL's tracker](https://gitlab.com/embeddable-common-lisp/ecl/-/issues/740) asks for emulated threads and sockets and shows no answer. ECL also has no fibers. For threads and for fibers, Miser is ahead; ECL remains the backup for the single-threaded case only.
 
@@ -140,12 +154,12 @@ The Miser kernel maps everything onto `miser-thread`: `%spawn` is `miser-thread:
 |---|---|---|---|
 | `make-lock`, `make-recursive-lock`, `acquire-lock`, `release-lock`, `with-lock` | Work (first study: locks work); never contended | Work; a contended lock parks the fiber | Work (measured through `miser-thread`) |
 | `make-semaphore`, `signal-semaphore`, `wait-on-semaphore` | Work while a permit is there; a wait with none never returns (inference: nothing else can run) | Work: the wait parks the fiber | Work (measured) |
-| `condition-wait`, `condition-notify`, `condition-broadcast` | As semaphores: a wait never returns | Work | Work (inference: built on the same parker) |
+| `condition-wait`, `condition-notify`, `condition-broadcast` | As semaphores: a wait never returns | Work | Work (measured) |
 | `make-thread` | Signals ("A thread cannot be made") | A new fiber, scheduled cooperatively | Works (measured) |
 | `join-thread`, `thread-alive-p`, `all-threads`, `current-thread`, `thread-name` | Only the main thread exists | Work | Work |
 | `thread-yield` | No-op | Switches to the next runnable fiber: this is how a long loop lets others run | Works |
-| `interrupt-thread`, `destroy-thread` | Nothing to interrupt | At the target's next switch (`interrupt-fiber`); not while it computes | Work at a safepoint (source: `PENDING_INTERRUPT`) |
-| `:timeout` on waits, `join-timeout`, `lock-timeout` | Never fires in a wait that cannot return | Needs a timer message from JavaScript to resume the fiber | Work (inference) |
+| `interrupt-thread`, `destroy-thread` | Nothing to interrupt | At the target's next switch (`interrupt-fiber`); not while it computes | Work at a safepoint (measured) |
+| `:timeout` on waits, `join-timeout`, `lock-timeout` | Never fires in a wait that cannot return | Needs a timer message from JavaScript to resume the fiber | Work (measured) |
 | `*default-special-bindings*`, per-thread specials | n/a | Work: a fiber has its own bindings (source) | Work |
 | `make-weak-hash-table`, `call-with-stack-guard` | Work | Work | Work |
 
@@ -170,7 +184,7 @@ The gap is one seam: a second kernel for Miser where a "thread" is a fiber and p
 | Operation | A, fibers | B, images | C, pthreads |
 |---|---|---|---|
 | `make-inline-executor` | Works today | | |
-| `make-thread-pool`, `thread-pool-*` | Works over the fiber kernel, without parallelism | Not this class: a new executor of images | Works (inference) |
+| `make-thread-pool`, `thread-pool-*` | Works over the fiber kernel, without parallelism | Not this class: a new executor of images | Works (measured) |
 | `executor-submit` with a thunk | Works | **Cannot**: tasks must be named | Works |
 | `future-value`, `future-condition`, `wait-all`, `as-completed`, `pmap` | Work once waits park fibers | Work, same condition | Work |
 | `future-cancel` | Works | Before start only; a running task ends with `terminate` of the image | Works |
@@ -214,10 +228,10 @@ In lane sessions (one session is one lane working one item to a merged PR). S un
 | 2 | `concurrency-protocol`: a fiber kernel for single-threaded Miser, chosen when the image has no threads ([concurrency-protocol#20](https://github.com/egao1980/concurrency-protocol/issues/20)) | L | the scheduler's home is settled in #1478 |
 | 3 | An event backend on the worker's loop ([#1500](https://github.com/egao1980/cl-stack/issues/1500)) | M | miser#80's import table, 2 |
 | 4 | `cl-stack-executors`: named tasks and an executor whose workers are images ([cl-stack-executors#10](https://github.com/egao1980/cl-stack-executors/issues/10)) | L | 1, 2 |
-| 5 | Miser: a `wasm-threads` build target, the loader's isolation check, the probes as a test ([miser#84](https://github.com/egao1980/miser/issues/84)) | M | none; independent of 1 to 4 |
+| 5 | **Built.** Miser: `make wasm-worker-threads`, the loader's isolation check, its tests ([miser#84](https://github.com/egao1980/miser/issues/84)) | M | none; independent of 1 to 4 |
 | 6 | `process-backend-worker` ([process-protocol#75](https://github.com/egao1980/process-protocol/issues/75)) | M | 2, 4 |
 
-What it costs to run: fibers are free in download and need no headers. Each extra image is 66 MiB and 50 ms. The pthreads VM is 15 KB larger raw (6 KB with brotli) and needs an isolated page.
+What it costs to run: fibers are free in download and need no headers. Each extra image is 66 MiB and 50 ms (23 MiB on the built worker VMs). The VM with threads is 36 KB larger raw (10 KB with brotli) and needs an isolated page; each thread at once adds about 15 MiB of stacks.
 
 ## What #1478 should leave room for
 
@@ -234,7 +248,7 @@ The facade's event-loop contract is being sealed now. From this study:
 
 1. **The default.** This note recommends single-threaded images with fibers, parallelism by more images. The alternative is to make the threaded VM the default and require an isolated host everywhere (not GitHub Pages, or GitHub Pages with the service-worker workaround).
 2. **Hosting for threaded apps.** If an app needs shared-heap threads: a host that sends headers (Cloudflare Pages, Netlify, the owner's own server), or the service-worker workaround on GitHub Pages with its first-load reload.
-3. **Miser upstream.** A `wasm-threads` target and the fibers-across-entries use are natural to propose to `coalton-lang/miser` together with miser#80's worker entry. Nothing was posted.
+3. **Miser upstream.** The `wasm-worker-threads` target and the fibers-across-entries use are natural to propose to `coalton-lang/miser` together with miser#80's worker entry. Nothing was posted.
 4. **`bordeaux-threads` users.** Move the UI libraries' thread use to `concurrency-protocol` (so one fiber kernel covers them), or give Miser's `bt` port the same kernel in the fork.
 5. **How far to take `process-backend-worker`.** Only `launch` with a promise of the exit, or the blocking `run` / `wait` too (which waits for piece 2).
 6. **The 66 MiB per image** decides how many images a page may start; miser#80 has the question of a smaller reservation. It becomes more important with option B.
@@ -246,5 +260,6 @@ The facade's event-loop contract is being sealed now. From this study:
 | [concurrency-protocol#20](https://github.com/egao1980/concurrency-protocol/issues/20) | design: a fiber kernel for single-threaded Miser |
 | [#1500](https://github.com/egao1980/cl-stack/issues/1500) | an event backend on the worker's own loop |
 | [cl-stack-executors#10](https://github.com/egao1980/cl-stack-executors/issues/10) | design: named tasks, an executor of images |
-| [miser#84](https://github.com/egao1980/miser/issues/84) | a wasm build target with pthreads; what the probes found |
+| [miser#84](https://github.com/egao1980/miser/issues/84) | a wasm build target with pthreads; built as `make wasm-worker-threads` |
+| [miser#94](https://github.com/egao1980/miser/issues/94) | a thread or call that starts right after loading stays slow |
 | [process-protocol#75](https://github.com/egao1980/process-protocol/issues/75) | `process-backend-worker`: what it can honour |
