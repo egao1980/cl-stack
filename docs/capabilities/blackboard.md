@@ -3,7 +3,7 @@
 A blackboard is a shared store of named sections. Code writes a section, watchers notice the write, and the scheduler runs the handlers that were waiting for it. This brief is the contract for that loop and for the copy-on-write (COW) workspaces that branch off the board.
 
 **Issues:** [#192](https://github.com/egao1980/cl-stack/issues/192) epic · [#193](https://github.com/egao1980/cl-stack/issues/193) protocol · [#194](https://github.com/egao1980/cl-stack/issues/194) capabilities · adapters [#195](https://github.com/egao1980/cl-stack/issues/195) llm · [#196](https://github.com/egao1980/cl-stack/issues/196) wire · product [#197](https://github.com/egao1980/cl-stack/issues/197)  
-**Current (2027-01-01):** `blackboard-protocol` **0.7.0**, `capability-protocol` **0.6.1**, `blackboard-journal` **0.5.0**, `blackboard-wire` **0.2.0**.  
+**Current (2027-01-01):** `blackboard-protocol` **0.7.0**, `capability-protocol` **0.6.1**, `blackboard-journal` **0.7.0**, `blackboard-wire` **0.3.0**.  
 **Status:** wave-1 is **done** (`blackboard-protocol` **0.1.1** with the colocated `capability-protocol` **0.2.1**). `blackboard-protocol` **0.2.3** and `capability-protocol` **0.2.3** add policy interceptors and a decision interceptor. The journal is in [`blackboard-journal`](https://github.com/egao1980/blackboard-journal) **0.1.0**. The MCP, A2A and AG-UI adapters are in [`blackboard-wire`](https://github.com/egao1980/blackboard-wire) **0.1.1**. The cookbook is [blackboard.md](../cookbooks/blackboard.md).
 
 The sibling brief is [capability.md](capability.md). This is **not** agent-wire. MCP, A2A, AG-UI and `llm-protocol` are optional adapters that post to the board or implement capabilities. The core `.asd` must not depend on them.
@@ -92,7 +92,7 @@ Demiurge also has an unused synchronous KS scan (`find-eligible-ks`) and a boots
 
 Demo: [cl-stack-demos `harness/blackboard-journal`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/blackboard-journal).
 
-### A board in another process (blackboard-wire 0.2.0)
+### A board in another process (blackboard-wire 0.3.0)
 
 One process owns the board. `(blackboard-wire/mcp:section-tool board :decide f)` is an MCP tool for its sections, `(blackboard-wire/mcp:make-remote-blackboard client)` stands for the board elsewhere ([blackboard-wire#4](https://github.com/egao1980/blackboard-wire/issues/4)).
 
@@ -101,7 +101,17 @@ One process owns the board. `(blackboard-wire/mcp:section-tool board :decide f)`
 - **Remote board.** The section operations work on it, each in one call, `update-sections` with a list of changes. A refused write is `section-write-refused`, as on a local board; a refused read or list is `wire-refused`. Functions, interceptors, watchers, workspaces and the scheduler signal `wire-unsupported`.
 - **Values** are S-expression text, read without evaluation: numbers, characters, strings, keywords, `T`, `NIL`, lists, vectors. No hash tables.
 
+- **Extending it** (0.3.0). `:update` is the function that does a permitted change, `update-sections` by default. `section-key-name`, `section-value-text` and `parse-section-value` give another tool the same spelling of keys and values.
+
 Demo with two processes: [cl-stack-demos `harness/blackboard-remote`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/blackboard-remote).
+
+### A board for people and agents (demiurge spaces)
+
+`egao1980/demiurge` puts members, a layered policy and a journal around a board and serves it over MCP. It is the product on top of these libraries, and the worked example of them.
+
+- **Tool `space`** (demiurge 0.9.0): the section operations above, and history, watch, fork, merge, approvals and questions to an expert. The bearer token decides the member. Without tokens it is served on loopback only. [SPACE-S2.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S2.md), demo [serve-space](https://github.com/egao1980/demiurge/tree/main/demos/serve-space).
+- **Approvals.** A policy rule that asks becomes a section, and the request waits until a person answers it or the deadline refuses it.
+- **Tool `collab` on a space** (demiurge 0.10.0, system `demiurge/collab`): the tool of `collab-mcp` behind the gate of the space, its records as read-only sections. [SPACE-S3.md](https://github.com/egao1980/demiurge/blob/main/docs/SPACE-S3.md), demo [collab](https://github.com/egao1980/demiurge/tree/main/demos/collab).
 
 ---
 
