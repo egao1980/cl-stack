@@ -16,14 +16,15 @@ Several coding agents on one or more hosts need to know who works where, which v
 | Refusals | Advisory everywhere (warn and carry on) except version reservation, which refuses. |
 | Data | Every `offers` / `needs` / `data` argument is plain data (`plain-data-p`): what a SQL row or a JSON body can carry. No op reads, parses or acts on a message or a task. |
 | Time | A store reads its own clock (a function → seconds). A record is live while `now < expires-at`. |
-| Dependencies | `concurrency-protocol` only (lock + condition variable for the long-poll). |
-| Later | Needs matching past plain equality moves to `logic-protocol` (Datalog); who may write which record to `policy-protocol` with the LAN slice. |
+| Dependencies | `concurrency-protocol` (lock + condition variable for the long-poll); since 0.7.0 `logic-protocol` with `logic-backend-datalog`. |
+| Rules (0.7.0) | What offers meet the needs of a task, and which bid gets it, are Datalog rules (`logic-protocol`). |
+| Later | Who may write which record to `policy-protocol` with the LAN slice. |
 
 ---
 
 ## collab-protocol
 
-**Repo:** [egao1980/collab-protocol](https://github.com/egao1980/collab-protocol) · **Status:** 0.6.0, alpha
+**Repo:** [egao1980/collab-protocol](https://github.com/egao1980/collab-protocol) · **Status:** 0.7.0, alpha
 
 ```lisp
 (let ((store (collab-protocol:make-memory-store)))
@@ -57,6 +58,27 @@ Several coding agents on one or more hosts need to know who works where, which v
 - A store that keeps its records in another place (a log, sections of a blackboard) subclasses `memory-store` and specialises `(commit-records store changes)`: called once per op, under the lock, with the rows that op changed. A non-local exit undoes the op. No op is written again.
 - Conformance covers the move: a used store loaded into a fresh one gives the same answers.
 
+### Bids (0.7.0)
+
+A task can ask for bids instead of going to the first taker, which stays the default. The store runs nothing: somebody asks for the award.
+
+```lisp
+(collab-protocol:call-for-bids store "Render the film." "fix-42"
+                               :needs '(:cores (:at-least 8)) :by '(:cost :ready) :within 600)
+(collab-protocol:place-bid store 1 "mac-1" :offers '(:cores 12) :cost 3 :within 900)
+(collab-protocol:place-bid store 1 "win-1" :offers '(:cores 4) :cost 1)
+(collab-protocol:task-taker (collab-protocol:award-task store 1 "fix-42"))   ; => "mac-1"
+(collab-protocol:explain-task store 1 "win-1")
+;; => (:TASK 1 :STATE :TAKEN :TAKER "mac-1" :BID T :UNMET ((:KEY :CORES :NEED (:AT-LEAST 8) :OFFERED 4)))
+```
+
+- `(call-for-bids store what asker &key host item needs data by within)`: state `:bidding`. `by`: what counts, in order, from `:fit :cost :ready`. `(place-bid store id lane &key host offers fit cost within)`, `withdraw-bid`, `(award-task store id lane)` → the task or NIL when no bid fits, `(explain-task store id lane &key host offers)`.
+- The award: bids whose offers meet the needs, then the best by each criterion, then the earlier bid, then the lane's name. The same bids give the same award. The asker may ask for it at any time, every lane from the deadline on.
+- The winner's `release-task` takes its bid away and the task is `:bidding` again. `take-task` passes over such a task.
+- Needs: a value, or `(:at-least 8)`, `(:at-most 64)`, `(:one-of ("sbcl" "ccl"))`, `(:has ("metal"))`. `(unmet-needs needs offers)` says what is missing.
+- Conditions: `task-wants-bids` (a `task-already-taken`, with its restart `take-next-task`), `task-takes-no-bids`, `bids-open`.
+- For backends: `make-call`, `make-bid`, `task-with-bid`, `task-without-bid`, `awarded-task`, `released-task`, `task-notice`, `bid-data`, `data-bid`, `choose-bid`.
+
 ### Conditions and restarts
 
 - `collab-error` root: `lane-not-found`; `version-unavailable` → `version-held`, `version-published`; `task-not-found`, `task-already-taken`, `task-not-held`.
@@ -74,7 +96,7 @@ Helpers for backends (0.2.0), so every store keeps the same rules: `version-stri
 
 ## collab-backend-sql
 
-**Repo:** [egao1980/collab-backend-sql](https://github.com/egao1980/collab-backend-sql) · **Status:** 0.1.0, alpha · **Demo:** [harness/collab](https://github.com/egao1980/cl-stack-demos/tree/main/harness/collab) section 5
+**Repo:** [egao1980/collab-backend-sql](https://github.com/egao1980/collab-backend-sql) · **Status:** 0.6.0, alpha · **Demo:** [harness/collab](https://github.com/egao1980/cl-stack-demos/tree/main/harness/collab) sections 5 to 7
 
 ```lisp
 (collab-backend-sql:with-sql-store (store :database-name "/w/collab.db")
@@ -85,7 +107,7 @@ Helpers for backends (0.2.0), so every store keeps the same rules: `version-stri
 ```
 
 - `(make-sql-store &key database-name connection clock lease busy-timeout poll-interval ensure-schema)`, `close-store`, `with-sql-store`. SQLite only in 0.1.0.
-- Plain tables, one per record kind; `ensure-schema` is idempotent, the version is in `collab_schema` (`+schema-version+` = 1, `schema-version`). A newer database: `schema-version-mismatch`.
+- Plain tables, one per record kind; `ensure-schema` is idempotent, the version is in `collab_schema` (`+schema-version+` = 5 since 0.6.0, `schema-version`). A newer database: `schema-version-mismatch`.
 - Each write is one IMMEDIATE transaction; conditions come after the commit. Plain data is stored as sexp text and read back with `sexp-protocol`'s safe reader.
 - `wait-messages` wakes at once for a post through the same object, within `poll-interval` (default 1/4 s) for one through another object or process.
 - Passes the conformance suite (71 cases) plus 9 SQL cases.
@@ -94,7 +116,7 @@ Helpers for backends (0.2.0), so every store keeps the same rules: `version-stri
 
 ## collab-mcp
 
-**Repo:** [egao1980/collab-mcp](https://github.com/egao1980/collab-mcp) · **Status:** 0.7.0, alpha (slice 1 + LAN + board for agents) · **Demo:** [harness/collab-mcp](https://github.com/egao1980/cl-stack-demos/tree/main/harness/collab-mcp)
+**Repo:** [egao1980/collab-mcp](https://github.com/egao1980/collab-mcp) · **Status:** 0.8.0, alpha (slice 1 + LAN + board for agents) · **Demo:** [harness/collab-mcp](https://github.com/egao1980/cl-stack-demos/tree/main/harness/collab-mcp)
 
 ```lisp
 (collab-mcp:start-server (collab-protocol:make-memory-store)
@@ -106,7 +128,7 @@ Helpers for backends (0.2.0), so every store keeps the same rules: `version-stri
 ;;        COLLAB_URL=http://mini-me.local:7392/mcp collab-mcp call who
 ```
 
-- One MCP tool `collab`, argument `op`: 26 ops over collab-protocol generics (`(collab-ops)`), any store. `make-collab-server` for an in-process server.
+- One MCP tool `collab`, argument `op`: 31 ops over collab-protocol generics (`(collab-ops)`), any store. `make-collab-server` for an in-process server.
 - **The tool alone (0.7.0):** system and package `collab-mcp/tool`, with no HTTP server, SQL or command line. `(mcp-protocol:register-tool server (collab-mcp/tool:make-collab-tool store))` mounts it on any MCP server (`:server-name`, `:server-version`: what `hello` reports). Also `call-collab`, `collab-ops` and the readings `inbox-text`, `message-text`, `unread-text`.
 - Streamable HTTP at `/mcp`, port 7392. Listens on 127.0.0.1 plus each `:hosts` / `--host` address, never all interfaces by default (`collab-server-hosts`).
 - **No token by default (0.4.0):** no principal; the lane and host a caller states are taken as given; anyone who can reach the port can read and write. `:tokens` / `:token-file` / `--token-file` turn on `bearer-authenticator` (`TOKEN PRINCIPAL` lines: `read-token-file`, `ensure-token-file`, `token-file-error`). `GET /health` tells only the version.
@@ -114,6 +136,7 @@ Helpers for backends (0.2.0), so every store keeps the same rules: `version-stri
 - `call`: no token needed; the server from `--url`, `--state-dir`, `COLLAB_URL`, or the default state dir.
 - `offers` / `needs` / `data`: known member names (`os`, `arch`, `repo`, …) become keyword keys; other names stay strings under `:extra`, never interned ([collab-mcp#8](https://github.com/egao1980/collab-mcp/issues/8)).
 - Errors are tool errors that list the ops: `unknown-op`, `bad-arguments` (unknown argument names refused), or the collab-protocol condition name. Restarts become arguments: `next: true` on `reserve` and `task-take`.
+- **Bids (0.8.0):** ops `task-call`, `task-bid`, `task-unbid`, `task-award`, `task-why`; limits on needs as JSON, `{"cores":{"at-least":8}}`. Older clients work unchanged. `serve --db` brings the file to schema 5, which 0.7.1 refuses.
 - `gap {host}`: idle when every live lane on the host is `idle`, to time a restart.
 - Command line `main`: `serve` (`--db FILE` for SQLite), `status`, `stop`, `call`; usage error 2.
 - The server never runs a task; board messages are data.
