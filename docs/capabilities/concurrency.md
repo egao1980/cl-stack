@@ -1,7 +1,7 @@
 # Concurrency
 
 **Issues:** [#95](https://github.com/egao1980/cl-stack/issues/95) (bt2 import) · epic [#882](https://github.com/egao1980/cl-stack/issues/882) · [#883](https://github.com/egao1980/cl-stack/issues/883) (concurrency-protocol)  
-**Current (2026-12-26):** `concurrency-protocol` **0.4.0** (demo: `cl-stack-demos/harness/concurrency/`); `cl-stack-executors` **0.2.0** adds futures, `pmap`, `wait-all` and `as-completed`.
+**Current (2027-01-01):** `concurrency-protocol` **0.5.0** (demos: `cl-stack-demos/harness/concurrency/`, and `harness/wasm-threads/fibers/` for the fiber kernel); `cl-stack-executors` **0.2.0** adds futures, `pmap`, `wait-all` and `as-completed`.
 
 First-party code uses **concurrency-protocol** for threads, locks, semaphores and condition variables, and **atomic-protocol** for atomics and CAS. Both are written per Lisp. Bordeaux-Threads stays an import for third-party code that needs it.
 
@@ -22,7 +22,7 @@ First-party code uses **concurrency-protocol** for threads, locks, semaphores an
 
 ## concurrency-protocol
 
-**Repo:** [egao1980/concurrency-protocol](https://github.com/egao1980/concurrency-protocol) · **Status:** 0.4.0
+**Repo:** [egao1980/concurrency-protocol](https://github.com/egao1980/concurrency-protocol) · **Status:** 0.5.0
 
 ```lisp
 (defvar *lock* (stack-concurrency:make-lock :name "jobs"))

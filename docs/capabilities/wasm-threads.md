@@ -108,7 +108,7 @@ So a "process" costs 50 ms and 66 MiB, and talking to it costs less than a milli
 - **Long run** in Edge: ten minutes of mixed work in four threads, 605,614 rounds without an error, memory unchanged from the first look at 10 s.
 - **Speed.** Arithmetic on 1, 2, 4, 8 threads: 3005, 1713, 877, 471 ms (3.4 times as fast on four). Allocation: 2821, 2113, 1245, 1036 ms. Code that makes no thread ran between 2% faster and 20% slower than on the VM without threads, in three runs.
 - **Cost.** 36 KB more to download, 10 KB with brotli. Ready in 66 ms with 8 threads, against 44 ms. Each thread at once adds about 15 MiB of stacks.
-- **One trap.** A thread that starts right after the image is ready runs 8 times slower than one that starts later, for as long as it runs: V8 leaves it in its first, quick compilation ([miser#94](https://github.com/egao1980/miser/issues/94)). Make a short call that computes, and wait a second, first.
+- **No warm-up.** A thread that started right after the image was ready used to run 4 to 8 times slower than a later one, for as long as it ran, because V8 left it in its first, quick compilation. Fixed in the fork at `ef29d48` ([miser#94](https://github.com/egao1980/miser/issues/94)): four threads started at once now do as much in 15 s as after a warm-up (33,480 and 33,636 rounds; 7,525 before the fix; headless Chrome 160 on an Apple silicon Mac).
 - *Not tried:* wasm64, the service-worker workaround, Firefox and Safari.
 
 **ECL as the backup.** *Source:* ECL's `INSTALL` (develop branch, WebAssembly section) builds with `--disable-shared`, `--with-tcp=no`, `--with-cmp=no`, says nothing about threads, and requires the Binaryen pass `--spill-pointers` and `-O0` so that the collector can find roots on the stack. `cl-stack-mobile` builds it without threads (wasm-pwa.md). *Inference:* threads there mean Boehm's collector stopping and scanning several wasm stacks under pthreads, which nobody has reported working; an [open question on ECL's tracker](https://gitlab.com/embeddable-common-lisp/ecl/-/issues/740) asks for emulated threads and sockets and shows no answer. ECL also has no fibers. For threads and for fibers, Miser is ahead; ECL remains the backup for the single-threaded case only.
@@ -150,7 +150,9 @@ One worker shared by every tab of the site: one image, one 66 MiB, state shared 
 
 The Miser kernel maps everything onto `miser-thread`: `%spawn` is `miser-thread:make-thread`, `%park` is `wait-on-semaphore`.
 
-| Operation | Stock VM today | With a fiber kernel (A) | pthreads build (C) |
+**Built:** `concurrency-protocol` 0.5.0 has the fiber kernel ([the brief](concurrency.md#the-fiber-kernel-images-with-no-native-threads)). Its suites pass on the VM without threads, and so do those of `cl-stack-executors` and `event-protocol` with their own sources unchanged (their tests call `thread-sleep` in place of `cl:sleep` there). The same saved world chooses native threads on the VM that has them.
+
+| Operation | Stock VM before | With the fiber kernel (A) | pthreads build (C) |
 |---|---|---|---|
 | `make-lock`, `make-recursive-lock`, `acquire-lock`, `release-lock`, `with-lock` | Work (first study: locks work); never contended | Work; a contended lock parks the fiber | Work (measured through `miser-thread`) |
 | `make-semaphore`, `signal-semaphore`, `wait-on-semaphore` | Work while a permit is there; a wait with none never returns (inference: nothing else can run) | Work: the wait parks the fiber | Work (measured) |
@@ -159,7 +161,7 @@ The Miser kernel maps everything onto `miser-thread`: `%spawn` is `miser-thread:
 | `join-thread`, `thread-alive-p`, `all-threads`, `current-thread`, `thread-name` | Only the main thread exists | Work | Work |
 | `thread-yield` | No-op | Switches to the next runnable fiber: this is how a long loop lets others run | Works |
 | `interrupt-thread`, `destroy-thread` | Nothing to interrupt | At the target's next switch (`interrupt-fiber`); not while it computes | Work at a safepoint (measured) |
-| `:timeout` on waits, `join-timeout`, `lock-timeout` | Never fires in a wait that cannot return | Needs a timer message from JavaScript to resume the fiber | Work (measured) |
+| `:timeout` on waits, `join-timeout`, `lock-timeout` | Never fires in a wait that cannot return | Work: `run-scheduler` returns the seconds to the next deadline, and the host sets a timer | Work (measured) |
 | `*default-special-bindings*`, per-thread specials | n/a | Work: a fiber has its own bindings (source) | Work |
 | `make-weak-hash-table`, `call-with-stack-guard` | Work | Work | Work |
 
@@ -225,7 +227,7 @@ In lane sessions (one session is one lane working one item to a merged PR). S un
 | # | Piece | Size | Depends on |
 |---|---|---|---|
 | 1 | #1478's event-loop contract leaves room for fibers (see below) | part of #1478 | |
-| 2 | `concurrency-protocol`: a fiber kernel for single-threaded Miser, chosen when the image has no threads ([concurrency-protocol#20](https://github.com/egao1980/concurrency-protocol/issues/20)) | L | the scheduler's home is settled in #1478 |
+| 2 | **Done** (0.5.0). `concurrency-protocol`: a fiber kernel for single-threaded Miser, chosen when the image has no threads ([concurrency-protocol#20](https://github.com/egao1980/concurrency-protocol/issues/20)) | L | the scheduler lives in `concurrency-protocol`; the host drives it with `run-scheduler` |
 | 3 | An event backend on the worker's loop ([#1500](https://github.com/egao1980/cl-stack/issues/1500)) | M | miser#80's import table, 2 |
 | 4 | `cl-stack-executors`: named tasks and an executor whose workers are images ([cl-stack-executors#10](https://github.com/egao1980/cl-stack-executors/issues/10)) | L | 1, 2 |
 | 5 | **Built.** Miser: `make wasm-worker-threads`, the loader's isolation check, its tests ([miser#84](https://github.com/egao1980/miser/issues/84)) | M | none; independent of 1 to 4 |
@@ -257,9 +259,9 @@ The facade's event-loop contract is being sealed now. From this study:
 
 | Issue | What |
 |---|---|
-| [concurrency-protocol#20](https://github.com/egao1980/concurrency-protocol/issues/20) | design: a fiber kernel for single-threaded Miser |
+| [concurrency-protocol#20](https://github.com/egao1980/concurrency-protocol/issues/20) | a fiber kernel for single-threaded Miser; done in 0.5.0 |
 | [#1500](https://github.com/egao1980/cl-stack/issues/1500) | an event backend on the worker's own loop |
 | [cl-stack-executors#10](https://github.com/egao1980/cl-stack-executors/issues/10) | design: named tasks, an executor of images |
 | [miser#84](https://github.com/egao1980/miser/issues/84) | a wasm build target with pthreads; built as `make wasm-worker-threads` |
-| [miser#94](https://github.com/egao1980/miser/issues/94) | a thread or call that starts right after loading stays slow |
+| [miser#94](https://github.com/egao1980/miser/issues/94) | a thread or call that starts right after loading stays slow; fixed in `ef29d48` |
 | [process-protocol#75](https://github.com/egao1980/process-protocol/issues/75) | `process-backend-worker`: what it can honour |
