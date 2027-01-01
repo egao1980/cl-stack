@@ -1,7 +1,7 @@
 # app-package: describe a Common Lisp application once, package it per OS
 
 **Issue:** [cl-stack#1465](https://github.com/egao1980/cl-stack/issues/1465)
-**Repos:** [app-package-protocol](https://github.com/egao1980/app-package-protocol) · [app-package-backend-deb](https://github.com/egao1980/app-package-backend-deb) · [app-package-backend-macos](https://github.com/egao1980/app-package-backend-macos) · [app-package-backend-windows](https://github.com/egao1980/app-package-backend-windows)
+**Repos:** [app-package-protocol](https://github.com/egao1980/app-package-protocol) · [app-package-backend-deb](https://github.com/egao1980/app-package-backend-deb) · [app-package-backend-macos](https://github.com/egao1980/app-package-backend-macos) · [app-package-backend-windows](https://github.com/egao1980/app-package-backend-windows) · [app-package-backend-pwa](https://github.com/egao1980/app-package-backend-pwa)
 **Status:** contract, 2026-12-31. The Rove tests in each repo's `tests/` are the sealed part; this file says what they mean.
 
 One description of an application (identity, files by role, entry points, icons, desktop entry, services, install-time needs, signing identity), generic functions over it, and one backend object per package format. The shape is template-protocol's and openapi-protocol's.
@@ -10,7 +10,7 @@ One description of an application (identity, files by role, entry points, icons,
 cl-repo bundle  ──►  dist/<name>/ (executable, lib/, licenses/)        the input
                           │
 application (data) ──►  stage-application ──► install-tree ──► build-package ──► package-result
-                          │ backend: deb-backend · macos-app-backend · windows-portable-backend
+                          │ backend: deb-backend · macos-app-backend · windows-portable-backend · pwa-backend
 packaged app ──► app-package-protocol/runtime: where are my resources?
 ```
 
@@ -42,12 +42,13 @@ Nothing in the stack packaged applications before this (`cl-repo bundle` leaves 
 | `app-package-backend-deb` | `app-package-backend-deb` | `deb-backend` | the protocol |
 | `app-package-backend-macos` | `app-package-backend-macos` | `macos-app-backend` | the protocol, xml-protocol |
 | `app-package-backend-windows` | `app-package-backend-windows` | `windows-portable-backend` | the protocol, json-protocol |
+| `app-package-backend-pwa` | `app-package-backend-pwa` | `pwa-backend` | the protocol, json-protocol, html-protocol, encoding-protocol |
 
 Owner's rule: the protocol depends on protocols only; each backend is its own system the user loads; no cycles. A PNG codec (`image-backend-lisp` or `image-backend-stb`) and a deflate codec (`compression-backend-chipz`) are loaded by the user, as for any image-protocol or compression-protocol use.
 
 ## What a package is (and is not)
 
-A backend turns a description into files. Nothing in the protocol's generic functions assumes that those files wrap a native executable, that there is an installer, or that a service means an OS service manager: `stage-application` returns a tree of files, `build-package` a result with a path, and each backend says through its capabilities what it can express and maps services, entry points and icons its own way. The first-slice backends happen to wrap an executable. A target with none is expected: cl-stack#1473 (a PWA: a directory of static assets with a web app manifest and a service worker, the Lisp side a Miser image compiled to WebAssembly in a web worker) takes identity and icons from the same description for its manifest, treats the entry point as a web UI served from static assets and maps a service to a worker. The one check that names an executable today (`:missing-executable`, in the protocol's `application-problems` method) moves into the backends that wrap one when that target is built.
+A backend turns a description into files. Nothing in the protocol's generic functions assumes that those files wrap a native executable, that there is an installer, or that a service means an OS service manager: `stage-application` returns a tree of files, `build-package` a result with a path, and each backend says through its capabilities what it can express and maps services, entry points and icons its own way. The first-slice backends happen to wrap an executable. The PWA backend (cl-stack#1481) wraps none: its package is a directory for a web server, and the program is a world, the file that `cl-repo bundle --target emscripten/wasm32` saves. The world is the entry point's `:executable` (`"app.mir"`), so `:missing-executable` holds for it too and stays in the protocol.
 
 A packaged console program is expected to be a `cl-stack-cli` application (cl-stack#1469) once that facade is published. The protocol does not depend on it: an entry point is an executable in a payload, whatever built it.
 
@@ -130,8 +131,8 @@ Plain CLOS objects made by keyword constructors. A slot of the wrong type is a `
 
 | Generic function | Returns | Who defines methods |
 |------------------|---------|---------------------|
-| `(backend-format backend)` | a keyword: `:deb`, `:app`, `:windows-portable` | backend |
-| `(backend-os backend)` | `:linux`, `:darwin`, `:windows` | backend |
+| `(backend-format backend)` | a keyword: `:deb`, `:app`, `:windows-portable`, `:pwa` | backend |
+| `(backend-os backend)` | `:linux`, `:darwin`, `:windows`, `:web` | backend |
 | `(backend-capabilities backend)` | list of features | backend |
 | `(role-directory backend application role)` | the role's directory in the package, `/`-separated, relative, ending in `/` (`""` is the root) | backend, for every role |
 | `(application-problems application backend)` | list of `application-problem` objects (not signalled); method combination `append` | protocol (target-independent checks) and backend (its own) |
@@ -147,7 +148,7 @@ A backend's `application-problems` method specialises the backend argument only;
 
 **Target-independent problems** (`problem-kind`, subject): `:missing-entry-point` (no entry point; the application), `:missing-executable` (an entry point whose executable is in no `:program` payload; with a backend whose OS is `:windows`, `<executable>.exe` counts), `:unknown-entry-point` (a service naming no entry point; the service), `:duplicate-destination` (two payload files landing on one path; the path), `:missing-source` (a payload source that does not exist; the payload), `:bad-icon` (a source that is not a square PNG; the source).
 
-`build-package`'s `:around` method: `validate-application` (so its warnings and its error reach the caller's handlers), then the output directory (default the current directory) is created, then an existing file of the result's name signals `package-exists` (restart `continue`: replace it) unless `:overwrite` is true.
+`build-package`'s `:around` method: `validate-application` (so its warnings and its error reach the caller's handlers), then the output directory (default the current directory) is created, then an existing file or directory of the result's name signals `package-exists` (restart `continue`: replace it) unless `:overwrite` is true. A directory is removed before the new one is written (0.3.0), so no file of the old package stays.
 
 ## The install tree
 
@@ -200,12 +201,14 @@ The layout file is read with `*read-eval*` NIL. A UI app passes `(role-directory
 
 ## Image building
 
-`app-package-protocol/bundle`: `(bundle-command system &key output compression gui (cl-repo "cl-repo"))` is the argument list, program first: `("cl-repo" "bundle" SYSTEM "--output" DIR "--compression" "--gui")`, absent options left out. `(bundle-application system &key directory output compression gui cl-repo)` runs it in DIRECTORY through process-protocol and returns the bundle's directory: the one cl-repo prints last, or with a cl-repo before 0.57.0 the output directory (default `dist/<system>/` under DIRECTORY). `:gui t` needs 0.57.0; the report of the failure says so. A failure, or a program that cannot be started, is `bundle-failed` (`bundle-failed-command`, `-exit-code` or NIL, `-output`), restarts `retry` and `use-value` (a directory that already holds the bundle).
+`app-package-protocol/bundle`: `(bundle-command system &key output compression gui target miser asdf work strip-level (cl-repo "cl-repo"))` is the argument list, program first: `("cl-repo" "bundle" SYSTEM "--output" DIR "--compression" "--gui")`, absent options left out. `(bundle-application system &key directory output compression gui target miser asdf work strip-level cl-repo)` runs it in DIRECTORY through process-protocol and returns the bundle's directory: the one cl-repo prints last, or with a cl-repo before 0.57.0 the output directory (default `dist/<system>/` under DIRECTORY). `:gui t` needs 0.57.0; the report of the failure says so. A failure, or a program that cannot be started, is `bundle-failed` (`bundle-failed-command`, `-exit-code` or NIL, `-output`), restarts `retry` and `use-value` (a directory that already holds the bundle).
+
+**A world for the browser** (0.3.0, cl-repo 0.59.0 or later): `:target "emscripten/wasm32"` with `:miser`, a checkout of Miser whose WebAssembly VM is built, and optionally `:asdf`, `:work` (the work directory, kept for the next build) and `:strip-level`. The manifest then has `:executable nil`, `:world`, `:vm`, `:keep-functions`.
 
 **What a bundle is** comes from its manifest, `bundle.sexp` (cl-repo 0.57.0; format in cl-repository's `docs/reference.md`), not from file names. Both functions are in the core system, for backends:
 
 - `(bundle-manifest directory)`: the property list (`:executable`, `:application-type` `:console` or `:gui`, `:libraries`, `:helpers`, `:data`, `:licenses`, `:os`, `:arch`, …), or NIL without one. One that cannot be read, or of another `:bundle-format` than 1, is `invalid-bundle-manifest`.
-- `(entry-point-bundle entry-point application backend)`: the manifest of the bundle whose program the entry point runs, or NIL.
+- `(entry-point-bundle entry-point application backend)`: the manifest of the bundle whose program, or world, the entry point runs, or NIL.
 
 A directory without a manifest is packaged as before. The deb and macOS backends need nothing from the manifest: they keep the bundle's layout, in which libraries and helpers have their place.
 
@@ -295,6 +298,25 @@ Reports name the application, the backend's format and the subject.
 - **Text as data:** `(service-definitions application backend)` (the parsed list), `(services-json application backend)`, `(install-script application backend)`, `(uninstall-script application backend)`.
 - **CI on Windows:** bundle and package the demo app, expand the zip, run the executable, check the subsystem of a GUI build, run `install.ps1 -Services`, compare `sc.exe qc` with `services.json`, `uninstall.ps1 -Services`.
 
+## Backend: PWA (`app-package-backend-pwa`)
+
+`(make-pwa-backend &key …)`. Format `:pwa`, OS `:web`. The package is the directory `<name>-<version>-pwa/`, or with `:archive :zip` a zip with the files in its root. It runs from any directory of any static host with HTTPS: every address in it is relative. Options, page API and hosting notes are in the [README](https://github.com/egao1980/app-package-backend-pwa#readme).
+
+| Role | Directory | Kept for a start with no network |
+|------|-----------|---|
+| `:program`, `:library`, `:helper`, `:resource` | the root | yes |
+| `:configuration` | `config/`; the worker also writes it below `/config/` for Lisp | yes |
+| `:data` | `data/` | no: documents that change by themselves |
+| `:documentation`, `:license` | `doc/`, `licenses/` | no |
+
+- **Generated:** `index.html`, `manifest.webmanifest`, `pwa.js` (starts the worker, registers the service worker), `worker.js` (VM, world, configuration, storage), `sw.js`, icons of 192 and 512 pixels, a maskable one, `favicon.ico`. A page, worker or icon of the application's own is used in place of the generated one.
+- **Installable or refused:** `:missing-icons`, `:small-icon` (none of 512 pixels), `:bad-start-url`. **Works offline or refused:** `:page-file` (the page loads something missing, outside the application or not kept), `:page-without-file`, `:missing-file`, `:reserved-path`. **A program that can be called or refused:** `:not-a-world`, `:missing-entry-function`, `:function-not-kept` (stripping removed it).
+- **Updates:** the cache is named after the content of the kept files. A new build is downloaded beside the running one and starts when every tab of the application was closed. The page says so (`:update-notice`, or the event `pwa-update`). No `id` in the manifest: it would be resolved against the host's root.
+- **Threads** (`:threads N`) take the VM with threads. The host has to send COOP and COEP: `(response-headers backend)` is the list, and without `:host-headers t` there is an `unsupported-feature` warning. The page names the missing headers in place of a broken start.
+- **Capabilities:** `:gui-entry-point` `:icons` `:desktop-entry` `:file-associations` `:url-schemes`. Not: commands, console programs, services (Lisp runs while a page of the application is open), autostart, OS requirements, hooks. URL schemes other than `web+…` and the browsers' list, and media types without `:file-extensions`, are warned about.
+- **Text as data:** `web-manifest`, `index-page`, `worker-script`, `page-script`, `service-worker`, `response-headers`.
+- **Demo:** [`harness/pwa-packaging`](https://github.com/egao1980/cl-stack-demos/tree/main/harness/pwa-packaging): installability, offline start and an update from one build to the next, in Chrome.
+
 ## Contract decisions (for the owner's review)
 
 | # | Question (issue) | Decision | Why |
@@ -314,3 +336,4 @@ Reports name the application, the backend's format and the subject.
 | 13 | Signing | `signing` holds a `secret-ref`; `sign-package` exists and is unsupported in this slice | No key material in a description; the reference is resolved only when signing runs |
 | 14 | Names | `app-package-protocol`, `app-package-backend-{deb,macos,windows}` | The stack's `<name>-protocol` / `<name>-backend-<target>` pattern; `macos` and `windows` hold later formats of that OS (`.dmg`, `.pkg`, MSI) as further backend classes |
 | 15 | MSI in the first slice | No | An MSI is a compound file with a database and a cabinet; writing one without a tool is a project of its own |
+| 16 | The program of a PWA (#1481) | The world is the entry point's `:executable` | One description serves every target; `:missing-executable` needs no second home |
