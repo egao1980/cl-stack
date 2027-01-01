@@ -44,7 +44,7 @@ The post is [Common Lisp in a web worker](https://egao1980.github.io/cl-blog/pos
 | Building the world with `cl-repo` | a script in each demo | [cl-repository#657](https://github.com/egao1980/cl-repository/issues/657) |
 | The REPL as a `ui-protocol` program | | [#1483](https://github.com/egao1980/cl-stack/issues/1483) |
 
-Related notes: [threads](wasm-threads.md) (fibers in one image, more images for parallelism, pthreads as an opt-in build) and [upstream's JavaScript FFI](wasm-jffi.md) (we keep `host-call`).
+Related notes: [threads](wasm-threads.md) (fibers in one image, more images for parallelism, threads in one image as an opt-in build) and [upstream's JavaScript FFI](wasm-jffi.md) (we keep `host-call`).
 
 ## Which Lisp
 
@@ -83,7 +83,7 @@ About 80 systems load on the wasm VM with no patch: the JSON, log, HTML, TOML, d
 | Time, `sleep`, locks | work |
 | Files | work in memory; `web-worker-storage` keeps a directory |
 | Fibers | work, and stay parked between calls |
-| Threads | not in this build; see [wasm-threads.md](wasm-threads.md) |
+| Threads | not in this build; Miser's `make wasm-worker-threads` has them, for a page whose host sends COOP and COEP headers. See [wasm-threads.md](wasm-threads.md) |
 | Programs, sockets | no. They signal, they do not pretend |
 | Foreign libraries (libuv, OpenSSL, sqlite3, ICU) | no: the VM has no FFI |
 | Environment | from the app's configuration, not `getenv` |
