@@ -290,7 +290,7 @@
   ("tui-backend-tty" "0.2.1")
   ("tui-markdown" "0.2.1")
   ("lisp-source-protocol" "0.5.4")
-  ("repl-protocol" "0.18.1")
+  ("repl-protocol" "0.20.0")
   ("wasm-protocol" "0.23.0")
   ("wasm-backend-lisp" "0.23.0")
   ("repl-backend-swank" "0.5.0")

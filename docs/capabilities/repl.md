@@ -18,7 +18,7 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md). Subpro
 
 | System | Ver | What |
 |--------|-----|------|
-| [`repl-protocol`](https://github.com/egao1980/repl-protocol) | **0.18.1** | Core: types, generic functions, capabilities, `session-connection`. Depends on alexandria and bordeaux-threads only. |
+| [`repl-protocol`](https://github.com/egao1980/repl-protocol) | **0.20.0** | Core: types, generic functions, capabilities, `session-connection`. Depends on alexandria and bordeaux-threads only. |
 | `repl-protocol/swank-family` | (same repo) | Shared layer of the two Lisp backends: wire format, socket connection, image spawn. It was part of the core before 0.4.0. |
 | `repl-protocol/conformance` | (same repo) | `run-capability-conformance` for any runtime, `run-conformance` for Lisp images. |
 | [`repl-backend-swank`](https://github.com/egao1980/repl-backend-swank) | **0.5.0** | A Lisp image over SLIME Swank. |
@@ -64,7 +64,12 @@ Conventions: [API.md](../API.md). Errors: [conditions.md](conditions.md). Subpro
 | Inspect | `:inspect` `:inspect-actions` `:inspect-frame-var` `:inspect-condition` |
 | Look-up | `:describe` `:documentation` `:arglist` `:completions` `:apropos` `:find-definitions` `:xref` `:macroexpand` |
 | Trace | `:trace-function` `:trace-all` `:trace-values` |
-| Runtime | `:threads` `:kill-thread` `:channels` `:image-events` `:save-image` |
+| Runtime | `:threads` `:kill-thread` `:channels` `:image-events` `:save-image` `:close-listener` |
+
+New in 0.19.0 and 0.20.0 (Swank, Slynk), for a host that owns its images:
+
+- **Who starts the process.** `*image-launcher*` is a function of the argv and `:output`, `:directory`, `:env` that starts the image and returns a handle with methods on `process-protocol`'s `process-alive-p`, `process-pid` and `process-kill`. Bind it around `repl-spawn`, for instance to start the image as a unit of a `supervisor-protocol` scope.
+- **Nobody else connects.** `(repl-close-listener conn)` closes the port of the image; the open connections go on. Swank and Slynk ask nobody who they are, so do this when the image may do more than its neighbours. Used by the Lisp console of demiurge, whose image acts as a member of a space.
 
 New in 0.18.0:
 
