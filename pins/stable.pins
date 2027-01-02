@@ -257,7 +257,7 @@
   ;; Agents / Demiurge / knowledge-source runtime
   ("demiurge" "0.14.0")
   ("eval-protocol" "0.4.0")
-  ("task-protocol" "0.10.1")
+  ("task-protocol" "0.10.2")
   ("task-backend-sql" "0.4.0")
   ("memory-protocol" "0.1.1")
   ("decision-protocol" "0.4.0")
@@ -269,7 +269,7 @@
   ("agent-runtime-backend-podman" "0.1.1")
   ("browser-protocol" "0.5.0")
   ("websearch-protocol" "0.2.1")
-  ("blackboard-journal" "0.8.0")
+  ("blackboard-journal" "0.8.2")
   ("blackboard-wire" "0.3.0")
   ("conversation-backend-sql" "0.1.1")
   ("llm-backend-vllm-cpp" "0.4.3")
